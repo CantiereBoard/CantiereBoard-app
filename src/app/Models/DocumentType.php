@@ -1,0 +1,34 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class DocumentType extends Model
+{
+    use HasFactory;
+
+    public const SCOPE_CANTIERE = 'cantiere';
+    public const SCOPE_IMPRESA = 'impresa';
+    public const SCOPE_ARTIGIANO = 'artigiano';
+
+    protected $fillable = [
+        'nome',
+        'scope',
+        'obbligatorio',
+        'richiede_scadenza',
+        'descrizione',
+    ];
+
+    protected $casts = [
+        'obbligatorio' => 'boolean',
+        'richiede_scadenza' => 'boolean',
+    ];
+
+    public function documenti(): HasMany
+    {
+        return $this->hasMany(Document::class);
+    }
+}

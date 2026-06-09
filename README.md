@@ -1,0 +1,110 @@
+# Gestionale Sicurezza Cantieri
+
+Applicazione web per la gestione della documentazione relativa al **coordinamento della
+sicurezza in cantiere** (fase di progettazione ed esecuzione).
+
+Stack: **Laravel 10** (API) + **Vue.js 3** (SPA) + **MariaDB**, il tutto orchestrato con **Docker**.
+
+## Funzionalità
+
+- **Area privata** con autenticazione (token Sanctum).
+- **Cantieri**: creazione e gestione.
+- **Anagrafica condivisa** di **imprese** e **artigiani**, riutilizzabile su più cantieri.
+- **Documenti** caricabili:
+  - per **cantiere** (es. PSC, fascicolo dell'opera, notifica preliminare…);
+  - per **impresa** e **artigiano** nel contesto del cantiere (es. POS, DURC, visura camerale…).
+- Ogni documento può avere una **data di scadenza facoltativa**.
+- I **tipi di documento** sono configurabili e per ognuno si indica se è **obbligatorio**.
+- **Spunte di stato** per ogni documento richiesto:
+  - 🟢 **verde** — documento caricato e valido;
+  - 🔴 **rosso** — documento obbligatorio non caricato;
+  - 🟠 **arancione** — documento caricato ma **scaduto**;
+  - ⚪ **grigio** — documento facoltativo non caricato (nessun allarme).
+- **Dashboard** con riepilogo di tutti i cantieri e **notifiche** dei documenti scaduti o mancanti.
+
+## Architettura
+
+```
+.
+├── docker-compose.yml          # orchestrazione servizi
+├── .env                        # DATI SENSIBILI (ignorato da git)
+├── .env.example                # template da copiare in .env
+├── docker/
+│   ├── php/                    # Dockerfile + entrypoint PHP-FPM
+│   └── nginx/                  # configurazione web server
+└── src/                        # applicazione Laravel + Vue
+    ├── app/                    # modelli, controller, service
+    ├── database/migrations/    # schema DB
+    ├── routes/api.php          # API REST
+    └── resources/js/           # SPA Vue (views, store, router)
+```
+
+### Servizi Docker
+
+| Servizio | Descrizione | Porta host |
+|----------|-------------|------------|
+| `web`    | Nginx (serve la SPA e instrada le API) | `8080` |
+| `app`    | PHP-FPM / Laravel | — |
+| `db`     | MariaDB 10.11 | `3306` |
+| `node`   | Vite dev server (HMR del frontend) | `5173` |
+
+## Avvio
+
+1. Copia il file di configurazione e personalizza le credenziali:
+
+   ```bash
+   cp .env.example .env
+   # modifica le password in .env
+   ```
+
+2. Avvia lo stack:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+   Al primo avvio il container `app` esegue automaticamente:
+   - `composer install`
+   - generazione `APP_KEY`
+   - `php artisan migrate --seed` (crea le tabelle, l'utente admin e i tipi di documento di default)
+
+   Il container `node` esegue `npm install` e avvia Vite. Attendi qualche minuto al primo avvio.
+
+3. Apri il browser su **http://localhost:8080**
+
+### Credenziali iniziali
+
+| Email | Password |
+|-------|----------|
+| `admin@gsc.local` | `password` |
+
+> ⚠️ Cambia la password dopo il primo accesso (utenza creata dal seeder).
+
+## Gestione dati sensibili
+
+- Tutte le credenziali (password DB, ecc.) sono nel file **`.env`** alla radice, **escluso dal versionamento** tramite `.gitignore`.
+- Anche il `.env` di Laravel (`src/.env`, contenente `APP_KEY` e credenziali DB) è ignorato da git.
+- In repository viene versionato solo `.env.example` come riferimento.
+
+## Comandi utili
+
+```bash
+# log dei servizi
+docker compose logs -f app
+
+# shell artisan nel container
+docker compose exec app php artisan tinker
+
+# rieseguire le migrazioni da zero
+docker compose exec app php artisan migrate:fresh --seed
+
+# build di produzione del frontend
+docker compose exec node npm run build
+```
+
+## Modello dati (sintesi)
+
+- `cantieri` ⇄ `imprese` (pivot `cantiere_impresa`, con `ruolo`)
+- `cantieri` ⇄ `artigiani` (pivot `cantiere_artigiano`)
+- `document_types` — tipi di documento (campo `scope`: cantiere / impresa / artigiano, `obbligatorio`, `richiede_scadenza`)
+- `documents` — documento caricato (polimorfico su cantiere/impresa/artigiano + `cantiere_id` di contesto, `data_scadenza` opzionale)

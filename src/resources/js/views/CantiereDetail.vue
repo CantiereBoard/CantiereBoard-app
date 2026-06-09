@@ -1,0 +1,243 @@
+<script setup>
+import { ref, onMounted } from 'vue';
+import api from '../lib/api';
+import StatoDot from '../components/StatoDot.vue';
+
+const props = defineProps({ id: { type: [String, Number], required: true } });
+
+const checklist = ref(null);
+const loading = ref(true);
+
+// Anagrafiche disponibili per l'associazione
+const impreseDisponibili = ref([]);
+const artigianiDisponibili = ref([]);
+const nuovaImpresa = ref({ impresa_id: '', ruolo: 'esecutrice' });
+const nuovoArtigiano = ref({ artigiano_id: '' });
+
+// Modale upload
+const upload = ref(null); // { documentable_type, documentable_id, document_type_id, nome }
+const uploadForm = ref({ file: null, data_scadenza: '', note: '' });
+const uploading = ref(false);
+
+async function loadChecklist() {
+    checklist.value = (await api.get(`/cantieri/${props.id}/checklist`)).data;
+    loading.value = false;
+}
+
+async function loadAnagrafiche() {
+    impreseDisponibili.value = (await api.get('/imprese')).data;
+    artigianiDisponibili.value = (await api.get('/artigiani')).data;
+}
+
+onMounted(async () => {
+    await Promise.all([loadChecklist(), loadAnagrafiche()]);
+});
+
+async function associaImpresa() {
+    if (!nuovaImpresa.value.impresa_id) return;
+    await api.post(`/cantieri/${props.id}/imprese`, nuovaImpresa.value);
+    nuovaImpresa.value = { impresa_id: '', ruolo: 'esecutrice' };
+    await loadChecklist();
+}
+
+async function rimuoviImpresa(impresaId) {
+    if (!confirm('Rimuovere l\'impresa da questo cantiere? I documenti collegati verranno eliminati.')) return;
+    await api.delete(`/cantieri/${props.id}/imprese/${impresaId}`);
+    await loadChecklist();
+}
+
+async function associaArtigiano() {
+    if (!nuovoArtigiano.value.artigiano_id) return;
+    await api.post(`/cantieri/${props.id}/artigiani`, nuovoArtigiano.value);
+    nuovoArtigiano.value = { artigiano_id: '' };
+    await loadChecklist();
+}
+
+async function rimuoviArtigiano(artigianoId) {
+    if (!confirm('Rimuovere l\'artigiano da questo cantiere? I documenti collegati verranno eliminati.')) return;
+    await api.delete(`/cantieri/${props.id}/artigiani/${artigianoId}`);
+    await loadChecklist();
+}
+
+function apriUpload(sezione, casella) {
+    upload.value = {
+        documentable_type: sezione.tipo,
+        documentable_id: sezione.entita.id,
+        document_type_id: casella.document_type.id,
+        nome: casella.document_type.nome,
+    };
+    uploadForm.value = { file: null, data_scadenza: '', note: '' };
+}
+
+function onFile(e) {
+    uploadForm.value.file = e.target.files[0];
+}
+
+async function salvaUpload() {
+    if (!uploadForm.value.file) return;
+    uploading.value = true;
+    try {
+        const fd = new FormData();
+        fd.append('document_type_id', upload.value.document_type_id);
+        fd.append('documentable_type', upload.value.documentable_type);
+        fd.append('documentable_id', upload.value.documentable_id);
+        fd.append('cantiere_id', props.id);
+        fd.append('file', uploadForm.value.file);
+        if (uploadForm.value.data_scadenza) fd.append('data_scadenza', uploadForm.value.data_scadenza);
+        if (uploadForm.value.note) fd.append('note', uploadForm.value.note);
+        await api.post('/documents', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+        upload.value = null;
+        await loadChecklist();
+    } finally {
+        uploading.value = false;
+    }
+}
+
+async function scaricaDocumento(docId, nomeFile) {
+    const res = await api.get(`/documents/${docId}/download`, { responseType: 'blob' });
+    const url = window.URL.createObjectURL(res.data);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = nomeFile || 'documento';
+    a.click();
+    window.URL.revokeObjectURL(url);
+}
+
+async function eliminaDocumento(docId) {
+    if (!confirm('Eliminare questo documento?')) return;
+    await api.delete(`/documents/${docId}`);
+    await loadChecklist();
+}
+
+const ruoloLabels = { affidataria: 'Affidataria', esecutrice: 'Esecutrice', subappaltatrice: 'Subappaltatrice', altro: 'Altro' };
+</script>
+
+<template>
+    <div v-if="loading" class="empty">Caricamento…</div>
+    <div v-else-if="checklist">
+        <router-link :to="{ name: 'cantieri' }" class="muted">← Tutti i cantieri</router-link>
+        <div class="toolbar" style="margin-top:8px;">
+            <div>
+                <h1>{{ checklist.cantiere.nome }}</h1>
+                <p class="subtitle" style="margin:0;">
+                    Stato cantiere: <span class="pill">{{ checklist.cantiere.stato }}</span>
+                </p>
+            </div>
+            <div>
+                <span v-if="checklist.riepilogo.in_regola" class="badge badge-verde">Documentazione in regola</span>
+                <span v-else class="badge badge-rosso">
+                    {{ checklist.riepilogo.mancanti_obbligatori }} mancanti · {{ checklist.riepilogo.scaduti }} scaduti
+                </span>
+            </div>
+        </div>
+
+        <!-- Associazione anagrafiche -->
+        <div class="card">
+            <h3 style="margin-top:0;">Associa imprese e artigiani</h3>
+            <div class="form-row">
+                <div style="display:flex; gap:8px; align-items:flex-end;">
+                    <div style="flex:1;">
+                        <label>Impresa</label>
+                        <select v-model="nuovaImpresa.impresa_id">
+                            <option value="">— seleziona —</option>
+                            <option v-for="i in impreseDisponibili" :key="i.id" :value="i.id">{{ i.ragione_sociale }}</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>Ruolo</label>
+                        <select v-model="nuovaImpresa.ruolo">
+                            <option value="affidataria">Affidataria</option>
+                            <option value="esecutrice">Esecutrice</option>
+                            <option value="subappaltatrice">Subappaltatrice</option>
+                            <option value="altro">Altro</option>
+                        </select>
+                    </div>
+                    <button class="btn" @click="associaImpresa">Aggiungi</button>
+                </div>
+                <div style="display:flex; gap:8px; align-items:flex-end;">
+                    <div style="flex:1;">
+                        <label>Artigiano</label>
+                        <select v-model="nuovoArtigiano.artigiano_id">
+                            <option value="">— seleziona —</option>
+                            <option v-for="a in artigianiDisponibili" :key="a.id" :value="a.id">{{ a.cognome }} {{ a.nome }}</option>
+                        </select>
+                    </div>
+                    <button class="btn" @click="associaArtigiano">Aggiungi</button>
+                </div>
+            </div>
+            <p class="muted">Le anagrafiche si gestiscono nelle sezioni Imprese e Artigiani.</p>
+        </div>
+
+        <!-- Sezioni checklist -->
+        <div v-for="(sezione, idx) in checklist.sezioni" :key="idx" class="card">
+            <div class="toolbar" style="margin-bottom:8px;">
+                <h3 style="margin:0;">
+                    <span class="pill" style="margin-right:8px;">{{ sezione.tipo }}</span>
+                    {{ sezione.entita.label }}
+                    <span v-if="sezione.entita.ruolo" class="muted"> · {{ ruoloLabels[sezione.entita.ruolo] }}</span>
+                </h3>
+                <button v-if="sezione.tipo === 'impresa'" class="btn btn-light btn-sm" @click="rimuoviImpresa(sezione.entita.id)">Rimuovi dal cantiere</button>
+                <button v-else-if="sezione.tipo === 'artigiano'" class="btn btn-light btn-sm" @click="rimuoviArtigiano(sezione.entita.id)">Rimuovi dal cantiere</button>
+            </div>
+
+            <table>
+                <thead>
+                    <tr><th style="width:30px;" aria-label="Stato"></th><th>Documento</th><th>File</th><th>Scadenza</th><th aria-label="Azioni"></th></tr>
+                </thead>
+                <tbody>
+                    <tr v-for="casella in sezione.documenti" :key="casella.document_type.id">
+                        <td><StatoDot :stato="casella.stato" /></td>
+                        <td>
+                            {{ casella.document_type.nome }}
+                            <span v-if="casella.document_type.obbligatorio" class="muted"> *</span>
+                        </td>
+                        <td>
+                            <a v-if="casella.documento" href="#" @click.prevent="scaricaDocumento(casella.documento.id, casella.documento.nome_file)">
+                                {{ casella.documento.nome_file }}
+                            </a>
+                            <span v-else class="muted">—</span>
+                        </td>
+                        <td>
+                            <span v-if="casella.documento && casella.documento.data_scadenza"
+                                  :class="casella.documento.scaduto ? 'badge badge-arancione' : ''">
+                                {{ casella.documento.data_scadenza }}
+                            </span>
+                            <span v-else class="muted">—</span>
+                        </td>
+                        <td style="text-align:right; white-space:nowrap;">
+                            <button class="btn btn-light btn-sm" @click="apriUpload(sezione, casella)">
+                                {{ casella.documento ? 'Sostituisci' : 'Carica' }}
+                            </button>
+                            <button v-if="casella.documento" class="btn btn-danger btn-sm" @click="eliminaDocumento(casella.documento.id)">Elimina</button>
+                        </td>
+                    </tr>
+                    <tr v-if="!sezione.documenti.length"><td colspan="5" class="empty">Nessun tipo di documento definito per questa categoria.</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Modale upload -->
+        <div v-if="upload" class="modal-backdrop" @click.self="upload = null">
+            <form class="modal" @submit.prevent="salvaUpload">
+                <h3>Carica documento</h3>
+                <p class="muted" style="margin-top:-6px;">{{ upload.nome }}</p>
+                <div class="form-field">
+                    <label>File *</label>
+                    <input type="file" @change="onFile" required />
+                </div>
+                <div class="form-field">
+                    <label>Data di scadenza (facoltativa)</label>
+                    <input type="date" v-model="uploadForm.data_scadenza" />
+                </div>
+                <div class="form-field">
+                    <label>Note</label>
+                    <textarea v-model="uploadForm.note" rows="2"></textarea>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-light" @click="upload = null">Annulla</button>
+                    <button class="btn" :disabled="uploading">{{ uploading ? 'Caricamento…' : 'Carica' }}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</template>

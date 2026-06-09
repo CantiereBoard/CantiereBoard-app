@@ -1,0 +1,149 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Cantiere;
+use App\Models\Document;
+use App\Models\DocumentType;
+use Illuminate\Support\Collection;
+
+class DocumentChecklistService
+{
+    /**
+     * Costruisce la checklist completa di un cantiere: documenti del cantiere,
+     * documenti di ogni impresa e di ogni artigiano associato, con lo stato
+     * (verde / arancione / rosso / grigio) di ogni casella.
+     */
+    public function perCantiere(Cantiere $cantiere): array
+    {
+        $cantiere->loadMissing([
+            'imprese',
+            'artigiani',
+            'documenti.documentType',
+            'tuttiIDocumenti.documentType',
+        ]);
+
+        $tipiPerScope = DocumentType::all()->groupBy('scope');
+
+        // Documenti che fanno riferimento a questo cantiere, raggruppati per entita'.
+        $docsCantiere = $cantiere->tuttiIDocumenti;
+
+        $sezioni = [];
+
+        // --- Sezione cantiere ---
+        $sezioni[] = [
+            'tipo' => 'cantiere',
+            'entita' => [
+                'id' => $cantiere->id,
+                'label' => $cantiere->nome,
+            ],
+            'documenti' => $this->caselle(
+                $tipiPerScope->get(DocumentType::SCOPE_CANTIERE, collect()),
+                $cantiere->documenti
+            ),
+        ];
+
+        // --- Sezioni imprese ---
+        foreach ($cantiere->imprese as $impresa) {
+            $docsImpresa = $docsCantiere->where('documentable_type', 'impresa')
+                ->where('documentable_id', $impresa->id);
+
+            $sezioni[] = [
+                'tipo' => 'impresa',
+                'entita' => [
+                    'id' => $impresa->id,
+                    'label' => $impresa->ragione_sociale,
+                    'ruolo' => $impresa->pivot->ruolo ?? null,
+                ],
+                'documenti' => $this->caselle(
+                    $tipiPerScope->get(DocumentType::SCOPE_IMPRESA, collect()),
+                    $docsImpresa
+                ),
+            ];
+        }
+
+        // --- Sezioni artigiani ---
+        foreach ($cantiere->artigiani as $artigiano) {
+            $docsArtigiano = $docsCantiere->where('documentable_type', \App\Models\Artigiano::class)
+                ->where('documentable_id', $artigiano->id);
+
+            $sezioni[] = [
+                'tipo' => 'artigiano',
+                'entita' => [
+                    'id' => $artigiano->id,
+                    'label' => $artigiano->nominativo,
+                ],
+                'documenti' => $this->caselle(
+                    $tipiPerScope->get(DocumentType::SCOPE_ARTIGIANO, collect()),
+                    $docsArtigiano
+                ),
+            ];
+        }
+
+        return [
+            'cantiere' => [
+                'id' => $cantiere->id,
+                'nome' => $cantiere->nome,
+                'stato' => $cantiere->stato,
+            ],
+            'sezioni' => $sezioni,
+            'riepilogo' => $this->riepilogoDaSezioni($sezioni),
+        ];
+    }
+
+    /**
+     * Genera l'elenco delle caselle (una per tipo di documento) con lo stato.
+     */
+    protected function caselle(Collection $tipi, Collection $documenti): array
+    {
+        return $tipi->sortBy('nome')->map(function (DocumentType $tipo) use ($documenti) {
+            // Documento piu' recente del tipo richiesto, se presente.
+            $doc = $documenti
+                ->where('document_type_id', $tipo->id)
+                ->sortByDesc('created_at')
+                ->first();
+
+            return [
+                'document_type' => [
+                    'id' => $tipo->id,
+                    'nome' => $tipo->nome,
+                    'obbligatorio' => $tipo->obbligatorio,
+                    'richiede_scadenza' => $tipo->richiede_scadenza,
+                ],
+                'stato' => Document::statoPerTipo($tipo, $doc),
+                'documento' => $doc ? [
+                    'id' => $doc->id,
+                    'nome_file' => $doc->nome_file,
+                    'data_scadenza' => optional($doc->data_scadenza)->toDateString(),
+                    'scaduto' => $doc->scaduto,
+                    'note' => $doc->note,
+                ] : null,
+            ];
+        })->values()->all();
+    }
+
+    protected function riepilogoDaSezioni(array $sezioni): array
+    {
+        $rosso = 0;
+        $arancione = 0;
+        $verde = 0;
+
+        foreach ($sezioni as $sezione) {
+            foreach ($sezione['documenti'] as $casella) {
+                match ($casella['stato']) {
+                    Document::STATO_ROSSO => $rosso++,
+                    Document::STATO_ARANCIONE => $arancione++,
+                    Document::STATO_VERDE => $verde++,
+                    default => null,
+                };
+            }
+        }
+
+        return [
+            'mancanti_obbligatori' => $rosso,
+            'scaduti' => $arancione,
+            'validi' => $verde,
+            'in_regola' => $rosso === 0 && $arancione === 0,
+        ];
+    }
+}

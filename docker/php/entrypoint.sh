@@ -1,0 +1,47 @@
+#!/bin/bash
+set -e
+
+cd /var/www/html
+
+echo "==> Gestionale Sicurezza Cantieri - avvio container app"
+
+# Install PHP dependencies if missing
+if [ ! -d "vendor" ]; then
+    echo "==> composer install"
+    composer install --no-interaction --prefer-dist --optimize-autoloader
+fi
+
+# Prepare .env
+if [ ! -f ".env" ]; then
+    echo "==> creazione .env da .env.example"
+    cp .env.example .env
+fi
+
+# Generate app key if not set
+if ! grep -q "^APP_KEY=base64:" .env; then
+    echo "==> php artisan key:generate"
+    php artisan key:generate --force
+fi
+
+# Storage symlink
+php artisan storage:link || true
+
+# Permissions
+chmod -R ug+rw storage bootstrap/cache || true
+
+# Wait for the database
+echo "==> attendo il database..."
+until php -r "try { new PDO('mysql:host='.getenv('DB_HOST').';port='.getenv('DB_PORT'), getenv('DB_USERNAME'), getenv('DB_PASSWORD')); exit(0); } catch (Exception \$e) { exit(1); }" 2>/dev/null; do
+    sleep 2
+done
+echo "==> database raggiungibile"
+
+# Run migrations and seeders
+echo "==> php artisan migrate --seed"
+php artisan migrate --force --seed
+
+# Cache clear (dev friendly)
+php artisan optimize:clear || true
+
+echo "==> avvio php-fpm"
+exec "$@"

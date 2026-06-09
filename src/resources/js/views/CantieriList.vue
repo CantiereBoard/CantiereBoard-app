@@ -1,0 +1,94 @@
+<script setup>
+import { ref, onMounted } from 'vue';
+import { useRouter } from 'vue-router';
+import api from '../lib/api';
+
+const router = useRouter();
+const cantieri = ref([]);
+const showModal = ref(false);
+const saving = ref(false);
+const form = ref(blank());
+
+function blank() {
+    return { nome: '', codice: '', indirizzo: '', comune: '', committente: '', data_inizio: '', stato: 'progettazione' };
+}
+
+async function load() {
+    cantieri.value = (await api.get('/cantieri')).data;
+}
+onMounted(load);
+
+function apri() { form.value = blank(); showModal.value = true; }
+
+async function salva() {
+    saving.value = true;
+    try {
+        const { data } = await api.post('/cantieri', form.value);
+        showModal.value = false;
+        router.push({ name: 'cantiere', params: { id: data.id } });
+    } finally {
+        saving.value = false;
+    }
+}
+</script>
+
+<template>
+    <div>
+        <div class="toolbar">
+            <div>
+                <h1>Cantieri</h1>
+                <p class="subtitle" style="margin:0;">Elenco dei cantieri gestiti.</p>
+            </div>
+            <button class="btn" @click="apri">+ Nuovo cantiere</button>
+        </div>
+
+        <div class="card" style="padding:0;">
+            <table>
+                <thead>
+                    <tr><th>Nome</th><th>Comune</th><th>Committente</th><th>Stato</th></tr>
+                </thead>
+                <tbody>
+                    <tr v-for="c in cantieri" :key="c.id" @click="router.push({ name: 'cantiere', params: { id: c.id } })" style="cursor:pointer;">
+                        <td><strong>{{ c.nome }}</strong><div class="muted" v-if="c.codice">{{ c.codice }}</div></td>
+                        <td>{{ c.comune || '—' }}</td>
+                        <td>{{ c.committente || '—' }}</td>
+                        <td><span class="pill">{{ c.stato }}</span></td>
+                    </tr>
+                    <tr v-if="!cantieri.length"><td colspan="4" class="empty">Nessun cantiere presente.</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div v-if="showModal" class="modal-backdrop" @click.self="showModal = false">
+            <form class="modal" @submit.prevent="salva">
+                <h3>Nuovo cantiere</h3>
+                <div class="form-field">
+                    <label>Nome *</label>
+                    <input v-model="form.nome" required />
+                </div>
+                <div class="form-row">
+                    <div><label>Codice</label><input v-model="form.codice" /></div>
+                    <div><label>Stato</label>
+                        <select v-model="form.stato">
+                            <option value="progettazione">Progettazione</option>
+                            <option value="esecuzione">Esecuzione</option>
+                            <option value="chiuso">Chiuso</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div><label>Indirizzo</label><input v-model="form.indirizzo" /></div>
+                    <div><label>Comune</label><input v-model="form.comune" /></div>
+                </div>
+                <div class="form-row">
+                    <div><label>Committente</label><input v-model="form.committente" /></div>
+                    <div><label>Data inizio</label><input v-model="form.data_inizio" type="date" /></div>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-light" @click="showModal = false">Annulla</button>
+                    <button class="btn" :disabled="saving">{{ saving ? 'Salvataggio…' : 'Crea cantiere' }}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</template>

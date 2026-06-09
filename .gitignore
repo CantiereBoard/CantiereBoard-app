@@ -1,0 +1,33 @@
+# ===== Dati sensibili / ambiente =====
+.env
+.env.*
+!.env.example
+src/.env
+src/.env.*
+!src/.env.example
+
+# ===== Dipendenze =====
+/src/vendor/
+/src/node_modules/
+node_modules/
+
+# ===== Build & cache frontend =====
+/src/public/build/
+/src/public/hot
+/src/public/storage
+
+# ===== Laravel storage / log =====
+/src/storage/*.key
+/src/storage/app/public/*
+/src/storage/framework/cache/data/*
+/src/storage/framework/sessions/*
+/src/storage/framework/views/*
+/src/storage/logs/*
+/src/bootstrap/cache/*.php
+
+# ===== Sistema =====
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/

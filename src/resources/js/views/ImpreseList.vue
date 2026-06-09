@@ -1,0 +1,102 @@
+<script setup>
+import { ref, onMounted } from 'vue';
+import api from '../lib/api';
+
+const imprese = ref([]);
+const showModal = ref(false);
+const saving = ref(false);
+const form = ref(blank());
+
+function blank() {
+    return { id: null, ragione_sociale: '', partita_iva: '', codice_fiscale: '', referente: '', email: '', pec: '', telefono: '', indirizzo: '', comune: '', note: '' };
+}
+
+async function load() {
+    imprese.value = (await api.get('/imprese')).data;
+}
+onMounted(load);
+
+function nuovo() { form.value = blank(); showModal.value = true; }
+function modifica(i) { form.value = { ...i }; showModal.value = true; }
+
+async function salva() {
+    saving.value = true;
+    try {
+        if (form.value.id) {
+            await api.put(`/imprese/${form.value.id}`, form.value);
+        } else {
+            await api.post('/imprese', form.value);
+        }
+        showModal.value = false;
+        await load();
+    } finally {
+        saving.value = false;
+    }
+}
+
+async function elimina(i) {
+    if (!confirm(`Eliminare l'impresa "${i.ragione_sociale}"?`)) return;
+    await api.delete(`/imprese/${i.id}`);
+    await load();
+}
+</script>
+
+<template>
+    <div>
+        <div class="toolbar">
+            <div>
+                <h1>Imprese</h1>
+                <p class="subtitle" style="margin:0;">Anagrafica condivisa tra tutti i cantieri.</p>
+            </div>
+            <button class="btn" @click="nuovo">+ Nuova impresa</button>
+        </div>
+
+        <div class="card" style="padding:0;">
+            <table>
+                <thead>
+                    <tr><th>Ragione sociale</th><th>P. IVA</th><th>Referente</th><th>Contatti</th><th></th></tr>
+                </thead>
+                <tbody>
+                    <tr v-for="i in imprese" :key="i.id">
+                        <td><strong>{{ i.ragione_sociale }}</strong></td>
+                        <td>{{ i.partita_iva || '—' }}</td>
+                        <td>{{ i.referente || '—' }}</td>
+                        <td class="muted">{{ i.email || i.telefono || '—' }}</td>
+                        <td style="text-align:right; white-space:nowrap;">
+                            <button class="btn btn-light btn-sm" @click="modifica(i)">Modifica</button>
+                            <button class="btn btn-danger btn-sm" @click="elimina(i)">Elimina</button>
+                        </td>
+                    </tr>
+                    <tr v-if="!imprese.length"><td colspan="5" class="empty">Nessuna impresa registrata.</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div v-if="showModal" class="modal-backdrop" @click.self="showModal = false">
+            <form class="modal" @submit.prevent="salva">
+                <h3>{{ form.id ? 'Modifica impresa' : 'Nuova impresa' }}</h3>
+                <div class="form-field"><label>Ragione sociale *</label><input v-model="form.ragione_sociale" required /></div>
+                <div class="form-row">
+                    <div><label>Partita IVA</label><input v-model="form.partita_iva" /></div>
+                    <div><label>Codice fiscale</label><input v-model="form.codice_fiscale" /></div>
+                </div>
+                <div class="form-row">
+                    <div><label>Referente</label><input v-model="form.referente" /></div>
+                    <div><label>Telefono</label><input v-model="form.telefono" /></div>
+                </div>
+                <div class="form-row">
+                    <div><label>Email</label><input v-model="form.email" type="email" /></div>
+                    <div><label>PEC</label><input v-model="form.pec" type="email" /></div>
+                </div>
+                <div class="form-row">
+                    <div><label>Indirizzo</label><input v-model="form.indirizzo" /></div>
+                    <div><label>Comune</label><input v-model="form.comune" /></div>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-light" @click="showModal = false">Annulla</button>
+                    <button class="btn" :disabled="saving">Salva</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</template>

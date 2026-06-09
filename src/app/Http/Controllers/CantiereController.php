@@ -1,0 +1,116 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Artigiano;
+use App\Models\Cantiere;
+use App\Models\Impresa;
+use App\Services\DocumentChecklistService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class CantiereController extends Controller
+{
+    public function index(): JsonResponse
+    {
+        $cantieri = Cantiere::withCount(['imprese', 'artigiani'])
+            ->orderBy('nome')
+            ->get();
+
+        return response()->json($cantieri);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $data = $this->validateData($request);
+
+        $cantiere = Cantiere::create($data);
+
+        return response()->json($cantiere, 201);
+    }
+
+    public function show(Cantiere $cantiere): JsonResponse
+    {
+        $cantiere->load([
+            'imprese' => fn ($q) => $q->orderBy('ragione_sociale'),
+            'artigiani' => fn ($q) => $q->orderBy('cognome'),
+        ]);
+
+        return response()->json($cantiere);
+    }
+
+    public function update(Request $request, Cantiere $cantiere): JsonResponse
+    {
+        $data = $this->validateData($request);
+
+        $cantiere->update($data);
+
+        return response()->json($cantiere);
+    }
+
+    public function destroy(Cantiere $cantiere): JsonResponse
+    {
+        $cantiere->delete();
+
+        return response()->json(null, 204);
+    }
+
+    public function checklist(Cantiere $cantiere, DocumentChecklistService $service): JsonResponse
+    {
+        return response()->json($service->perCantiere($cantiere));
+    }
+
+    public function attachImpresa(Request $request, Cantiere $cantiere): JsonResponse
+    {
+        $data = $request->validate([
+            'impresa_id' => ['required', 'exists:imprese,id'],
+            'ruolo' => ['nullable', 'in:affidataria,esecutrice,subappaltatrice,altro'],
+        ]);
+
+        $cantiere->imprese()->syncWithoutDetaching([
+            $data['impresa_id'] => ['ruolo' => $data['ruolo'] ?? 'esecutrice'],
+        ]);
+
+        return response()->json(['message' => 'Impresa associata al cantiere.']);
+    }
+
+    public function detachImpresa(Cantiere $cantiere, Impresa $impresa): JsonResponse
+    {
+        $cantiere->imprese()->detach($impresa->id);
+
+        return response()->json(['message' => 'Impresa rimossa dal cantiere.']);
+    }
+
+    public function attachArtigiano(Request $request, Cantiere $cantiere): JsonResponse
+    {
+        $data = $request->validate([
+            'artigiano_id' => ['required', 'exists:artigiani,id'],
+        ]);
+
+        $cantiere->artigiani()->syncWithoutDetaching([$data['artigiano_id']]);
+
+        return response()->json(['message' => 'Artigiano associato al cantiere.']);
+    }
+
+    public function detachArtigiano(Cantiere $cantiere, Artigiano $artigiano): JsonResponse
+    {
+        $cantiere->artigiani()->detach($artigiano->id);
+
+        return response()->json(['message' => 'Artigiano rimosso dal cantiere.']);
+    }
+
+    protected function validateData(Request $request): array
+    {
+        return $request->validate([
+            'nome' => ['required', 'string', 'max:255'],
+            'codice' => ['nullable', 'string', 'max:255'],
+            'indirizzo' => ['nullable', 'string', 'max:255'],
+            'comune' => ['nullable', 'string', 'max:255'],
+            'committente' => ['nullable', 'string', 'max:255'],
+            'descrizione' => ['nullable', 'string'],
+            'data_inizio' => ['nullable', 'date'],
+            'data_fine_presunta' => ['nullable', 'date'],
+            'stato' => ['nullable', 'in:progettazione,esecuzione,chiuso'],
+        ]);
+    }
+}
