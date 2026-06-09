@@ -26,8 +26,9 @@ fi
 # Storage symlink
 php artisan storage:link || true
 
-# Permissions
-chmod -R ug+rw storage bootstrap/cache || true
+# Permissions: php-fpm gira come www-data e deve poter scrivere
+chown -R www-data:www-data storage bootstrap/cache || true
+chmod -R 775 storage bootstrap/cache || true
 
 # Wait for the database
 echo "==> attendo il database..."

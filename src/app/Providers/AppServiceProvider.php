@@ -24,7 +24,9 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         // Alias stabili per i campi documentable_type dei documenti.
-        Relation::enforceMorphMap([
+        // morphMap (non enforceMorphMap) per non obbligare a mappare anche
+        // i modelli usati da pacchetti terzi (es. User dei token Sanctum).
+        Relation::morphMap([
             'cantiere' => Cantiere::class,
             'impresa' => Impresa::class,
             'artigiano' => Artigiano::class,
