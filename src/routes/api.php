@@ -20,12 +20,15 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index']);
 
     // Anagrafiche condivise
-    Route::apiResource('imprese', ImpresaController::class);
-    Route::apiResource('artigiani', ArtigianoController::class);
+    // I nomi dei parametri sono forzati al singolare per combaciare con il
+    // route-model binding dei controller (Impresa $impresa, ecc.): l'inflector
+    // inglese non gestisce i plurali italiani (imprese -> imprese).
+    Route::apiResource('imprese', ImpresaController::class)->parameters(['imprese' => 'impresa']);
+    Route::apiResource('artigiani', ArtigianoController::class)->parameters(['artigiani' => 'artigiano']);
     Route::apiResource('document-types', DocumentTypeController::class);
 
     // Cantieri
-    Route::apiResource('cantieri', CantiereController::class);
+    Route::apiResource('cantieri', CantiereController::class)->parameters(['cantieri' => 'cantiere']);
     Route::get('cantieri/{cantiere}/checklist', [CantiereController::class, 'checklist']);
     Route::post('cantieri/{cantiere}/imprese', [CantiereController::class, 'attachImpresa']);
     Route::delete('cantieri/{cantiere}/imprese/{impresa}', [CantiereController::class, 'detachImpresa']);

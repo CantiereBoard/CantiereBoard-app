@@ -2,7 +2,10 @@
   "permissions": {
     "allow": [
       "Bash(php -v)",
-      "Bash(docker --version)"
+      "Bash(docker --version)",
+      "Bash(curl -s -X POST http://localhost:8080/api/login -H \"Accept: application/json\" -H \"Content-Type: application/json\" -d '{\"email\":\"admin@gsc.local\",\"password\":\"password\"}')",
+      "Bash(git add *)",
+      "Bash(git commit -q -m ' *)"
     ]
   }
 }
