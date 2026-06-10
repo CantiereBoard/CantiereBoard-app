@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Artigiano;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class ArtigianoController extends Controller
 {
@@ -46,6 +47,21 @@ class ArtigianoController extends Controller
 
     public function destroy(Artigiano $artigiano): JsonResponse
     {
+        // Non eliminabile se associato ad almeno un cantiere.
+        if ($artigiano->cantieri()->exists()) {
+            return response()->json([
+                'message' => "Impossibile eliminare l'artigiano: è associato a uno o più cantieri. Rimuovilo prima dai cantieri.",
+            ], 422);
+        }
+
+        // Eliminando l'artigiano si eliminano anche tutti i suoi documenti (file + record).
+        foreach ($artigiano->documenti as $documento) {
+            if ($documento->file_path) {
+                Storage::disk('public')->delete($documento->file_path);
+            }
+            $documento->delete();
+        }
+
         $artigiano->delete();
 
         return response()->json(null, 204);

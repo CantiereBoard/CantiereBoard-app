@@ -8,6 +8,7 @@ use App\Models\Impresa;
 use App\Services\DocumentChecklistService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class CantiereController extends Controller
 {
@@ -50,6 +51,17 @@ class CantiereController extends Controller
 
     public function destroy(Cantiere $cantiere): JsonResponse
     {
+        // Elimina solo i documenti PROPRI del cantiere (record + file fisico).
+        // I documenti di imprese e artigiani vengono preservati: il vincolo
+        // FK su documents.cantiere_id e' "null on delete", quindi perdono solo
+        // il riferimento al cantiere ma restano legati all'impresa/artigiano.
+        foreach ($cantiere->documenti as $documento) {
+            if ($documento->file_path) {
+                Storage::disk('public')->delete($documento->file_path);
+            }
+            $documento->delete();
+        }
+
         $cantiere->delete();
 
         return response()->json(null, 204);

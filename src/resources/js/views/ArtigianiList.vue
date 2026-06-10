@@ -35,9 +35,13 @@ async function salva() {
 }
 
 async function elimina(a) {
-    if (!confirm(`Eliminare l'artigiano "${a.cognome} ${a.nome}"?`)) return;
-    await api.delete(`/artigiani/${a.id}`);
-    await load();
+    if (!confirm(`Eliminare l'artigiano "${a.cognome} ${a.nome}"? Verranno eliminati anche i suoi documenti.`)) return;
+    try {
+        await api.delete(`/artigiani/${a.id}`);
+        await load();
+    } catch (e) {
+        alert(e.response?.data?.message || 'Eliminazione non riuscita.');
+    }
 }
 </script>
 

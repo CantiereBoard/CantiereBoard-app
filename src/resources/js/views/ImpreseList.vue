@@ -35,9 +35,13 @@ async function salva() {
 }
 
 async function elimina(i) {
-    if (!confirm(`Eliminare l'impresa "${i.ragione_sociale}"?`)) return;
-    await api.delete(`/imprese/${i.id}`);
-    await load();
+    if (!confirm(`Eliminare l'impresa "${i.ragione_sociale}"? Verranno eliminati anche i suoi documenti.`)) return;
+    try {
+        await api.delete(`/imprese/${i.id}`);
+        await load();
+    } catch (e) {
+        alert(e.response?.data?.message || 'Eliminazione non riuscita.');
+    }
 }
 </script>
 

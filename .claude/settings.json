@@ -5,7 +5,9 @@
       "Bash(docker --version)",
       "Bash(curl -s -X POST http://localhost:8080/api/login -H \"Accept: application/json\" -H \"Content-Type: application/json\" -d '{\"email\":\"admin@gsc.local\",\"password\":\"password\"}')",
       "Bash(git add *)",
-      "Bash(git commit -q -m ' *)"
+      "Bash(git commit -q -m ' *)",
+      "Bash(sudo -n docker compose exec -T app sh -c \"php artisan migrate --force 2>&1 | tail -6\")",
+      "Bash(sudo -n docker compose exec -T app sh -c \"php -v | head -1\")"
     ]
   }
 }

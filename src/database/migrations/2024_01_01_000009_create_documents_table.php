@@ -16,8 +16,9 @@ return new class extends Migration
             $table->morphs('documentable');
 
             // Contesto cantiere per i documenti di impresa/artigiano (es. il POS e' per cantiere).
-            // Nullo solo nei rari casi di documento aziendale non legato ad un cantiere specifico.
-            $table->foreignId('cantiere_id')->nullable()->constrained('cantieri')->cascadeOnDelete();
+            // Alla cancellazione del cantiere il riferimento viene azzerato (null on delete)
+            // cosi' i documenti di imprese/artigiani non vengono eliminati.
+            $table->foreignId('cantiere_id')->nullable()->constrained('cantieri')->nullOnDelete();
 
             $table->string('file_path');
             $table->string('nome_file');
