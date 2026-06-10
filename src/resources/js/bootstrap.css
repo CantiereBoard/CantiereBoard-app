@@ -138,3 +138,18 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #c6d4e8; border-c
 .notif-scaduto { background: #fcefd9; }
 .notif-mancante { background: #fbe5e3; }
 .pill { font-size: .72rem; padding: 2px 8px; border-radius: 999px; background: #eef1f5; color: #44505d; }
+
+/* Accordion notifiche */
+.accordion { border: 1px solid var(--border); border-radius: 10px; margin-bottom: 10px; overflow: hidden; }
+.accordion-header {
+    width: 100%; display: flex; align-items: center; gap: 10px;
+    background: #fff; border: none; cursor: pointer;
+    padding: 12px 14px; font-size: .95rem; text-align: left; color: inherit;
+}
+.accordion-header:hover { background: #fafbfc; }
+.acc-chevron { color: #6b7785; width: 14px; flex: none; }
+.acc-title { flex: 1; }
+.acc-counters { display: flex; align-items: center; gap: 6px; }
+.acc-total { background: var(--primary); color: #fff; font-weight: 700; }
+.accordion-body { padding: 8px 14px 14px; border-top: 1px solid var(--border); background: #fcfcfd; }
+.accordion-body .notif:last-child { margin-bottom: 0; }
