@@ -1,5 +1,5 @@
 {
-    "name": "gsc/gestionale-sicurezza-cantieri",
+    "name": "bcse/buntcse",
     "type": "project",
     "description": "Gestionale documentazione coordinamento sicurezza in cantiere.",
     "keywords": ["laravel", "sicurezza", "cantieri", "cse"],

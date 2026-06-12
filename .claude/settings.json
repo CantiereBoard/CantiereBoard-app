@@ -29,7 +29,13 @@
       "Bash(sudo -n docker run --rm -v \"$\\(pwd\\)/data/db\":/d alpine sh -c 'ls /d | head; echo \"tot: $\\(ls /d | wc -l\\)\"')",
       "Bash(sudo -n docker compose logs --tail=6 app)",
       "Bash(sudo -n docker compose config --quiet)",
-      "Bash(git check-ignore *)"
+      "Bash(git check-ignore *)",
+      "Bash(git commit -m ' *)",
+      "Bash(gh auth *)",
+      "Bash(gh repo *)",
+      "Bash(git remote *)",
+      "Bash(git push *)",
+      "Bash(sudo docker network ls)"
     ]
   }
 }

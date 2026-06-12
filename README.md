@@ -154,7 +154,7 @@ networks:
 | Campo | Valore |
 |-------|--------|
 | Domain Names | `tuodominio.it` |
-| Forward Hostname / IP | `gsc_web` |
+| Forward Hostname / IP | `bcse_web` |
 | Forward Port | `80` |
 | Websocket Support | ✓ (solo se usi dev server con HMR) |
 

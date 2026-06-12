@@ -12,7 +12,7 @@ export const useAuthStore = defineStore('auth', {
     },
     actions: {
         restore() {
-            const token = localStorage.getItem('gsc_token');
+            const token = localStorage.getItem('bcse_token');
             if (token) {
                 this.token = token;
             }
@@ -21,7 +21,7 @@ export const useAuthStore = defineStore('auth', {
             const { data } = await api.post('/login', { email, password });
             this.token = data.token;
             this.user = data.user;
-            localStorage.setItem('gsc_token', data.token);
+            localStorage.setItem('bcse_token', data.token);
         },
         async fetchUser() {
             const { data } = await api.get('/me');
@@ -35,7 +35,7 @@ export const useAuthStore = defineStore('auth', {
                 } catch (e) {
                     // token non valido: ripulisci
                     this.token = null;
-                    localStorage.removeItem('gsc_token');
+                    localStorage.removeItem('bcse_token');
                 }
             }
         },
@@ -47,7 +47,7 @@ export const useAuthStore = defineStore('auth', {
             }
             this.token = null;
             this.user = null;
-            localStorage.removeItem('gsc_token');
+            localStorage.removeItem('bcse_token');
         },
     },
 });

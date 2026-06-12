@@ -9,7 +9,7 @@ const api = axios.create({
 
 // Allega il token Bearer a ogni richiesta, se presente.
 api.interceptors.request.use((config) => {
-    const token = localStorage.getItem('gsc_token');
+    const token = localStorage.getItem('bcse_token');
     if (token) {
         config.headers.Authorization = `Bearer ${token}`;
     }
@@ -21,7 +21,7 @@ api.interceptors.response.use(
     (response) => response,
     (error) => {
         if (error.response && error.response.status === 401) {
-            localStorage.removeItem('gsc_token');
+            localStorage.removeItem('bcse_token');
             if (window.location.pathname !== '/login') {
                 window.location.href = '/login';
             }

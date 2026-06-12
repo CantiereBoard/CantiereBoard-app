@@ -14,7 +14,7 @@ return new class extends Migration
         });
 
         // L'amministratore di default vede tutto.
-        DB::table('users')->where('email', 'admin@gsc.local')->update(['is_admin' => true]);
+        DB::table('users')->where('email', 'admin@bcse.local')->update(['is_admin' => true]);
 
         Schema::create('cantiere_user', function (Blueprint $table) {
             $table->id();

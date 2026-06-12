@@ -28,7 +28,7 @@ return [
     ],
 
     'from' => [
-        'address' => env('MAIL_FROM_ADDRESS', 'no-reply@gsc.local'),
+        'address' => env('MAIL_FROM_ADDRESS', 'no-reply@bcse.local'),
         'name' => env('MAIL_FROM_NAME', 'Gestionale Sicurezza Cantieri'),
     ],
 

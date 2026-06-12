@@ -1,11 +1,11 @@
 services:
   db:
     image: mariadb:10.11
-    container_name: gsc_db
+    container_name: bcse_db
     restart: unless-stopped
     environment:
-      MYSQL_DATABASE: ${DB_DATABASE:-gsc}
-      MYSQL_USER: ${DB_USERNAME:-gsc}
+      MYSQL_DATABASE: ${DB_DATABASE:-bcse}
+      MYSQL_USER: ${DB_USERNAME:-bcse}
       MYSQL_PASSWORD: ${DB_PASSWORD:-secret}
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
     volumes:
@@ -19,21 +19,21 @@ services:
       timeout: 5s
       retries: 10
     networks:
-      - gsc
+      - bcse
 
   app:
     build:
       context: .
       dockerfile: docker/php/Dockerfile
-    container_name: gsc_app
+    container_name: bcse_app
     restart: unless-stopped
     working_dir: /var/www/html
     environment:
       DB_CONNECTION: mysql
       DB_HOST: db
       DB_PORT: 3306
-      DB_DATABASE: ${DB_DATABASE:-gsc}
-      DB_USERNAME: ${DB_USERNAME:-gsc}
+      DB_DATABASE: ${DB_DATABASE:-bcse}
+      DB_USERNAME: ${DB_USERNAME:-bcse}
       DB_PASSWORD: ${DB_PASSWORD:-secret}
     volumes:
       - ./src:/var/www/html
@@ -44,11 +44,11 @@ services:
       db:
         condition: service_healthy
     networks:
-      - gsc
+      - bcse
 
   web:
     image: nginx:1.27-alpine
-    container_name: gsc_web
+    container_name: bcse_web
     restart: unless-stopped
     ports:
       - "${APP_PORT:-8080}:80"
@@ -58,11 +58,11 @@ services:
     depends_on:
       - app
     networks:
-      - gsc
+      - bcse
 
   node:
     image: node:18-alpine
-    container_name: gsc_node
+    container_name: bcse_node
     working_dir: /var/www/html
     command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
     volumes:
@@ -72,9 +72,9 @@ services:
     environment:
       CHOKIDAR_USEPOLLING: "true"
     networks:
-      - gsc
+      - bcse
 
 networks:
-  gsc:
+  bcse:
     driver: bridge
     name: buntcse
