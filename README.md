@@ -125,6 +125,14 @@ docker compose exec app php artisan migrate:fresh --seed
 docker compose exec node npm run build
 ```
 
+## Licenza
+
+Distribuito sotto [PolyForm Noncommercial License 1.0.0](LICENSE).
+
+L'uso è libero per scopi non commerciali (self-hosted, ricerca, studio).
+Qualsiasi uso commerciale — inclusa l'offerta del software come servizio a pagamento
+o la sua integrazione in prodotti/servizi che generano ricavi — è riservato all'autore.
+
 ## Modello dati (sintesi)
 
 - `cantieri` ⇄ `imprese` (pivot `cantiere_impresa`, con `ruolo`)
