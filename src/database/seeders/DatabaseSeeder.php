@@ -3,23 +3,12 @@
 namespace Database\Seeders;
 
 use App\Models\DocumentType;
-use App\Models\User;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        // Utente amministratore di default (modificare la password dopo il primo accesso).
-        User::firstOrCreate(
-            ['email' => 'admin@gsc.local'],
-            [
-                'name' => 'Amministratore',
-                'password' => Hash::make('password'),
-            ]
-        );
-
         $this->seedDocumentTypes();
     }
 

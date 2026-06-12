@@ -72,13 +72,25 @@ Stack: **Laravel 10** (API) + **Vue.js 3** (SPA) + **MariaDB**, il tutto orchest
 
 3. Apri il browser su **http://localhost:8080**
 
-### Credenziali iniziali
+### Primo amministratore
 
-| Email | Password |
-|-------|----------|
-| `admin@gsc.local` | `password` |
+Dopo il primo avvio (quando il DB è pronto) crea l'amministratore con:
 
-> ⚠️ Cambia la password dopo il primo accesso (utenza creata dal seeder).
+```bash
+docker compose exec app php artisan admin:crea
+```
+
+Il comando chiede interattivamente email, nome e password (minimo 12 caratteri).
+In alternativa, puoi passare tutto via opzioni (utile in script CI/CD):
+
+```bash
+docker compose exec app php artisan admin:crea \
+  --email=admin@tuodominio.it \
+  --name="Mario Rossi" \
+  --password="UnaPasswordRobusta#2025"
+```
+
+> Nessun utente di default viene più creato automaticamente dalle migrazioni.
 
 ## Gestione dati sensibili
 
