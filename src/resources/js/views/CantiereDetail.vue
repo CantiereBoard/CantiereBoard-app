@@ -1,14 +1,26 @@
 <script setup>
 import { ref, onMounted } from 'vue';
+import QrcodeVue from 'qrcode.vue';
 import api from '../lib/api';
 import StatoDot from '../components/StatoDot.vue';
 import ShareModal from '../components/ShareModal.vue';
 
 const condividi = ref(false);
 const generandoToken = ref(false);
+const mostraQr = ref(false);
+const qrWrap = ref(null);
 
 function urlPubblico(token) {
     return `${window.location.origin}/pub/${token}`;
+}
+
+function scaricaQr() {
+    const canvas = qrWrap.value?.querySelector('canvas');
+    if (!canvas) return;
+    const a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png');
+    a.download = `qr-cantiere-${props.id}.png`;
+    a.click();
 }
 
 async function generaToken() {
@@ -216,9 +228,19 @@ const ruoloLabels = { affidataria: 'Affidataria', esecutrice: 'Esecutrice', suba
                         {{ urlPubblico(checklist.cantiere.token_pubblico) }}
                     </a>
                     <button class="btn btn-light btn-sm" @click="copiaLink(checklist.cantiere.token_pubblico)">Copia</button>
+                    <button class="btn btn-light btn-sm" @click="mostraQr = !mostraQr">{{ mostraQr ? 'Nascondi QR' : 'QR code' }}</button>
                     <button class="btn btn-light btn-sm" @click="generaToken" :disabled="generandoToken">Rigenera</button>
                     <button class="btn btn-danger btn-sm" @click="revocaToken">Revoca</button>
                 </div>
+            </div>
+
+            <!-- QR code del link pubblico -->
+            <div v-if="checklist.cantiere.token_pubblico && mostraQr"
+                 style="margin-top:16px; padding-top:16px; border-top:1px solid var(--border); display:flex; flex-direction:column; align-items:center; gap:10px;">
+                <div ref="qrWrap" style="background:#fff; padding:12px; border:1px solid var(--border); border-radius:10px;">
+                    <QrcodeVue :value="urlPubblico(checklist.cantiere.token_pubblico)" :size="180" level="M" />
+                </div>
+                <button class="btn btn-light btn-sm" @click="scaricaQr">Scarica QR (PNG)</button>
             </div>
         </div>
 

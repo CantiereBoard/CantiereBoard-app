@@ -1,7 +1,6 @@
 <script setup>
 import { ref, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
-import StatoDot from '../components/StatoDot.vue';
 
 const route = useRoute();
 const token = route.params.token;
@@ -59,17 +58,6 @@ function downloadUrl(docId) {
                                 {{ statoLabels[checklist.cantiere.stato] ?? checklist.cantiere.stato }}
                             </span>
                         </div>
-                        <div>
-                            <span v-if="checklist.riepilogo.in_regola"
-                                  style="padding:4px 12px; border-radius:999px; font-size:.82rem; font-weight:600; background:#e3f6ea; color:#1aa251;">
-                                Documentazione in regola
-                            </span>
-                            <span v-else
-                                  style="padding:4px 12px; border-radius:999px; font-size:.82rem; font-weight:600; background:#fbe5e3; color:#d6342c;">
-                                {{ checklist.riepilogo.mancanti_obbligatori }} mancanti ·
-                                {{ checklist.riepilogo.scaduti }} scaduti
-                            </span>
-                        </div>
                     </div>
 
                     <!-- Dati cantiere -->
@@ -114,11 +102,10 @@ function downloadUrl(docId) {
                         </span>
                     </h2>
 
-                    <!-- Checklist documenti -->
+                    <!-- Documenti disponibili -->
                     <table v-if="sezione.documenti.length" style="width:100%; border-collapse:collapse; margin-bottom:8px;">
                         <thead>
                             <tr>
-                                <th style="width:28px; padding:8px 10px; text-align:left; font-size:.78rem; text-transform:uppercase; letter-spacing:.04em; color:#6b7785; border-bottom:1px solid #e2e6ec;"></th>
                                 <th style="padding:8px 10px; text-align:left; font-size:.78rem; text-transform:uppercase; letter-spacing:.04em; color:#6b7785; border-bottom:1px solid #e2e6ec;">Documento</th>
                                 <th style="padding:8px 10px; text-align:left; font-size:.78rem; text-transform:uppercase; letter-spacing:.04em; color:#6b7785; border-bottom:1px solid #e2e6ec;">File</th>
                                 <th style="padding:8px 10px; text-align:left; font-size:.78rem; text-transform:uppercase; letter-spacing:.04em; color:#6b7785; border-bottom:1px solid #e2e6ec;">Scadenza</th>
@@ -127,20 +114,15 @@ function downloadUrl(docId) {
                         <tbody>
                             <tr v-for="casella in sezione.documenti" :key="casella.document_type.id"
                                 style="border-bottom:1px solid #f0f2f5;">
-                                <td style="padding:9px 10px;"><StatoDot :stato="casella.stato" /></td>
+                                <td style="padding:9px 10px;">{{ casella.document_type.nome }}</td>
                                 <td style="padding:9px 10px;">
-                                    {{ casella.document_type.nome }}
-                                    <span v-if="casella.document_type.obbligatorio" style="color:#6b7785;"> *</span>
-                                </td>
-                                <td style="padding:9px 10px;">
-                                    <a v-if="casella.documento" :href="downloadUrl(casella.documento.id)"
+                                    <a :href="downloadUrl(casella.documento.id)"
                                        style="color:#1f3a5f; text-decoration:none;" target="_blank">
                                         {{ casella.documento.nome_file }}
                                     </a>
-                                    <span v-else style="color:#9aa3ad;">—</span>
                                 </td>
                                 <td style="padding:9px 10px;">
-                                    <span v-if="casella.documento?.data_scadenza"
+                                    <span v-if="casella.documento.data_scadenza"
                                           :style="casella.documento.scaduto ? 'padding:2px 8px;border-radius:999px;font-size:.76rem;font-weight:600;background:#fcefd9;color:#e8870b;' : ''">
                                         {{ casella.documento.data_scadenza }}
                                     </span>
@@ -149,7 +131,8 @@ function downloadUrl(docId) {
                             </tr>
                         </tbody>
                     </table>
-                    <div v-else style="color:#9aa3ad; font-size:.88rem; margin-bottom:8px;">Nessun tipo di documento definito.</div>
+                    <div v-else-if="!(sezione.allegati && sezione.allegati.length)"
+                         style="color:#9aa3ad; font-size:.88rem; margin-bottom:8px;">Nessun documento disponibile.</div>
 
                     <!-- Allegati liberi -->
                     <div v-if="sezione.allegati && sezione.allegati.length"

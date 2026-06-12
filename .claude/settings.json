@@ -38,7 +38,13 @@
       "Bash(sudo docker network ls)",
       "Bash(sudo docker compose -f /home/fosco/FoscoDocker/gestionale_sicurezza_cantieri/docker-compose.yml exec app php artisan migrate --force)",
       "Bash(sudo docker compose exec app php artisan migrate --force)",
-      "Bash(sudo docker ps --filter \"name=bcse_app\" --format \"{{.Names}}\")"
+      "Bash(sudo docker ps --filter \"name=bcse_app\" --format \"{{.Names}}\")",
+      "Bash(docker compose *)",
+      "Bash(sudo docker compose up -d)",
+      "Bash(sudo docker compose exec -T app php artisan migrate --force)",
+      "Bash(sudo docker compose exec -T node npm install)",
+      "Bash(sudo docker compose exec -T app php artisan tinker --execute=\"echo Schema::hasColumn\\('cantieri','token_pubblico'\\) ? 'COLONNA_OK' : 'COLONNA_MANCANTE';\")",
+      "Bash(sudo docker compose exec -T node sh -c \"ls node_modules/qrcode.vue/package.json && echo QRCODE_OK\")"
     ]
   }
 }

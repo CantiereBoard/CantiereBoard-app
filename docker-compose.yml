@@ -44,8 +44,7 @@ services:
       db:
         condition: service_healthy
     networks:
-      - default
-      - buntcse
+      - bcse
 
   web:
     image: nginx:1.27-alpine
@@ -78,6 +77,6 @@ services:
       - bcse
 
 networks:
-  default: {}
-  buntcse:
-    external: true
+  bcse:
+    driver: bridge
+    name: buntcse

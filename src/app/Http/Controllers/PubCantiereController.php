@@ -14,7 +14,30 @@ class PubCantiereController extends Controller
     public function show(string $token, DocumentChecklistService $service): JsonResponse
     {
         $cantiere = Cantiere::where('token_pubblico', $token)->firstOrFail();
-        return response()->json($service->perCantiere($cantiere));
+
+        return response()->json($this->soloDocumentiDisponibili($service->perCantiere($cantiere)));
+    }
+
+    /**
+     * Rimuove dalla checklist ogni traccia dei documenti mancanti: la pagina
+     * pubblica mostra solo i documenti effettivamente caricati. Non viene
+     * esposto né l'elenco dei tipi mancanti né alcun conteggio.
+     */
+    protected function soloDocumentiDisponibili(array $checklist): array
+    {
+        foreach ($checklist['sezioni'] as &$sezione) {
+            // Tiene solo le caselle con un documento caricato; scarta i tipi vuoti.
+            $sezione['documenti'] = array_values(array_filter(
+                $sezione['documenti'],
+                fn ($casella) => $casella['documento'] !== null
+            ));
+        }
+        unset($sezione);
+
+        // Il riepilogo conteggia anche i mancanti: non deve uscire dal backend.
+        unset($checklist['riepilogo']);
+
+        return $checklist;
     }
 
     public function downloadDocumento(string $token, Document $document): StreamedResponse
