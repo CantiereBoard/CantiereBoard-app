@@ -3,7 +3,7 @@
 Applicazione web per la gestione della documentazione relativa al **coordinamento della
 sicurezza in cantiere** (fase di progettazione ed esecuzione).
 
-Stack: **Laravel 10** (API) + **Vue.js 3** (SPA) + **MariaDB**, il tutto orchestrato con **Docker**.
+Stack: **Laravel 12** (API) + **Vue.js 3** (SPA) + **MariaDB**, il tutto orchestrato con **Docker**.
 
 ## Funzionalità
 
@@ -125,13 +125,50 @@ docker compose exec app php artisan migrate:fresh --seed
 docker compose exec node npm run build
 ```
 
-## Nginx Proxy Manager
+## Deploy in produzione (checklist)
+
+L'avvio descritto sopra è in **modalità sviluppo** (Vite dev server con hot
+reload). Per esporre l'applicazione su un dominio pubblico dietro Nginx Proxy
+Manager esegui, in ordine, i passi seguenti.
+
+### 1. Imposta il `.env` di Laravel su produzione
+
+Le impostazioni dell'applicazione si trovano in **`src/.env`** (NON il `.env`
+alla radice, che serve solo a Docker Compose — vedi [Gestione dati
+sensibili](#gestione-dati-sensibili)). Imposta:
+
+```
+APP_ENV=production
+APP_DEBUG=false                 # evita di esporre gli stack trace ai visitatori
+APP_URL=https://tuodominio.it   # dominio pubblico servito da NPM
+```
+
+Poi svuota la cache di configurazione:
+
+```bash
+docker compose exec app php artisan config:clear
+```
+
+### 2. Compila il frontend e disattiva la modalità sviluppo
+
+In produzione l'app deve usare gli asset **compilati**, non il dev server Vite
+(altrimenti la pagina resta bianca perché punta a `http://localhost:5173`):
+
+```bash
+# ferma il dev server, compila gli asset, rimuovi il flag di hot reload
+docker compose stop node
+docker compose run --rm node npm run build
+docker compose exec web rm -f /var/www/html/public/hot
+```
+
+> Ogni volta che modifichi JS/CSS, ricompila con
+> `docker compose run --rm node npm run build`.
+
+### 3. Collega NPM alla rete Docker condivisa
 
 La rete Docker di BuntCSE si chiama `buntcse` (nome fisso, indipendente dalla
-cartella). La porta `8080` è già legata solo a `127.0.0.1`, quindi non è
+cartella). La porta `8080` è legata solo a `127.0.0.1`, quindi non è
 raggiungibile dall'esterno: tutto il traffico pubblico deve passare da NPM.
-
-### Configurazione NPM — rete Docker condivisa
 
 Aggiungi la rete `buntcse` al `docker-compose.yml` di NPM (di solito
 `~/nginx-proxy-manager/docker-compose.yml`):
@@ -156,27 +193,30 @@ Ricrea il container NPM per applicare la rete:
 docker compose up -d
 ```
 
+### 4. Crea il Proxy Host in NPM
+
 Poi in NPM crea un **Proxy Host**:
 
 | Campo | Valore |
 |-------|--------|
 | Domain Names | `tuodominio.it` |
+| Scheme | `http` |
 | Forward Hostname / IP | `bcse_web` |
 | Forward Port | `80` |
 | Websocket Support | ✓ |
 
-### SSL
+> Se ottieni un **502 Bad Gateway**, NPM non riesce a raggiungere `bcse_web`:
+> verifica di aver collegato il container NPM alla rete `buntcse` (passo 3) e
+> ricreato il container.
+
+### 5. SSL
 
 Nella stessa schermata: **SSL → Request a new SSL Certificate → Force SSL**
 (Let's Encrypt, gratuito).
 
-### Variabile APP_URL
-
-Prima del deploy in produzione imposta in `.env`:
-
-```
-APP_URL=https://tuodominio.it
-```
+> L'app riconosce l'HTTPS terminato da NPM grazie a `trustProxies` configurato
+> in [`src/bootstrap/app.php`](src/bootstrap/app.php): senza di esso gli asset
+> verrebbero generati in `http://` e bloccati dal browser come *mixed content*.
 
 ---
 

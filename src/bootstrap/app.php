@@ -12,6 +12,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        // Dietro Nginx Proxy Manager: fidati degli header X-Forwarded-* del proxy
+        // così Laravel rileva HTTPS e genera URL/asset con lo schema corretto.
+        $middleware->trustProxies(at: '*');
+
         // Abilita l'autenticazione SPA stateful di Sanctum sul gruppo api.
         $middleware->statefulApi();
 
