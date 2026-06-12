@@ -6,6 +6,9 @@ src/.env
 src/.env.*
 !src/.env.example
 
+# ===== Dati persistenti (DB + documenti caricati) =====
+/data/
+
 # ===== Dipendenze =====
 /src/vendor/
 /src/node_modules/

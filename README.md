@@ -86,6 +86,17 @@ Stack: **Laravel 10** (API) + **Vue.js 3** (SPA) + **MariaDB**, il tutto orchest
 - Anche il `.env` di Laravel (`src/.env`, contenente `APP_KEY` e credenziali DB) è ignorato da git.
 - In repository viene versionato solo `.env.example` come riferimento.
 
+## Persistenza dei dati
+
+Tutti i dati persistenti risiedono nella cartella **`data/`** del progetto, **esclusa da git**:
+
+| Percorso | Contenuto |
+|----------|-----------|
+| `data/db/` | Dati del database MariaDB (bind mount su `/var/lib/mysql`) |
+| `data/documenti/` | File dei documenti/allegati caricati |
+
+Per un backup completo è sufficiente copiare la cartella `data/` (a stack fermo, `docker compose down`).
+
 ## Comandi utili
 
 ```bash

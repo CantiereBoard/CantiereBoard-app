@@ -18,7 +18,18 @@
       "Bash(sudo -n docker compose exec -T app sh -c \"php artisan migrate --force 2>&1 | tail -5\")",
       "Bash(sudo -n docker compose exec -T app php artisan tinker '--execute= *)",
       "Bash(git rm *)",
-      "Bash(curl -s \"http://localhost:5173/resources/js/views/CantiereDetail.vue\")"
+      "Bash(curl -s \"http://localhost:5173/resources/js/views/CantiereDetail.vue\")",
+      "Bash(sudo -n docker volume inspect gestionale_sicurezza_cantieri_db_data --format '{{ .Mountpoint }}')",
+      "Bash(sudo -n docker compose down)",
+      "Bash(sudo -n cp -a /var/lib/docker/volumes/gestionale_sicurezza_cantieri_db_data/_data/. data/db/)",
+      "Bash(sudo -n ls data/db)",
+      "Bash(echo \"db files: $\\(sudo -n ls data/db)",
+      "Bash(sudo -n docker volume ls)",
+      "Bash(sudo -n docker run --rm -v gestionale_sicurezza_cantieri_db_data:/from -v __CMDSUB_OUTPUT__/data/db:/to alpine sh -c 'cp -a /from/. /to/ && echo \"copiati:\" && ls /to | wc -l')",
+      "Bash(sudo -n docker run --rm -v \"$\\(pwd\\)/data/db\":/d alpine sh -c 'ls /d | head; echo \"tot: $\\(ls /d | wc -l\\)\"')",
+      "Bash(sudo -n docker compose logs --tail=6 app)",
+      "Bash(sudo -n docker compose config --quiet)",
+      "Bash(git check-ignore *)"
     ]
   }
 }
