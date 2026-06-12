@@ -31,6 +31,7 @@ class Cantiere extends Model
         'data_inizio',
         'data_fine_presunta',
         'stato',
+        'token_pubblico',
     ];
 
     protected $casts = [

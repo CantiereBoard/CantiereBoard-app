@@ -11,6 +11,7 @@ use App\Services\DocumentChecklistService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class CantiereController extends Controller
 {
@@ -136,6 +137,20 @@ class CantiereController extends Controller
         $cantiere->artigiani()->detach($artigiano->id);
 
         return response()->json(['message' => 'Artigiano rimosso dal cantiere.']);
+    }
+
+    public function generaToken(Request $request, Cantiere $cantiere): JsonResponse
+    {
+        $this->ensureVisible($cantiere, $request);
+        $cantiere->update(['token_pubblico' => Str::uuid()]);
+        return response()->json(['token_pubblico' => $cantiere->token_pubblico]);
+    }
+
+    public function revocaToken(Request $request, Cantiere $cantiere): JsonResponse
+    {
+        $this->ensureVisible($cantiere, $request);
+        $cantiere->update(['token_pubblico' => null]);
+        return response()->json(null, 204);
     }
 
     public function attachUtente(Request $request, Cantiere $cantiere): JsonResponse

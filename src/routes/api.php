@@ -7,8 +7,13 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\DocumentTypeController;
 use App\Http\Controllers\ImpresaController;
+use App\Http\Controllers\PubCantiereController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
+
+// --- Pagine pubbliche (nessuna autenticazione richiesta) ---
+Route::get('/pub/cantieri/{token}', [PubCantiereController::class, 'show']);
+Route::get('/pub/cantieri/{token}/documenti/{document}', [PubCantiereController::class, 'downloadDocumento']);
 
 // --- Autenticazione ---
 Route::post('/login', [AuthController::class, 'login']);
@@ -51,6 +56,8 @@ Route::middleware('auth:sanctum')->group(function () {
     // Cantieri
     Route::apiResource('cantieri', CantiereController::class)->parameters(['cantieri' => 'cantiere']);
     Route::get('cantieri/{cantiere}/checklist', [CantiereController::class, 'checklist']);
+    Route::post('cantieri/{cantiere}/token-pubblico', [CantiereController::class, 'generaToken']);
+    Route::delete('cantieri/{cantiere}/token-pubblico', [CantiereController::class, 'revocaToken']);
     Route::post('cantieri/{cantiere}/imprese', [CantiereController::class, 'attachImpresa']);
     Route::delete('cantieri/{cantiere}/imprese/{impresa}', [CantiereController::class, 'detachImpresa']);
     Route::post('cantieri/{cantiere}/artigiani', [CantiereController::class, 'attachArtigiano']);

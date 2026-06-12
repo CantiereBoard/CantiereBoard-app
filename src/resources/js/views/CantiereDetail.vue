@@ -5,6 +5,31 @@ import StatoDot from '../components/StatoDot.vue';
 import ShareModal from '../components/ShareModal.vue';
 
 const condividi = ref(false);
+const generandoToken = ref(false);
+
+function urlPubblico(token) {
+    return `${window.location.origin}/pub/${token}`;
+}
+
+async function generaToken() {
+    generandoToken.value = true;
+    try {
+        const res = await api.post(`/cantieri/${props.id}/token-pubblico`);
+        checklist.value.cantiere.token_pubblico = res.data.token_pubblico;
+    } finally {
+        generandoToken.value = false;
+    }
+}
+
+async function revocaToken() {
+    if (!confirm('Revocare il link pubblico? Chi ha il vecchio link non potrà più accedere.')) return;
+    await api.delete(`/cantieri/${props.id}/token-pubblico`);
+    checklist.value.cantiere.token_pubblico = null;
+}
+
+async function copiaLink(token) {
+    await navigator.clipboard.writeText(urlPubblico(token));
+}
 
 const props = defineProps({ id: { type: [String, Number], required: true } });
 
@@ -170,6 +195,30 @@ const ruoloLabels = { affidataria: 'Affidataria', esecutrice: 'Esecutrice', suba
                     {{ checklist.riepilogo.mancanti_obbligatori }} mancanti · {{ checklist.riepilogo.scaduti }} scaduti
                 </span>
                 <button class="btn btn-light btn-sm" @click="condividi = true">Condividi cantiere</button>
+            </div>
+        </div>
+
+        <!-- Gestione link pubblico -->
+        <div class="card" style="margin-bottom:20px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+                <div>
+                    <strong style="font-size:.95rem;">Link pubblico</strong>
+                    <p class="muted" style="margin:2px 0 0;">Chiunque abbia il link può visualizzare il cantiere e scaricare i documenti.</p>
+                </div>
+                <div v-if="!checklist.cantiere.token_pubblico">
+                    <button class="btn btn-light btn-sm" @click="generaToken" :disabled="generandoToken">
+                        {{ generandoToken ? 'Generazione…' : 'Genera link pubblico' }}
+                    </button>
+                </div>
+                <div v-else style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <a :href="urlPubblico(checklist.cantiere.token_pubblico)" target="_blank"
+                       class="muted" style="font-size:.82rem; word-break:break-all;">
+                        {{ urlPubblico(checklist.cantiere.token_pubblico) }}
+                    </a>
+                    <button class="btn btn-light btn-sm" @click="copiaLink(checklist.cantiere.token_pubblico)">Copia</button>
+                    <button class="btn btn-light btn-sm" @click="generaToken" :disabled="generandoToken">Rigenera</button>
+                    <button class="btn btn-danger btn-sm" @click="revocaToken">Revoca</button>
+                </div>
             </div>
         </div>
 

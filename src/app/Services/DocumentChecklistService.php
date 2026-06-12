@@ -85,9 +85,17 @@ class DocumentChecklistService
 
         return [
             'cantiere' => [
-                'id' => $cantiere->id,
-                'nome' => $cantiere->nome,
-                'stato' => $cantiere->stato,
+                'id'                => $cantiere->id,
+                'nome'              => $cantiere->nome,
+                'codice'            => $cantiere->codice,
+                'indirizzo'         => $cantiere->indirizzo,
+                'comune'            => $cantiere->comune,
+                'committente'       => $cantiere->committente,
+                'descrizione'       => $cantiere->descrizione,
+                'data_inizio'       => $cantiere->data_inizio?->toDateString(),
+                'data_fine_presunta'=> $cantiere->data_fine_presunta?->toDateString(),
+                'stato'             => $cantiere->stato,
+                'token_pubblico'    => $cantiere->token_pubblico,
             ],
             'sezioni' => $sezioni,
             'riepilogo' => $this->riepilogoDaSezioni($sezioni),

@@ -1,12 +1,14 @@
 <script setup>
 import { computed } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRouter, useRoute } from 'vue-router';
 import { useAuthStore } from './stores/auth';
 
 const auth = useAuthStore();
 const router = useRouter();
+const route = useRoute();
 
 const loggedIn = computed(() => auth.isAuthenticated);
+const showLayout = computed(() => loggedIn.value && !route.meta.public);
 const isAdmin = computed(() => auth.isAdmin);
 
 async function logout() {
@@ -16,7 +18,7 @@ async function logout() {
 </script>
 
 <template>
-    <div v-if="loggedIn" class="layout">
+    <div v-if="showLayout" class="layout">
         <aside class="sidebar">
             <div class="brand">
                 <span class="brand-icon">🦺</span>

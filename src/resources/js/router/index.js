@@ -9,9 +9,11 @@ import ImpreseList from '../views/ImpreseList.vue';
 import ArtigianiList from '../views/ArtigianiList.vue';
 import DocumentTypes from '../views/DocumentTypes.vue';
 import Users from '../views/Users.vue';
+import PubCantiere from '../views/PubCantiere.vue';
 
 const routes = [
     { path: '/login', name: 'login', component: Login, meta: { public: true } },
+    { path: '/pub/:token', name: 'pub-cantiere', component: PubCantiere, meta: { public: true } },
     { path: '/', name: 'dashboard', component: Dashboard },
     { path: '/cantieri', name: 'cantieri', component: CantieriList },
     { path: '/cantieri/:id', name: 'cantiere', component: CantiereDetail, props: true },

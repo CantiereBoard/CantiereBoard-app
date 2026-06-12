@@ -35,7 +35,10 @@
       "Bash(gh repo *)",
       "Bash(git remote *)",
       "Bash(git push *)",
-      "Bash(sudo docker network ls)"
+      "Bash(sudo docker network ls)",
+      "Bash(sudo docker compose -f /home/fosco/FoscoDocker/gestionale_sicurezza_cantieri/docker-compose.yml exec app php artisan migrate --force)",
+      "Bash(sudo docker compose exec app php artisan migrate --force)",
+      "Bash(sudo docker ps --filter \"name=bcse_app\" --format \"{{.Names}}\")"
     ]
   }
 }
