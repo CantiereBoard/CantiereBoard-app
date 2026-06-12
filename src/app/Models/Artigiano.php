@@ -12,6 +12,9 @@ class Artigiano extends Model
 {
     use HasFactory, BelongsToUsers;
 
+    /** Capacità assegnabili agli utenti con cui l'artigiano è condiviso. */
+    public const CAPABILITIES = ['condividi'];
+
     protected $table = 'artigiani';
 
     protected $fillable = [

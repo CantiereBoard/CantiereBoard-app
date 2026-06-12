@@ -2,13 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ManagesEntitySharing;
 use App\Models\Artigiano;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
 class ArtigianoController extends Controller
 {
+    use ManagesEntitySharing;
+
     public function index(Request $request): JsonResponse
     {
         $query = Artigiano::visibiliA($request->user())->orderBy('cognome')->orderBy('nome');
@@ -27,7 +31,10 @@ class ArtigianoController extends Controller
     public function store(Request $request): JsonResponse
     {
         $artigiano = Artigiano::create($this->validateData($request));
-        $artigiano->utenti()->attach($request->user()->id);
+        $artigiano->utenti()->attach($request->user()->id, [
+            'role' => 'owner',
+            'capabilities' => Artigiano::CAPABILITIES,
+        ]);
 
         return response()->json($artigiano, 201);
     }
@@ -52,21 +59,17 @@ class ArtigianoController extends Controller
 
     public function attachUtente(Request $request, Artigiano $artigiano): JsonResponse
     {
-        $this->ensureVisible($artigiano, $request);
-
-        $data = $request->validate(['user_id' => ['required', 'exists:users,id']]);
-        $artigiano->utenti()->syncWithoutDetaching([$data['user_id']]);
-
-        return response()->json(['message' => 'Artigiano condiviso con l\'utente.']);
+        return $this->attachUtenteTo($artigiano, $request);
     }
 
-    public function detachUtente(Request $request, Artigiano $artigiano, \App\Models\User $user): JsonResponse
+    public function updateUtente(Request $request, Artigiano $artigiano, User $user): JsonResponse
     {
-        $this->ensureVisible($artigiano, $request);
+        return $this->updateUtenteOf($artigiano, $user, $request);
+    }
 
-        $artigiano->utenti()->detach($user->id);
-
-        return response()->json(['message' => 'Accesso all\'artigiano revocato.']);
+    public function detachUtente(Request $request, Artigiano $artigiano, User $user): JsonResponse
+    {
+        return $this->detachUtenteFrom($artigiano, $user, $request);
     }
 
     public function destroy(Request $request, Artigiano $artigiano): JsonResponse

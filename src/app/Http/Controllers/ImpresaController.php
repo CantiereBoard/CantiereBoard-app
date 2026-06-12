@@ -2,13 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ManagesEntitySharing;
 use App\Models\Impresa;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
 class ImpresaController extends Controller
 {
+    use ManagesEntitySharing;
+
     public function index(Request $request): JsonResponse
     {
         $query = Impresa::visibiliA($request->user())->orderBy('ragione_sociale');
@@ -26,7 +30,10 @@ class ImpresaController extends Controller
     public function store(Request $request): JsonResponse
     {
         $impresa = Impresa::create($this->validateData($request));
-        $impresa->utenti()->attach($request->user()->id);
+        $impresa->utenti()->attach($request->user()->id, [
+            'role' => 'owner',
+            'capabilities' => Impresa::CAPABILITIES,
+        ]);
 
         return response()->json($impresa, 201);
     }
@@ -51,21 +58,17 @@ class ImpresaController extends Controller
 
     public function attachUtente(Request $request, Impresa $impresa): JsonResponse
     {
-        $this->ensureVisible($impresa, $request);
-
-        $data = $request->validate(['user_id' => ['required', 'exists:users,id']]);
-        $impresa->utenti()->syncWithoutDetaching([$data['user_id']]);
-
-        return response()->json(['message' => 'Impresa condivisa con l\'utente.']);
+        return $this->attachUtenteTo($impresa, $request);
     }
 
-    public function detachUtente(Request $request, Impresa $impresa, \App\Models\User $user): JsonResponse
+    public function updateUtente(Request $request, Impresa $impresa, User $user): JsonResponse
     {
-        $this->ensureVisible($impresa, $request);
+        return $this->updateUtenteOf($impresa, $user, $request);
+    }
 
-        $impresa->utenti()->detach($user->id);
-
-        return response()->json(['message' => 'Accesso all\'impresa revocato.']);
+    public function detachUtente(Request $request, Impresa $impresa, User $user): JsonResponse
+    {
+        return $this->detachUtenteFrom($impresa, $user, $request);
     }
 
     public function destroy(Request $request, Impresa $impresa): JsonResponse

@@ -107,7 +107,7 @@ async function elimina(a) {
             </form>
         </div>
 
-        <ShareModal v-if="condividi" resource="artigiani" :id="condividi.id"
+        <ShareModal v-if="condividi" resource="artigiani" :id="condividi.id" with-capabilities
                     :title="`${condividi.cognome} ${condividi.nome}`" @close="condividi = null" />
     </div>
 </template>

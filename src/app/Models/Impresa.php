@@ -12,6 +12,9 @@ class Impresa extends Model
 {
     use HasFactory, BelongsToUsers;
 
+    /** Capacità assegnabili agli utenti con cui l'impresa è condivisa. */
+    public const CAPABILITIES = ['condividi'];
+
     protected $table = 'imprese';
 
     protected $fillable = [

@@ -16,7 +16,8 @@
       "Bash(sudo -n docker compose up -d)",
       "Bash(sudo -n docker compose logs --tail=20 app)",
       "Bash(sudo -n docker compose exec -T app sh -c \"php artisan migrate --force 2>&1 | tail -5\")",
-      "Bash(sudo -n docker compose exec -T app php artisan tinker '--execute= *)"
+      "Bash(sudo -n docker compose exec -T app php artisan tinker '--execute= *)",
+      "Bash(git rm *)"
     ]
   }
 }

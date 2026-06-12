@@ -34,8 +34,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('cantieri/{cantiere}/utenti/{user}', [CantiereController::class, 'updateUtente']);
     Route::delete('cantieri/{cantiere}/utenti/{user}', [CantiereController::class, 'detachUtente']);
     Route::post('imprese/{impresa}/utenti', [ImpresaController::class, 'attachUtente']);
+    Route::put('imprese/{impresa}/utenti/{user}', [ImpresaController::class, 'updateUtente']);
     Route::delete('imprese/{impresa}/utenti/{user}', [ImpresaController::class, 'detachUtente']);
     Route::post('artigiani/{artigiano}/utenti', [ArtigianoController::class, 'attachUtente']);
+    Route::put('artigiani/{artigiano}/utenti/{user}', [ArtigianoController::class, 'updateUtente']);
     Route::delete('artigiani/{artigiano}/utenti/{user}', [ArtigianoController::class, 'detachUtente']);
 
     // Anagrafiche condivise

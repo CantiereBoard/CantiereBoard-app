@@ -14,9 +14,9 @@ const emit = defineEmits(['close']);
 
 const auth = useAuthStore();
 
-// Capacità disponibili per i cantieri (estensibile in futuro).
+// Capacità assegnabili (estensibile in futuro).
 const CAPS = [
-    { key: 'condividi', label: 'Può condividere il cantiere con altri utenti' },
+    { key: 'condividi', label: 'Può condividere con altri utenti' },
 ];
 
 const tuttiUtenti = ref([]);
@@ -130,7 +130,7 @@ async function rimuovi(userId) {
                         <div class="muted" style="font-size:.8rem;">Lascia deselezionato per condividere con restrizioni.</div>
                     </div>
                 </template>
-                <p v-else class="muted">Non hai il permesso di condividere questo cantiere.</p>
+                <p v-else class="muted">Non hai il permesso di condividere questa risorsa.</p>
             </template>
 
             <div class="modal-actions">

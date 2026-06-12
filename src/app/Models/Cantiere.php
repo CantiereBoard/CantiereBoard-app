@@ -67,49 +67,4 @@ class Cantiere extends Model
         return $this->hasMany(Document::class, 'cantiere_id');
     }
 
-    /**
-     * Utenti con accesso al cantiere, con ruolo e capabilities sul pivot.
-     * (Override della relazione del trait per aggiungere i campi del pivot.)
-     */
-    public function utenti(): BelongsToMany
-    {
-        return $this->belongsToMany(User::class)
-            ->using(CantiereUser::class)
-            ->withPivot('role', 'capabilities')
-            ->withTimestamps();
-    }
-
-    /** Ruolo dell'utente sul cantiere ('owner' | 'member') o null se non associato. */
-    public function ruoloDi(User $user): ?string
-    {
-        return $this->utenti()->where('users.id', $user->id)->first()?->pivot?->role;
-    }
-
-    public function isOwner(User $user): bool
-    {
-        return $this->ruoloDi($user) === 'owner';
-    }
-
-    /**
-     * Verifica se l'utente può eseguire una capability sul cantiere.
-     * Admin globale e owner possono tutto.
-     */
-    public function userCan(User $user, string $capability): bool
-    {
-        if ($user->is_admin) {
-            return true;
-        }
-
-        $pivot = optional($this->utenti()->where('users.id', $user->id)->first())->pivot;
-
-        if (! $pivot) {
-            return false;
-        }
-
-        if ($pivot->role === 'owner') {
-            return true;
-        }
-
-        return in_array($capability, $pivot->capabilities ?? [], true);
-    }
 }
