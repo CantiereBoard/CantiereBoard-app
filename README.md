@@ -125,6 +125,67 @@ docker compose exec app php artisan migrate:fresh --seed
 docker compose exec node npm run build
 ```
 
+## Nginx Proxy Manager
+
+Ci sono due modi per esporre BuntCSE tramite NPM.
+
+### Metodo 1 — rete Docker condivisa (consigliato)
+
+NPM e BuntCSE comunicano direttamente senza passare dalla porta host.
+
+1. Aggiungi la rete `buntcse` al `docker-compose.yml` di NPM:
+
+```yaml
+services:
+  app:
+    # ... configurazione NPM esistente ...
+    networks:
+      - npm_default   # rete interna di NPM
+      - buntcse       # rete di BuntCSE
+
+networks:
+  npm_default:        # nome della tua rete NPM esistente
+  buntcse:
+    external: true    # già creata da BuntCSE
+```
+
+2. In NPM crea un **Proxy Host**:
+
+| Campo | Valore |
+|-------|--------|
+| Domain Names | `tuodominio.it` |
+| Forward Hostname / IP | `gsc_web` |
+| Forward Port | `80` |
+| Websocket Support | ✓ (solo se usi dev server con HMR) |
+
+### Metodo 2 — porta host (più semplice)
+
+Se non vuoi modificare il compose di NPM, punta direttamente alla porta esposta:
+
+| Campo | Valore |
+|-------|--------|
+| Domain Names | `tuodominio.it` |
+| Forward Hostname / IP | `IP_del_server` o `172.17.0.1` |
+| Forward Port | `8080` |
+
+> `172.17.0.1` è il gateway del bridge Docker default; funziona quando NPM
+> è sullo stesso host ma su una rete Docker diversa.
+
+### SSL
+
+In entrambi i casi abilita **SSL → Request a new SSL Certificate → Force SSL**
+direttamente dall'interfaccia NPM (Let's Encrypt).
+
+### Variabile APP_URL
+
+Prima del deploy in produzione imposta in `.env`:
+
+```
+APP_URL=https://tuodominio.it
+```
+
+---
+
 ## Licenza
 
 Distribuito sotto [PolyForm Noncommercial License 1.0.0](LICENSE).

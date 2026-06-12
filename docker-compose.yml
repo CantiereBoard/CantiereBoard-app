@@ -77,3 +77,4 @@ services:
 networks:
   gsc:
     driver: bridge
+    name: buntcse
