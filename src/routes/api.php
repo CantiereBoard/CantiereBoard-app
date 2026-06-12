@@ -31,6 +31,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Condivisione entità con altri utenti
     Route::post('cantieri/{cantiere}/utenti', [CantiereController::class, 'attachUtente']);
+    Route::put('cantieri/{cantiere}/utenti/{user}', [CantiereController::class, 'updateUtente']);
     Route::delete('cantieri/{cantiere}/utenti/{user}', [CantiereController::class, 'detachUtente']);
     Route::post('imprese/{impresa}/utenti', [ImpresaController::class, 'attachUtente']);
     Route::delete('imprese/{impresa}/utenti/{user}', [ImpresaController::class, 'detachUtente']);

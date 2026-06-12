@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Artigiano;
 use App\Models\Cantiere;
 use App\Models\Impresa;
+use App\Models\User;
 use App\Services\DocumentChecklistService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,8 +28,11 @@ class CantiereController extends Controller
         $data = $this->validateData($request);
 
         $cantiere = Cantiere::create($data);
-        // Il creatore diventa il primo utente con accesso al cantiere.
-        $cantiere->utenti()->attach($request->user()->id);
+        // Il creatore è il proprietario, con tutte le capacità.
+        $cantiere->utenti()->attach($request->user()->id, [
+            'role' => 'owner',
+            'capabilities' => Cantiere::CAPABILITIES,
+        ]);
 
         return response()->json($cantiere, 201);
     }
@@ -132,25 +136,89 @@ class CantiereController extends Controller
     }
 
     /**
-     * Condivide il cantiere con un altro utente.
+     * Condivide il cantiere con un altro utente, assegnandone le capabilities.
+     * Può condividere chi possiede la capability "condividi" (owner o membro abilitato).
      */
     public function attachUtente(Request $request, Cantiere $cantiere): JsonResponse
     {
         $this->ensureVisible($cantiere, $request);
+        abort_unless($cantiere->userCan($request->user(), 'condividi'), 403, 'Non puoi condividere questo cantiere.');
 
-        $data = $request->validate(['user_id' => ['required', 'exists:users,id']]);
-        $cantiere->utenti()->syncWithoutDetaching([$data['user_id']]);
+        $data = $request->validate([
+            'user_id' => ['required', 'exists:users,id'],
+            'capabilities' => ['array'],
+            'capabilities.*' => ['in:'.implode(',', Cantiere::CAPABILITIES)],
+        ]);
+
+        if ($cantiere->isOwner(User::findOrFail($data['user_id']))) {
+            return response()->json(['message' => 'Questo utente è il proprietario del cantiere.'], 422);
+        }
+
+        $cantiere->utenti()->syncWithoutDetaching([
+            $data['user_id'] => [
+                'role' => 'member',
+                'capabilities' => $this->capabilitiesConcedibili($request->user(), $cantiere, $data['capabilities'] ?? []),
+            ],
+        ]);
 
         return response()->json(['message' => 'Cantiere condiviso con l\'utente.']);
     }
 
-    public function detachUtente(Request $request, Cantiere $cantiere, \App\Models\User $user): JsonResponse
+    /**
+     * Modifica le capabilities di un membro. Riservato al proprietario (o admin).
+     */
+    public function updateUtente(Request $request, Cantiere $cantiere, User $user): JsonResponse
     {
         $this->ensureVisible($cantiere, $request);
+        abort_unless($cantiere->isOwner($request->user()) || $request->user()->is_admin, 403, 'Solo il proprietario può modificare i permessi.');
+
+        if ($cantiere->isOwner($user)) {
+            return response()->json(['message' => 'Non puoi modificare i permessi del proprietario.'], 422);
+        }
+
+        $data = $request->validate([
+            'capabilities' => ['array'],
+            'capabilities.*' => ['in:'.implode(',', Cantiere::CAPABILITIES)],
+        ]);
+
+        $cantiere->utenti()->updateExistingPivot($user->id, [
+            'capabilities' => $data['capabilities'] ?? [],
+        ]);
+
+        return response()->json(['message' => 'Permessi aggiornati.']);
+    }
+
+    public function detachUtente(Request $request, Cantiere $cantiere, User $user): JsonResponse
+    {
+        $this->ensureVisible($cantiere, $request);
+
+        // Il proprietario non può essere rimosso.
+        if ($cantiere->isOwner($user)) {
+            return response()->json(['message' => 'Il proprietario non può essere rimosso dal cantiere.'], 422);
+        }
+
+        // Può revocare l'accesso: il proprietario/admin (chiunque), oppure l'utente su se stesso.
+        $isOwnerOrAdmin = $cantiere->isOwner($request->user()) || $request->user()->is_admin;
+        abort_unless($isOwnerOrAdmin || $request->user()->id === $user->id, 403, 'Operazione non consentita.');
 
         $cantiere->utenti()->detach($user->id);
 
         return response()->json(['message' => 'Accesso al cantiere revocato.']);
+    }
+
+    /**
+     * Un utente non-owner può concedere solo capabilities che possiede a sua volta;
+     * owner e admin possono concedere qualsiasi capability.
+     */
+    protected function capabilitiesConcedibili(User $requester, Cantiere $cantiere, array $richieste): array
+    {
+        $richieste = array_values(array_unique($richieste));
+
+        if ($cantiere->isOwner($requester) || $requester->is_admin) {
+            return $richieste;
+        }
+
+        return array_values(array_filter($richieste, fn ($cap) => $cantiere->userCan($requester, $cap)));
     }
 
     /**

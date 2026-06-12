@@ -244,7 +244,7 @@ const ruoloLabels = { affidataria: 'Affidataria', esecutrice: 'Esecutrice', suba
             </form>
         </div>
 
-        <ShareModal v-if="condividi" resource="cantieri" :id="id"
+        <ShareModal v-if="condividi" resource="cantieri" :id="id" with-capabilities
                     :title="checklist.cantiere.nome" @close="condividi = false" />
     </div>
 </template>
