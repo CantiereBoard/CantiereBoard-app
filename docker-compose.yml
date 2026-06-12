@@ -51,7 +51,9 @@ services:
     container_name: bcse_web
     restart: unless-stopped
     ports:
-      - "${APP_PORT:-8080}:80"
+      # In produzione con NPM: commenta questa riga (NPM raggiunge bcse_web:80 via rete buntcse).
+      # In sviluppo locale: lascia la porta per accedere direttamente su http://localhost:8080.
+      - "127.0.0.1:${APP_PORT:-8080}:80"
     volumes:
       - ./src:/var/www/html
       - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro

@@ -127,54 +127,48 @@ docker compose exec node npm run build
 
 ## Nginx Proxy Manager
 
-Ci sono due modi per esporre BuntCSE tramite NPM.
+La rete Docker di BuntCSE si chiama `buntcse` (nome fisso, indipendente dalla
+cartella). La porta `8080` è già legata solo a `127.0.0.1`, quindi non è
+raggiungibile dall'esterno: tutto il traffico pubblico deve passare da NPM.
 
-### Metodo 1 — rete Docker condivisa (consigliato)
+### Configurazione NPM — rete Docker condivisa
 
-NPM e BuntCSE comunicano direttamente senza passare dalla porta host.
-
-1. Aggiungi la rete `buntcse` al `docker-compose.yml` di NPM:
+Aggiungi la rete `buntcse` al `docker-compose.yml` di NPM (di solito
+`~/nginx-proxy-manager/docker-compose.yml`):
 
 ```yaml
 services:
   app:
-    # ... configurazione NPM esistente ...
+    # ... resto della configurazione NPM invariato ...
     networks:
-      - npm_default   # rete interna di NPM
-      - buntcse       # rete di BuntCSE
+      - default
+      - buntcse
 
 networks:
-  npm_default:        # nome della tua rete NPM esistente
+  default: {}
   buntcse:
-    external: true    # già creata da BuntCSE
+    external: true   # creata da BuntCSE al primo avvio
 ```
 
-2. In NPM crea un **Proxy Host**:
+Ricrea il container NPM per applicare la rete:
+
+```bash
+docker compose up -d
+```
+
+Poi in NPM crea un **Proxy Host**:
 
 | Campo | Valore |
 |-------|--------|
 | Domain Names | `tuodominio.it` |
 | Forward Hostname / IP | `bcse_web` |
 | Forward Port | `80` |
-| Websocket Support | ✓ (solo se usi dev server con HMR) |
-
-### Metodo 2 — porta host (più semplice)
-
-Se non vuoi modificare il compose di NPM, punta direttamente alla porta esposta:
-
-| Campo | Valore |
-|-------|--------|
-| Domain Names | `tuodominio.it` |
-| Forward Hostname / IP | `IP_del_server` o `172.17.0.1` |
-| Forward Port | `8080` |
-
-> `172.17.0.1` è il gateway del bridge Docker default; funziona quando NPM
-> è sullo stesso host ma su una rete Docker diversa.
+| Websocket Support | ✓ |
 
 ### SSL
 
-In entrambi i casi abilita **SSL → Request a new SSL Certificate → Force SSL**
-direttamente dall'interfaccia NPM (Let's Encrypt).
+Nella stessa schermata: **SSL → Request a new SSL Certificate → Force SSL**
+(Let's Encrypt, gratuito).
 
 ### Variabile APP_URL
 
