@@ -2,6 +2,9 @@
 import { ref, onMounted } from 'vue';
 import api from '../lib/api';
 import StatoDot from '../components/StatoDot.vue';
+import ShareModal from '../components/ShareModal.vue';
+
+const condividi = ref(false);
 
 const props = defineProps({ id: { type: [String, Number], required: true } });
 
@@ -123,11 +126,12 @@ const ruoloLabels = { affidataria: 'Affidataria', esecutrice: 'Esecutrice', suba
                     Stato cantiere: <span class="pill">{{ checklist.cantiere.stato }}</span>
                 </p>
             </div>
-            <div>
+            <div style="display:flex; align-items:center; gap:10px;">
                 <span v-if="checklist.riepilogo.in_regola" class="badge badge-verde">Documentazione in regola</span>
                 <span v-else class="badge badge-rosso">
                     {{ checklist.riepilogo.mancanti_obbligatori }} mancanti · {{ checklist.riepilogo.scaduti }} scaduti
                 </span>
+                <button class="btn btn-light btn-sm" @click="condividi = true">Condividi cantiere</button>
             </div>
         </div>
 
@@ -239,5 +243,8 @@ const ruoloLabels = { affidataria: 'Affidataria', esecutrice: 'Esecutrice', suba
                 </div>
             </form>
         </div>
+
+        <ShareModal v-if="condividi" resource="cantieri" :id="id"
+                    :title="checklist.cantiere.nome" @close="condividi = false" />
     </div>
 </template>

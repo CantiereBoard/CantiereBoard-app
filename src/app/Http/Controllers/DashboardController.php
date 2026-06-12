@@ -6,12 +6,13 @@ use App\Models\Cantiere;
 use App\Models\Document;
 use App\Services\DocumentChecklistService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
-    public function index(DocumentChecklistService $service): JsonResponse
+    public function index(Request $request, DocumentChecklistService $service): JsonResponse
     {
-        $cantieri = Cantiere::orderBy('nome')->get();
+        $cantieri = Cantiere::visibiliA($request->user())->orderBy('nome')->get();
 
         $riepiloghi = [];
         $notifiche = [];

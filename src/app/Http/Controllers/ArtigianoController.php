@@ -11,7 +11,7 @@ class ArtigianoController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = Artigiano::query()->orderBy('cognome')->orderBy('nome');
+        $query = Artigiano::visibiliA($request->user())->orderBy('cognome')->orderBy('nome');
 
         if ($search = $request->query('q')) {
             $query->where(function ($q) use ($search) {
@@ -27,26 +27,52 @@ class ArtigianoController extends Controller
     public function store(Request $request): JsonResponse
     {
         $artigiano = Artigiano::create($this->validateData($request));
+        $artigiano->utenti()->attach($request->user()->id);
 
         return response()->json($artigiano, 201);
     }
 
-    public function show(Artigiano $artigiano): JsonResponse
+    public function show(Request $request, Artigiano $artigiano): JsonResponse
     {
-        $artigiano->load(['documenti.documentType', 'cantieri']);
+        $this->ensureVisible($artigiano, $request);
+
+        $artigiano->load(['documenti.documentType', 'cantieri', 'utenti' => fn ($q) => $q->orderBy('name')]);
 
         return response()->json($artigiano);
     }
 
     public function update(Request $request, Artigiano $artigiano): JsonResponse
     {
+        $this->ensureVisible($artigiano, $request);
+
         $artigiano->update($this->validateData($request));
 
         return response()->json($artigiano);
     }
 
-    public function destroy(Artigiano $artigiano): JsonResponse
+    public function attachUtente(Request $request, Artigiano $artigiano): JsonResponse
     {
+        $this->ensureVisible($artigiano, $request);
+
+        $data = $request->validate(['user_id' => ['required', 'exists:users,id']]);
+        $artigiano->utenti()->syncWithoutDetaching([$data['user_id']]);
+
+        return response()->json(['message' => 'Artigiano condiviso con l\'utente.']);
+    }
+
+    public function detachUtente(Request $request, Artigiano $artigiano, \App\Models\User $user): JsonResponse
+    {
+        $this->ensureVisible($artigiano, $request);
+
+        $artigiano->utenti()->detach($user->id);
+
+        return response()->json(['message' => 'Accesso all\'artigiano revocato.']);
+    }
+
+    public function destroy(Request $request, Artigiano $artigiano): JsonResponse
+    {
+        $this->ensureVisible($artigiano, $request);
+
         // Non eliminabile se associato ad almeno un cantiere.
         if ($artigiano->cantieri()->exists()) {
             return response()->json([
@@ -65,6 +91,11 @@ class ArtigianoController extends Controller
         $artigiano->delete();
 
         return response()->json(null, 204);
+    }
+
+    protected function ensureVisible(Artigiano $artigiano, Request $request): void
+    {
+        abort_unless($artigiano->isVisibleTo($request->user()), 403, 'Artigiano non accessibile.');
     }
 
     protected function validateData(Request $request): array

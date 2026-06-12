@@ -7,6 +7,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\DocumentTypeController;
 use App\Http\Controllers\ImpresaController;
+use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
 // --- Autenticazione ---
@@ -18,6 +19,23 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Dashboard di riepilogo
     Route::get('/dashboard', [DashboardController::class, 'index']);
+
+    // Utenti: elenco accessibile a tutti (serve per la condivisione),
+    // creazione/modifica/eliminazione riservate agli amministratori.
+    Route::get('users', [UserController::class, 'index']);
+    Route::middleware('admin')->group(function () {
+        Route::post('users', [UserController::class, 'store']);
+        Route::put('users/{user}', [UserController::class, 'update']);
+        Route::delete('users/{user}', [UserController::class, 'destroy']);
+    });
+
+    // Condivisione entità con altri utenti
+    Route::post('cantieri/{cantiere}/utenti', [CantiereController::class, 'attachUtente']);
+    Route::delete('cantieri/{cantiere}/utenti/{user}', [CantiereController::class, 'detachUtente']);
+    Route::post('imprese/{impresa}/utenti', [ImpresaController::class, 'attachUtente']);
+    Route::delete('imprese/{impresa}/utenti/{user}', [ImpresaController::class, 'detachUtente']);
+    Route::post('artigiani/{artigiano}/utenti', [ArtigianoController::class, 'attachUtente']);
+    Route::delete('artigiani/{artigiano}/utenti/{user}', [ArtigianoController::class, 'detachUtente']);
 
     // Anagrafiche condivise
     // I nomi dei parametri sono forzati al singolare per combaciare con il

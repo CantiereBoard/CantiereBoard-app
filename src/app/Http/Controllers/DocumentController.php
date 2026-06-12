@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Cantiere;
 use App\Models\Document;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -32,6 +34,13 @@ class DocumentController extends Controller
             ? $entita->id
             : ($data['cantiere_id'] ?? null);
 
+        // L'utente deve poter accedere all'entita' oppure al cantiere di contesto.
+        $user = $request->user();
+        $cantiereVisibile = $cantiereId
+            ? (bool) Cantiere::find($cantiereId)?->isVisibleTo($user)
+            : false;
+        abort_unless($entita->isVisibleTo($user) || $cantiereVisibile, 403, 'Operazione non consentita.');
+
         $file = $request->file('file');
         $path = $file->store('documenti', 'public');
 
@@ -51,15 +60,19 @@ class DocumentController extends Controller
         return response()->json($document->load('documentType'), 201);
     }
 
-    public function download(Document $document): StreamedResponse
+    public function download(Request $request, Document $document): StreamedResponse
     {
+        $this->ensureAccess($document, $request->user());
+
         abort_unless(Storage::disk('public')->exists($document->file_path), 404);
 
         return Storage::disk('public')->download($document->file_path, $document->nome_file);
     }
 
-    public function destroy(Document $document): JsonResponse
+    public function destroy(Request $request, Document $document): JsonResponse
     {
+        $this->ensureAccess($document, $request->user());
+
         if ($document->file_path) {
             Storage::disk('public')->delete($document->file_path);
         }
@@ -67,5 +80,19 @@ class DocumentController extends Controller
         $document->delete();
 
         return response()->json(null, 204);
+    }
+
+    /**
+     * Un documento è accessibile se l'utente può vedere il cantiere di contesto
+     * oppure l'entità (cantiere/impresa/artigiano) a cui è allegato.
+     */
+    protected function ensureAccess(Document $document, User $user): void
+    {
+        if ($document->cantiere_id && Cantiere::find($document->cantiere_id)?->isVisibleTo($user)) {
+            return;
+        }
+
+        $entita = $document->documentable;
+        abort_unless($entita && $entita->isVisibleTo($user), 403, 'Documento non accessibile.');
     }
 }

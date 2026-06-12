@@ -7,6 +7,7 @@ const auth = useAuthStore();
 const router = useRouter();
 
 const loggedIn = computed(() => auth.isAuthenticated);
+const isAdmin = computed(() => auth.isAdmin);
 
 async function logout() {
     await auth.logout();
@@ -27,7 +28,11 @@ async function logout() {
                 <router-link :to="{ name: 'imprese' }">Imprese</router-link>
                 <router-link :to="{ name: 'artigiani' }">Artigiani</router-link>
                 <router-link :to="{ name: 'tipi-documento' }">Tipi documento</router-link>
+                <router-link v-if="isAdmin" :to="{ name: 'utenti' }">Utenti</router-link>
             </nav>
+            <div v-if="auth.user" class="user-box">
+                {{ auth.user.name }}<span v-if="isAdmin" class="pill" style="margin-left:6px;">admin</span>
+            </div>
             <button class="logout" @click="logout">Esci</button>
         </aside>
         <main class="content">

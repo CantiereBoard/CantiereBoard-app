@@ -8,6 +8,7 @@ export const useAuthStore = defineStore('auth', {
     }),
     getters: {
         isAuthenticated: (state) => !!state.token,
+        isAdmin: (state) => !!state.user?.is_admin,
     },
     actions: {
         restore() {
@@ -25,6 +26,18 @@ export const useAuthStore = defineStore('auth', {
         async fetchUser() {
             const { data } = await api.get('/me');
             this.user = data;
+        },
+        // Garantisce che i dati utente (incluso is_admin) siano caricati.
+        async ensureUser() {
+            if (this.token && !this.user) {
+                try {
+                    await this.fetchUser();
+                } catch (e) {
+                    // token non valido: ripulisci
+                    this.token = null;
+                    localStorage.removeItem('gsc_token');
+                }
+            }
         },
         async logout() {
             try {

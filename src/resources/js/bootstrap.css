@@ -45,6 +45,7 @@ a { color: var(--primary); text-decoration: none; }
 }
 .sidebar nav a:hover { background: rgba(255,255,255,.08); color: #fff; }
 .sidebar nav a.router-link-exact-active { background: var(--primary); color: #fff; }
+.user-box { color: #aebccb; font-size: .82rem; padding: 6px 12px; }
 .logout {
     margin-top: 12px;
     background: transparent;

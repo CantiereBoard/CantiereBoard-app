@@ -1,6 +1,9 @@
 <script setup>
 import { ref, onMounted } from 'vue';
 import api from '../lib/api';
+import ShareModal from '../components/ShareModal.vue';
+
+const condividi = ref(null); // impresa da condividere
 
 const imprese = ref([]);
 const showModal = ref(false);
@@ -67,6 +70,7 @@ async function elimina(i) {
                         <td>{{ i.referente || '—' }}</td>
                         <td class="muted">{{ i.email || i.telefono || '—' }}</td>
                         <td style="text-align:right; white-space:nowrap;">
+                            <button class="btn btn-light btn-sm" @click="condividi = i">Condividi</button>
                             <button class="btn btn-light btn-sm" @click="modifica(i)">Modifica</button>
                             <button class="btn btn-danger btn-sm" @click="elimina(i)">Elimina</button>
                         </td>
@@ -102,5 +106,8 @@ async function elimina(i) {
                 </div>
             </form>
         </div>
+
+        <ShareModal v-if="condividi" resource="imprese" :id="condividi.id"
+                    :title="condividi.ragione_sociale" @close="condividi = null" />
     </div>
 </template>

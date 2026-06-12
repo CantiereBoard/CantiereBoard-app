@@ -11,7 +11,7 @@ class ImpresaController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = Impresa::query()->orderBy('ragione_sociale');
+        $query = Impresa::visibiliA($request->user())->orderBy('ragione_sociale');
 
         if ($search = $request->query('q')) {
             $query->where(function ($q) use ($search) {
@@ -26,26 +26,52 @@ class ImpresaController extends Controller
     public function store(Request $request): JsonResponse
     {
         $impresa = Impresa::create($this->validateData($request));
+        $impresa->utenti()->attach($request->user()->id);
 
         return response()->json($impresa, 201);
     }
 
-    public function show(Impresa $impresa): JsonResponse
+    public function show(Request $request, Impresa $impresa): JsonResponse
     {
-        $impresa->load(['documenti.documentType', 'cantieri']);
+        $this->ensureVisible($impresa, $request);
+
+        $impresa->load(['documenti.documentType', 'cantieri', 'utenti' => fn ($q) => $q->orderBy('name')]);
 
         return response()->json($impresa);
     }
 
     public function update(Request $request, Impresa $impresa): JsonResponse
     {
+        $this->ensureVisible($impresa, $request);
+
         $impresa->update($this->validateData($request));
 
         return response()->json($impresa);
     }
 
-    public function destroy(Impresa $impresa): JsonResponse
+    public function attachUtente(Request $request, Impresa $impresa): JsonResponse
     {
+        $this->ensureVisible($impresa, $request);
+
+        $data = $request->validate(['user_id' => ['required', 'exists:users,id']]);
+        $impresa->utenti()->syncWithoutDetaching([$data['user_id']]);
+
+        return response()->json(['message' => 'Impresa condivisa con l\'utente.']);
+    }
+
+    public function detachUtente(Request $request, Impresa $impresa, \App\Models\User $user): JsonResponse
+    {
+        $this->ensureVisible($impresa, $request);
+
+        $impresa->utenti()->detach($user->id);
+
+        return response()->json(['message' => 'Accesso all\'impresa revocato.']);
+    }
+
+    public function destroy(Request $request, Impresa $impresa): JsonResponse
+    {
+        $this->ensureVisible($impresa, $request);
+
         // Non eliminabile se associata ad almeno un cantiere.
         if ($impresa->cantieri()->exists()) {
             return response()->json([
@@ -64,6 +90,11 @@ class ImpresaController extends Controller
         $impresa->delete();
 
         return response()->json(null, 204);
+    }
+
+    protected function ensureVisible(Impresa $impresa, Request $request): void
+    {
+        abort_unless($impresa->isVisibleTo($request->user()), 403, 'Impresa non accessibile.');
     }
 
     protected function validateData(Request $request): array

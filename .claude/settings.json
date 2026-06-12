@@ -8,7 +8,13 @@
       "Bash(git commit -q -m ' *)",
       "Bash(sudo -n docker compose exec -T app sh -c \"php artisan migrate --force 2>&1 | tail -6\")",
       "Bash(sudo -n docker compose exec -T app sh -c \"php -v | head -1\")",
-      "Bash(curl -s \"http://localhost:5173/resources/js/views/Dashboard.vue\")"
+      "Bash(curl -s \"http://localhost:5173/resources/js/views/Dashboard.vue\")",
+      "Bash(sudo -n docker compose exec -T app sh -c \"php artisan migrate --force 2>&1 | tail -8\")",
+      "Bash(sudo -n docker compose ps --format \"table {{.Name}}\\\\t{{.Status}}\")",
+      "Bash(systemctl is-active *)",
+      "Bash(sudo -n systemctl status docker --no-pager)",
+      "Bash(sudo -n docker compose up -d)",
+      "Bash(sudo -n docker compose logs --tail=20 app)"
     ]
   }
 }

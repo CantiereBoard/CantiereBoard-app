@@ -12,9 +12,10 @@ use Illuminate\Support\Facades\Storage;
 
 class CantiereController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $cantieri = Cantiere::withCount(['imprese', 'artigiani'])
+        $cantieri = Cantiere::visibiliA($request->user())
+            ->withCount(['imprese', 'artigiani'])
             ->orderBy('nome')
             ->get();
 
@@ -26,15 +27,20 @@ class CantiereController extends Controller
         $data = $this->validateData($request);
 
         $cantiere = Cantiere::create($data);
+        // Il creatore diventa il primo utente con accesso al cantiere.
+        $cantiere->utenti()->attach($request->user()->id);
 
         return response()->json($cantiere, 201);
     }
 
-    public function show(Cantiere $cantiere): JsonResponse
+    public function show(Request $request, Cantiere $cantiere): JsonResponse
     {
+        $this->ensureVisible($cantiere, $request);
+
         $cantiere->load([
             'imprese' => fn ($q) => $q->orderBy('ragione_sociale'),
             'artigiani' => fn ($q) => $q->orderBy('cognome'),
+            'utenti' => fn ($q) => $q->orderBy('name'),
         ]);
 
         return response()->json($cantiere);
@@ -42,6 +48,8 @@ class CantiereController extends Controller
 
     public function update(Request $request, Cantiere $cantiere): JsonResponse
     {
+        $this->ensureVisible($cantiere, $request);
+
         $data = $this->validateData($request);
 
         $cantiere->update($data);
@@ -49,8 +57,10 @@ class CantiereController extends Controller
         return response()->json($cantiere);
     }
 
-    public function destroy(Cantiere $cantiere): JsonResponse
+    public function destroy(Request $request, Cantiere $cantiere): JsonResponse
     {
+        $this->ensureVisible($cantiere, $request);
+
         // Elimina solo i documenti PROPRI del cantiere (record + file fisico).
         // I documenti di imprese e artigiani vengono preservati: il vincolo
         // FK su documents.cantiere_id e' "null on delete", quindi perdono solo
@@ -67,13 +77,17 @@ class CantiereController extends Controller
         return response()->json(null, 204);
     }
 
-    public function checklist(Cantiere $cantiere, DocumentChecklistService $service): JsonResponse
+    public function checklist(Request $request, Cantiere $cantiere, DocumentChecklistService $service): JsonResponse
     {
+        $this->ensureVisible($cantiere, $request);
+
         return response()->json($service->perCantiere($cantiere));
     }
 
     public function attachImpresa(Request $request, Cantiere $cantiere): JsonResponse
     {
+        $this->ensureVisible($cantiere, $request);
+
         $data = $request->validate([
             'impresa_id' => ['required', 'exists:imprese,id'],
             'ruolo' => ['nullable', 'in:affidataria,esecutrice,subappaltatrice,altro'],
@@ -86,8 +100,10 @@ class CantiereController extends Controller
         return response()->json(['message' => 'Impresa associata al cantiere.']);
     }
 
-    public function detachImpresa(Cantiere $cantiere, Impresa $impresa): JsonResponse
+    public function detachImpresa(Request $request, Cantiere $cantiere, Impresa $impresa): JsonResponse
     {
+        $this->ensureVisible($cantiere, $request);
+
         $cantiere->imprese()->detach($impresa->id);
 
         return response()->json(['message' => 'Impresa rimossa dal cantiere.']);
@@ -95,6 +111,8 @@ class CantiereController extends Controller
 
     public function attachArtigiano(Request $request, Cantiere $cantiere): JsonResponse
     {
+        $this->ensureVisible($cantiere, $request);
+
         $data = $request->validate([
             'artigiano_id' => ['required', 'exists:artigiani,id'],
         ]);
@@ -104,11 +122,43 @@ class CantiereController extends Controller
         return response()->json(['message' => 'Artigiano associato al cantiere.']);
     }
 
-    public function detachArtigiano(Cantiere $cantiere, Artigiano $artigiano): JsonResponse
+    public function detachArtigiano(Request $request, Cantiere $cantiere, Artigiano $artigiano): JsonResponse
     {
+        $this->ensureVisible($cantiere, $request);
+
         $cantiere->artigiani()->detach($artigiano->id);
 
         return response()->json(['message' => 'Artigiano rimosso dal cantiere.']);
+    }
+
+    /**
+     * Condivide il cantiere con un altro utente.
+     */
+    public function attachUtente(Request $request, Cantiere $cantiere): JsonResponse
+    {
+        $this->ensureVisible($cantiere, $request);
+
+        $data = $request->validate(['user_id' => ['required', 'exists:users,id']]);
+        $cantiere->utenti()->syncWithoutDetaching([$data['user_id']]);
+
+        return response()->json(['message' => 'Cantiere condiviso con l\'utente.']);
+    }
+
+    public function detachUtente(Request $request, Cantiere $cantiere, \App\Models\User $user): JsonResponse
+    {
+        $this->ensureVisible($cantiere, $request);
+
+        $cantiere->utenti()->detach($user->id);
+
+        return response()->json(['message' => 'Accesso al cantiere revocato.']);
+    }
+
+    /**
+     * Verifica che l'utente possa accedere al cantiere (admin o utente associato).
+     */
+    protected function ensureVisible(Cantiere $cantiere, Request $request): void
+    {
+        abort_unless($cantiere->isVisibleTo($request->user()), 403, 'Cantiere non accessibile.');
     }
 
     protected function validateData(Request $request): array
