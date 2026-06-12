@@ -16,7 +16,9 @@ class DocumentController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'document_type_id' => ['required', 'exists:document_types,id'],
+            // Allegato "tipizzato" (checklist) oppure "libero": almeno uno tra tipo e titolo.
+            'document_type_id' => ['nullable', 'exists:document_types,id'],
+            'titolo' => ['nullable', 'required_without:document_type_id', 'string', 'max:255'],
             'documentable_type' => ['required', 'in:cantiere,impresa,artigiano'],
             'documentable_id' => ['required', 'integer'],
             'cantiere_id' => ['nullable', 'exists:cantieri,id'],
@@ -45,7 +47,9 @@ class DocumentController extends Controller
         $path = $file->store('documenti', 'public');
 
         $document = Document::create([
-            'document_type_id' => $data['document_type_id'],
+            'document_type_id' => $data['document_type_id'] ?? null,
+            // Il titolo si usa solo per gli allegati liberi (senza tipo).
+            'titolo' => empty($data['document_type_id']) ? ($data['titolo'] ?? null) : null,
             'documentable_type' => $data['documentable_type'],
             'documentable_id' => $data['documentable_id'],
             'cantiere_id' => $cantiereId,

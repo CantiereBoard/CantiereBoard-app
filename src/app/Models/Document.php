@@ -23,6 +23,7 @@ class Document extends Model
 
     protected $fillable = [
         'document_type_id',
+        'titolo',
         'documentable_type',
         'documentable_id',
         'cantiere_id',

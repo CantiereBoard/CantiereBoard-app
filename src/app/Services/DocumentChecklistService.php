@@ -41,6 +41,7 @@ class DocumentChecklistService
                 $tipiPerScope->get(DocumentType::SCOPE_CANTIERE, collect()),
                 $cantiere->documenti
             ),
+            'allegati' => $this->allegatiListati($cantiere->documenti),
         ];
 
         // --- Sezioni imprese ---
@@ -59,12 +60,13 @@ class DocumentChecklistService
                     $tipiPerScope->get(DocumentType::SCOPE_IMPRESA, collect()),
                     $docsImpresa
                 ),
+                'allegati' => $this->allegatiListati($docsImpresa),
             ];
         }
 
         // --- Sezioni artigiani ---
         foreach ($cantiere->artigiani as $artigiano) {
-            $docsArtigiano = $docsCantiere->where('documentable_type', \App\Models\Artigiano::class)
+            $docsArtigiano = $docsCantiere->where('documentable_type', 'artigiano')
                 ->where('documentable_id', $artigiano->id);
 
             $sezioni[] = [
@@ -77,6 +79,7 @@ class DocumentChecklistService
                     $tipiPerScope->get(DocumentType::SCOPE_ARTIGIANO, collect()),
                     $docsArtigiano
                 ),
+                'allegati' => $this->allegatiListati($docsArtigiano),
             ];
         }
 
@@ -120,6 +123,26 @@ class DocumentChecklistService
                 ] : null,
             ];
         })->values()->all();
+    }
+
+    /**
+     * Allegati liberi (senza tipo predefinito) di un'entità.
+     */
+    protected function allegatiListati(Collection $documenti): array
+    {
+        return $documenti
+            ->whereNull('document_type_id')
+            ->sortByDesc('created_at')
+            ->map(fn (Document $doc) => [
+                'id' => $doc->id,
+                'titolo' => $doc->titolo,
+                'nome_file' => $doc->nome_file,
+                'data_scadenza' => optional($doc->data_scadenza)->toDateString(),
+                'scaduto' => $doc->scaduto,
+                'note' => $doc->note,
+            ])
+            ->values()
+            ->all();
     }
 
     protected function riepilogoDaSezioni(array $sezioni): array

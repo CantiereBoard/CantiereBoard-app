@@ -140,6 +140,11 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #c6d4e8; border-c
 .notif-mancante { background: #fbe5e3; }
 .pill { font-size: .72rem; padding: 2px 8px; border-radius: 999px; background: #eef1f5; color: #44505d; }
 
+/* Allegati liberi */
+.allegati { margin-top: 14px; border-top: 1px dashed var(--border); padding-top: 10px; }
+.allegati-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.allegati-head strong { font-size: .9rem; color: #44505d; }
+
 /* Accordion notifiche */
 .accordion { border: 1px solid var(--border); border-radius: 10px; margin-bottom: 10px; overflow: hidden; }
 .accordion-header {

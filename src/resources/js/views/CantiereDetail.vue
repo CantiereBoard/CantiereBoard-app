@@ -17,10 +17,15 @@ const artigianiDisponibili = ref([]);
 const nuovaImpresa = ref({ impresa_id: '', ruolo: 'esecutrice' });
 const nuovoArtigiano = ref({ artigiano_id: '' });
 
-// Modale upload
+// Modale upload (documento tipizzato della checklist)
 const upload = ref(null); // { documentable_type, documentable_id, document_type_id, nome }
 const uploadForm = ref({ file: null, data_scadenza: '', note: '' });
 const uploading = ref(false);
+
+// Modale allegato libero (senza tipo predefinito)
+const allegato = ref(null); // { documentable_type, documentable_id, label }
+const allegatoForm = ref({ titolo: '', file: null, data_scadenza: '', note: '' });
+const salvandoAllegato = ref(false);
 
 async function loadChecklist() {
     checklist.value = (await api.get(`/cantieri/${props.id}/checklist`)).data;
@@ -93,6 +98,39 @@ async function salvaUpload() {
         await loadChecklist();
     } finally {
         uploading.value = false;
+    }
+}
+
+function apriAllegato(sezione) {
+    allegato.value = {
+        documentable_type: sezione.tipo,
+        documentable_id: sezione.entita.id,
+        label: sezione.entita.label,
+    };
+    allegatoForm.value = { titolo: '', file: null, data_scadenza: '', note: '' };
+}
+
+function onFileAllegato(e) {
+    allegatoForm.value.file = e.target.files[0];
+}
+
+async function salvaAllegato() {
+    if (!allegatoForm.value.file || !allegatoForm.value.titolo) return;
+    salvandoAllegato.value = true;
+    try {
+        const fd = new FormData();
+        fd.append('titolo', allegatoForm.value.titolo);
+        fd.append('documentable_type', allegato.value.documentable_type);
+        fd.append('documentable_id', allegato.value.documentable_id);
+        fd.append('cantiere_id', props.id);
+        fd.append('file', allegatoForm.value.file);
+        if (allegatoForm.value.data_scadenza) fd.append('data_scadenza', allegatoForm.value.data_scadenza);
+        if (allegatoForm.value.note) fd.append('note', allegatoForm.value.note);
+        await api.post('/documents', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+        allegato.value = null;
+        await loadChecklist();
+    } finally {
+        salvandoAllegato.value = false;
     }
 }
 
@@ -218,6 +256,32 @@ const ruoloLabels = { affidataria: 'Affidataria', esecutrice: 'Esecutrice', suba
                     <tr v-if="!sezione.documenti.length"><td colspan="5" class="empty">Nessun tipo di documento definito per questa categoria.</td></tr>
                 </tbody>
             </table>
+
+            <!-- Allegati liberi della sezione -->
+            <div class="allegati">
+                <div class="allegati-head">
+                    <strong>Allegati liberi</strong>
+                    <button class="btn btn-light btn-sm" @click="apriAllegato(sezione)">+ Aggiungi allegato</button>
+                </div>
+                <table v-if="sezione.allegati && sezione.allegati.length">
+                    <tbody>
+                        <tr v-for="a in sezione.allegati" :key="a.id">
+                            <td><strong>{{ a.titolo }}</strong><div class="muted" v-if="a.note">{{ a.note }}</div></td>
+                            <td>
+                                <a href="#" @click.prevent="scaricaDocumento(a.id, a.nome_file)">{{ a.nome_file }}</a>
+                            </td>
+                            <td>
+                                <span v-if="a.data_scadenza" :class="a.scaduto ? 'badge badge-arancione' : ''">{{ a.data_scadenza }}</span>
+                                <span v-else class="muted">—</span>
+                            </td>
+                            <td style="text-align:right; white-space:nowrap;">
+                                <button class="btn btn-danger btn-sm" @click="eliminaDocumento(a.id)">Elimina</button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+                <div v-else class="muted" style="font-size:.85rem; padding:4px 2px;">Nessun allegato libero.</div>
+            </div>
         </div>
 
         <!-- Modale upload -->
@@ -240,6 +304,34 @@ const ruoloLabels = { affidataria: 'Affidataria', esecutrice: 'Esecutrice', suba
                 <div class="modal-actions">
                     <button type="button" class="btn btn-light" @click="upload = null">Annulla</button>
                     <button class="btn" :disabled="uploading">{{ uploading ? 'Caricamento…' : 'Carica' }}</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Modale allegato libero -->
+        <div v-if="allegato" class="modal-backdrop" @click.self="allegato = null">
+            <form class="modal" @submit.prevent="salvaAllegato">
+                <h3>Aggiungi allegato</h3>
+                <p class="muted" style="margin-top:-6px;">{{ allegato.label }}</p>
+                <div class="form-field">
+                    <label>Titolo *</label>
+                    <input v-model="allegatoForm.titolo" required placeholder="Es. Verbale sopralluogo" />
+                </div>
+                <div class="form-field">
+                    <label>File *</label>
+                    <input type="file" @change="onFileAllegato" required />
+                </div>
+                <div class="form-field">
+                    <label>Data di scadenza (facoltativa)</label>
+                    <input type="date" v-model="allegatoForm.data_scadenza" />
+                </div>
+                <div class="form-field">
+                    <label>Note</label>
+                    <textarea v-model="allegatoForm.note" rows="2"></textarea>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-light" @click="allegato = null">Annulla</button>
+                    <button class="btn" :disabled="salvandoAllegato">{{ salvandoAllegato ? 'Caricamento…' : 'Carica allegato' }}</button>
                 </div>
             </form>
         </div>
