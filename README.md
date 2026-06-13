@@ -205,9 +205,20 @@ Poi in NPM crea un **Proxy Host**:
 | Forward Port | `80` |
 | Websocket Support | ✓ |
 
-> Se ottieni un **502 Bad Gateway**, NPM non riesce a raggiungere `bcse_web`:
-> verifica di aver collegato il container NPM alla rete `buntcse` (passo 3) e
-> ricreato il container.
+> **502 Bad Gateway?** NPM non riesce a raggiungere `bcse_web`. Verifica in
+> ordine:
+>
+> 1. Il container NPM è collegato alla rete `buntcse` (passo 3) e ricreato.
+> 2. Risoluzione DNS dall'interno di NPM:
+>    ```bash
+>    docker exec npm getent hosts bcse_web   # deve restituire un IP
+>    ```
+> 3. Se la risoluzione funziona ma il 502 resta, l'nginx interno di NPM ha in
+>    cache un esito DNS fallito (tipico dopo aver ricreato i container BuntCSE
+>    o agganciato NPM alla rete): forzane la rilettura con
+>    ```bash
+>    docker exec npm nginx -s reload
+>    ```
 
 ### 5. SSL
 
