@@ -67,11 +67,11 @@ async function elimina(t) {
                 <tbody>
                     <tr v-for="t in lista" :key="t.id">
                         <td><strong>{{ t.nome }}</strong><div class="muted" v-if="t.descrizione">{{ t.descrizione }}</div></td>
-                        <td>
+                        <td data-label="Obbligatorio">
                             <span v-if="t.obbligatorio" class="badge badge-rosso">Obbligatorio</span>
                             <span v-else class="badge badge-grigio">Facoltativo</span>
                         </td>
-                        <td>{{ t.richiede_scadenza ? 'Sì' : 'No' }}</td>
+                        <td data-label="Scadenza">{{ t.richiede_scadenza ? 'Sì' : 'No' }}</td>
                         <td style="text-align:right; white-space:nowrap;">
                             <button class="btn btn-light btn-sm" @click="modifica(t)">Modifica</button>
                             <button class="btn btn-danger btn-sm" @click="elimina(t)">Elimina</button>

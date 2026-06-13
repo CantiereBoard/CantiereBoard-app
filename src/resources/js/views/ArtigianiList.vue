@@ -66,9 +66,9 @@ async function elimina(a) {
                 <tbody>
                     <tr v-for="a in artigiani" :key="a.id">
                         <td><strong>{{ a.cognome }} {{ a.nome }}</strong></td>
-                        <td>{{ a.attivita || '—' }}</td>
-                        <td>{{ a.partita_iva || '—' }}</td>
-                        <td class="muted">{{ a.email || a.telefono || '—' }}</td>
+                        <td data-label="Attività">{{ a.attivita || '—' }}</td>
+                        <td data-label="P. IVA">{{ a.partita_iva || '—' }}</td>
+                        <td data-label="Contatti" class="muted">{{ a.email || a.telefono || '—' }}</td>
                         <td style="text-align:right; white-space:nowrap;">
                             <button class="btn btn-light btn-sm" @click="condividi = a">Condividi</button>
                             <button class="btn btn-light btn-sm" @click="modifica(a)">Modifica</button>

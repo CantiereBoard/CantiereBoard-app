@@ -50,9 +50,9 @@ async function salva() {
                 <tbody>
                     <tr v-for="c in cantieri" :key="c.id" @click="router.push({ name: 'cantiere', params: { id: c.id } })" style="cursor:pointer;">
                         <td><strong>{{ c.nome }}</strong><div class="muted" v-if="c.codice">{{ c.codice }}</div></td>
-                        <td>{{ c.comune || '—' }}</td>
-                        <td>{{ c.committente || '—' }}</td>
-                        <td><span class="pill">{{ c.stato }}</span></td>
+                        <td data-label="Comune">{{ c.comune || '—' }}</td>
+                        <td data-label="Committente">{{ c.committente || '—' }}</td>
+                        <td data-label="Stato"><span class="pill">{{ c.stato }}</span></td>
                     </tr>
                     <tr v-if="!cantieri.length"><td colspan="4" class="empty">Nessun cantiere presente.</td></tr>
                 </tbody>

@@ -104,11 +104,11 @@ function vaiAlCantiere(id) {
                     <tbody>
                         <tr v-for="c in data.cantieri" :key="c.id" @click="vaiAlCantiere(c.id)" style="cursor:pointer;">
                             <td><strong>{{ c.nome }}</strong></td>
-                            <td><span class="pill">{{ c.stato }}</span></td>
-                            <td>{{ c.riepilogo.validi }}</td>
-                            <td><span :style="c.riepilogo.scaduti ? 'color:var(--arancione);font-weight:700' : ''">{{ c.riepilogo.scaduti }}</span></td>
-                            <td><span :style="c.riepilogo.mancanti_obbligatori ? 'color:var(--rosso);font-weight:700' : ''">{{ c.riepilogo.mancanti_obbligatori }}</span></td>
-                            <td>
+                            <td data-label="Stato"><span class="pill">{{ c.stato }}</span></td>
+                            <td data-label="Validi">{{ c.riepilogo.validi }}</td>
+                            <td data-label="Scaduti"><span :style="c.riepilogo.scaduti ? 'color:var(--arancione);font-weight:700' : ''">{{ c.riepilogo.scaduti }}</span></td>
+                            <td data-label="Mancanti"><span :style="c.riepilogo.mancanti_obbligatori ? 'color:var(--rosso);font-weight:700' : ''">{{ c.riepilogo.mancanti_obbligatori }}</span></td>
+                            <td data-label="Esito">
                                 <span v-if="c.riepilogo.in_regola" class="badge badge-verde">In regola</span>
                                 <span v-else class="badge badge-rosso">Da sistemare</span>
                             </td>

@@ -66,9 +66,9 @@ async function elimina(i) {
                 <tbody>
                     <tr v-for="i in imprese" :key="i.id">
                         <td><strong>{{ i.ragione_sociale }}</strong></td>
-                        <td>{{ i.partita_iva || '—' }}</td>
-                        <td>{{ i.referente || '—' }}</td>
-                        <td class="muted">{{ i.email || i.telefono || '—' }}</td>
+                        <td data-label="P. IVA">{{ i.partita_iva || '—' }}</td>
+                        <td data-label="Referente">{{ i.referente || '—' }}</td>
+                        <td data-label="Contatti" class="muted">{{ i.email || i.telefono || '—' }}</td>
                         <td style="text-align:right; white-space:nowrap;">
                             <button class="btn btn-light btn-sm" @click="condividi = i">Condividi</button>
                             <button class="btn btn-light btn-sm" @click="modifica(i)">Modifica</button>

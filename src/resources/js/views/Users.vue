@@ -70,8 +70,8 @@ async function elimina(u) {
                 <tbody>
                     <tr v-for="u in users" :key="u.id">
                         <td><strong>{{ u.name }}</strong><span v-if="u.id === auth.user?.id" class="muted"> (tu)</span></td>
-                        <td>{{ u.email }}</td>
-                        <td>
+                        <td data-label="Email">{{ u.email }}</td>
+                        <td data-label="Ruolo">
                             <span v-if="u.is_admin" class="badge badge-verde">Amministratore</span>
                             <span v-else class="badge badge-grigio">Utente</span>
                         </td>

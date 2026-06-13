@@ -299,18 +299,18 @@ const ruoloLabels = { affidataria: 'Affidataria', esecutrice: 'Esecutrice', suba
                 </thead>
                 <tbody>
                     <tr v-for="casella in sezione.documenti" :key="casella.document_type.id">
-                        <td><StatoDot :stato="casella.stato" /></td>
-                        <td>
+                        <td data-label="Stato"><StatoDot :stato="casella.stato" /></td>
+                        <td data-label="Documento">
                             {{ casella.document_type.nome }}
                             <span v-if="casella.document_type.obbligatorio" class="muted"> *</span>
                         </td>
-                        <td>
+                        <td data-label="File">
                             <a v-if="casella.documento" href="#" @click.prevent="scaricaDocumento(casella.documento.id, casella.documento.nome_file)">
                                 {{ casella.documento.nome_file }}
                             </a>
                             <span v-else class="muted">—</span>
                         </td>
-                        <td>
+                        <td data-label="Scadenza">
                             <span v-if="casella.documento && casella.documento.data_scadenza"
                                   :class="casella.documento.scaduto ? 'badge badge-arancione' : ''">
                                 {{ casella.documento.data_scadenza }}
@@ -338,10 +338,10 @@ const ruoloLabels = { affidataria: 'Affidataria', esecutrice: 'Esecutrice', suba
                     <tbody>
                         <tr v-for="a in sezione.allegati" :key="a.id">
                             <td><strong>{{ a.titolo }}</strong><div class="muted" v-if="a.note">{{ a.note }}</div></td>
-                            <td>
+                            <td data-label="File">
                                 <a href="#" @click.prevent="scaricaDocumento(a.id, a.nome_file)">{{ a.nome_file }}</a>
                             </td>
-                            <td>
+                            <td data-label="Scadenza">
                                 <span v-if="a.data_scadenza" :class="a.scaduto ? 'badge badge-arancione' : ''">{{ a.data_scadenza }}</span>
                                 <span v-else class="muted">—</span>
                             </td>
