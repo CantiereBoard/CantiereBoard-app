@@ -16,3 +16,10 @@ auth.restore();
 
 app.use(router);
 app.mount('#app');
+
+// Registra il service worker (PWA installabile su Android).
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+}
