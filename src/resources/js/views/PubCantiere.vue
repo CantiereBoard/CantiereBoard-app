@@ -100,7 +100,7 @@ function downloadUrl(docId) {
                         <li v-for="casella in sezione.documenti" :key="casella.document_type.id" class="doc-row">
                             <span class="doc-row__nome">{{ casella.document_type.nome }}</span>
                             <a :href="downloadUrl(casella.documento.id)" class="doc-row__link" target="_blank">
-                                <span class="doc-row__icon">⬇</span>{{ casella.documento.nome_file }}
+                                <span class="doc-row__icon">⬇</span>Scarica
                             </a>
                         </li>
                     </ul>
@@ -118,7 +118,7 @@ function downloadUrl(docId) {
                                     <span v-if="a.note" class="doc-row__note">{{ a.note }}</span>
                                 </span>
                                 <a :href="downloadUrl(a.id)" class="doc-row__link" target="_blank">
-                                    <span class="doc-row__icon">⬇</span>{{ a.nome_file }}
+                                    <span class="doc-row__icon">⬇</span>Scarica
                                 </a>
                             </li>
                         </ul>
