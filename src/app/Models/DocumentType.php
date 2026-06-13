@@ -17,12 +17,14 @@ class DocumentType extends Model
     protected $fillable = [
         'nome',
         'scope',
+        'ordine',
         'obbligatorio',
         'richiede_scadenza',
         'descrizione',
     ];
 
     protected $casts = [
+        'ordine' => 'integer',
         'obbligatorio' => 'boolean',
         'richiede_scadenza' => 'boolean',
     ];

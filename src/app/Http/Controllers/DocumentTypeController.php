@@ -10,7 +10,7 @@ class DocumentTypeController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = DocumentType::query()->orderBy('scope')->orderBy('nome');
+        $query = DocumentType::query()->orderBy('ordine')->orderBy('id');
 
         if ($scope = $request->query('scope')) {
             $query->where('scope', $scope);
@@ -21,7 +21,11 @@ class DocumentTypeController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $type = DocumentType::create($this->validateData($request));
+        $data = $this->validateData($request);
+        // I tipi creati da interfaccia vanno in coda all'ordinamento.
+        $data['ordine'] = (int) DocumentType::max('ordine') + 1;
+
+        $type = DocumentType::create($data);
 
         return response()->json($type, 201);
     }
