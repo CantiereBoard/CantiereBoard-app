@@ -10,7 +10,7 @@ const saving = ref(false);
 const form = ref(blank());
 
 function blank() {
-    return { nome: '', codice: '', indirizzo: '', comune: '', committente: '', data_inizio: '', stato: 'progettazione' };
+    return { nome: '', codice: '', indirizzo: '', comune: '', committente: '', committente_email: '', direttore_lavori_nome: '', direttore_lavori_email: '', data_inizio: '', stato: 'progettazione' };
 }
 
 async function load() {
@@ -82,7 +82,15 @@ async function salva() {
                 </div>
                 <div class="form-row">
                     <div><label>Committente</label><input v-model="form.committente" /></div>
+                    <div><label>Email committente</label><input v-model="form.committente_email" type="email" /></div>
+                </div>
+                <div class="form-row">
+                    <div><label>Direttore lavori</label><input v-model="form.direttore_lavori_nome" /></div>
+                    <div><label>Email direttore lavori</label><input v-model="form.direttore_lavori_email" type="email" /></div>
+                </div>
+                <div class="form-row">
                     <div><label>Data inizio</label><input v-model="form.data_inizio" type="date" /></div>
+                    <div></div>
                 </div>
                 <div class="modal-actions">
                     <button type="button" class="btn btn-light" @click="showModal = false">Annulla</button>

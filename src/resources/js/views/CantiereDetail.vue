@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import QrcodeVue from 'qrcode.vue';
 import api from '../lib/api';
 import StatoDot from '../components/StatoDot.vue';
@@ -75,7 +75,7 @@ async function loadAnagrafiche() {
 }
 
 onMounted(async () => {
-    await Promise.all([loadChecklist(), loadAnagrafiche()]);
+    await Promise.all([loadChecklist(), loadAnagrafiche(), loadVerbali()]);
 });
 
 async function associaImpresa() {
@@ -188,6 +188,138 @@ async function eliminaDocumento(docId) {
 }
 
 const ruoloLabels = { affidataria: 'Affidataria', esecutrice: 'Esecutrice', subappaltatrice: 'Subappaltatrice', altro: 'Altro' };
+
+// ---- Modifica dati del cantiere (inclusi contatti committente / DL) ----
+const modificaCantiere = ref(null); // form di modifica, null = chiuso
+const salvandoCantiere = ref(false);
+
+async function apriModificaCantiere() {
+    // Carica il cantiere completo (i campi email non sono nel payload pubblico).
+    const { data: c } = await api.get(`/cantieri/${props.id}`);
+    modificaCantiere.value = {
+        nome: c.nome, codice: c.codice, indirizzo: c.indirizzo, comune: c.comune,
+        committente: c.committente, committente_email: c.committente_email,
+        direttore_lavori_nome: c.direttore_lavori_nome, direttore_lavori_email: c.direttore_lavori_email,
+        descrizione: c.descrizione,
+        data_inizio: c.data_inizio ? c.data_inizio.slice(0, 10) : '',
+        data_fine_presunta: c.data_fine_presunta ? c.data_fine_presunta.slice(0, 10) : '',
+        stato: c.stato,
+    };
+}
+
+async function salvaCantiere() {
+    salvandoCantiere.value = true;
+    try {
+        await api.put(`/cantieri/${props.id}`, modificaCantiere.value);
+        modificaCantiere.value = null;
+        await loadChecklist();
+    } finally {
+        salvandoCantiere.value = false;
+    }
+}
+
+// ---- Verbali ----
+const verbali = ref([]);
+const verbale = ref(null);      // form del verbale in modifica/creazione, null = chiuso
+const tagInput = ref('');
+const emailInput = ref('');
+const salvandoVerbale = ref(false);
+const inviandoVerbale = ref(false);
+
+// Imprese/artigiani associati al cantiere (opzioni per le presenze)
+const impreseDelCantiere = computed(() => (checklist.value?.sezioni || []).filter((s) => s.tipo === 'impresa').map((s) => s.entita));
+const artigianiDelCantiere = computed(() => (checklist.value?.sezioni || []).filter((s) => s.tipo === 'artigiano').map((s) => s.entita));
+
+async function loadVerbali() {
+    verbali.value = (await api.get(`/cantieri/${props.id}/verbali`)).data;
+}
+
+function blankVerbale() {
+    return {
+        id: null, data_verbale: new Date().toISOString().slice(0, 10), titolo: '',
+        contenuto: '', tags: [], email_extra: [],
+        imprese_presenti: [], artigiani_presenti: [], stato: 'bozza', readonly: false,
+    };
+}
+
+function nuovoVerbale() { tagInput.value = ''; emailInput.value = ''; verbale.value = blankVerbale(); }
+
+function apriVerbale(v, readonly) {
+    tagInput.value = ''; emailInput.value = '';
+    verbale.value = {
+        id: v.id, data_verbale: v.data_verbale, titolo: v.titolo || '',
+        contenuto: v.contenuto || '', tags: [...(v.tags || [])], email_extra: [...(v.email_extra || [])],
+        imprese_presenti: v.imprese_presenti.map((i) => i.id),
+        artigiani_presenti: v.artigiani_presenti.map((a) => a.id),
+        stato: v.stato, readonly: readonly || v.stato === 'inviato',
+    };
+}
+
+function aggiungiTag() {
+    const t = tagInput.value.trim();
+    if (t && !verbale.value.tags.includes(t)) verbale.value.tags.push(t);
+    tagInput.value = '';
+}
+function rimuoviTag(t) { verbale.value.tags = verbale.value.tags.filter((x) => x !== t); }
+
+function aggiungiEmail() {
+    const e = emailInput.value.trim();
+    if (e && !verbale.value.email_extra.includes(e)) verbale.value.email_extra.push(e);
+    emailInput.value = '';
+}
+function rimuoviEmail(e) { verbale.value.email_extra = verbale.value.email_extra.filter((x) => x !== e); }
+
+function payloadVerbale() {
+    const v = verbale.value;
+    return {
+        data_verbale: v.data_verbale, titolo: v.titolo || null, contenuto: v.contenuto || null,
+        tags: v.tags, email_extra: v.email_extra,
+        imprese_presenti: v.imprese_presenti, artigiani_presenti: v.artigiani_presenti,
+    };
+}
+
+async function salvaBozza() {
+    salvandoVerbale.value = true;
+    try {
+        if (verbale.value.id) await api.put(`/verbali/${verbale.value.id}`, payloadVerbale());
+        else await api.post(`/cantieri/${props.id}/verbali`, payloadVerbale());
+        verbale.value = null;
+        await loadVerbali();
+    } finally {
+        salvandoVerbale.value = false;
+    }
+}
+
+async function salvaEInvia() {
+    if (!confirm('Inviare il verbale? Verrà salvato e inviato ai destinatari, e non sarà più modificabile.')) return;
+    inviandoVerbale.value = true;
+    try {
+        let id = verbale.value.id;
+        if (!id) {
+            const { data } = await api.post(`/cantieri/${props.id}/verbali`, payloadVerbale());
+            id = data.id;
+        }
+        await api.post(`/verbali/${id}/invia`, payloadVerbale());
+        verbale.value = null;
+        await loadVerbali();
+    } catch (e) {
+        alert(e.response?.data?.message || 'Invio non riuscito.');
+    } finally {
+        inviandoVerbale.value = false;
+    }
+}
+
+async function eliminaVerbale(v) {
+    if (!confirm('Eliminare questo verbale?')) return;
+    await api.delete(`/verbali/${v.id}`);
+    await loadVerbali();
+}
+
+function fmtData(d) {
+    if (!d) return '';
+    const [y, m, g] = d.slice(0, 10).split('-');
+    return `${g}/${m}/${y}`;
+}
 </script>
 
 <template>
@@ -206,6 +338,7 @@ const ruoloLabels = { affidataria: 'Affidataria', esecutrice: 'Esecutrice', suba
                 <span v-else class="badge badge-rosso">
                     {{ checklist.riepilogo.mancanti_obbligatori }} mancanti · {{ checklist.riepilogo.scaduti }} scaduti
                 </span>
+                <button class="btn btn-light btn-sm" @click="apriModificaCantiere">Modifica cantiere</button>
                 <button class="btn btn-light btn-sm" @click="condividi = true">Condividi cantiere</button>
             </div>
         </div>
@@ -279,6 +412,39 @@ const ruoloLabels = { affidataria: 'Affidataria', esecutrice: 'Esecutrice', suba
                 </div>
             </div>
             <p class="muted">Le anagrafiche si gestiscono nelle sezioni Imprese e Artigiani.</p>
+        </div>
+
+        <!-- Verbali -->
+        <div class="card">
+            <div class="toolbar" style="margin-bottom:10px;">
+                <h3 style="margin:0;">Verbali</h3>
+                <button class="btn btn-sm" @click="nuovoVerbale">+ Nuovo verbale</button>
+            </div>
+
+            <div v-if="!verbali.length" class="muted" style="font-size:.9rem; padding:4px 2px;">
+                Nessun verbale. Creane uno per registrare un sopralluogo.
+            </div>
+
+            <ul v-else style="list-style:none; margin:0; padding:0;">
+                <li v-for="v in verbali" :key="v.id"
+                    style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:10px 2px; border-bottom:1px solid #f0f2f5;">
+                    <div style="flex:1; min-width:200px;">
+                        <strong>{{ fmtData(v.data_verbale) }}</strong>
+                        <span v-if="v.titolo"> · {{ v.titolo }}</span>
+                        <span :class="v.stato === 'inviato' ? 'badge badge-verde' : 'badge badge-grigio'" style="margin-left:8px;">
+                            {{ v.stato === 'inviato' ? 'Inviato' : 'Bozza' }}
+                        </span>
+                        <div v-if="v.tags && v.tags.length" style="margin-top:4px;">
+                            <span v-for="t in v.tags" :key="t" class="pill" style="margin-right:4px;">{{ t }}</span>
+                        </div>
+                    </div>
+                    <div style="white-space:nowrap;">
+                        <button v-if="v.stato !== 'inviato'" class="btn btn-light btn-sm" @click="apriVerbale(v, false)">Modifica</button>
+                        <button v-else class="btn btn-light btn-sm" @click="apriVerbale(v, true)">Vedi</button>
+                        <button class="btn btn-danger btn-sm" @click="eliminaVerbale(v)">Elimina</button>
+                    </div>
+                </li>
+            </ul>
         </div>
 
         <!-- Sezioni checklist -->
@@ -403,6 +569,127 @@ const ruoloLabels = { affidataria: 'Affidataria', esecutrice: 'Esecutrice', suba
                 <div class="modal-actions">
                     <button type="button" class="btn btn-light" @click="allegato = null">Annulla</button>
                     <button class="btn" :disabled="salvandoAllegato">{{ salvandoAllegato ? 'Caricamento…' : 'Carica allegato' }}</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Modale verbale (creazione / modifica / sola lettura) -->
+        <div v-if="verbale" class="modal-backdrop" @click.self="verbale = null">
+            <form class="modal" style="max-width:640px; max-height:90vh; overflow:auto;" @submit.prevent="salvaBozza">
+                <h3>{{ verbale.readonly ? 'Verbale' : (verbale.id ? 'Modifica verbale' : 'Nuovo verbale') }}</h3>
+
+                <div class="form-row">
+                    <div><label>Data verbale *</label><input type="date" v-model="verbale.data_verbale" :disabled="verbale.readonly" required /></div>
+                    <div><label>Titolo (facoltativo)</label><input v-model="verbale.titolo" :disabled="verbale.readonly" placeholder="Es. Sopralluogo settimanale" /></div>
+                </div>
+
+                <div class="form-field">
+                    <label>Presenti in cantiere</label>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                        <div>
+                            <div class="muted" style="font-size:.8rem; margin-bottom:4px;">Imprese</div>
+                            <div v-if="!impreseDelCantiere.length" class="muted" style="font-size:.82rem;">Nessuna impresa associata.</div>
+                            <label v-for="i in impreseDelCantiere" :key="i.id" style="font-weight:400; display:flex; align-items:center; gap:6px; margin:2px 0;">
+                                <input type="checkbox" :value="i.id" v-model="verbale.imprese_presenti" :disabled="verbale.readonly" style="width:auto;" />
+                                {{ i.label }}
+                            </label>
+                        </div>
+                        <div>
+                            <div class="muted" style="font-size:.8rem; margin-bottom:4px;">Artigiani</div>
+                            <div v-if="!artigianiDelCantiere.length" class="muted" style="font-size:.82rem;">Nessun artigiano associato.</div>
+                            <label v-for="a in artigianiDelCantiere" :key="a.id" style="font-weight:400; display:flex; align-items:center; gap:6px; margin:2px 0;">
+                                <input type="checkbox" :value="a.id" v-model="verbale.artigiani_presenti" :disabled="verbale.readonly" style="width:auto;" />
+                                {{ a.label }}
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-field">
+                    <label>Contenuto del verbale</label>
+                    <textarea v-model="verbale.contenuto" :disabled="verbale.readonly" rows="7" placeholder="Scrivi qui il verbale…"></textarea>
+                </div>
+
+                <div class="form-field">
+                    <label>Tag</label>
+                    <div style="margin-bottom:6px;">
+                        <span v-for="t in verbale.tags" :key="t" class="pill" style="margin:0 4px 4px 0; display:inline-block;">
+                            {{ t }}<a v-if="!verbale.readonly" href="#" @click.prevent="rimuoviTag(t)" style="margin-left:4px;">×</a>
+                        </span>
+                        <span v-if="!verbale.tags.length" class="muted" style="font-size:.82rem;">Nessun tag.</span>
+                    </div>
+                    <div v-if="!verbale.readonly" style="display:flex; gap:8px;">
+                        <input v-model="tagInput" @keydown.enter.prevent="aggiungiTag" placeholder="Aggiungi un tag e premi Invio" />
+                        <button type="button" class="btn btn-light" @click="aggiungiTag">Aggiungi</button>
+                    </div>
+                </div>
+
+                <div class="form-field">
+                    <label>Destinatari aggiuntivi (email)</label>
+                    <p class="muted" style="margin:0 0 6px; font-size:.82rem;">
+                        Il verbale, all'invio, va a committente, direttore lavori e imprese presenti. Qui puoi aggiungere altri indirizzi.
+                    </p>
+                    <div style="margin-bottom:6px;">
+                        <span v-for="e in verbale.email_extra" :key="e" class="pill" style="margin:0 4px 4px 0; display:inline-block;">
+                            {{ e }}<a v-if="!verbale.readonly" href="#" @click.prevent="rimuoviEmail(e)" style="margin-left:4px;">×</a>
+                        </span>
+                        <span v-if="!verbale.email_extra.length" class="muted" style="font-size:.82rem;">Nessun indirizzo aggiuntivo.</span>
+                    </div>
+                    <div v-if="!verbale.readonly" style="display:flex; gap:8px;">
+                        <input v-model="emailInput" type="email" @keydown.enter.prevent="aggiungiEmail" placeholder="nome@dominio.it" />
+                        <button type="button" class="btn btn-light" @click="aggiungiEmail">Aggiungi</button>
+                    </div>
+                </div>
+
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-light" @click="verbale = null">{{ verbale.readonly ? 'Chiudi' : 'Annulla' }}</button>
+                    <template v-if="!verbale.readonly">
+                        <button type="submit" class="btn btn-light" :disabled="salvandoVerbale || inviandoVerbale">
+                            {{ salvandoVerbale ? 'Salvataggio…' : 'Salva bozza' }}
+                        </button>
+                        <button type="button" class="btn" @click="salvaEInvia" :disabled="salvandoVerbale || inviandoVerbale">
+                            {{ inviandoVerbale ? 'Invio…' : 'Salva e invia' }}
+                        </button>
+                    </template>
+                </div>
+            </form>
+        </div>
+
+        <!-- Modale modifica dati cantiere -->
+        <div v-if="modificaCantiere" class="modal-backdrop" @click.self="modificaCantiere = null">
+            <form class="modal" style="max-width:640px; max-height:90vh; overflow:auto;" @submit.prevent="salvaCantiere">
+                <h3>Modifica cantiere</h3>
+                <div class="form-field"><label>Nome *</label><input v-model="modificaCantiere.nome" required /></div>
+                <div class="form-row">
+                    <div><label>Codice</label><input v-model="modificaCantiere.codice" /></div>
+                    <div><label>Stato</label>
+                        <select v-model="modificaCantiere.stato">
+                            <option value="progettazione">Progettazione</option>
+                            <option value="esecuzione">Esecuzione</option>
+                            <option value="chiuso">Chiuso</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div><label>Indirizzo</label><input v-model="modificaCantiere.indirizzo" /></div>
+                    <div><label>Comune</label><input v-model="modificaCantiere.comune" /></div>
+                </div>
+                <div class="form-row">
+                    <div><label>Committente</label><input v-model="modificaCantiere.committente" /></div>
+                    <div><label>Email committente</label><input v-model="modificaCantiere.committente_email" type="email" /></div>
+                </div>
+                <div class="form-row">
+                    <div><label>Direttore lavori</label><input v-model="modificaCantiere.direttore_lavori_nome" /></div>
+                    <div><label>Email direttore lavori</label><input v-model="modificaCantiere.direttore_lavori_email" type="email" /></div>
+                </div>
+                <div class="form-row">
+                    <div><label>Data inizio</label><input type="date" v-model="modificaCantiere.data_inizio" /></div>
+                    <div><label>Fine prevista</label><input type="date" v-model="modificaCantiere.data_fine_presunta" /></div>
+                </div>
+                <div class="form-field"><label>Descrizione</label><textarea v-model="modificaCantiere.descrizione" rows="2"></textarea></div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-light" @click="modificaCantiere = null">Annulla</button>
+                    <button class="btn" :disabled="salvandoCantiere">{{ salvandoCantiere ? 'Salvataggio…' : 'Salva' }}</button>
                 </div>
             </form>
         </div>

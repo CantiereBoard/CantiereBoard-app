@@ -15,7 +15,27 @@ class PubCantiereController extends Controller
     {
         $cantiere = Cantiere::where('token_pubblico', $token)->firstOrFail();
 
-        return response()->json($this->soloDocumentiDisponibili($service->perCantiere($cantiere)));
+        $payload = $this->soloDocumentiDisponibili($service->perCantiere($cantiere));
+
+        // Verbali pubblici: solo quelli inviati, ordinati per data (più recenti
+        // prima), con titolo, contenuto, tag e presenze.
+        $payload['verbali'] = $cantiere->verbali()
+            ->where('stato', 'inviato')
+            ->with(['impresePresenti:id,ragione_sociale', 'artigianiPresenti:id,nome,cognome'])
+            ->orderByDesc('data_verbale')
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn ($v) => [
+                'id' => $v->id,
+                'titolo' => $v->titolo,
+                'data_verbale' => $v->data_verbale->format('Y-m-d'),
+                'contenuto' => $v->contenuto,
+                'tags' => $v->tags ?? [],
+                'imprese_presenti' => $v->impresePresenti->pluck('ragione_sociale'),
+                'artigiani_presenti' => $v->artigianiPresenti->map(fn ($a) => trim("{$a->cognome} {$a->nome}")),
+            ]);
+
+        return response()->json($payload);
     }
 
     /**

@@ -9,6 +9,7 @@ use App\Http\Controllers\DocumentTypeController;
 use App\Http\Controllers\ImpresaController;
 use App\Http\Controllers\PubCantiereController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\VerbaleController;
 use Illuminate\Support\Facades\Route;
 
 // --- Pagine pubbliche (nessuna autenticazione richiesta) ---
@@ -62,6 +63,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('cantieri/{cantiere}/imprese/{impresa}', [CantiereController::class, 'detachImpresa']);
     Route::post('cantieri/{cantiere}/artigiani', [CantiereController::class, 'attachArtigiano']);
     Route::delete('cantieri/{cantiere}/artigiani/{artigiano}', [CantiereController::class, 'detachArtigiano']);
+
+    // Verbali di cantiere
+    Route::get('cantieri/{cantiere}/verbali', [VerbaleController::class, 'index']);
+    Route::post('cantieri/{cantiere}/verbali', [VerbaleController::class, 'store']);
+    Route::put('verbali/{verbale}', [VerbaleController::class, 'update']);
+    Route::delete('verbali/{verbale}', [VerbaleController::class, 'destroy']);
+    Route::post('verbali/{verbale}/invia', [VerbaleController::class, 'invia']);
 
     // Documenti
     Route::post('documents', [DocumentController::class, 'store']);

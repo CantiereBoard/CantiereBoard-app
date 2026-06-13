@@ -26,10 +26,6 @@ fi
 # Storage symlink
 php artisan storage:link || true
 
-# Permissions: php-fpm gira come www-data e deve poter scrivere
-chown -R www-data:www-data storage bootstrap/cache || true
-chmod -R 775 storage bootstrap/cache || true
-
 # Wait for the database
 echo "==> attendo il database..."
 until php -r "try { new PDO('mysql:host='.getenv('DB_HOST').';port='.getenv('DB_PORT'), getenv('DB_USERNAME'), getenv('DB_PASSWORD')); exit(0); } catch (Exception \$e) { exit(1); }" 2>/dev/null; do
@@ -43,6 +39,12 @@ php artisan migrate --force --seed
 
 # Cache clear (dev friendly)
 php artisan optimize:clear || true
+
+# Permessi: php-fpm gira come www-data e deve poter scrivere su storage.
+# IMPORTANTE: va fatto DOPO i comandi artisan qui sopra (eseguiti come root),
+# altrimenti laravel.log resta di proprietà di root e fpm non può scriverci.
+chown -R www-data:www-data storage bootstrap/cache || true
+chmod -R 775 storage bootstrap/cache || true
 
 echo "==> avvio php-fpm"
 exec "$@"

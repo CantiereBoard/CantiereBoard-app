@@ -27,6 +27,12 @@ onMounted(async () => {
 function downloadUrl(docId) {
     return `/api/pub/cantieri/${token}/documenti/${docId}`;
 }
+
+function fmtData(d) {
+    if (!d) return '';
+    const [y, m, g] = d.slice(0, 10).split('-');
+    return `${g}/${m}/${y}`;
+}
 </script>
 
 <template>
@@ -122,6 +128,25 @@ function downloadUrl(docId) {
                                 </a>
                             </li>
                         </ul>
+                    </div>
+                </div>
+
+                <!-- Verbali -->
+                <div v-if="checklist.verbali && checklist.verbali.length" class="verbali">
+                    <h2 class="verbali__heading">Verbali</h2>
+                    <div v-for="v in checklist.verbali" :key="v.id" class="card verbale">
+                        <div class="verbale__head">
+                            <strong class="verbale__data">{{ fmtData(v.data_verbale) }}</strong>
+                            <span v-if="v.titolo" class="verbale__titolo">{{ v.titolo }}</span>
+                        </div>
+                        <div v-if="v.tags && v.tags.length" class="verbale__tags">
+                            <span v-for="t in v.tags" :key="t" class="verbale__tag">{{ t }}</span>
+                        </div>
+                        <div v-if="v.imprese_presenti.length || v.artigiani_presenti.length" class="verbale__presenti">
+                            <span class="verbale__presenti-label">Presenti:</span>
+                            {{ [...v.imprese_presenti, ...v.artigiani_presenti].join(' · ') }}
+                        </div>
+                        <div v-if="v.contenuto" class="verbale__contenuto">{{ v.contenuto }}</div>
                     </div>
                 </div>
 
@@ -238,6 +263,25 @@ function downloadUrl(docId) {
 
 .allegati { margin-top: 12px; border-top: 1px dashed #e2e6ec; padding-top: 10px; }
 .allegati__title { font-size: .85rem; font-weight: 600; color: #44505d; margin-bottom: 6px; }
+
+/* Verbali */
+.verbali__heading { font-size: 1.15rem; margin: 28px 0 12px; color: #1c2733; }
+.verbale__head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.verbale__data { font-size: 1rem; }
+.verbale__titolo { color: #44505d; }
+.verbale__tags { margin-top: 8px; }
+.verbale__tag {
+    display: inline-block;
+    background: #eef1f5;
+    color: #44505d;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: .76rem;
+    margin: 0 4px 4px 0;
+}
+.verbale__presenti { margin-top: 8px; font-size: .88rem; color: #44505d; }
+.verbale__presenti-label { color: #6b7785; text-transform: uppercase; font-size: .72rem; letter-spacing: .04em; margin-right: 4px; }
+.verbale__contenuto { margin-top: 10px; white-space: pre-wrap; line-height: 1.5; color: #1c2733; font-size: .92rem; }
 
 .pub-footer { text-align: center; color: #9aa3ad; font-size: .8rem; margin-top: 24px; }
 

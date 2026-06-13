@@ -27,6 +27,9 @@ class Cantiere extends Model
         'indirizzo',
         'comune',
         'committente',
+        'committente_email',
+        'direttore_lavori_nome',
+        'direttore_lavori_email',
         'descrizione',
         'data_inizio',
         'data_fine_presunta',
@@ -50,6 +53,11 @@ class Cantiere extends Model
     {
         return $this->belongsToMany(Artigiano::class, 'cantiere_artigiano')
             ->withTimestamps();
+    }
+
+    public function verbali(): HasMany
+    {
+        return $this->hasMany(Verbale::class);
     }
 
     /**
