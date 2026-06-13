@@ -107,7 +107,7 @@ class DocumentChecklistService
      */
     protected function caselle(Collection $tipi, Collection $documenti): array
     {
-        return $tipi->sortBy('nome')->map(function (DocumentType $tipo) use ($documenti) {
+        return $tipi->sortBy('ordine')->map(function (DocumentType $tipo) use ($documenti) {
             // Documento piu' recente del tipo richiesto, se presente.
             $doc = $documenti
                 ->where('document_type_id', $tipo->id)
