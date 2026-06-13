@@ -57,11 +57,15 @@ Stack: **Laravel 12** (API) + **Vue.js 3** (SPA) + **MariaDB**, il tutto orchest
    # modifica le password in .env
    ```
 
-2. Avvia lo stack:
+2. Avvia lo stack **in modalità sviluppo** (include il dev server Vite con
+   hot reload, attivato dal profilo `dev`):
 
    ```bash
-   docker compose up -d --build
+   docker compose --profile dev up -d --build
    ```
+
+   > Senza `--profile dev` il servizio `node` non parte: è il comportamento
+   > voluto in produzione (vedi [Deploy in produzione](#deploy-in-produzione-checklist)).
 
    Al primo avvio il container `app` esegue automaticamente:
    - `composer install`
@@ -152,11 +156,13 @@ docker compose exec app php artisan config:clear
 ### 2. Compila il frontend e disattiva la modalità sviluppo
 
 In produzione l'app deve usare gli asset **compilati**, non il dev server Vite
-(altrimenti la pagina resta bianca perché punta a `http://localhost:5173`):
+(altrimenti la pagina resta bianca perché punta a `http://localhost:5173`).
+
+Il servizio `node` è dietro il profilo `dev`, quindi un normale
+`docker compose up -d` **non lo avvia**: nessun rischio che `public/hot` venga
+rigenerato. Compila gli asset una tantum e rimuovi un eventuale `hot` residuo:
 
 ```bash
-# ferma il dev server, compila gli asset, rimuovi il flag di hot reload
-docker compose stop node
 docker compose run --rm node npm run build
 docker compose exec web rm -f /var/www/html/public/hot
 ```

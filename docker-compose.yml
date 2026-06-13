@@ -65,6 +65,10 @@ services:
   node:
     image: node:18-alpine
     container_name: bcse_node
+    # Solo sviluppo: il dev server Vite rigenera public/hot e manda l'app in
+    # modalità HMR. In produzione NON avviarlo (usa gli asset compilati).
+    # Si avvia solo con: docker compose --profile dev up -d
+    profiles: ["dev"]
     working_dir: /var/www/html
     command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
     volumes:
