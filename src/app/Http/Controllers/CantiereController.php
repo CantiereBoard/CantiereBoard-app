@@ -142,7 +142,13 @@ class CantiereController extends Controller
     public function generaToken(Request $request, Cantiere $cantiere): JsonResponse
     {
         $this->ensureVisible($cantiere, $request);
-        $cantiere->update(['token_pubblico' => Str::uuid()]);
+
+        // Token corto (10 caratteri) e univoco per il link pubblico.
+        do {
+            $token = Str::random(10);
+        } while (Cantiere::where('token_pubblico', $token)->exists());
+
+        $cantiere->update(['token_pubblico' => $token]);
         return response()->json(['token_pubblico' => $cantiere->token_pubblico]);
     }
 
