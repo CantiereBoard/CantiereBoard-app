@@ -30,143 +30,229 @@ function downloadUrl(docId) {
 </script>
 
 <template>
-    <div style="min-height:100vh; background:#f4f6f9; font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;">
+    <div class="pub">
 
         <!-- Intestazione -->
-        <header style="background:#16293f; color:#dfe6ee; padding:14px 28px; display:flex; align-items:center; gap:10px;">
-            <span style="font-size:1.3rem;">🦺</span>
-            <span style="font-weight:700; font-size:1rem;">BuntCSE — Sicurezza Cantieri</span>
+        <header class="pub-header">
+            <span class="pub-header__logo">🦺</span>
+            <span class="pub-header__title">BuntCSE — Sicurezza Cantieri</span>
         </header>
 
-        <div style="max-width:960px; margin:0 auto; padding:28px 20px;">
+        <div class="pub-container">
 
-            <div v-if="loading" style="text-align:center; color:#6b7785; padding:60px 0;">Caricamento…</div>
+            <div v-if="loading" class="pub-state">Caricamento…</div>
 
-            <div v-else-if="errore" style="text-align:center; color:#d6342c; padding:60px 0;">
-                <div style="font-size:1.1rem; font-weight:600;">{{ errore }}</div>
-                <div style="color:#6b7785; margin-top:8px; font-size:.9rem;">Verifica che il link sia corretto o contatta chi te lo ha inviato.</div>
+            <div v-else-if="errore" class="pub-state pub-state--error">
+                <div class="pub-state__title">{{ errore }}</div>
+                <div class="pub-state__hint">Verifica che il link sia corretto o contatta chi te lo ha inviato.</div>
             </div>
 
             <div v-else-if="checklist">
 
                 <!-- Intestazione cantiere -->
-                <div style="margin-bottom:24px;">
-                    <div style="display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:10px;">
-                        <div>
-                            <h1 style="margin:0 0 4px; font-size:1.7rem; color:#1c2733;">{{ checklist.cantiere.nome }}</h1>
-                            <span style="display:inline-block; padding:3px 10px; border-radius:999px; font-size:.8rem; font-weight:600; background:#e3f6ea; color:#1aa251;">
-                                {{ statoLabels[checklist.cantiere.stato] ?? checklist.cantiere.stato }}
-                            </span>
-                        </div>
-                    </div>
+                <div class="cantiere-head">
+                    <h1 class="cantiere-head__nome">{{ checklist.cantiere.nome }}</h1>
+                    <span class="badge badge--stato">
+                        {{ statoLabels[checklist.cantiere.stato] ?? checklist.cantiere.stato }}
+                    </span>
 
                     <!-- Dati cantiere -->
-                    <div style="margin-top:16px; display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px;">
-                        <div v-if="checklist.cantiere.codice">
-                            <div style="font-size:.75rem; text-transform:uppercase; letter-spacing:.04em; color:#6b7785;">Codice</div>
-                            <div style="font-weight:500;">{{ checklist.cantiere.codice }}</div>
+                    <div class="cantiere-meta">
+                        <div v-if="checklist.cantiere.codice" class="meta-item">
+                            <div class="meta-item__label">Codice</div>
+                            <div class="meta-item__value">{{ checklist.cantiere.codice }}</div>
                         </div>
-                        <div v-if="checklist.cantiere.committente">
-                            <div style="font-size:.75rem; text-transform:uppercase; letter-spacing:.04em; color:#6b7785;">Committente</div>
-                            <div style="font-weight:500;">{{ checklist.cantiere.committente }}</div>
+                        <div v-if="checklist.cantiere.committente" class="meta-item">
+                            <div class="meta-item__label">Committente</div>
+                            <div class="meta-item__value">{{ checklist.cantiere.committente }}</div>
                         </div>
-                        <div v-if="checklist.cantiere.indirizzo || checklist.cantiere.comune">
-                            <div style="font-size:.75rem; text-transform:uppercase; letter-spacing:.04em; color:#6b7785;">Luogo</div>
-                            <div style="font-weight:500;">{{ [checklist.cantiere.indirizzo, checklist.cantiere.comune].filter(Boolean).join(', ') }}</div>
+                        <div v-if="checklist.cantiere.indirizzo || checklist.cantiere.comune" class="meta-item">
+                            <div class="meta-item__label">Luogo</div>
+                            <div class="meta-item__value">{{ [checklist.cantiere.indirizzo, checklist.cantiere.comune].filter(Boolean).join(', ') }}</div>
                         </div>
-                        <div v-if="checklist.cantiere.data_inizio">
-                            <div style="font-size:.75rem; text-transform:uppercase; letter-spacing:.04em; color:#6b7785;">Inizio lavori</div>
-                            <div style="font-weight:500;">{{ checklist.cantiere.data_inizio }}</div>
+                        <div v-if="checklist.cantiere.data_inizio" class="meta-item">
+                            <div class="meta-item__label">Inizio lavori</div>
+                            <div class="meta-item__value">{{ checklist.cantiere.data_inizio }}</div>
                         </div>
-                        <div v-if="checklist.cantiere.data_fine_presunta">
-                            <div style="font-size:.75rem; text-transform:uppercase; letter-spacing:.04em; color:#6b7785;">Fine prevista</div>
-                            <div style="font-weight:500;">{{ checklist.cantiere.data_fine_presunta }}</div>
+                        <div v-if="checklist.cantiere.data_fine_presunta" class="meta-item">
+                            <div class="meta-item__label">Fine prevista</div>
+                            <div class="meta-item__value">{{ checklist.cantiere.data_fine_presunta }}</div>
                         </div>
                     </div>
-                    <div v-if="checklist.cantiere.descrizione" style="margin-top:10px; color:#44505d; font-size:.92rem;">
+                    <div v-if="checklist.cantiere.descrizione" class="cantiere-head__descr">
                         {{ checklist.cantiere.descrizione }}
                     </div>
                 </div>
 
                 <!-- Sezioni -->
-                <div v-for="(sezione, idx) in checklist.sezioni" :key="idx"
-                     style="background:#fff; border:1px solid #e2e6ec; border-radius:12px; padding:18px; margin-bottom:16px;">
+                <div v-for="(sezione, idx) in checklist.sezioni" :key="idx" class="card">
 
-                    <h2 style="margin:0 0 14px; font-size:1.1rem; display:flex; align-items:center; gap:8px;">
-                        <span style="padding:2px 9px; border-radius:999px; font-size:.75rem; font-weight:600; background:#eef1f5; color:#44505d;">
-                            {{ sezione.tipo }}
-                        </span>
-                        {{ sezione.entita.label }}
-                        <span v-if="sezione.entita.ruolo" style="color:#6b7785; font-size:.85rem; font-weight:400;">
+                    <h2 class="card__title">
+                        <span class="badge badge--tipo">{{ sezione.tipo }}</span>
+                        <span class="card__entita">{{ sezione.entita.label }}</span>
+                        <span v-if="sezione.entita.ruolo" class="card__ruolo">
                             · {{ ruoloLabels[sezione.entita.ruolo] ?? sezione.entita.ruolo }}
                         </span>
                     </h2>
 
                     <!-- Documenti disponibili -->
-                    <table v-if="sezione.documenti.length" style="width:100%; border-collapse:collapse; margin-bottom:8px;">
-                        <thead>
-                            <tr>
-                                <th style="padding:8px 10px; text-align:left; font-size:.78rem; text-transform:uppercase; letter-spacing:.04em; color:#6b7785; border-bottom:1px solid #e2e6ec;">Documento</th>
-                                <th style="padding:8px 10px; text-align:left; font-size:.78rem; text-transform:uppercase; letter-spacing:.04em; color:#6b7785; border-bottom:1px solid #e2e6ec;">File</th>
-                                <th style="padding:8px 10px; text-align:left; font-size:.78rem; text-transform:uppercase; letter-spacing:.04em; color:#6b7785; border-bottom:1px solid #e2e6ec;">Scadenza</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr v-for="casella in sezione.documenti" :key="casella.document_type.id"
-                                style="border-bottom:1px solid #f0f2f5;">
-                                <td style="padding:9px 10px;">{{ casella.document_type.nome }}</td>
-                                <td style="padding:9px 10px;">
-                                    <a :href="downloadUrl(casella.documento.id)"
-                                       style="color:#1f3a5f; text-decoration:none;" target="_blank">
-                                        {{ casella.documento.nome_file }}
-                                    </a>
-                                </td>
-                                <td style="padding:9px 10px;">
-                                    <span v-if="casella.documento.data_scadenza"
-                                          :style="casella.documento.scaduto ? 'padding:2px 8px;border-radius:999px;font-size:.76rem;font-weight:600;background:#fcefd9;color:#e8870b;' : ''">
-                                        {{ casella.documento.data_scadenza }}
-                                    </span>
-                                    <span v-else style="color:#9aa3ad;">—</span>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                    <div v-else-if="!(sezione.allegati && sezione.allegati.length)"
-                         style="color:#9aa3ad; font-size:.88rem; margin-bottom:8px;">Nessun documento disponibile.</div>
+                    <ul v-if="sezione.documenti.length" class="doc-list">
+                        <li v-for="casella in sezione.documenti" :key="casella.document_type.id" class="doc-row">
+                            <span class="doc-row__nome">{{ casella.document_type.nome }}</span>
+                            <a :href="downloadUrl(casella.documento.id)" class="doc-row__link" target="_blank">
+                                <span class="doc-row__icon">⬇</span>{{ casella.documento.nome_file }}
+                            </a>
+                        </li>
+                    </ul>
+                    <div v-else-if="!(sezione.allegati && sezione.allegati.length)" class="doc-empty">
+                        Nessun documento disponibile.
+                    </div>
 
                     <!-- Allegati liberi -->
-                    <div v-if="sezione.allegati && sezione.allegati.length"
-                         style="margin-top:12px; border-top:1px dashed #e2e6ec; padding-top:10px;">
-                        <div style="font-size:.85rem; font-weight:600; color:#44505d; margin-bottom:6px;">Allegati liberi</div>
-                        <table style="width:100%; border-collapse:collapse;">
-                            <tbody>
-                                <tr v-for="a in sezione.allegati" :key="a.id" style="border-bottom:1px solid #f0f2f5;">
-                                    <td style="padding:7px 10px;">
-                                        <strong style="font-size:.9rem;">{{ a.titolo }}</strong>
-                                        <div v-if="a.note" style="color:#6b7785; font-size:.82rem;">{{ a.note }}</div>
-                                    </td>
-                                    <td style="padding:7px 10px;">
-                                        <a :href="downloadUrl(a.id)" style="color:#1f3a5f; text-decoration:none;" target="_blank">
-                                            {{ a.nome_file }}
-                                        </a>
-                                    </td>
-                                    <td style="padding:7px 10px;">
-                                        <span v-if="a.data_scadenza"
-                                              :style="a.scaduto ? 'padding:2px 8px;border-radius:999px;font-size:.76rem;font-weight:600;background:#fcefd9;color:#e8870b;' : ''">
-                                            {{ a.data_scadenza }}
-                                        </span>
-                                        <span v-else style="color:#9aa3ad;">—</span>
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </table>
+                    <div v-if="sezione.allegati && sezione.allegati.length" class="allegati">
+                        <div class="allegati__title">Allegati liberi</div>
+                        <ul class="doc-list">
+                            <li v-for="a in sezione.allegati" :key="a.id" class="doc-row">
+                                <span class="doc-row__nome">
+                                    <strong>{{ a.titolo }}</strong>
+                                    <span v-if="a.note" class="doc-row__note">{{ a.note }}</span>
+                                </span>
+                                <a :href="downloadUrl(a.id)" class="doc-row__link" target="_blank">
+                                    <span class="doc-row__icon">⬇</span>{{ a.nome_file }}
+                                </a>
+                            </li>
+                        </ul>
                     </div>
                 </div>
 
-                <p style="text-align:center; color:#9aa3ad; font-size:.8rem; margin-top:24px;">
-                    Pagina pubblica di sola lettura · BuntCSE
-                </p>
+                <p class="pub-footer">Pagina pubblica di sola lettura · BuntCSE</p>
             </div>
         </div>
     </div>
 </template>
+
+<style scoped>
+.pub {
+    min-height: 100vh;
+    background: #f4f6f9;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    color: #1c2733;
+}
+
+.pub-header {
+    background: #16293f;
+    color: #dfe6ee;
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.pub-header__logo { font-size: 1.3rem; }
+.pub-header__title { font-weight: 700; font-size: 1rem; }
+
+.pub-container {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 24px 16px;
+}
+
+.pub-state { text-align: center; color: #6b7785; padding: 60px 0; }
+.pub-state--error { color: #d6342c; }
+.pub-state__title { font-size: 1.1rem; font-weight: 600; }
+.pub-state__hint { color: #6b7785; margin-top: 8px; font-size: .9rem; }
+
+/* Intestazione cantiere */
+.cantiere-head { margin-bottom: 24px; }
+.cantiere-head__nome { margin: 0 0 8px; font-size: 1.5rem; line-height: 1.2; }
+.cantiere-head__descr { margin-top: 12px; color: #44505d; font-size: .92rem; }
+
+.cantiere-meta {
+    margin-top: 16px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 12px;
+}
+.meta-item__label {
+    font-size: .72rem;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: #6b7785;
+}
+.meta-item__value { font-weight: 500; }
+
+.badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: .8rem;
+    font-weight: 600;
+}
+.badge--stato { background: #e3f6ea; color: #1aa251; }
+.badge--tipo { background: #eef1f5; color: #44505d; font-size: .75rem; padding: 2px 9px; }
+
+/* Card sezione */
+.card {
+    background: #fff;
+    border: 1px solid #e2e6ec;
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+}
+.card__title {
+    margin: 0 0 14px;
+    font-size: 1.05rem;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.card__ruolo { color: #6b7785; font-size: .85rem; font-weight: 400; }
+
+/* Lista documenti — righe flessibili che si impilano su mobile */
+.doc-list { list-style: none; margin: 0; padding: 0; }
+.doc-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    padding: 11px 4px;
+    border-bottom: 1px solid #f0f2f5;
+}
+.doc-row:last-child { border-bottom: none; }
+.doc-row__nome { font-size: .95rem; }
+.doc-row__note { display: block; color: #6b7785; font-size: .82rem; font-weight: 400; }
+.doc-row__link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #1f3a5f;
+    text-decoration: none;
+    font-size: .9rem;
+    word-break: break-word;
+}
+.doc-row__link:hover { text-decoration: underline; }
+.doc-row__icon { font-size: .85rem; }
+
+.doc-empty { color: #9aa3ad; font-size: .88rem; padding: 4px; }
+
+.allegati { margin-top: 12px; border-top: 1px dashed #e2e6ec; padding-top: 10px; }
+.allegati__title { font-size: .85rem; font-weight: 600; color: #44505d; margin-bottom: 6px; }
+
+.pub-footer { text-align: center; color: #9aa3ad; font-size: .8rem; margin-top: 24px; }
+
+/* Mobile */
+@media (max-width: 600px) {
+    .pub-header { padding: 12px 16px; }
+    .pub-header__title { font-size: .92rem; }
+    .pub-container { padding: 18px 12px; }
+    .cantiere-head__nome { font-size: 1.3rem; }
+    .card { padding: 14px 12px; }
+    .doc-row {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+    }
+    .doc-row__link { font-size: .88rem; }
+}
+</style>
