@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../lib/api';
+import { formatData as fmtData } from '../lib/format';
 
 const router = useRouter();
 const data = ref(null);
@@ -86,7 +87,7 @@ function vaiAlCantiere(id) {
                                 <strong>{{ n.documento }}</strong>
                                 <span class="muted"> — {{ n.entita }} <span class="pill">{{ n.entita_tipo }}</span></span>
                                 <div class="muted">
-                                    <template v-if="n.tipo === 'scaduto'">scaduto il {{ n.data_scadenza }}</template>
+                                    <template v-if="n.tipo === 'scaduto'">scaduto il {{ fmtData(n.data_scadenza) }}</template>
                                     <template v-else>documento obbligatorio non caricato</template>
                                 </div>
                             </div>

@@ -64,6 +64,19 @@ class DocumentController extends Controller
         return response()->json($document->load('documentType'), 201);
     }
 
+    public function update(Request $request, Document $document): JsonResponse
+    {
+        $this->ensureAccess($document, $request->user());
+
+        $data = $request->validate([
+            'data_scadenza' => ['nullable', 'date'],
+        ]);
+
+        $document->update(['data_scadenza' => $data['data_scadenza'] ?? null]);
+
+        return response()->json($document->fresh());
+    }
+
     public function download(Request $request, Document $document): StreamedResponse
     {
         $this->ensureAccess($document, $request->user());

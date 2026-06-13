@@ -73,6 +73,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Documenti
     Route::post('documents', [DocumentController::class, 'store']);
+    Route::put('documents/{document}', [DocumentController::class, 'update']);
     Route::get('documents/{document}/download', [DocumentController::class, 'download']);
     Route::delete('documents/{document}', [DocumentController::class, 'destroy']);
 });

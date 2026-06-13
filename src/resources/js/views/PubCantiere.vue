@@ -1,6 +1,7 @@
 <script setup>
 import { ref, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
+import { formatData as fmtData } from '../lib/format';
 
 const route = useRoute();
 const token = route.params.token;
@@ -28,11 +29,6 @@ function downloadUrl(docId) {
     return `/api/pub/cantieri/${token}/documenti/${docId}`;
 }
 
-function fmtData(d) {
-    if (!d) return '';
-    const [y, m, g] = d.slice(0, 10).split('-');
-    return `${g}/${m}/${y}`;
-}
 </script>
 
 <template>
@@ -78,11 +74,11 @@ function fmtData(d) {
                         </div>
                         <div v-if="checklist.cantiere.data_inizio" class="meta-item">
                             <div class="meta-item__label">Inizio lavori</div>
-                            <div class="meta-item__value">{{ checklist.cantiere.data_inizio }}</div>
+                            <div class="meta-item__value">{{ fmtData(checklist.cantiere.data_inizio) }}</div>
                         </div>
                         <div v-if="checklist.cantiere.data_fine_presunta" class="meta-item">
                             <div class="meta-item__label">Fine prevista</div>
-                            <div class="meta-item__value">{{ checklist.cantiere.data_fine_presunta }}</div>
+                            <div class="meta-item__value">{{ fmtData(checklist.cantiere.data_fine_presunta) }}</div>
                         </div>
                     </div>
                     <div v-if="checklist.cantiere.descrizione" class="cantiere-head__descr">

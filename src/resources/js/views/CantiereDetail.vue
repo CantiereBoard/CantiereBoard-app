@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue';
 import QrcodeVue from 'qrcode.vue';
 import api from '../lib/api';
+import { formatData as fmtData } from '../lib/format';
 import StatoDot from '../components/StatoDot.vue';
 import ShareModal from '../components/ShareModal.vue';
 
@@ -187,6 +188,25 @@ async function eliminaDocumento(docId) {
     await loadChecklist();
 }
 
+// Modifica inline della scadenza di un documento (click sulla data o sul trattino)
+const editScad = ref(null);   // id del documento in modifica
+const scadValue = ref('');
+
+function iniziaScad(doc) {
+    editScad.value = doc.id;
+    scadValue.value = doc.data_scadenza ? doc.data_scadenza.slice(0, 10) : '';
+}
+function annullaScad() { editScad.value = null; }
+async function salvaScad(doc) {
+    try {
+        await api.put(`/documents/${doc.id}`, { data_scadenza: scadValue.value || null });
+        editScad.value = null;
+        await loadChecklist();
+    } catch {
+        alert('Aggiornamento della scadenza non riuscito.');
+    }
+}
+
 const ruoloLabels = { affidataria: 'Affidataria', esecutrice: 'Esecutrice', subappaltatrice: 'Subappaltatrice', altro: 'Altro' };
 
 // ---- Modifica dati del cantiere (inclusi contatti committente / DL) ----
@@ -315,11 +335,6 @@ async function eliminaVerbale(v) {
     await loadVerbali();
 }
 
-function fmtData(d) {
-    if (!d) return '';
-    const [y, m, g] = d.slice(0, 10).split('-');
-    return `${g}/${m}/${y}`;
-}
 </script>
 
 <template>
@@ -477,10 +492,20 @@ function fmtData(d) {
                             <span v-else class="muted">—</span>
                         </td>
                         <td data-label="Scadenza">
-                            <span v-if="casella.documento && casella.documento.data_scadenza"
-                                  :class="casella.documento.scaduto ? 'badge badge-arancione' : ''">
-                                {{ casella.documento.data_scadenza }}
-                            </span>
+                            <template v-if="casella.documento">
+                                <span v-if="editScad === casella.documento.id" style="display:inline-flex; align-items:center; gap:6px;">
+                                    <input type="date" v-model="scadValue"
+                                           @change="salvaScad(casella.documento)" @keyup.esc="annullaScad"
+                                           style="max-width:160px;" />
+                                    <a href="#" @click.prevent="annullaScad" class="muted" title="Annulla">✕</a>
+                                </span>
+                                <span v-else @click="iniziaScad(casella.documento)"
+                                      style="cursor:pointer;" title="Clicca per modificare la scadenza"
+                                      :class="casella.documento.data_scadenza && casella.documento.scaduto ? 'badge badge-arancione' : ''">
+                                    <template v-if="casella.documento.data_scadenza">{{ fmtData(casella.documento.data_scadenza) }}</template>
+                                    <span v-else class="muted">—</span>
+                                </span>
+                            </template>
                             <span v-else class="muted">—</span>
                         </td>
                         <td style="text-align:right; white-space:nowrap;">
@@ -508,8 +533,17 @@ function fmtData(d) {
                                 <a href="#" @click.prevent="scaricaDocumento(a.id, a.nome_file)">{{ a.nome_file }}</a>
                             </td>
                             <td data-label="Scadenza">
-                                <span v-if="a.data_scadenza" :class="a.scaduto ? 'badge badge-arancione' : ''">{{ a.data_scadenza }}</span>
-                                <span v-else class="muted">—</span>
+                                <span v-if="editScad === a.id" style="display:inline-flex; align-items:center; gap:6px;">
+                                    <input type="date" v-model="scadValue"
+                                           @change="salvaScad(a)" @keyup.esc="annullaScad"
+                                           style="max-width:160px;" />
+                                    <a href="#" @click.prevent="annullaScad" class="muted" title="Annulla">✕</a>
+                                </span>
+                                <span v-else @click="iniziaScad(a)" style="cursor:pointer;" title="Clicca per modificare la scadenza"
+                                      :class="a.data_scadenza && a.scaduto ? 'badge badge-arancione' : ''">
+                                    <template v-if="a.data_scadenza">{{ fmtData(a.data_scadenza) }}</template>
+                                    <span v-else class="muted">—</span>
+                                </span>
                             </td>
                             <td style="text-align:right; white-space:nowrap;">
                                 <button class="btn btn-danger btn-sm" @click="eliminaDocumento(a.id)">Elimina</button>
