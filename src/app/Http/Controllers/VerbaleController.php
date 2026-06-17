@@ -75,7 +75,7 @@ class VerbaleController extends Controller
         $data = $this->validateData($request, $verbale->cantiere);
         $this->applica($verbale, $data);
 
-        $verbale->load(['cantiere', 'impresePresenti', 'artigianiPresenti']);
+        $verbale->load(['cantiere', 'impresePresenti', 'artigianiPresenti', 'creatore']);
 
         $destinatari = $this->destinatari($verbale);
 
