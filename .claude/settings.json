@@ -58,7 +58,12 @@
       "Bash(curl -sk -o /dev/null -w 'icon-512: HTTP %{http_code}\\\\n' --resolve cse.bunt.pd.it:443:127.0.0.1 https://cse.bunt.pd.it/icons/icon-512.png)",
       "Bash(grep -E '^MAIL_' .env)",
       "Bash(ls app/Mail)",
-      "Bash(cd /home/fosco/BuntCSE *)"
+      "Bash(cd /home/fosco/BuntCSE *)",
+      "Bash(grep -rln \"Mail::\\\\|Mailable\\\\|->send\\(\\\\|MAIL_\" app/)",
+      "Bash(ls -la .env)",
+      "Bash(grep -c \"MAIL_\" .env)",
+      "Bash(python3 -m json.tool .claude/settings.json)",
+      "Bash(git commit *)"
     ],
     "additionalDirectories": [
       "/tmp"
