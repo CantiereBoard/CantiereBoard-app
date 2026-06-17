@@ -44,7 +44,10 @@
       "Bash(sudo docker compose exec -T app php artisan migrate --force)",
       "Bash(sudo docker compose exec -T node npm install)",
       "Bash(sudo docker compose exec -T app php artisan tinker --execute=\"echo Schema::hasColumn\\('cantieri','token_pubblico'\\) ? 'COLONNA_OK' : 'COLONNA_MANCANTE';\")",
-      "Bash(sudo docker compose exec -T node sh -c \"ls node_modules/qrcode.vue/package.json && echo QRCODE_OK\")"
+      "Bash(sudo docker compose exec -T node sh -c \"ls node_modules/qrcode.vue/package.json && echo QRCODE_OK\")",
+      "Bash(grep -rln \"Mail::\\\\|Mailable\\\\|->send\\(\\\\|MAIL_\" app/)",
+      "Bash(ls -la .env)",
+      "Bash(grep -c \"MAIL_\" .env)"
     ]
   }
 }
