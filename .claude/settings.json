@@ -44,7 +44,24 @@
       "Bash(sudo docker compose exec -T app php artisan migrate --force)",
       "Bash(sudo docker compose exec -T node npm install)",
       "Bash(sudo docker compose exec -T app php artisan tinker --execute=\"echo Schema::hasColumn\\('cantieri','token_pubblico'\\) ? 'COLONNA_OK' : 'COLONNA_MANCANTE';\")",
-      "Bash(sudo docker compose exec -T node sh -c \"ls node_modules/qrcode.vue/package.json && echo QRCODE_OK\")"
+      "Bash(sudo docker compose exec -T node sh -c \"ls node_modules/qrcode.vue/package.json && echo QRCODE_OK\")",
+      "Bash(docker inspect *)",
+      "Bash(docker exec *)",
+      "Bash(curl -s -o /dev/null -w 'HTTP %{http_code}\\\\n' --max-time 5 http://127.0.0.1:8823/)",
+      "Bash(curl -sk -o /dev/null -w 'HTTP %{http_code}\\\\n' --resolve cse.bunt.pd.it:443:127.0.0.1 https://cse.bunt.pd.it/)",
+      "Bash(curl -s http://127.0.0.1:8823/)",
+      "Bash(curl -s -H \"Host: cse.bunt.pd.it\" -H \"X-Forwarded-Proto: https\" http://127.0.0.1:8823/)",
+      "Bash(curl -s -o /dev/null -w '%{http_code} %{content_type}\\\\n' \"http://127.0.0.1:8823/manifest.webmanifest\")",
+      "Bash(curl -sk -o /dev/null -w 'home: HTTP %{http_code}\\\\n' --resolve cse.bunt.pd.it:443:127.0.0.1 https://cse.bunt.pd.it/)",
+      "Bash(curl -sk -o /dev/null -w 'manifest: HTTP %{http_code} %{content_type}\\\\n' --resolve cse.bunt.pd.it:443:127.0.0.1 https://cse.bunt.pd.it/manifest.webmanifest)",
+      "Bash(curl -sk -o /dev/null -w 'sw.js: HTTP %{http_code} %{content_type}\\\\n' --resolve cse.bunt.pd.it:443:127.0.0.1 https://cse.bunt.pd.it/sw.js)",
+      "Bash(curl -sk -o /dev/null -w 'icon-512: HTTP %{http_code}\\\\n' --resolve cse.bunt.pd.it:443:127.0.0.1 https://cse.bunt.pd.it/icons/icon-512.png)",
+      "Bash(grep -E '^MAIL_' .env)",
+      "Bash(ls app/Mail)",
+      "Bash(cd /home/fosco/BuntCSE *)"
+    ],
+    "additionalDirectories": [
+      "/tmp"
     ]
   }
 }
