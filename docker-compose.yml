@@ -80,35 +80,6 @@ services:
     networks:
       - bcse
 
-  # LLM locale per la funzione "AI per sistemare il testo" dei verbali.
-  # Limiti di risorse per non disturbare gli altri servizi in produzione e
-  # OLLAMA_KEEP_ALIVE breve: il modello viene scaricato dalla RAM dopo 30s di
-  # inattività, quindi occupa memoria solo durante le (rare) generazioni.
-  ollama:
-    image: ollama/ollama:latest
-    container_name: bcse_ollama
-    restart: unless-stopped
-    environment:
-      OLLAMA_KEEP_ALIVE: "30s"
-      OLLAMA_MAX_LOADED_MODELS: "1"
-      OLLAMA_NUM_PARALLEL: "1"
-      OLLAMA_NUM_THREAD: "2"
-    volumes:
-      # Modelli persistiti in una cartella del progetto (gitignored)
-      - ./data/ollama:/root/.ollama
-    # Nessuna porta esposta all'host: raggiunto solo da bcse_app via rete interna.
-    #
-    # Vincoli per NON gravare mai sugli altri servizi del server (es. Dylan Dog):
-    #  - cpu_shares basso (256 vs default 1024): sotto contesa di CPU il kernel
-    #    dà la precedenza agli altri container; Ollama usa solo i cicli liberi.
-    #  - cpus 2.0: cap rigido, restano sempre 2 core per gli altri servizi.
-    #  - mem_limit 3g: non può sottrarre RAM oltre questa soglia (no swap).
-    cpu_shares: 256
-    cpus: 2.0
-    mem_limit: 3g
-    networks:
-      - bcse
-
 networks:
   bcse:
     driver: bridge

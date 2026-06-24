@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\AIController;
 use App\Http\Controllers\ArtigianoController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\CantiereController;
@@ -64,9 +63,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('cantieri/{cantiere}/imprese/{impresa}', [CantiereController::class, 'detachImpresa']);
     Route::post('cantieri/{cantiere}/artigiani', [CantiereController::class, 'attachArtigiano']);
     Route::delete('cantieri/{cantiere}/artigiani/{artigiano}', [CantiereController::class, 'detachArtigiano']);
-
-    // Assistente AI (LLM locale) per migliorare il testo dei verbali
-    Route::post('ai/migliora-verbale', [AIController::class, 'miglioraVerbale']);
 
     // Verbali di cantiere
     Route::get('cantieri/{cantiere}/verbali', [VerbaleController::class, 'index']);
