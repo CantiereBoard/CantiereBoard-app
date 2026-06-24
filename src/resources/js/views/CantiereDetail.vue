@@ -262,10 +262,10 @@ function blankVerbale() {
     };
 }
 
-function nuovoVerbale() { tagInput.value = ''; emailInput.value = ''; verbale.value = blankVerbale(); }
+function nuovoVerbale() { tagInput.value = ''; emailInput.value = ''; testoPrimaAI.value = null; verbale.value = blankVerbale(); }
 
 function apriVerbale(v, readonly) {
-    tagInput.value = ''; emailInput.value = '';
+    tagInput.value = ''; emailInput.value = ''; testoPrimaAI.value = null;
     verbale.value = {
         id: v.id, data_verbale: v.data_verbale, titolo: v.titolo || '',
         contenuto: v.contenuto || '', tags: [...(v.tags || [])], email_extra: [...(v.email_extra || [])],
@@ -288,6 +288,31 @@ function aggiungiEmail() {
     emailInput.value = '';
 }
 function rimuoviEmail(e) { verbale.value.email_extra = verbale.value.email_extra.filter((x) => x !== e); }
+
+// Miglioramento del testo del verbale tramite AI (LLM locale)
+const migliorandoTesto = ref(false);
+const testoPrimaAI = ref(null);   // backup per annullare il suggerimento AI
+
+async function miglioraTestoAI() {
+    const testo = (verbale.value.contenuto || '').trim();
+    if (!testo) { alert('Scrivi prima un testo da far sistemare.'); return; }
+    migliorandoTesto.value = true;
+    try {
+        const { data } = await api.post('/ai/migliora-verbale', { testo });
+        testoPrimaAI.value = verbale.value.contenuto;
+        verbale.value.contenuto = data.testo;
+    } catch (e) {
+        alert(e.response?.data?.message || 'Miglioramento non riuscito.');
+    } finally {
+        migliorandoTesto.value = false;
+    }
+}
+function annullaAI() {
+    if (testoPrimaAI.value !== null) {
+        verbale.value.contenuto = testoPrimaAI.value;
+        testoPrimaAI.value = null;
+    }
+}
 
 function payloadVerbale() {
     const v = verbale.value;
@@ -640,8 +665,16 @@ async function eliminaVerbale(v) {
                 </div>
 
                 <div class="form-field">
-                    <label>Contenuto del verbale</label>
-                    <textarea v-model="verbale.contenuto" :disabled="verbale.readonly" rows="7" placeholder="Scrivi qui il verbale…"></textarea>
+                    <label style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                        <span>Contenuto del verbale</span>
+                        <span v-if="!verbale.readonly" style="display:inline-flex; align-items:center; gap:10px;">
+                            <a v-if="testoPrimaAI !== null" href="#" @click.prevent="annullaAI" class="muted" style="font-size:.8rem; font-weight:400;">↩ Annulla AI</a>
+                            <button type="button" class="btn btn-light btn-sm" @click="miglioraTestoAI" :disabled="migliorandoTesto">
+                                {{ migliorandoTesto ? 'Elaborazione…' : '✨ AI per sistemare il testo' }}
+                            </button>
+                        </span>
+                    </label>
+                    <textarea v-model="verbale.contenuto" :disabled="verbale.readonly || migliorandoTesto" rows="7" placeholder="Scrivi qui il verbale…"></textarea>
                 </div>
 
                 <div class="form-field">
