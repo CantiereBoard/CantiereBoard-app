@@ -99,13 +99,30 @@ class CantiereController extends Controller
         $data = $request->validate([
             'impresa_id' => ['required', 'exists:imprese,id'],
             'ruolo' => ['nullable', 'in:affidataria,esecutrice,subappaltatrice,altro'],
+            'descrizione' => ['nullable', 'string', 'max:50'],
         ]);
 
         $cantiere->imprese()->syncWithoutDetaching([
-            $data['impresa_id'] => ['ruolo' => $data['ruolo'] ?? 'esecutrice'],
+            $data['impresa_id'] => [
+                'ruolo' => $data['ruolo'] ?? 'esecutrice',
+                'descrizione' => $data['descrizione'] ?? null,
+            ],
         ]);
 
         return response()->json(['message' => 'Impresa associata al cantiere.']);
+    }
+
+    public function updateImpresa(Request $request, Cantiere $cantiere, Impresa $impresa): JsonResponse
+    {
+        $this->ensureVisible($cantiere, $request);
+
+        $data = $request->validate([
+            'descrizione' => ['nullable', 'string', 'max:50'],
+        ]);
+
+        $cantiere->imprese()->updateExistingPivot($impresa->id, ['descrizione' => $data['descrizione'] ?? null]);
+
+        return response()->json(['message' => 'Descrizione aggiornata.']);
     }
 
     public function detachImpresa(Request $request, Cantiere $cantiere, Impresa $impresa): JsonResponse
@@ -123,11 +140,27 @@ class CantiereController extends Controller
 
         $data = $request->validate([
             'artigiano_id' => ['required', 'exists:artigiani,id'],
+            'descrizione' => ['nullable', 'string', 'max:50'],
         ]);
 
-        $cantiere->artigiani()->syncWithoutDetaching([$data['artigiano_id']]);
+        $cantiere->artigiani()->syncWithoutDetaching([
+            $data['artigiano_id'] => ['descrizione' => $data['descrizione'] ?? null],
+        ]);
 
         return response()->json(['message' => 'Artigiano associato al cantiere.']);
+    }
+
+    public function updateArtigiano(Request $request, Cantiere $cantiere, Artigiano $artigiano): JsonResponse
+    {
+        $this->ensureVisible($cantiere, $request);
+
+        $data = $request->validate([
+            'descrizione' => ['nullable', 'string', 'max:50'],
+        ]);
+
+        $cantiere->artigiani()->updateExistingPivot($artigiano->id, ['descrizione' => $data['descrizione'] ?? null]);
+
+        return response()->json(['message' => 'Descrizione aggiornata.']);
     }
 
     public function detachArtigiano(Request $request, Cantiere $cantiere, Artigiano $artigiano): JsonResponse

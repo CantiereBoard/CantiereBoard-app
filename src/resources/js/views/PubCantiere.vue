@@ -96,6 +96,7 @@ function downloadUrl(docId) {
                             · {{ ruoloLabels[sezione.entita.ruolo] ?? sezione.entita.ruolo }}
                         </span>
                     </h2>
+                    <div v-if="sezione.entita.descrizione" class="card__sottotitolo">{{ sezione.entita.descrizione }}</div>
 
                     <!-- Documenti disponibili -->
                     <ul v-if="sezione.documenti.length" class="doc-list">
@@ -228,6 +229,7 @@ function downloadUrl(docId) {
     gap: 8px;
 }
 .card__ruolo { color: #6b7785; font-size: .85rem; font-weight: 400; }
+.card__sottotitolo { color: #6b7785; font-size: .9rem; margin: -4px 0 4px; }
 
 /* Lista documenti — righe flessibili che si impilano su mobile */
 .doc-list { list-style: none; margin: 0; padding: 0; }

@@ -55,6 +55,7 @@ class DocumentChecklistService
                     'id' => $impresa->id,
                     'label' => $impresa->ragione_sociale,
                     'ruolo' => $impresa->pivot->ruolo ?? null,
+                    'descrizione' => $impresa->pivot->descrizione ?? null,
                 ],
                 'documenti' => $this->caselle(
                     $tipiPerScope->get(DocumentType::SCOPE_IMPRESA, collect()),
@@ -74,6 +75,7 @@ class DocumentChecklistService
                 'entita' => [
                     'id' => $artigiano->id,
                     'label' => $artigiano->nominativo,
+                    'descrizione' => $artigiano->pivot->descrizione ?? null,
                 ],
                 'documenti' => $this->caselle(
                     $tipiPerScope->get(DocumentType::SCOPE_ARTIGIANO, collect()),

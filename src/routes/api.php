@@ -60,8 +60,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('cantieri/{cantiere}/token-pubblico', [CantiereController::class, 'generaToken']);
     Route::delete('cantieri/{cantiere}/token-pubblico', [CantiereController::class, 'revocaToken']);
     Route::post('cantieri/{cantiere}/imprese', [CantiereController::class, 'attachImpresa']);
+    Route::put('cantieri/{cantiere}/imprese/{impresa}', [CantiereController::class, 'updateImpresa']);
     Route::delete('cantieri/{cantiere}/imprese/{impresa}', [CantiereController::class, 'detachImpresa']);
     Route::post('cantieri/{cantiere}/artigiani', [CantiereController::class, 'attachArtigiano']);
+    Route::put('cantieri/{cantiere}/artigiani/{artigiano}', [CantiereController::class, 'updateArtigiano']);
     Route::delete('cantieri/{cantiere}/artigiani/{artigiano}', [CantiereController::class, 'detachArtigiano']);
 
     // Verbali di cantiere

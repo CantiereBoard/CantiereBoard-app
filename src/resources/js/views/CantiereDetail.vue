@@ -52,8 +52,8 @@ const loading = ref(true);
 // Anagrafiche disponibili per l'associazione
 const impreseDisponibili = ref([]);
 const artigianiDisponibili = ref([]);
-const nuovaImpresa = ref({ impresa_id: '', ruolo: 'esecutrice' });
-const nuovoArtigiano = ref({ artigiano_id: '' });
+const nuovaImpresa = ref({ impresa_id: '', ruolo: 'esecutrice', descrizione: '' });
+const nuovoArtigiano = ref({ artigiano_id: '', descrizione: '' });
 
 // Modale upload (documento tipizzato della checklist)
 const upload = ref(null); // { documentable_type, documentable_id, document_type_id, nome }
@@ -82,7 +82,7 @@ onMounted(async () => {
 async function associaImpresa() {
     if (!nuovaImpresa.value.impresa_id) return;
     await api.post(`/cantieri/${props.id}/imprese`, nuovaImpresa.value);
-    nuovaImpresa.value = { impresa_id: '', ruolo: 'esecutrice' };
+    nuovaImpresa.value = { impresa_id: '', ruolo: 'esecutrice', descrizione: '' };
     await loadChecklist();
 }
 
@@ -95,7 +95,7 @@ async function rimuoviImpresa(impresaId) {
 async function associaArtigiano() {
     if (!nuovoArtigiano.value.artigiano_id) return;
     await api.post(`/cantieri/${props.id}/artigiani`, nuovoArtigiano.value);
-    nuovoArtigiano.value = { artigiano_id: '' };
+    nuovoArtigiano.value = { artigiano_id: '', descrizione: '' };
     await loadChecklist();
 }
 
@@ -103,6 +103,27 @@ async function rimuoviArtigiano(artigianoId) {
     if (!confirm('Rimuovere l\'artigiano da questo cantiere? I documenti collegati verranno eliminati.')) return;
     await api.delete(`/cantieri/${props.id}/artigiani/${artigianoId}`);
     await loadChecklist();
+}
+
+// Sottotitolo (descrizione breve) di impresa/artigiano nel cantiere — modifica inline
+const editDescr = ref(null);   // chiave "tipo:id" della sezione in modifica
+const descrValue = ref('');
+
+function chiaveSezione(sezione) { return `${sezione.tipo}:${sezione.entita.id}`; }
+function iniziaDescr(sezione) {
+    editDescr.value = chiaveSezione(sezione);
+    descrValue.value = sezione.entita.descrizione || '';
+}
+function annullaDescr() { editDescr.value = null; }
+async function salvaDescr(sezione) {
+    const risorsa = sezione.tipo === 'impresa' ? 'imprese' : 'artigiani';
+    try {
+        await api.put(`/cantieri/${props.id}/${risorsa}/${sezione.entita.id}`, { descrizione: descrValue.value.trim() || null });
+        editDescr.value = null;
+        await loadChecklist();
+    } catch {
+        alert('Aggiornamento della descrizione non riuscito.');
+    }
 }
 
 function apriUpload(sezione, casella) {
@@ -396,34 +417,40 @@ async function eliminaVerbale(v) {
         <div class="card">
             <h3 style="margin-top:0;">Associa imprese e artigiani</h3>
             <div class="form-row">
-                <div style="display:flex; gap:8px; align-items:flex-end;">
-                    <div style="flex:1;">
-                        <label>Impresa</label>
-                        <select v-model="nuovaImpresa.impresa_id">
-                            <option value="">— seleziona —</option>
-                            <option v-for="i in impreseDisponibili" :key="i.id" :value="i.id">{{ i.ragione_sociale }}</option>
-                        </select>
+                <div>
+                    <div style="display:flex; gap:8px; align-items:flex-end;">
+                        <div style="flex:1;">
+                            <label>Impresa</label>
+                            <select v-model="nuovaImpresa.impresa_id">
+                                <option value="">— seleziona —</option>
+                                <option v-for="i in impreseDisponibili" :key="i.id" :value="i.id">{{ i.ragione_sociale }}</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label>Ruolo</label>
+                            <select v-model="nuovaImpresa.ruolo">
+                                <option value="affidataria">Affidataria</option>
+                                <option value="esecutrice">Esecutrice</option>
+                                <option value="subappaltatrice">Subappaltatrice</option>
+                                <option value="altro">Altro</option>
+                            </select>
+                        </div>
+                        <button class="btn" @click="associaImpresa">Aggiungi</button>
                     </div>
-                    <div>
-                        <label>Ruolo</label>
-                        <select v-model="nuovaImpresa.ruolo">
-                            <option value="affidataria">Affidataria</option>
-                            <option value="esecutrice">Esecutrice</option>
-                            <option value="subappaltatrice">Subappaltatrice</option>
-                            <option value="altro">Altro</option>
-                        </select>
-                    </div>
-                    <button class="btn" @click="associaImpresa">Aggiungi</button>
+                    <input v-model="nuovaImpresa.descrizione" maxlength="50" placeholder="Descrizione breve (facoltativa, max 50)" style="margin-top:8px;" />
                 </div>
-                <div style="display:flex; gap:8px; align-items:flex-end;">
-                    <div style="flex:1;">
-                        <label>Artigiano</label>
-                        <select v-model="nuovoArtigiano.artigiano_id">
-                            <option value="">— seleziona —</option>
-                            <option v-for="a in artigianiDisponibili" :key="a.id" :value="a.id">{{ a.cognome }} {{ a.nome }}</option>
-                        </select>
+                <div>
+                    <div style="display:flex; gap:8px; align-items:flex-end;">
+                        <div style="flex:1;">
+                            <label>Artigiano</label>
+                            <select v-model="nuovoArtigiano.artigiano_id">
+                                <option value="">— seleziona —</option>
+                                <option v-for="a in artigianiDisponibili" :key="a.id" :value="a.id">{{ a.cognome }} {{ a.nome }}</option>
+                            </select>
+                        </div>
+                        <button class="btn" @click="associaArtigiano">Aggiungi</button>
                     </div>
-                    <button class="btn" @click="associaArtigiano">Aggiungi</button>
+                    <input v-model="nuovoArtigiano.descrizione" maxlength="50" placeholder="Descrizione breve (facoltativa, max 50)" style="margin-top:8px;" />
                 </div>
             </div>
             <p class="muted">Le anagrafiche si gestiscono nelle sezioni Imprese e Artigiani.</p>
@@ -465,11 +492,26 @@ async function eliminaVerbale(v) {
         <!-- Sezioni checklist -->
         <div v-for="(sezione, idx) in checklist.sezioni" :key="idx" class="card">
             <div class="toolbar" style="margin-bottom:8px;">
-                <h3 style="margin:0;">
-                    <span class="pill" style="margin-right:8px;">{{ sezione.tipo }}</span>
-                    {{ sezione.entita.label }}
-                    <span v-if="sezione.entita.ruolo" class="muted"> · {{ ruoloLabels[sezione.entita.ruolo] }}</span>
-                </h3>
+                <div>
+                    <h3 style="margin:0;">
+                        <span class="pill" style="margin-right:8px;">{{ sezione.tipo }}</span>
+                        {{ sezione.entita.label }}
+                        <span v-if="sezione.entita.ruolo" class="muted"> · {{ ruoloLabels[sezione.entita.ruolo] }}</span>
+                    </h3>
+                    <!-- Sottotitolo: descrizione breve dell'impresa/artigiano nel cantiere -->
+                    <div v-if="sezione.tipo !== 'cantiere'" style="margin-top:3px;">
+                        <span v-if="editDescr === chiaveSezione(sezione)" style="display:inline-flex; align-items:center; gap:6px;">
+                            <input v-model="descrValue" maxlength="50" placeholder="Descrizione (max 50)"
+                                   @keyup.enter="salvaDescr(sezione)" @keyup.esc="annullaDescr" style="max-width:280px;" />
+                            <a href="#" @click.prevent="salvaDescr(sezione)" style="font-size:.82rem;">Salva</a>
+                            <a href="#" @click.prevent="annullaDescr" class="muted" style="font-size:.82rem;">✕</a>
+                        </span>
+                        <span v-else @click="iniziaDescr(sezione)" style="cursor:pointer;" title="Clicca per modificare la descrizione">
+                            <span v-if="sezione.entita.descrizione" class="muted" style="font-size:.9rem;">{{ sezione.entita.descrizione }}</span>
+                            <span v-else class="muted" style="font-size:.82rem; font-style:italic;">+ aggiungi descrizione</span>
+                        </span>
+                    </div>
+                </div>
                 <button v-if="sezione.tipo === 'impresa'" class="btn btn-light btn-sm" @click="rimuoviImpresa(sezione.entita.id)">Rimuovi dal cantiere</button>
                 <button v-else-if="sezione.tipo === 'artigiano'" class="btn btn-light btn-sm" @click="rimuoviArtigiano(sezione.entita.id)">Rimuovi dal cantiere</button>
             </div>

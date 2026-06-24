@@ -45,13 +45,14 @@ class Cantiere extends Model
     public function imprese(): BelongsToMany
     {
         return $this->belongsToMany(Impresa::class, 'cantiere_impresa')
-            ->withPivot('ruolo')
+            ->withPivot('ruolo', 'descrizione')
             ->withTimestamps();
     }
 
     public function artigiani(): BelongsToMany
     {
         return $this->belongsToMany(Artigiano::class, 'cantiere_artigiano')
+            ->withPivot('descrizione')
             ->withTimestamps();
     }
 
