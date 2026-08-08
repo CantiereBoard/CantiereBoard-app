@@ -60,8 +60,8 @@ documenti sono già agganciati a cantieri, imprese e artigiani.
 | Promemoria e notifiche (port di `notifier.js`, `mailer.js`, `ntfy.js`) | ✅ fatto |
 | Frontend: diagramma, elenco lavorazioni, dialogo, promemoria | ✅ fatto |
 | Frontend: campanella delle notifiche e impostazioni ntfy | ✅ fatto |
-| Vista calendario (FullCalendar nell'originale) | ⬜ da fare |
-| Trascinamento delle barre nel diagramma | ⬜ da fare |
+| Vista calendario (FullCalendar nell'originale) | ✅ fatto, scritta a mano |
+| Trascinamento e ridimensionamento delle barre | ✅ fatto |
 | `CantiereDetail.vue` diviso in schede per modulo | ⬜ da fare |
 
 > Il modulo è utilizzabile da interfaccia. Il **frontend è compilato e
@@ -77,6 +77,7 @@ modulo attivo.
 | Metodo | Rotta | Cosa fa |
 |--------|-------|---------|
 | `GET` | `/api/cantieri/{cantiere}/gantt` | Diagrammi del cantiere |
+| `GET` | `/api/cantieri/{cantiere}/calendario` | Lavorazioni di tutti i diagrammi inclusi nel calendario |
 | `POST` | `/api/cantieri/{cantiere}/gantt` | Crea un diagramma |
 | `PUT` | `/api/gantt/{gantt}` | Rinomina, flag calendario |
 | `DELETE` | `/api/gantt/{gantt}` | Elimina (lavorazioni in cascata) |
@@ -168,7 +169,8 @@ Dal suo README, tutto ciò che il modulo deve saper fare a port completato:
 | [`views/Pianificazione.vue`](../src/resources/js/views/Pianificazione.vue) | Elenco dei cantieri da cui scegliere quale pianificare |
 | [`views/PianificazioneCantiere.vue`](../src/resources/js/views/PianificazioneCantiere.vue) | Diagrammi del cantiere, barra strumenti, pubblicazione del feed |
 | [`components/DiagrammaGantt.vue`](../src/resources/js/components/DiagrammaGantt.vue) | Il diagramma vero e proprio |
-| [`components/LavorazioneDialog.vue`](../src/resources/js/components/LavorazioneDialog.vue) | Dati, assegnatario, padre, dipendenze e promemoria in un unico dialogo |
+| [`components/CalendarioLavorazioni.vue`](../src/resources/js/components/CalendarioLavorazioni.vue) | Calendario mensile con barre che attraversano i giorni |
+| [`components/LavorazioneDialog.vue`](../src/resources/js/components/LavorazioneDialog.vue) | Pannello laterale: dati, assegnatario, padre, dipendenze e promemoria |
 | [`components/CampanellaNotifiche.vue`](../src/resources/js/components/CampanellaNotifiche.vue) | La campanella nella barra laterale |
 | [`views/Impostazioni.vue`](../src/resources/js/views/Impostazioni.vue) | Canale ntfy personale, con prova di invio |
 
@@ -194,12 +196,54 @@ Il risultato pesa **zero dipendenze aggiunte** e disegna:
 Le lavorazioni **senza date** non spariscono: finiscono in un riquadro "Da
 collocare nel tempo" sotto il diagramma, da cui si aprono per assegnare le date.
 
-### Cosa manca al diagramma
+### Il trascinamento
 
-Lo **spostamento trascinando le barre**. L'API lo supporta già — è `PUT` su una
-lavorazione, con la propagazione lungo le dipendenze che avviene da sola — ma il
-trascinamento fatto bene (aggancio alla griglia, vincoli, annulla) è un lavoro a
-sé. Per ora le date si cambiano dal dialogo.
+Trascinando il corpo di una barra la si **sposta** conservando la durata;
+trascinandone un bordo la si **allunga o accorcia**. La distinzione non è
+estetica: il backend propaga lungo le dipendenze solo quando cambia la fine, e
+trascina le sotto-lavorazioni solo quando entrambe le date si sono mosse
+insieme — esattamente ciò che distingue uno spostamento da un ridimensionamento.
+
+Dettagli che fanno la differenza fra un gesto usabile e uno frustrante:
+
+- **L'aggancio alla griglia è implicito**: si ragiona sempre in giorni interi,
+  mai in pixel, quindi una barra non può finire a metà giornata.
+- **Soglia di 3 pixel** prima di considerarlo un trascinamento: sotto, è un
+  click e apre il pannello. Senza soglia, ogni click sposterebbe la barra di
+  un pelo.
+- **Anteprima immediata**: la barra segue il puntatore prima che parta il
+  salvataggio.
+- **Un ridimensionamento non può rovesciare la barra**: chi vuole invertire le
+  date lo fa dal pannello, dove vede cosa sta scrivendo.
+- Dopo il salvataggio si ricarica tutto, perché il backend può aver spostato
+  altre lavorazioni: quante, lo dice `lavorazioni_spostate`, e la pagina lo
+  riferisce.
+
+### Il calendario
+
+Scritto a mano come il diagramma, senza FullCalendar. Le lavorazioni non sono
+puntini nei giorni ma **barre che attraversano la settimana**: un calendario di
+cantiere serve a vedere quanto dura una cosa e cosa si accavalla, non solo che
+quel giorno "succede qualcosa".
+
+Ogni settimana è una riga a sé — una barra lunga viene spezzata al cambio riga —
+e i tratti sono impilati in corsie con un riempimento avido, così due
+lavorazioni sovrapposte non si coprono.
+
+Il calendario attraversa **tutti** i diagrammi del cantiere marcati
+`mostra_in_calendario`: è la ragione per cui quel flag esiste. Con più diagrammi
+(fasi, lotti, ipotesi alternative) mostrarli tutti sarebbe illeggibile.
+Cliccando una lavorazione si torna al suo diagramma con il pannello aperto.
+
+### Il pannello, non la finestra
+
+La lavorazione si modifica in un **pannello laterale**, non in una finestra
+sopra la pagina: mentre si inserisce serve poter continuare a leggere le altre
+lavorazioni e il diagramma. Per lo stesso motivo non c'è nessuno sfondo che
+intercetta i click, e la pagina si stringe invece di finirci sotto.
+
+Il corpo del pannello scorre per conto suo con i comandi ancorati in fondo: il
+modulo è lungo e il pulsante Salva non deve mai finire fuori vista.
 
 ## Cosa non viene portato
 

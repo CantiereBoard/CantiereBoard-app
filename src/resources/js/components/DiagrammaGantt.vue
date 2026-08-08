@@ -20,9 +20,11 @@ const props = defineProps({
     righe: { type: Array, required: true },
     // Larghezza di un giorno in pixel: la decide chi ospita il diagramma.
     pixelPerGiorno: { type: Number, default: 26 },
+    // Con false le barre si aprono ma non si trascinano.
+    modificabile: { type: Boolean, default: true },
 });
 
-const emit = defineEmits(['apri']);
+const emit = defineEmits(['apri', 'sposta']);
 
 const ALTEZZA_RIGA = 34;
 const GIORNO_MS = 86_400_000;
@@ -123,10 +125,13 @@ function geometria(lavorazione) {
 function stileBarra(riga) {
     const { sinistra, larghezza: w } = geometria(riga.lavorazione);
     const colore = riga.lavorazione.assegnatario?.colore ?? '#7a8794';
+    // Anteprima del trascinamento: la barra segue il puntatore prima che il
+    // salvataggio sia partito, così il gesto ha un riscontro immediato.
+    const scarto = anteprima(riga.lavorazione);
 
     return {
-        left: `${sinistra}px`,
-        width: `${w}px`,
+        left: `${sinistra + scarto.sinistra}px`,
+        width: `${Math.max(w + scarto.larghezza, 6)}px`,
         // Le non confermate sono trasparenti con il bordo tratteggiato: si
         // vedono, ma si vede anche che sono ancora un'ipotesi.
         background: riga.lavorazione.confermata ? colore : 'transparent',
@@ -193,6 +198,108 @@ const evidenziata = ref(null);
 
 function etichettaPeriodo(lavorazione) {
     return `${formatData(lavorazione.data_inizio)} → ${formatData(lavorazione.data_fine)}`;
+}
+
+// --- Trascinamento -------------------------------------------------------
+
+/**
+ * Lo stato del trascinamento in corso.
+ *
+ * `tipo` dice quale estremo si muove: 'sposta' trasla entrambi conservando la
+ * durata, 'inizio' e 'fine' ne muovono uno solo. La distinzione non è estetica:
+ * il backend propaga lungo le dipendenze solo quando cambia la fine, e trascina
+ * le sotto-lavorazioni solo quando entrambe le date si sono mosse insieme.
+ */
+const trascinamento = ref(null);
+
+/** Il trascinamento si conferma solo oltre questa soglia: sotto, è un click. */
+const SOGLIA_PX = 3;
+
+function avviaTrascinamento(evento, riga, tipo) {
+    if (!props.modificabile || !riga.lavorazione.data_inizio) return;
+
+    evento.preventDefault();
+    evento.stopPropagation();
+
+    trascinamento.value = {
+        id: riga.lavorazione.id,
+        tipo,
+        xIniziale: evento.clientX,
+        giorni: 0,
+        superataSoglia: false,
+    };
+
+    window.addEventListener('pointermove', durante);
+    window.addEventListener('pointerup', concludi, { once: true });
+}
+
+function durante(evento) {
+    const t = trascinamento.value;
+    if (!t) return;
+
+    const dx = evento.clientX - t.xIniziale;
+
+    if (Math.abs(dx) > SOGLIA_PX) t.superataSoglia = true;
+
+    // L'aggancio alla griglia è implicito: si ragiona in giorni interi, mai in
+    // pixel, così una barra non può finire a metà giornata.
+    t.giorni = Math.round(dx / props.pixelPerGiorno);
+}
+
+function concludi() {
+    window.removeEventListener('pointermove', durante);
+
+    const t = trascinamento.value;
+    trascinamento.value = null;
+
+    if (!t) return;
+
+    // Movimento troppo piccolo: era un click, e apre il dialogo.
+    if (!t.superataSoglia) {
+        const riga = props.righe.find((r) => r.lavorazione.id === t.id);
+        if (riga) emit('apri', riga.lavorazione);
+        return;
+    }
+
+    if (t.giorni === 0) return;
+
+    const riga = props.righe.find((r) => r.lavorazione.id === t.id);
+    if (!riga) return;
+
+    const giorniInizio = t.tipo === 'fine' ? 0 : t.giorni;
+    const giorniFine = t.tipo === 'inizio' ? 0 : t.giorni;
+
+    // Un ridimensionamento non può rovesciare la barra: chi vuole invertire le
+    // date lo fa dal dialogo, dove vede cosa sta scrivendo.
+    const durata = (giorno(riga.lavorazione.data_fine) - giorno(riga.lavorazione.data_inizio)) / GIORNO_MS;
+    if (durata + giorniFine - giorniInizio < 0) return;
+
+    emit('sposta', { lavorazione: riga.lavorazione, giorniInizio, giorniFine });
+}
+
+/**
+ * Apertura del dialogo quando il diagramma è in sola lettura.
+ *
+ * Con il trascinamento attivo l'apertura passa da `concludi()`, che sa
+ * distinguere un click da un gesto: gestirla anche qui aprirebbe il dialogo
+ * due volte.
+ */
+function clicSenzaTrascinamento(riga) {
+    if (!props.modificabile) emit('apri', riga.lavorazione);
+}
+
+/** Scostamento in pixel da applicare alla barra mentre la si trascina. */
+function anteprima(lavorazione) {
+    const t = trascinamento.value;
+
+    if (!t || t.id !== lavorazione.id) return { sinistra: 0, larghezza: 0 };
+
+    const passo = t.giorni * props.pixelPerGiorno;
+
+    return {
+        sinistra: t.tipo === 'fine' ? 0 : passo,
+        larghezza: t.tipo === 'sposta' ? 0 : (t.tipo === 'fine' ? passo : -passo),
+    };
 }
 </script>
 
@@ -296,10 +403,16 @@ function etichettaPeriodo(lavorazione) {
                         <div
                             v-if="riga.lavorazione.data_inizio"
                             class="gantt-barra"
-                            :class="{ figlia: riga.livello > 0, provvisoria: !riga.lavorazione.confermata }"
+                            :class="{
+                                figlia: riga.livello > 0,
+                                provvisoria: !riga.lavorazione.confermata,
+                                trascinabile: modificabile,
+                                'in-movimento': trascinamento?.id === riga.lavorazione.id,
+                            }"
                             :style="stileBarra(riga)"
                             :title="`${riga.lavorazione.nome}\n${etichettaPeriodo(riga.lavorazione)}${riga.lavorazione.assegnatario ? '\n' + riga.lavorazione.assegnatario.nome : ''}`"
-                            @click="emit('apri', riga.lavorazione)"
+                            @pointerdown="avviaTrascinamento($event, riga, 'sposta')"
+                            @click="clicSenzaTrascinamento(riga)"
                         >
                             <span
                                 v-if="riga.lavorazione.avanzamento > 0"
@@ -307,6 +420,17 @@ function etichettaPeriodo(lavorazione) {
                                 :style="{ width: `${riga.lavorazione.avanzamento}%` }"
                             ></span>
                             <span class="gantt-testo">{{ riga.lavorazione.nome }}</span>
+
+                            <!-- Maniglie: trascinando un estremo si cambia solo
+                                 quella data, trascinando la barra si trasla. -->
+                            <template v-if="modificabile">
+                                <span class="gantt-maniglia sinistra"
+                                      title="Trascina per cambiare l'inizio"
+                                      @pointerdown="avviaTrascinamento($event, riga, 'inizio')"></span>
+                                <span class="gantt-maniglia destra"
+                                      title="Trascina per cambiare la fine"
+                                      @pointerdown="avviaTrascinamento($event, riga, 'fine')"></span>
+                            </template>
                         </div>
                     </div>
                 </div>
@@ -466,6 +590,32 @@ function etichettaPeriodo(lavorazione) {
 .gantt-barra.figlia { top: 10px; height: 14px; font-size: 10.5px; }
 
 .gantt-barra.provvisoria { border-style: dashed; }
+.gantt-barra.trascinabile { cursor: grab; }
+
+/* Durante il gesto la barra si stacca dalle altre e ignora il puntatore, così
+   il cursore non "inciampa" sulle maniglie mentre la si trascina. */
+.gantt-barra.in-movimento {
+    cursor: grabbing;
+    z-index: 4;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, .25);
+    opacity: .9;
+}
+
+.gantt-maniglia {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 7px;
+    cursor: ew-resize;
+    /* Invisibile ma afferrabile: un bordo disegnato su barre corte
+       occuperebbe metà della barra stessa. */
+}
+
+.gantt-maniglia.sinistra { left: 0; }
+.gantt-maniglia.destra { right: 0; }
+
+.gantt-barra:hover .gantt-maniglia { background: rgba(255, 255, 255, .45); }
+.gantt-barra.provvisoria:hover .gantt-maniglia { background: rgba(0, 0, 0, .08); }
 
 .gantt-avanzamento {
     position: absolute;

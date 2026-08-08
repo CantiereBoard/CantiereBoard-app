@@ -177,10 +177,20 @@ async function elimina() {
 </script>
 
 <template>
-    <div class="modal-backdrop" @click.self="emit('chiudi')">
-        <form class="modal modal-largo" @submit.prevent="salva">
-            <h3>{{ nuova ? 'Nuova lavorazione' : 'Modifica lavorazione' }}</h3>
+    <!--
+        Pannello laterale e non finestra sopra la pagina: mentre si inserisce
+        una lavorazione serve poter continuare a leggere le altre e il
+        diagramma. Per lo stesso motivo non c'è nessuno sfondo che intercetta i
+        click: dietro si resta liberi di scorrere e cliccare.
+    -->
+    <aside class="pannello" role="dialog" aria-label="Lavorazione">
+        <form class="pannello-form" @submit.prevent="salva">
+            <header class="pannello-testata">
+                <h3>{{ nuova ? 'Nuova lavorazione' : 'Modifica lavorazione' }}</h3>
+                <button type="button" class="chiudi" aria-label="Chiudi" @click="emit('chiudi')">×</button>
+            </header>
 
+            <div class="pannello-corpo">
             <div class="form-field">
                 <label>Nome *</label>
                 <input v-model="form.nome" required autofocus />
@@ -303,20 +313,83 @@ async function elimina() {
             </fieldset>
 
             <p v-if="errore" class="error">{{ errore }}</p>
+            </div>
 
-            <div class="modal-actions">
+            <!-- I comandi restano ancorati in fondo: il modulo è lungo e il
+                 pulsante Salva non deve finire fuori vista. -->
+            <footer class="pannello-piede">
                 <button v-if="!nuova" type="button" class="btn btn-danger" style="margin-right:auto;" @click="elimina">
                     Elimina
                 </button>
                 <button type="button" class="btn btn-light" @click="emit('chiudi')">Annulla</button>
                 <button class="btn" :disabled="salvando">{{ salvando ? 'Salvataggio…' : 'Salva' }}</button>
-            </div>
+            </footer>
         </form>
-    </div>
+    </aside>
 </template>
 
 <style scoped>
-.modal-largo { max-width: 620px; }
+.pannello {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 420px;
+    max-width: 100%;
+    background: #fff;
+    border-left: 1px solid var(--border);
+    box-shadow: -6px 0 24px rgba(15, 25, 40, .14);
+    z-index: 40;
+    display: flex;
+}
+
+.pannello-form {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    /* min-height:0 è ciò che permette al corpo di scorrere invece di
+       spingere il piede fuori dallo schermo. */
+    min-height: 0;
+}
+
+.pannello-testata {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+}
+
+.pannello-testata h3 { margin: 0; font-size: 1.05rem; }
+
+.chiudi {
+    background: none;
+    border: 0;
+    font-size: 24px;
+    line-height: 1;
+    color: #7a8794;
+    cursor: pointer;
+    padding: 0 4px;
+}
+
+.chiudi:hover { color: var(--rosso); }
+
+.pannello-corpo {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px 20px 4px;
+}
+
+.pannello-piede {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 14px 20px;
+    border-top: 1px solid var(--border);
+    background: #fbfcfd;
+}
 
 .griglia-due {
     display: grid;
@@ -352,5 +425,18 @@ async function elimina() {
 
 @media (max-width: 560px) {
     .griglia-due { grid-template-columns: 1fr; }
+
+    /* Su schermo stretto il pannello diventa un foglio che sale dal basso:
+       affiancarlo non lascerebbe spazio né a lui né alla pagina. */
+    .pannello {
+        top: auto;
+        left: 0;
+        height: 88vh;
+        width: 100%;
+        border-left: 0;
+        border-top: 1px solid var(--border);
+        border-radius: 14px 14px 0 0;
+        box-shadow: 0 -6px 24px rgba(15, 25, 40, .18);
+    }
 }
 </style>

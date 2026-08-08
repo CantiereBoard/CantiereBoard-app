@@ -141,6 +141,9 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
 
         // Diagrammi di un cantiere
         Route::get('cantieri/{cantiere}/gantt', [GanttController::class, 'index']);
+        // Vista d'insieme: le lavorazioni di tutti i diagrammi marcati per il
+        // calendario, in una lista piatta.
+        Route::get('cantieri/{cantiere}/calendario', [GanttController::class, 'calendario']);
         Route::post('cantieri/{cantiere}/gantt', [GanttController::class, 'store']);
         Route::put('gantt/{gantt}', [GanttController::class, 'update']);
         Route::delete('gantt/{gantt}', [GanttController::class, 'destroy']);

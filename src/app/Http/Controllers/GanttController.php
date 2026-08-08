@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Cantiere;
 use App\Models\Gantt;
+use App\Models\Lavorazione;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -67,6 +68,47 @@ class GanttController extends Controller
         $gantt->delete();
 
         return response()->json(null, 204);
+    }
+
+    /**
+     * Lavorazioni del cantiere da mostrare nel calendario.
+     *
+     * Attraversa tutti i diagrammi con `mostra_in_calendario`: il calendario è
+     * una vista d'insieme del cantiere, non di un singolo diagramma, ed è il
+     * motivo per cui quel flag esiste — con più diagrammi (fasi, lotti, ipotesi
+     * alternative) mostrarli tutti insieme sarebbe illeggibile.
+     *
+     * Restituisce una lista piatta: un calendario non ha modo di rappresentare
+     * l'annidamento. Viaggia però il flag `sotto_lavorazione`, che basta a
+     * rientrarle di un gradino nella casella del giorno.
+     */
+    public function calendario(Request $request, Cantiere $cantiere): JsonResponse
+    {
+        abort_unless($cantiere->isVisibleTo($request->user()), 403, 'Cantiere non accessibile.');
+
+        $lavorazioni = Lavorazione::query()
+            ->whereHas('gantt', fn ($q) => $q
+                ->where('cantiere_id', $cantiere->id)
+                ->where('mostra_in_calendario', true))
+            ->datate()
+            ->with(['assegnatario', 'gantt:id,nome'])
+            ->orderBy('data_inizio')
+            ->get();
+
+        return response()->json($lavorazioni->map(fn (Lavorazione $l) => [
+            'id' => $l->id,
+            'nome' => $l->nome,
+            'data_inizio' => $l->data_inizio->toDateString(),
+            'data_fine' => $l->data_fine->toDateString(),
+            'confermata' => $l->confermata,
+            'avanzamento' => $l->avanzamento,
+            'sotto_lavorazione' => $l->isSottoLavorazione(),
+            'gantt' => ['id' => $l->gantt_id, 'nome' => $l->gantt?->nome],
+            'assegnatario' => $l->assegnatario === null ? null : [
+                'nome' => $l->assegnatario->ragione_sociale ?? $l->assegnatario->nominativo,
+                'colore' => $l->assegnatario->colore,
+            ],
+        ]));
     }
 
     /** Pubblica il diagramma e restituisce l'URL del feed .ics. */

@@ -258,3 +258,43 @@ può leggere.
 **Username presente o assente distingue Basic da Bearer**, che è la convenzione
 di ntfy stesso: un access token si incolla da solo, senza un utente a cui
 appartenere.
+
+---
+
+## D15 — Diagramma e calendario scritti a mano, senza librerie
+
+**2026-08-08 · accettata**
+
+Niente `frappe-gantt` né FullCalendar: entrambe le viste sono componenti Vue del
+progetto.
+
+**Perché.** Il progetto non usa librerie di componenti
+([CONTRIBUTING.md](../CONTRIBUTING.md)), e le librerie del settore vanno quasi
+sempre piegate a forza proprio sulle due cose che qui contano: colorare le barre
+con il colore dell'impresa assegnata e distinguere visivamente le lavorazioni
+non confermate. Il risultato costa zero dipendenze aggiunte e fa esattamente
+quello che serve.
+
+**Quando riconsiderarlo.** Se servissero viste temporali molto più ricche
+(risorse, carichi, timeline annidate su più livelli), il costo di scriverle
+supererebbe quello di adottare una libreria.
+
+---
+
+## D16 — La lavorazione si modifica in un pannello laterale, non in una modale
+
+**2026-08-08 · accettata**
+
+Il modulo della lavorazione è un pannello fisso a destra, senza sfondo che
+intercetta i click; la pagina si stringe invece di finirci sotto.
+
+**Perché.** Mentre si inserisce una lavorazione serve poter continuare a leggere
+le altre e il diagramma — quali date sono già occupate, chi sta già lavorando in
+quei giorni. Una finestra sopra la pagina nasconde proprio l'informazione che
+serve per compilarla.
+
+**Nota collaterale.** Il problema che ha fatto emergere la questione era un altro
+— il modulo era più alto della finestra e il pulsante Salva risultava
+irraggiungibile — ed era un difetto di *tutte* le modali dell'applicazione:
+`.modal-backdrop` non aveva `overflow-y`. Corretto in
+`bootstrap.css`, quindi vale anche per le altre.

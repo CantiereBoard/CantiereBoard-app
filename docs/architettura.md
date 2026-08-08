@@ -136,5 +136,4 @@ amministratore?".
 | Cosa | Perché | Dove si risolve |
 |------|--------|-----------------|
 | `CantiereDetail.vue` carica `/cantieri/{id}/checklist`, che è una rotta del modulo sicurezza, pur essendo la pagina di un'entità condivisa | La pagina è nata quando esisteva un modulo solo | Va divisa in schede (Anagrafica / Sicurezza / Pianificazione). **Tampone attuale:** chi non ha il modulo sicurezza viene rimandato alla pianificazione dello stesso cantiere, che è l'unica vista che può usare |
-| Il diagramma non si modifica trascinando le barre | Il trascinamento fatto bene — aggancio alla griglia, vincoli, annulla — è un lavoro a sé | L'API è già pronta: manca solo l'interazione. Vedi [port-buntgant.md](port-buntgant.md) |
-| Manca la vista calendario mensile delle lavorazioni | Nell'originale la dava FullCalendar; qui servirebbe scriverla o aggiungere la dipendenza | Il flag `mostra_in_calendario` sui diagrammi esiste già ed è pronto a servirla |
+| Il trascinamento non ha un "annulla" | Uno spostamento sbagliato si corregge ritrascinando o dal pannello | Servirebbe una pila di annullamenti, che oggi non esiste da nessuna parte nell'applicazione |
