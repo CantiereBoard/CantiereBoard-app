@@ -4,8 +4,9 @@ import { useAuthStore } from '../stores/auth';
 
 const auth = useAuthStore();
 
-// I moduli core non hanno una pagina propria: sono l'ossatura comune.
-const moduli = computed(() => auth.moduliDettaglio.filter((m) => m.rotta));
+// Il lanciatore mostra i moduli fra cui scegliere: la base non è una scelta,
+// è il tronco comune (cantieri, imprese, artigiani) sempre presente nel menu.
+const moduli = computed(() => auth.moduliDettaglio.filter((m) => m.rotta && !m.core));
 </script>
 
 <template>

@@ -36,45 +36,52 @@
 return [
 
     /*
-    | Funzioni comuni a tutti: autenticazione, profilo, gestione utenti,
-    | organizzazioni. Non è disattivabile, altrimenti un utente resterebbe
-    | autenticato senza alcuna pagina raggiungibile.
+    | Il tronco comune, non disattivabile.
+    |
+    | Oltre ad accesso e utenti contiene le ANAGRAFICHE CONDIVISE — cantieri,
+    | imprese, artigiani — che non appartengono a nessun modulo in particolare:
+    | sono lo stesso oggetto che i moduli guardano da lati diversi. Su un unico
+    | cantiere, con le sue imprese e i suoi artigiani, il modulo sicurezza
+    | carica i documenti e il modulo gantt pianifica le lavorazioni.
+    |
+    | È la ragione per cui queste entità stanno qui e non in 'sicurezza':
+    | metterle in un modulo significherebbe che spegnere quel modulo fa sparire
+    | il cantiere anche agli altri.
     */
     'core' => [
         'nome' => 'Base',
-        'descrizione' => 'Accesso, utenti e impostazioni comuni a tutti i moduli.',
+        'descrizione' => 'Accesso, utenti e anagrafiche condivise: cantieri, imprese, artigiani.',
         'icona' => '⚙️',
         'edition' => 'community',
         'core' => true,
-        'rotta' => null,
-    ],
-
-    /*
-    | Il gestionale della sicurezza nei cantieri: cantieri, imprese, artigiani,
-    | documenti con scadenze, verbali di sopralluogo.
-    */
-    'sicurezza' => [
-        'nome' => 'Sicurezza cantieri',
-        'descrizione' => 'Cantieri, imprese, artigiani, documenti con scadenze e verbali di sopralluogo.',
-        'icona' => '🦺',
-        'edition' => 'community',
-        'core' => false,
         'rotta' => 'cantieri',
     ],
 
     /*
-    | Pianificazione a diagrammi di Gantt con calendario e feed .ics.
-    | Il modulo è dichiarato fin d'ora perché la struttura a moduli venga
-    | esercitata da subito da più di un caso; le sue rotte arrivano con il
-    | port di BuntGant.
+    | Il lato sicurezza del cantiere: documenti con scadenze, checklist di
+    | completezza, verbali di sopralluogo.
+    */
+    'sicurezza' => [
+        'nome' => 'Sicurezza cantieri',
+        'descrizione' => 'Documenti con scadenze, checklist di completezza e verbali di sopralluogo sui cantieri.',
+        'icona' => '🦺',
+        'edition' => 'community',
+        'core' => false,
+        'rotta' => 'dashboard',
+    ],
+
+    /*
+    | Il lato pianificazione dello stesso cantiere: diagrammi di Gantt con le
+    | lavorazioni, assegnate alle imprese e agli artigiani già anagrafati,
+    | calendario e feed .ics per i calendari esterni.
     */
     'gantt' => [
-        'nome' => 'Progetti e Gantt',
-        'descrizione' => 'Progetti, attività, diagrammi di Gantt, calendario e feed .ics per i calendari esterni.',
+        'nome' => 'Pianificazione e Gantt',
+        'descrizione' => 'Lavorazioni sui cantieri, diagrammi di Gantt, calendario e feed .ics per i calendari esterni.',
         'icona' => '📅',
         'edition' => 'community',
         'core' => false,
-        'rotta' => 'progetti',
+        'rotta' => 'pianificazione',
     ],
 
 ];

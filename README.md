@@ -8,13 +8,19 @@ Stack: **Laravel 12** (API) + **Vue.js 3** (SPA) + **MariaDB**, il tutto orchest
 > Distribuito sotto **AGPL-3.0** con disponibilità di licenza commerciale.
 > Vedi [LICENSING.md](LICENSING.md).
 
+📚 **La documentazione completa è in [docs/](docs/README.md).**
+
 ## Moduli
 
 | Modulo | Chiave | Cosa fa | Stato |
 |--------|--------|---------|-------|
-| Base | `core` | Accesso, utenti, ruoli, organizzazioni. Sempre attivo. | ✅ |
-| Sicurezza cantieri | `sicurezza` | Cantieri, imprese, artigiani, documenti con scadenze, verbali. | ✅ |
-| Progetti e Gantt | `gantt` | Progetti, attività, diagrammi di Gantt, calendario, feed `.ics`. | 🚧 in arrivo (port di BuntGant) |
+| Base | `core` | Accesso, utenti, organizzazioni e **anagrafiche condivise**: cantieri, imprese, artigiani. Sempre attivo. | ✅ |
+| Sicurezza cantieri | `sicurezza` | Documenti con scadenze, checklist di completezza, verbali di sopralluogo. | ✅ |
+| Pianificazione e Gantt | `gantt` | Lavorazioni, diagrammi di Gantt, calendario, feed `.ics`. | 🚧 in corso (port di BuntGant) |
+
+Le **anagrafiche sono condivise fra i moduli**: lo stesso cantiere, con le sue
+imprese e i suoi artigiani, serve al modulo sicurezza per i documenti e al modulo
+gantt per le lavorazioni. Si registra una volta sola.
 
 Il registro dei moduli è [`src/config/modules.php`](src/config/modules.php): è la
 sola fonte di verità su quali moduli esistono. Le tabelle `module_organization`

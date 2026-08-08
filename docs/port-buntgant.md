@@ -1,0 +1,159 @@
+# Port di BuntGant nel modulo pianificazione
+
+BuntGant era un'applicazione autonoma (Node 20 + Fastify + PostgreSQL + Vue 3)
+per progetti, diagrammi di Gantt e feed `.ics`. Viene assorbita in ERPbunt come
+modulo `gantt`.
+
+## L'intuizione che guida il port
+
+**Il `project` di BuntGant è il `cantiere` di ERPbunt.** Non sono due entità
+simili da tenere allineate: sono la stessa cosa vista da due lati.
+
+Ne discende tutto il resto. Il modulo gantt **non porta con sé** né i progetti né
+la rubrica delle imprese: si aggancia alle anagrafiche condivise che già
+esistono. Un utente registra un cantiere una volta sola, ci associa le sue
+imprese e i suoi artigiani, e da lì carica i documenti *e* pianifica le
+lavorazioni.
+
+## Mappatura delle entità
+
+| BuntGant (PostgreSQL) | ERPbunt (MariaDB) | Nota |
+|---|---|---|
+| `projects` | `cantieri` | **già esistente**, anagrafica condivisa. Non si crea niente. |
+| `project_members` | `cantiere_user` | **già esistente**, con `role` owner/member e `capabilities` |
+| `companies` (rubrica per progetto, con colore) | `imprese` + `artigiani` | **già esistenti** e riutilizzabili su più cantieri. Serve solo aggiungere il colore. |
+| `users` | `users` | già esistente; nessun utente BuntGant da migrare |
+| `gantts` | `gantt` | nuovo, figlio di `cantieri` |
+| `tasks` | `lavorazioni` | nuovo, figlio di `gantt` |
+| `task_dependencies` | `lavorazione_dipendenze` | nuovo |
+| `task_notifications` | `lavorazione_promemoria` | nuovo |
+| `notification_deliveries` | `promemoria_consegne` | nuovo |
+
+Su `companies` → `imprese` + `artigiani`: BuntGant aveva una sola tabella,
+ERPbunt ne ha due. L'assegnazione di una lavorazione usa quindi una relazione
+**polimorfa** (`assegnatario_type` / `assegnatario_id`), coerente con come i
+documenti sono già agganciati a cantieri, imprese e artigiani.
+
+## Differenze tecniche da colmare
+
+| Aspetto | BuntGant | ERPbunt | Come si risolve |
+|---|---|---|---|
+| Chiavi primarie | `UUID` con `gen_random_uuid()` | `bigint` auto-increment | Le nuove tabelle seguono la convenzione di ERPbunt |
+| Date | `TIMESTAMPTZ` | `timestamp` UTC | Comportamento predefinito di Laravel |
+| `RETURNING` (16 usi) | SQL diretto | Eloquent | Sparisce: si salva il modello e lo si rilegge |
+| `ON CONFLICT` (3 usi) | SQL diretto | `upsert()` | Equivalente diretto |
+| `WITH RECURSIVE` (2 usi) | scheduling delle dipendenze | MariaDB 10.2+ le supporta | Traduzione di sintassi |
+| Hash password | scrypt | bcrypt | Nessun utente BuntGant da migrare: non serve nulla |
+
+## Stato del port
+
+| Passo | Stato |
+|---|---|
+| Anagrafiche condivise spostate nella base, fuori dal modulo sicurezza | ✅ fatto |
+| Registro del modulo `gantt` dichiarato in `config/modules.php` | ✅ fatto |
+| Colore su imprese e artigiani | ✅ fatto |
+| Migrazioni: `gantt`, `lavorazioni`, `lavorazione_dipendenze` | ✅ fatto |
+| Modelli Eloquent `Gantt` e `Lavorazione` | ✅ fatto |
+| API: diagrammi, lavorazioni, dipendenze | ✅ fatto |
+| Scheduling delle dipendenze (port di `schedule.js`) | ✅ fatto |
+| Feed `.ics` (port di `ics.js`) e vista pubblica | ⬜ da fare |
+| Promemoria e notifiche (port di `notifier.js`, `mailer.js`, `ntfy.js`) | ⬜ da fare |
+| Frontend Vue: diagramma, calendario, elenco lavorazioni | ⬜ da fare |
+| `CantiereDetail.vue` diviso in schede per modulo | ⬜ da fare |
+
+> Il backend del modulo è funzionante ma **non ancora provato con dati reali**:
+> non ha una interfaccia, e le migrazioni non sono state eseguite in questo
+> ambiente. Vedi la nota in fondo a [operazioni.md](operazioni.md).
+
+## API del modulo
+
+Tutte sotto il middleware `module:gantt`, quindi invisibili a chi non ha il
+modulo attivo.
+
+| Metodo | Rotta | Cosa fa |
+|--------|-------|---------|
+| `GET` | `/api/cantieri/{cantiere}/gantt` | Diagrammi del cantiere |
+| `POST` | `/api/cantieri/{cantiere}/gantt` | Crea un diagramma |
+| `PUT` | `/api/gantt/{gantt}` | Rinomina, flag calendario |
+| `DELETE` | `/api/gantt/{gantt}` | Elimina (lavorazioni in cascata) |
+| `POST` | `/api/gantt/{gantt}/pubblica` | Genera il token del feed |
+| `DELETE` | `/api/gantt/{gantt}/pubblica` | Revoca la pubblicazione |
+| `GET` | `/api/gantt/{gantt}/lavorazioni` | Elenco ad albero |
+| `POST` | `/api/gantt/{gantt}/lavorazioni` | Crea una lavorazione |
+| `PUT` | `/api/lavorazioni/{lavorazione}` | Modifica **e propaga lo spostamento** |
+| `DELETE` | `/api/lavorazioni/{lavorazione}` | Elimina (sotto-lavorazioni in cascata) |
+| `PUT` | `/api/lavorazioni/{lavorazione}/dipendenze` | Sostituisce l'elenco delle dipendenze |
+
+I diagrammi non hanno permessi propri: ereditano quelli del cantiere. Chi vede
+il cantiere vede i suoi diagrammi.
+
+## Lo scheduling
+
+[`SpostamentoLavorazioni`](../src/app/Services/SpostamentoLavorazioni.php)
+implementa la politica di BuntGant, il **ritardo costante**: spostando la fine
+di una lavorazione di N giorni, tutto ciò che ne dipende slitta di N giorni
+conservando la propria durata. Le lavorazioni senza date non vengono toccate.
+
+La distinzione fra *spostare* e *ridimensionare* è ciò che decide se le
+sotto-lavorazioni seguono il padre: se entrambe le date si sono mosse della
+stessa quantità è uno spostamento e le figlie viaggiano; se si è mossa solo la
+fine è un ridimensionamento e restano dove sono.
+
+**Differenza dall'originale.** BuntGant risolveva tutto con una singola
+istruzione `WITH RECURSIVE` su un insieme di archi unito. Qui la visita è in PHP:
+a parità di risultato è leggibile senza conoscere le CTE, e l'insieme dei nodi
+già visitati fa lo stesso lavoro che lì faceva l'`UNION` — ogni lavorazione si
+sposta una volta sola anche se raggiungibile per più strade, e i cicli non
+mandano la visita in loop. Lo spostamento finale è comunque un solo `UPDATE`.
+
+I cicli sono inoltre **rifiutati in ingresso**: `PUT .../dipendenze` verifica
+che la nuova dipendenza non chiuda un anello. Non serve allo scheduling, che
+regge i cicli, ma un diagramma ciclico è impossibile da interpretare per chi lo
+guarda.
+
+## Invarianti nel database
+
+Alcune regole stanno come `CHECK` sulla tabella e non solo nei validatori, così
+valgono anche per gli aggiornamenti fatti da console o da script:
+
+- `lavorazioni_date_appaiate` — o entrambe le date, o nessuna;
+- `lavorazioni_avanzamento` — fra 0 e 100;
+- `dipendenza_non_riflessiva` — una lavorazione non dipende da sé stessa.
+
+MariaDB applica i `CHECK` dalla versione 10.2; l'installazione usa la 10.11.
+
+## Funzionalità di BuntGant da preservare
+
+Dal suo README, tutto ciò che il modulo deve saper fare a port completato:
+
+- più diagrammi di Gantt per cantiere, con `mostra_in_calendario` e `pubblico`;
+- lavorazioni con date **facoltative** (senza date compaiono solo nell'elenco),
+  avanzamento 0-100, note e dipendenze molti-a-molti;
+- **sotto-lavorazioni**, un livello solo, che ereditano tutte le proprietà del
+  padre e vengono eliminate con lui;
+- **stato di conferma**: le lavorazioni nascono non confermate e sono disegnate
+  in modo diverso finché non lo diventano;
+- **scheduling a ritardo costante**: spostando la fine di una lavorazione,
+  tutto ciò che ne dipende slitta della stessa quantità conservando la durata;
+  spostando (non ridimensionando) una lavorazione, si spostano anche le sue
+  sotto-lavorazioni;
+- **promemoria** per lavorazione, in-app e via email, con destinatari "solo io"
+  oppure "tutti quelli con cui è condiviso", più rilancio su un topic **ntfy**
+  per utente;
+- **feed `.ics`** per ogni gantt pubblico, a un URL non indovinabile;
+- colore per impresa/artigiano, usato per dipingere le lavorazioni assegnate.
+
+## Cosa non viene portato
+
+- **L'i18n inglese/italiano** di BuntGant: ERPbunt è monolingua italiano. Se
+  servirà, andrà fatto sull'intera piattaforma, non su un modulo solo.
+- **La vista pubblica con password** dei gantt: ERPbunt ha già un meccanismo di
+  pagina pubblica a token per i cantieri, da riusare invece di affiancarne un
+  secondo.
+- **Il seeding di dati demo** (`backend/src/seed.js`).
+
+## Il repository originale
+
+`/home/fosco/FoscoDocker/BuntGant` — resta come riferimento durante il port.
+Non ha dati né utenti da preservare (confermato). A port completato può essere
+archiviato.

@@ -6,7 +6,9 @@ use App\Http\Controllers\CantiereController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\DocumentTypeController;
+use App\Http\Controllers\GanttController;
 use App\Http\Controllers\ImpresaController;
+use App\Http\Controllers\LavorazioneController;
 use App\Http\Controllers\PubCantiereController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VerbaleController;
@@ -24,7 +26,9 @@ Route::post('/login', [AuthController::class, 'login']);
 // dimenticato su una singola rotta non diventa una falla.
 Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
 
-    // --- Modulo base: sempre disponibile a chiunque sia autenticato --------
+    // =====================================================================
+    // Base: sempre disponibile a chiunque sia autenticato
+    // =====================================================================
 
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/logout', [AuthController::class, 'logout']);
@@ -41,67 +45,101 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
         Route::delete('users/{user}', [UserController::class, 'destroy']);
     });
 
-    // --- Modulo sicurezza cantieri ----------------------------------------
-    // Tutto ciò che segue è raggiungibile solo da chi ha il modulo attivo,
-    // sia a livello di organizzazione sia a livello di utente.
+    // --- Anagrafiche condivise fra i moduli -------------------------------
+    //
+    // Cantieri, imprese e artigiani NON appartengono a un modulo: sono lo
+    // stesso oggetto che i moduli guardano da lati diversi. Sullo stesso
+    // cantiere il modulo sicurezza carica i documenti e il modulo gantt
+    // pianifica le lavorazioni, assegnandole alle imprese e agli artigiani
+    // già registrati qui.
+    //
+    // Se stessero dentro 'sicurezza', spegnere quel modulo farebbe sparire il
+    // cantiere anche a chi usa solo la pianificazione.
+
+    // Condivisione delle entità con altri utenti
+    Route::post('cantieri/{cantiere}/utenti', [CantiereController::class, 'attachUtente']);
+    Route::put('cantieri/{cantiere}/utenti/{user}', [CantiereController::class, 'updateUtente']);
+    Route::delete('cantieri/{cantiere}/utenti/{user}', [CantiereController::class, 'detachUtente']);
+    Route::post('imprese/{impresa}/utenti', [ImpresaController::class, 'attachUtente']);
+    Route::put('imprese/{impresa}/utenti/{user}', [ImpresaController::class, 'updateUtente']);
+    Route::delete('imprese/{impresa}/utenti/{user}', [ImpresaController::class, 'detachUtente']);
+    Route::post('artigiani/{artigiano}/utenti', [ArtigianoController::class, 'attachUtente']);
+    Route::put('artigiani/{artigiano}/utenti/{user}', [ArtigianoController::class, 'updateUtente']);
+    Route::delete('artigiani/{artigiano}/utenti/{user}', [ArtigianoController::class, 'detachUtente']);
+
+    // Anagrafiche riutilizzabili su più cantieri.
+    // I nomi dei parametri sono forzati al singolare per combaciare con il
+    // route-model binding dei controller (Impresa $impresa, ecc.): l'inflector
+    // inglese non gestisce i plurali italiani (imprese -> imprese).
+    Route::apiResource('imprese', ImpresaController::class)->parameters(['imprese' => 'impresa']);
+    Route::apiResource('artigiani', ArtigianoController::class)->parameters(['artigiani' => 'artigiano']);
+
+    // Cantieri e le imprese/artigiani che vi lavorano
+    Route::apiResource('cantieri', CantiereController::class)->parameters(['cantieri' => 'cantiere']);
+    Route::post('cantieri/{cantiere}/imprese', [CantiereController::class, 'attachImpresa']);
+    Route::put('cantieri/{cantiere}/imprese/{impresa}', [CantiereController::class, 'updateImpresa']);
+    Route::delete('cantieri/{cantiere}/imprese/{impresa}', [CantiereController::class, 'detachImpresa']);
+    Route::post('cantieri/{cantiere}/artigiani', [CantiereController::class, 'attachArtigiano']);
+    Route::put('cantieri/{cantiere}/artigiani/{artigiano}', [CantiereController::class, 'updateArtigiano']);
+    Route::delete('cantieri/{cantiere}/artigiani/{artigiano}', [CantiereController::class, 'detachArtigiano']);
+
+    // =====================================================================
+    // Modulo sicurezza cantieri
+    // Il lato documentale del cantiere: cosa serve, cosa manca, cosa scade.
+    // =====================================================================
 
     Route::middleware('module:sicurezza')->group(function () {
 
-        // Dashboard di riepilogo
+        // Riepilogo di scadenze e documenti mancanti su tutti i cantieri
         Route::get('/dashboard', [DashboardController::class, 'index']);
 
-        // Condivisione entità con altri utenti
-        Route::post('cantieri/{cantiere}/utenti', [CantiereController::class, 'attachUtente']);
-        Route::put('cantieri/{cantiere}/utenti/{user}', [CantiereController::class, 'updateUtente']);
-        Route::delete('cantieri/{cantiere}/utenti/{user}', [CantiereController::class, 'detachUtente']);
-        Route::post('imprese/{impresa}/utenti', [ImpresaController::class, 'attachUtente']);
-        Route::put('imprese/{impresa}/utenti/{user}', [ImpresaController::class, 'updateUtente']);
-        Route::delete('imprese/{impresa}/utenti/{user}', [ImpresaController::class, 'detachUtente']);
-        Route::post('artigiani/{artigiano}/utenti', [ArtigianoController::class, 'attachUtente']);
-        Route::put('artigiani/{artigiano}/utenti/{user}', [ArtigianoController::class, 'updateUtente']);
-        Route::delete('artigiani/{artigiano}/utenti/{user}', [ArtigianoController::class, 'detachUtente']);
-
-        // Anagrafiche condivise
-        // I nomi dei parametri sono forzati al singolare per combaciare con il
-        // route-model binding dei controller (Impresa $impresa, ecc.): l'inflector
-        // inglese non gestisce i plurali italiani (imprese -> imprese).
-        Route::apiResource('imprese', ImpresaController::class)->parameters(['imprese' => 'impresa']);
-        Route::apiResource('artigiani', ArtigianoController::class)->parameters(['artigiani' => 'artigiano']);
-        Route::apiResource('document-types', DocumentTypeController::class);
-
-        // Cantieri
-        Route::apiResource('cantieri', CantiereController::class)->parameters(['cantieri' => 'cantiere']);
+        // Stato di completezza documentale di un cantiere
         Route::get('cantieri/{cantiere}/checklist', [CantiereController::class, 'checklist']);
+
+        // Token della pagina pubblica: espone la checklist documentale del
+        // cantiere a chi ha il link, quindi vive con il modulo sicurezza.
         Route::post('cantieri/{cantiere}/token-pubblico', [CantiereController::class, 'generaToken']);
         Route::delete('cantieri/{cantiere}/token-pubblico', [CantiereController::class, 'revocaToken']);
-        Route::post('cantieri/{cantiere}/imprese', [CantiereController::class, 'attachImpresa']);
-        Route::put('cantieri/{cantiere}/imprese/{impresa}', [CantiereController::class, 'updateImpresa']);
-        Route::delete('cantieri/{cantiere}/imprese/{impresa}', [CantiereController::class, 'detachImpresa']);
-        Route::post('cantieri/{cantiere}/artigiani', [CantiereController::class, 'attachArtigiano']);
-        Route::put('cantieri/{cantiere}/artigiani/{artigiano}', [CantiereController::class, 'updateArtigiano']);
-        Route::delete('cantieri/{cantiere}/artigiani/{artigiano}', [CantiereController::class, 'detachArtigiano']);
 
-        // Verbali di cantiere
+        Route::apiResource('document-types', DocumentTypeController::class);
+
+        // Verbali di sopralluogo
         Route::get('cantieri/{cantiere}/verbali', [VerbaleController::class, 'index']);
         Route::post('cantieri/{cantiere}/verbali', [VerbaleController::class, 'store']);
         Route::put('verbali/{verbale}', [VerbaleController::class, 'update']);
         Route::delete('verbali/{verbale}', [VerbaleController::class, 'destroy']);
         Route::post('verbali/{verbale}/invia', [VerbaleController::class, 'invia']);
 
-        // Documenti
+        // Documenti e allegati
         Route::post('documents', [DocumentController::class, 'store']);
         Route::put('documents/{document}', [DocumentController::class, 'update']);
         Route::get('documents/{document}/download', [DocumentController::class, 'download']);
         Route::delete('documents/{document}', [DocumentController::class, 'destroy']);
+    });
 
-    }); // fine modulo sicurezza
+    // =====================================================================
+    // Modulo pianificazione e Gantt
+    // Il lato temporale dello stesso cantiere: chi fa cosa e quando.
+    // =====================================================================
 
-    // --- Modulo progetti e Gantt ------------------------------------------
-    // Le rotte arrivano con il port di BuntGant; il gruppo è già predisposto:
-    //
-    // Route::middleware('module:gantt')->group(function () {
-    //     Route::apiResource('progetti', ProgettoController::class);
-    //     ...
-    // });
+    Route::middleware('module:gantt')->group(function () {
+
+        // Diagrammi di un cantiere
+        Route::get('cantieri/{cantiere}/gantt', [GanttController::class, 'index']);
+        Route::post('cantieri/{cantiere}/gantt', [GanttController::class, 'store']);
+        Route::put('gantt/{gantt}', [GanttController::class, 'update']);
+        Route::delete('gantt/{gantt}', [GanttController::class, 'destroy']);
+
+        // Pubblicazione: genera o revoca il token del feed .ics
+        Route::post('gantt/{gantt}/pubblica', [GanttController::class, 'pubblica']);
+        Route::delete('gantt/{gantt}/pubblica', [GanttController::class, 'revocaPubblicazione']);
+
+        // Lavorazioni
+        Route::get('gantt/{gantt}/lavorazioni', [LavorazioneController::class, 'index']);
+        Route::post('gantt/{gantt}/lavorazioni', [LavorazioneController::class, 'store']);
+        Route::put('lavorazioni/{lavorazione}', [LavorazioneController::class, 'update']);
+        Route::delete('lavorazioni/{lavorazione}', [LavorazioneController::class, 'destroy']);
+        Route::put('lavorazioni/{lavorazione}/dipendenze', [LavorazioneController::class, 'dipendenze']);
+    });
 
 });

@@ -63,6 +63,19 @@ class Cantiere extends Model
     }
 
     /**
+     * Diagrammi di Gantt del cantiere (modulo pianificazione).
+     *
+     * La relazione vive qui, sull'anagrafica condivisa, perché il cantiere è lo
+     * stesso oggetto per tutti i moduli: è il modulo a dipendere dal cantiere,
+     * non il contrario. A modulo spento la relazione semplicemente non viene
+     * mai percorsa.
+     */
+    public function gantt(): HasMany
+    {
+        return $this->hasMany(Gantt::class);
+    }
+
+    /**
      * Documenti propri del cantiere (non quelli di imprese/artigiani).
      */
     public function documenti(): MorphMany

@@ -1,0 +1,128 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
+
+/**
+ * Una lavorazione: la barra del diagramma, l'evento del calendario.
+ *
+ * Le date sono facoltative e vincolate ad andare in coppia (il database rifiuta
+ * una lavorazione con un solo estremo). Senza date la lavorazione esiste
+ * nell'elenco ma non è ancora collocata nel tempo.
+ */
+class Lavorazione extends Model
+{
+    use HasFactory;
+
+    protected $table = 'lavorazioni';
+
+    protected $fillable = [
+        'gantt_id',
+        'parent_id',
+        'assegnatario_type',
+        'assegnatario_id',
+        'nome',
+        'data_inizio',
+        'data_fine',
+        'avanzamento',
+        'note',
+        'confermata',
+        'ordine',
+    ];
+
+    protected $casts = [
+        'data_inizio' => 'date',
+        'data_fine' => 'date',
+        'avanzamento' => 'integer',
+        'confermata' => 'boolean',
+        'ordine' => 'integer',
+    ];
+
+    // --- Relazioni ---------------------------------------------------------
+
+    public function gantt(): BelongsTo
+    {
+        return $this->belongsTo(Gantt::class);
+    }
+
+    /** L'impresa o l'artigiano incaricato (alias morph 'impresa' / 'artigiano'). */
+    public function assegnatario(): MorphTo
+    {
+        return $this->morphTo();
+    }
+
+    public function padre(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_id');
+    }
+
+    public function sottoLavorazioni(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_id')->orderBy('ordine')->orderBy('id');
+    }
+
+    /** Lavorazioni da cui questa dipende: non può iniziare prima che finiscano. */
+    public function dipendenze(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            self::class,
+            'lavorazione_dipendenze',
+            'lavorazione_id',
+            'dipende_da_id'
+        );
+    }
+
+    /** Lavorazioni che dipendono da questa e slittano quando si sposta. */
+    public function dipendenti(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            self::class,
+            'lavorazione_dipendenze',
+            'dipende_da_id',
+            'lavorazione_id'
+        );
+    }
+
+    // --- Scope -------------------------------------------------------------
+
+    /** Solo le lavorazioni collocate nel tempo: le uniche disegnabili. */
+    public function scopeDatate(Builder $query): Builder
+    {
+        return $query->whereNotNull('data_inizio')->whereNotNull('data_fine');
+    }
+
+    public function scopeRadice(Builder $query): Builder
+    {
+        return $query->whereNull('parent_id');
+    }
+
+    // --- Stato -------------------------------------------------------------
+
+    public function haDate(): bool
+    {
+        return $this->data_inizio !== null && $this->data_fine !== null;
+    }
+
+    public function isSottoLavorazione(): bool
+    {
+        return $this->parent_id !== null;
+    }
+
+    /**
+     * Durata in giorni interi, estremi inclusi.
+     * Serve allo scheduling, che sposta le lavorazioni conservandone la durata.
+     */
+    public function durataGiorni(): ?int
+    {
+        return $this->haDate()
+            ? $this->data_inizio->diffInDays($this->data_fine)
+            : null;
+    }
+}

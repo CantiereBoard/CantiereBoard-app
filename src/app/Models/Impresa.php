@@ -29,6 +29,9 @@ class Impresa extends Model
         'pec',
         'telefono',
         'note',
+        // Colore identificativo, usato dal modulo gantt per dipingere
+        // le lavorazioni assegnate a questa anagrafica.
+        'colore',
     ];
 
     public function cantieri(): BelongsToMany

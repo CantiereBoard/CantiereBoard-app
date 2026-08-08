@@ -1,0 +1,59 @@
+# Documentazione di ERPbunt
+
+ERPbunt è una piattaforma gestionale **modulare** e **multi-organizzazione**:
+un solo portale, un solo accesso, e per ogni utente si decide quali moduli sono
+attivi.
+
+Questa cartella è la documentazione di progetto. Viene aggiornata insieme al
+codice: se una pagina descrive qualcosa che il codice non fa più, è un bug della
+documentazione da correggere nello stesso commit.
+
+## Indice
+
+| Documento | Contenuto |
+|-----------|-----------|
+| [architettura.md](architettura.md) | Come è fatto il sistema: stack, livelli, il confine fra base e moduli |
+| [moduli.md](moduli.md) | Come funzionano i moduli e come se ne aggiunge uno |
+| [ruoli-e-permessi.md](ruoli-e-permessi.md) | I quattro ruoli globali e come si compongono con la condivisione per entità |
+| [multi-tenancy.md](multi-tenancy.md) | Le organizzazioni, l'isolamento dei dati, il provisioning |
+| [port-buntgant.md](port-buntgant.md) | Il port di BuntGant nel modulo pianificazione: mappatura, stato, cosa manca |
+| [operazioni.md](operazioni.md) | Comandi quotidiani: avvio, migrazioni, build, amministratori |
+| [decisioni.md](decisioni.md) | Log delle decisioni architetturali e il perché di ognuna |
+| [../LICENSING.md](../LICENSING.md) | Doppia licenza AGPL-3.0 + commerciale, e come è predisposto il SaaS |
+| [../CONTRIBUTING.md](../CONTRIBUTING.md) | Ambiente di sviluppo, convenzioni, CLA |
+
+## Il concetto in una pagina
+
+Il sistema ha **due livelli**.
+
+**La base** contiene ciò che non appartiene a nessun modulo: accesso, utenti,
+organizzazioni e le **anagrafiche condivise** — cantieri, imprese, artigiani.
+È sempre presente e non è disattivabile.
+
+**I moduli** sono i modi diversi di guardare le stesse anagrafiche:
+
+- *Sicurezza cantieri* guarda il cantiere dal lato documentale: cosa serve,
+  cosa manca, cosa scade, i verbali di sopralluogo.
+- *Pianificazione e Gantt* guarda lo stesso cantiere dal lato temporale: quali
+  lavorazioni, in che ordine, assegnate a quale impresa o artigiano.
+
+Un utente con entrambi i moduli registra **un solo** cantiere, con le sue
+imprese e i suoi artigiani, e ci lavora da tutti e due i lati. È questa la
+ragione per cui le anagrafiche stanno nella base e non dentro un modulo: se il
+cantiere appartenesse a *sicurezza*, spegnere quel modulo lo farebbe sparire
+anche a chi usa solo la pianificazione.
+
+```
+                        ┌──────────────────────────────┐
+                        │      ANAGRAFICHE (base)      │
+                        │  cantieri, imprese, artigiani │
+                        └──────────────┬───────────────┘
+                                       │
+                    ┌──────────────────┴──────────────────┐
+                    │                                     │
+        ┌───────────▼───────────┐             ┌───────────▼───────────┐
+        │  Modulo SICUREZZA     │             │  Modulo GANTT         │
+        │  documenti, scadenze  │             │  lavorazioni, date    │
+        │  checklist, verbali   │             │  dipendenze, .ics     │
+        └───────────────────────┘             └───────────────────────┘
+```

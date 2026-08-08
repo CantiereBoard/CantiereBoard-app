@@ -11,10 +11,11 @@ const loggedIn = computed(() => auth.isAuthenticated);
 const showLayout = computed(() => loggedIn.value && !route.meta.public);
 const isAdmin = computed(() => auth.isAdmin);
 
-// Il menu mostra solo i moduli attivi: con un modulo solo la voce di raccordo
-// "Moduli" sarebbe rumore, quindi compare da due in su.
-const moduliConPagina = computed(() => auth.moduliDettaglio.filter((m) => m.rotta));
-const mostraElencoModuli = computed(() => moduliConPagina.value.length > 1);
+// Il menu mostra solo i moduli attivi. Con un modulo solo, la voce di raccordo
+// "Moduli" e le intestazioni di sezione sarebbero rumore: compaiono da due in su.
+// La base non conta, è sempre presente.
+const moduliConPagina = computed(() => auth.moduliDettaglio.filter((m) => m.rotta && !m.core));
+const piuModuli = computed(() => moduliConPagina.value.length > 1);
 
 // Drawer del menu su mobile: chiuso di default, si chiude a ogni navigazione.
 const menuOpen = ref(false);
@@ -43,19 +44,23 @@ async function logout() {
                 <span>ERPbunt</span>
             </div>
             <nav @click="menuOpen = false">
-                <router-link v-if="mostraElencoModuli" :to="{ name: 'moduli' }">Moduli</router-link>
+                <router-link v-if="piuModuli" :to="{ name: 'moduli' }">Moduli</router-link>
+
+                <!-- Anagrafiche condivise: lo stesso cantiere serve a tutti i
+                     moduli, quindi sta sopra e fuori da ognuno di essi. -->
+                <div v-if="piuModuli" class="nav-sezione">📁 Anagrafiche</div>
+                <router-link :to="{ name: 'cantieri' }">Cantieri</router-link>
+                <router-link :to="{ name: 'imprese' }">Imprese</router-link>
+                <router-link :to="{ name: 'artigiani' }">Artigiani</router-link>
 
                 <!-- Modulo sicurezza cantieri -->
                 <template v-if="auth.hasModule('sicurezza')">
-                    <div v-if="mostraElencoModuli" class="nav-sezione">🦺 Sicurezza</div>
+                    <div v-if="piuModuli" class="nav-sezione">🦺 Sicurezza</div>
                     <router-link :to="{ name: 'dashboard' }">Dashboard</router-link>
-                    <router-link :to="{ name: 'cantieri' }">Cantieri</router-link>
-                    <router-link :to="{ name: 'imprese' }">Imprese</router-link>
-                    <router-link :to="{ name: 'artigiani' }">Artigiani</router-link>
                     <router-link :to="{ name: 'tipi-documento' }">Tipi documento</router-link>
                 </template>
 
-                <!-- Modulo progetti e Gantt: le voci arrivano con il port di BuntGant -->
+                <!-- Modulo pianificazione e Gantt: le voci arrivano con il port -->
 
                 <router-link v-if="isAdmin" :to="{ name: 'utenti' }">Utenti</router-link>
             </nav>

@@ -84,6 +84,9 @@ class Moduli
                 'descrizione' => $tutti[$chiave]['descrizione'] ?? '',
                 'icona' => $tutti[$chiave]['icona'] ?? null,
                 'rotta' => $tutti[$chiave]['rotta'] ?? null,
+                // Il frontend nasconde i moduli core dal lanciatore: non sono
+                // una scelta dell'utente, sono il tronco su cui stanno gli altri.
+                'core' => (bool) ($tutti[$chiave]['core'] ?? false),
             ],
             array_filter($chiavi, fn (string $c) => isset($tutti[$c]))
         ));

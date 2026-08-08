@@ -1,0 +1,345 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Artigiano;
+use App\Models\Gantt;
+use App\Models\Impresa;
+use App\Models\Lavorazione;
+use App\Services\SpostamentoLavorazioni;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Lavorazioni di un diagramma: le barre del Gantt, gli eventi del calendario.
+ *
+ * Le lavorazioni si assegnano alle imprese e agli artigiani già associati al
+ * cantiere: l'anagrafica è condivisa, il modulo non ne tiene una propria.
+ */
+class LavorazioneController extends Controller
+{
+    public function __construct(private readonly SpostamentoLavorazioni $spostamento) {}
+
+    public function index(Request $request, Gantt $gantt): JsonResponse
+    {
+        abort_unless($gantt->isVisibleTo($request->user()), 403, 'Diagramma non accessibile.');
+
+        return response()->json($this->albero($gantt));
+    }
+
+    public function store(Request $request, Gantt $gantt): JsonResponse
+    {
+        abort_unless($gantt->isVisibleTo($request->user()), 403, 'Diagramma non accessibile.');
+
+        $data = $this->valida($request, $gantt);
+
+        $lavorazione = $gantt->lavorazioni()->create($data + [
+            // In coda all'elenco: l'ordine esplicito si cambia trascinando.
+            'ordine' => (int) $gantt->lavorazioni()->max('ordine') + 1,
+        ]);
+
+        return response()->json($this->riga($lavorazione->fresh()), 201);
+    }
+
+    /**
+     * Modifica una lavorazione e propaga lo spostamento a valle.
+     *
+     * Il confronto fra date vecchie e nuove decide se si è trattato di uno
+     * spostamento (entrambe le date traslate della stessa quantità) o di un
+     * ridimensionamento: nel primo caso viaggiano anche le sotto-lavorazioni.
+     */
+    public function update(Request $request, Lavorazione $lavorazione): JsonResponse
+    {
+        $gantt = $lavorazione->gantt;
+
+        abort_unless($gantt->isVisibleTo($request->user()), 403, 'Lavorazione non accessibile.');
+
+        $data = $this->valida($request, $gantt, $lavorazione);
+
+        $inizioPrima = $lavorazione->data_inizio?->toDateString();
+        $finePrima = $lavorazione->data_fine?->toDateString();
+
+        $spostate = DB::transaction(function () use ($lavorazione, $data, $inizioPrima, $finePrima) {
+            $lavorazione->fill($data)->save();
+
+            $deltaFine = $this->spostamento->differenzaGiorni($finePrima, $lavorazione->data_fine?->toDateString());
+            $deltaInizio = $this->spostamento->differenzaGiorni($inizioPrima, $lavorazione->data_inizio?->toDateString());
+
+            if ($deltaFine === 0) {
+                return 0;
+            }
+
+            // Traslazione = entrambi gli estremi si muovono della stessa
+            // quantità. Un ridimensionamento muove solo la fine.
+            $traslata = $deltaInizio === $deltaFine;
+
+            return $this->spostamento->propaga($lavorazione, $deltaFine, $traslata);
+        });
+
+        return response()->json([
+            'lavorazione' => $this->riga($lavorazione->fresh()),
+            // Il frontend usa questo numero per decidere se ricaricare l'intero
+            // diagramma invece di aggiornare la sola barra modificata.
+            'lavorazioni_spostate' => $spostate,
+        ]);
+    }
+
+    public function destroy(Request $request, Lavorazione $lavorazione): JsonResponse
+    {
+        abort_unless($lavorazione->gantt->isVisibleTo($request->user()), 403, 'Lavorazione non accessibile.');
+
+        // Sotto-lavorazioni e dipendenze se ne vanno in cascata.
+        $lavorazione->delete();
+
+        return response()->json(null, 204);
+    }
+
+    /**
+     * Sostituisce l'elenco delle lavorazioni da cui questa dipende.
+     *
+     * Rifiuta le dipendenze che creerebbero un ciclo: senza il controllo, lo
+     * scheduling non andrebbe in loop (i visitati lo impediscono) ma il
+     * diagramma diventerebbe impossibile da interpretare.
+     */
+    public function dipendenze(Request $request, Lavorazione $lavorazione): JsonResponse
+    {
+        abort_unless($lavorazione->gantt->isVisibleTo($request->user()), 403, 'Lavorazione non accessibile.');
+
+        $data = $request->validate([
+            'dipende_da' => ['array'],
+            'dipende_da.*' => [
+                'integer',
+                // Solo lavorazioni dello stesso diagramma: una dipendenza fra
+                // cantieri diversi non avrebbe modo di essere disegnata.
+                Rule::exists('lavorazioni', 'id')->where('gantt_id', $lavorazione->gantt_id),
+            ],
+        ]);
+
+        $richieste = array_values(array_unique(array_map('intval', $data['dipende_da'] ?? [])));
+
+        if (in_array((int) $lavorazione->getKey(), $richieste, true)) {
+            throw ValidationException::withMessages([
+                'dipende_da' => ['Una lavorazione non può dipendere da sé stessa.'],
+            ]);
+        }
+
+        foreach ($richieste as $id) {
+            if ($this->creerebbeCiclo($lavorazione, $id)) {
+                throw ValidationException::withMessages([
+                    'dipende_da' => ['Questa dipendenza creerebbe un ciclo fra le lavorazioni.'],
+                ]);
+            }
+        }
+
+        $lavorazione->dipendenze()->sync($richieste);
+
+        return response()->json($this->riga($lavorazione->fresh()));
+    }
+
+    // --- Validazione -------------------------------------------------------
+
+    /**
+     * Regole comuni a creazione e modifica.
+     *
+     * @return array<string, mixed> attributi pronti per fill()
+     */
+    private function valida(Request $request, Gantt $gantt, ?Lavorazione $esistente = null): array
+    {
+        $data = $request->validate([
+            'nome' => ['required', 'string', 'max:255'],
+            'data_inizio' => ['nullable', 'date'],
+            'data_fine' => ['nullable', 'date', 'after_or_equal:data_inizio'],
+            'avanzamento' => ['integer', 'between:0,100'],
+            'note' => ['nullable', 'string'],
+            'confermata' => ['boolean'],
+            'ordine' => ['integer', 'min:0'],
+            'parent_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('lavorazioni', 'id')->where('gantt_id', $gantt->id),
+            ],
+            'assegnatario_type' => ['nullable', Rule::in(['impresa', 'artigiano'])],
+            'assegnatario_id' => ['nullable', 'integer', 'required_with:assegnatario_type'],
+        ]);
+
+        // Il database ha un CHECK sulle date appaiate, ma intercettarlo qui
+        // produce un errore di validazione leggibile invece di un 500.
+        if (array_key_exists('data_inizio', $data) || array_key_exists('data_fine', $data)) {
+            $inizio = $data['data_inizio'] ?? null;
+            $fine = $data['data_fine'] ?? null;
+
+            if (($inizio === null) !== ($fine === null)) {
+                throw ValidationException::withMessages([
+                    'data_inizio' => ['Indica entrambe le date oppure nessuna delle due.'],
+                ]);
+            }
+        }
+
+        $this->validaAssegnatario($data, $gantt);
+        $this->validaAnnidamento($data, $esistente);
+
+        return $data;
+    }
+
+    /**
+     * L'assegnatario dev'essere un'impresa o un artigiano già associato al
+     * cantiere: assegnare una lavorazione a chi non ci lavora è quasi sempre
+     * un errore di selezione, non un'intenzione.
+     */
+    private function validaAssegnatario(array $data, Gantt $gantt): void
+    {
+        if (($data['assegnatario_type'] ?? null) === null) {
+            return;
+        }
+
+        $cantiere = $gantt->cantiere;
+        $id = (int) $data['assegnatario_id'];
+
+        $associato = $data['assegnatario_type'] === 'impresa'
+            ? $cantiere->imprese()->whereKey($id)->exists()
+            : $cantiere->artigiani()->whereKey($id)->exists();
+
+        if (! $associato) {
+            throw ValidationException::withMessages([
+                'assegnatario_id' => ['Questa impresa o artigiano non è associato al cantiere.'],
+            ]);
+        }
+    }
+
+    /**
+     * L'annidamento è limitato a un livello: una sotto-lavorazione non può
+     * averne altre sotto di sé, e una lavorazione con figlie non può diventare
+     * a sua volta figlia di qualcun altro.
+     */
+    private function validaAnnidamento(array $data, ?Lavorazione $esistente): void
+    {
+        $parentId = $data['parent_id'] ?? null;
+
+        if ($parentId === null) {
+            return;
+        }
+
+        if ($esistente !== null && (int) $parentId === (int) $esistente->getKey()) {
+            throw ValidationException::withMessages([
+                'parent_id' => ['Una lavorazione non può essere figlia di sé stessa.'],
+            ]);
+        }
+
+        if (Lavorazione::whereKey($parentId)->whereNotNull('parent_id')->exists()) {
+            throw ValidationException::withMessages([
+                'parent_id' => ['Le sotto-lavorazioni non possono avere altre sotto-lavorazioni.'],
+            ]);
+        }
+
+        if ($esistente !== null && $esistente->sottoLavorazioni()->exists()) {
+            throw ValidationException::withMessages([
+                'parent_id' => ['Questa lavorazione ha già delle sotto-lavorazioni e non può diventarne una.'],
+            ]);
+        }
+    }
+
+    /**
+     * Vero se far dipendere $lavorazione da $candidato chiuderebbe un anello,
+     * cioè se il candidato dipende già (anche indirettamente) dalla lavorazione.
+     */
+    private function creerebbeCiclo(Lavorazione $lavorazione, int $candidato): bool
+    {
+        $obiettivo = (int) $lavorazione->getKey();
+        $visitati = [];
+        $coda = [$candidato];
+
+        while ($coda !== []) {
+            $id = array_shift($coda);
+
+            if ($id === $obiettivo) {
+                return true;
+            }
+
+            if (isset($visitati[$id])) {
+                continue;
+            }
+
+            $visitati[$id] = true;
+
+            $coda = array_merge($coda, DB::table('lavorazione_dipendenze')
+                ->where('lavorazione_id', $id)
+                ->pluck('dipende_da_id')
+                ->map(fn ($v) => (int) $v)
+                ->all());
+        }
+
+        return false;
+    }
+
+    // --- Serializzazione ---------------------------------------------------
+
+    /**
+     * Elenco ad albero: le sotto-lavorazioni annidate sotto il proprio padre.
+     *
+     * @return list<array>
+     */
+    private function albero(Gantt $gantt): array
+    {
+        $lavorazioni = $gantt->lavorazioni()
+            ->with(['assegnatario', 'dipendenze:id'])
+            ->get();
+
+        $perPadre = $lavorazioni->groupBy('parent_id');
+
+        return $lavorazioni
+            ->whereNull('parent_id')
+            ->map(fn (Lavorazione $l) => $this->riga($l) + [
+                'sotto_lavorazioni' => ($perPadre[$l->id] ?? collect())
+                    ->map(fn (Lavorazione $f) => $this->riga($f))
+                    ->values()
+                    ->all(),
+            ])
+            ->values()
+            ->all();
+    }
+
+    private function riga(Lavorazione $lavorazione): array
+    {
+        $lavorazione->loadMissing(['assegnatario', 'dipendenze:id']);
+
+        return [
+            'id' => $lavorazione->id,
+            'gantt_id' => $lavorazione->gantt_id,
+            'parent_id' => $lavorazione->parent_id,
+            'nome' => $lavorazione->nome,
+            'data_inizio' => $lavorazione->data_inizio?->toDateString(),
+            'data_fine' => $lavorazione->data_fine?->toDateString(),
+            'avanzamento' => $lavorazione->avanzamento,
+            'note' => $lavorazione->note,
+            'confermata' => $lavorazione->confermata,
+            'ordine' => $lavorazione->ordine,
+            'assegnatario' => $this->assegnatario($lavorazione),
+            'dipende_da' => $lavorazione->dipendenze->pluck('id')->all(),
+        ];
+    }
+
+    /**
+     * Impresa o artigiano incaricato, ridotto a ciò che serve per disegnare:
+     * un'etichetta e il colore con cui dipingere la barra.
+     */
+    private function assegnatario(Lavorazione $lavorazione): ?array
+    {
+        $entita = $lavorazione->assegnatario;
+
+        if ($entita === null) {
+            return null;
+        }
+
+        return [
+            'tipo' => $lavorazione->assegnatario_type,
+            'id' => $entita->getKey(),
+            'nome' => $entita instanceof Impresa
+                ? $entita->ragione_sociale
+                : ($entita instanceof Artigiano ? $entita->nominativo : (string) $entita->getKey()),
+            'colore' => $entita->colore,
+        ];
+    }
+}

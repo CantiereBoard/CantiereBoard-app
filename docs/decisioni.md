@@ -1,0 +1,197 @@
+# Log delle decisioni
+
+Ogni voce registra una scelta architetturale e il **perché**, che è la parte che
+il codice non riesce a raccontare da solo. Le decisioni sono in ordine
+cronologico; quelle superate restano, marcate come tali.
+
+---
+
+## D1 — Un solo portale, non due applicazioni con SSO
+
+**2026-08-08 · accettata**
+
+Il gestionale sicurezza cantieri e BuntGant diventano moduli di un'unica
+applicazione Laravel, invece di restare due backend separati dietro un login
+condiviso.
+
+**Perché.** L'alternativa (portale con SSO) si raggiungeva in 2-4 giornate
+invece di 8-15, ma lasciava per sempre due database, due container, una tabella
+utenti da sincronizzare e il flag dei moduli da replicare. Il requisito — un
+utente, moduli attivabili — è esattamente ciò che quella soluzione rende
+permanentemente scomodo. La convergenza dei frontend aiuta: erano già entrambi
+Vue 3 + vue-router.
+
+---
+
+## D2 — Le anagrafiche condivise stanno nella base, non nel modulo sicurezza
+
+**2026-08-08 · accettata**
+
+`cantieri`, `imprese`, `artigiani` appartengono al livello base. I moduli si
+agganciano a esse, non le possiedono.
+
+**Perché.** Lo stesso cantiere serve al modulo sicurezza per i documenti e al
+modulo gantt per le lavorazioni. Se appartenesse a *sicurezza*, spegnere quel
+modulo lo farebbe sparire anche a chi usa solo la pianificazione — e un utente
+con entrambi i moduli si troverebbe a registrare due volte lo stesso cantiere e
+le stesse imprese.
+
+**Regola derivata.** Se spegnendo un modulo l'entità dovesse continuare a
+esistere per gli altri, allora appartiene alla base.
+
+**Conseguenza sul port.** Il `project` di BuntGant non viene portato: *è* il
+cantiere. Le sue `companies` sono le imprese e gli artigiani già anagrafati.
+
+---
+
+## D3 — Il registro dei moduli è un file di configurazione, non una tabella
+
+**2026-08-08 · accettata**
+
+`config/modules.php` dichiara quali moduli esistono. Il database dice solo a chi
+sono concessi.
+
+**Perché.** Un modulo esiste se esiste il suo codice. Una tabella di registro
+potrebbe finire fuori sincrono con la versione distribuita — righe per moduli
+non installati, o moduli installati senza riga — e nessuno dei due stati è
+gestibile in modo sensato.
+
+---
+
+## D4 — Abilitazione dei moduli a due livelli
+
+**2026-08-08 · accettata**
+
+Un modulo è utilizzabile solo se lo consentono *sia* l'organizzazione
+(`module_organization`) *sia* l'utente (`module_user`).
+
+**Perché.** Il livello organizzazione è la leva commerciale: un downgrade di
+piano deve chiudere l'accesso a tutti immediatamente, senza ripassare utente per
+utente. Il livello utente è la leva organizzativa: un cliente che paga per due
+moduli deve poter dare a un collaboratore solo uno dei due.
+
+---
+
+## D5 — Ruolo globale a quattro livelli con gerarchia numerica
+
+**2026-08-08 · accettata**
+
+`superadmin` (40), `admin` (30), `editor` (20), `viewer` (10), in una colonna
+`string` e non `enum`.
+
+**Perché la gerarchia numerica.** Serve a impedire l'escalation con due regole
+uniformi: non si agisce su chi è pari o superiore, non si assegna un ruolo pari
+o superiore al proprio. Senza livelli servirebbero tabelle di eccezioni.
+
+**Perché `string` e non `enum`.** I ruoli sono destinati a crescere; con un
+`enum` ogni aggiunta richiederebbe un `ALTER TABLE` su una tabella in produzione.
+
+**Migrazione.** `is_admin=true` con id più basso → `superadmin`, gli altri →
+`admin`, `is_admin=false` → `editor` (non `viewer`: potevano già scrivere sui
+propri cantieri, declassarli sarebbe stata una perdita silenziosa).
+
+---
+
+## D6 — I controlli stanno a monte del controller
+
+**2026-08-08 · accettata**
+
+Tenant, modulo e sola lettura sono imposti da scope globali e middleware, non da
+controlli dentro i metodi.
+
+**Perché.** Un permesso dimenticato in un metodo non deve poter diventare una
+falla. Il middleware `scrittura` sul gruppo autenticato e l'`OrganizationScope`
+sui modelli coprono anche le rotte a cui ci si dimenticasse di applicare i
+controlli puntuali. La ridondanza con i controlli fini è voluta.
+
+---
+
+## D7 — Il modello `User` non ha lo scope globale sul tenant
+
+**2026-08-08 · accettata**
+
+L'isolamento degli utenti è filtrato esplicitamente in `UserController`.
+
+**Perché.** Non è una scelta di stile: risolvere l'utente autenticato richiede
+una query su `users`, che applicherebbe lo scope, che a sua volta richiederebbe
+l'utente autenticato. Ricorsione infinita.
+
+---
+
+## D8 — AGPL-3.0 con CLA, invece di BSL o source-available
+
+**2026-08-08 · accettata**
+
+Licenza open source riconosciuta, più un Contributor License Agreement che
+concentra i diritti sul titolare.
+
+**Perché.** La sezione 13 dell'AGPL obbliga chi offre il software attraverso una
+rete a pubblicare le proprie modifiche: un concorrente che volesse rivendere
+ERPbunt come SaaS dovrebbe restituire tutto al progetto, oppure comprare una
+licenza commerciale. Il CLA è la condizione perché quella licenza commerciale sia
+vendibile: senza, la patch di un contributore esterno resterebbe vincolata
+all'AGPL e basterebbe un contributore irreperibile per bloccare una vendita.
+
+**Perché non BSL.** Non è open source finché non scatta la change date, e il
+requisito era poter rilasciare in open source.
+
+**Perché non restare su PolyForm Noncommercial.** Vietava ogni uso commerciale
+altrui, scoraggiando anche l'adozione interna che alimenta il bacino di clienti.
+
+---
+
+## D9 — Multi-tenancy introdotta prima dei clienti
+
+**2026-08-08 · accettata**
+
+`organizations` e `organization_id` sulle tabelle radice, con i dati esistenti
+migrati in un'organizzazione `default`.
+
+**Perché.** Aggiungere il tenant dopo, con dati in produzione e due moduli di
+tabelle, costa un ordine di grandezza in più. Farlo adesso è costato una
+migrazione. Su un'installazione singola resta completamente invisibile.
+
+**Limite noto.** `users.email` è unica a livello globale e ogni utente appartiene
+a una sola organizzazione. Un utente presente in più tenant richiederà una
+scelta dell'organizzazione al login.
+
+---
+
+## D10 — L'assegnazione delle lavorazioni è polimorfa
+
+**2026-08-08 · accettata**
+
+Una lavorazione punta a un'impresa *o* a un artigiano tramite
+`assegnatario_type` / `assegnatario_id`, non con due colonne nullable.
+
+**Perché.** BuntGant aveva un'unica tabella `companies`; ERPbunt ne ha due,
+distinte per ragioni di dominio che precedono il modulo. Due FK nullable
+avrebbero richiesto un vincolo "esattamente una delle due valorizzate" e un
+`if` in ogni punto di lettura. Il morph è già il meccanismo con cui i documenti
+si agganciano a cantieri, imprese e artigiani, e gli alias stabili
+(`impresa`, `artigiano`) sono già registrati in `AppServiceProvider`.
+
+**Vincolo aggiuntivo.** L'assegnatario dev'essere già associato al cantiere:
+assegnare una lavorazione a chi non ci lavora è quasi sempre un errore di
+selezione, non un'intenzione.
+
+---
+
+## D11 — Lo scheduling è una visita in PHP, non una CTE ricorsiva
+
+**2026-08-08 · accettata**
+
+La propagazione degli spostamenti lungo le dipendenze è una visita in ampiezza
+in PHP, con un solo `UPDATE` finale.
+
+**Perché.** L'originale era una singola istruzione `WITH RECURSIVE` su un
+insieme di archi unito — elegante, ma leggibile solo da chi conosce le CTE, e da
+riscrivere comunque nel passaggio da PostgreSQL a MariaDB. L'insieme dei nodi
+visitati fa esattamente il lavoro che lì faceva l'`UNION`: ogni lavorazione si
+sposta una volta sola anche se raggiungibile per più strade, e i cicli non
+mandano la visita in loop. Le dimensioni in gioco (decine o centinaia di
+lavorazioni per diagramma) non giustificano di ottimizzare oltre.
+
+**Nota.** I cicli restano comunque rifiutati in ingresso quando si salvano le
+dipendenze: non per lo scheduling, che li regge, ma perché un diagramma ciclico
+è impossibile da interpretare per chi lo guarda.

@@ -21,12 +21,16 @@ const routes = [
     { path: '/moduli', name: 'moduli', component: Moduli },
     { path: '/utenti', name: 'utenti', component: Users, meta: { admin: true } },
 
+    // Anagrafiche condivise: appartengono alla base, non a un modulo.
+    // Lo stesso cantiere serve al modulo sicurezza per i documenti e al modulo
+    // gantt per le lavorazioni, quindi non può dipendere da nessuno dei due.
+    { path: '/cantieri', name: 'cantieri', component: CantieriList },
+    { path: '/cantieri/:id', name: 'cantiere', component: CantiereDetail, props: true },
+    { path: '/imprese', name: 'imprese', component: ImpreseList },
+    { path: '/artigiani', name: 'artigiani', component: ArtigianiList },
+
     // Modulo sicurezza cantieri
     { path: '/', name: 'dashboard', component: Dashboard, meta: { module: 'sicurezza' } },
-    { path: '/cantieri', name: 'cantieri', component: CantieriList, meta: { module: 'sicurezza' } },
-    { path: '/cantieri/:id', name: 'cantiere', component: CantiereDetail, props: true, meta: { module: 'sicurezza' } },
-    { path: '/imprese', name: 'imprese', component: ImpreseList, meta: { module: 'sicurezza' } },
-    { path: '/artigiani', name: 'artigiani', component: ArtigianiList, meta: { module: 'sicurezza' } },
     { path: '/tipi-documento', name: 'tipi-documento', component: DocumentTypes, meta: { module: 'sicurezza' } },
 ];
 
@@ -39,17 +43,17 @@ const router = createRouter({
  * Dove mandare un utente che non può stare dove stava andando.
  *
  * Non è sempre la dashboard: quella appartiene al modulo sicurezza, e chi non
- * ce l'ha finirebbe in un rimbalzo infinito. Si prova con il primo modulo
- * disponibile e si ripiega sull'elenco dei moduli, che è sempre raggiungibile.
+ * ce l'ha finirebbe in un rimbalzo infinito. L'elenco cantieri è della base,
+ * quindi è sempre raggiungibile e fa da ripiego naturale.
  */
 function rottaIniziale(auth) {
     if (auth.hasModule('sicurezza')) {
         return { name: 'dashboard' };
     }
 
-    const primo = auth.moduliDettaglio.find((m) => m.rotta);
+    const primo = auth.moduliDettaglio.find((m) => m.rotta && !m.core);
 
-    return primo ? { name: primo.rotta } : { name: 'moduli' };
+    return primo ? { name: primo.rotta } : { name: 'cantieri' };
 }
 
 router.beforeEach(async (to) => {
