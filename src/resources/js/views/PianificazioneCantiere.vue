@@ -37,6 +37,9 @@ const zoom = ref(1);
 const dialogo = ref(null);       // { lavorazione, padreIniziale }
 const rinomina = ref(null);      // diagramma in corso di rinomina
 const nuovoNome = ref('');
+const nuovo = ref(null);         // form del nuovo diagramma
+const fissaggio = ref(false);    // modale "fissa la data di inizio"
+const dataInizioScelta = ref('');
 
 const attivo = computed(() => diagrammi.value.find((g) => g.id === attivoId.value) ?? null);
 
@@ -116,13 +119,41 @@ async function caricaLavorazioni() {
 }
 watch(attivoId, caricaLavorazioni, { immediate: true });
 
-async function creaDiagramma() {
-    const nome = prompt('Nome del diagramma', diagrammi.value.length ? '' : 'Programma lavori');
-    if (!nome) return;
+function apriCreazione() {
+    nuovo.value = {
+        nome: diagrammi.value.length ? '' : 'Programma lavori',
+        scala: 'reale',
+    };
+}
 
-    const { data } = await api.post(`/cantieri/${props.id}/gantt`, { nome });
+async function creaDiagramma() {
+    const { data } = await api.post(`/cantieri/${props.id}/gantt`, nuovo.value);
     diagrammi.value.push(data);
     attivoId.value = data.id;
+    nuovo.value = null;
+}
+
+/**
+ * Colloca nel tempo un diagramma a giorni relativi.
+ *
+ * Il backend trasla tutto conservando durate e distanze: quello che si è
+ * progettato resta identico, cambia solo dove comincia.
+ */
+async function fissaInizio() {
+    if (!dataInizioScelta.value) return;
+
+    const { data } = await api.post(`/gantt/${attivo.value.id}/fissa-inizio`, {
+        inizio: dataInizioScelta.value,
+    });
+
+    Object.assign(attivo.value, data.gantt);
+    fissaggio.value = false;
+    dataInizioScelta.value = '';
+    avviso.value = data.lavorazioni_spostate > 0
+        ? `Diagramma collocato nel tempo: ${data.lavorazioni_spostate} lavorazioni hanno ora date reali.`
+        : 'Diagramma collocato nel tempo.';
+
+    await caricaLavorazioni();
 }
 
 async function salvaRinomina() {
@@ -273,7 +304,7 @@ async function apriDalCalendario(evento) {
                     </router-link>
                 </p>
             </div>
-            <button v-if="auth.canWrite" class="btn" @click="creaDiagramma">+ Nuovo diagramma</button>
+            <button v-if="auth.canWrite" class="btn" @click="apriCreazione">+ Nuovo diagramma</button>
         </div>
 
         <div v-if="!diagrammi.length" class="card empty">
@@ -292,6 +323,7 @@ async function apriDalCalendario(evento) {
                     @click="attivoId = g.id"
                 >
                     {{ g.nome }}
+                    <span v-if="g.scala === 'relativa'" class="pill" title="Giorni relativi, senza date">⏱</span>
                     <span v-if="g.pubblico" class="pill" title="Calendario pubblicato">🔗</span>
                 </button>
             </div>
@@ -337,6 +369,8 @@ async function apriDalCalendario(evento) {
                     :righe="righe"
                     :pixel-per-giorno="ZOOM[zoom].px"
                     :modificabile="auth.canWrite"
+                    :scala="attivo.scala"
+                    :data-zero="attivo.data_zero"
                     @apri="apriEsistente"
                     @sposta="spostaDaDiagramma"
                 />
@@ -374,8 +408,27 @@ async function apriDalCalendario(evento) {
                 </ul>
             </div>
 
+            <!-- Diagramma a giorni relativi: collocarlo nel tempo -->
+            <div v-if="attivo && attivo.scala === 'relativa' && auth.canWrite" class="card" style="margin-top:16px;">
+                <h2 style="margin-top:0;">⏱ Cronoprogramma a giorni relativi</h2>
+                <p class="muted" style="margin-top:0;">
+                    Questo diagramma non ha date: parte dal <strong>Giorno 1</strong>, cioè
+                    dall'apertura del cantiere, e mostra durate e sovrapposizioni senza
+                    impegnarsi su un calendario. È quello che serve in programmazione
+                    preliminare e nel cronoprogramma allegato al piano di sicurezza.
+                </p>
+                <p class="muted">
+                    Quando la data di inizio sarà nota potrai <strong>fissarla</strong>: il
+                    piano viene traslato, non riscritto, quindi durate, distanze e
+                    sovrapposizioni restano esattamente quelle progettate. Da quel momento
+                    il diagramma avrà date reali e potrà essere pubblicato e messo in
+                    calendario.
+                </p>
+                <button class="btn" @click="fissaggio = true">Fissa la data di inizio</button>
+            </div>
+
             <!-- Pubblicazione del calendario -->
-            <div v-if="attivo && auth.canWrite" class="card" style="margin-top:16px;">
+            <div v-if="attivo && auth.canWrite && attivo.scala !== 'relativa'" class="card" style="margin-top:16px;">
                 <h2 style="margin-top:0;">Calendario pubblico</h2>
 
                 <template v-if="!attivo.pubblico">
@@ -404,6 +457,77 @@ async function apriDalCalendario(evento) {
             </div>
         </template>
 
+        <!-- Nuovo diagramma -->
+        <div v-if="nuovo" class="modal-backdrop" @click.self="nuovo = null">
+            <form class="modal" @submit.prevent="creaDiagramma">
+                <h3>Nuovo diagramma</h3>
+
+                <div class="form-field">
+                    <label>Nome *</label>
+                    <input v-model="nuovo.nome" required autofocus placeholder="Programma lavori" />
+                </div>
+
+                <div class="form-field">
+                    <label>Su cosa si basa il tempo</label>
+
+                    <label class="scelta" :class="{ attiva: nuovo.scala === 'reale' }">
+                        <input type="radio" value="reale" v-model="nuovo.scala" />
+                        <span>
+                            <strong>📅 Date reali</strong>
+                            <small class="muted">
+                                Ogni lavorazione ha un giorno di inizio e di fine sul
+                                calendario. Il diagramma può essere pubblicato come feed
+                                <code>.ics</code> e confluire nel calendario del cantiere.
+                            </small>
+                        </span>
+                    </label>
+
+                    <label class="scelta" :class="{ attiva: nuovo.scala === 'relativa' }">
+                        <input type="radio" value="relativa" v-model="nuovo.scala" />
+                        <span>
+                            <strong>⏱ Giorni relativi, dal Giorno 1</strong>
+                            <small class="muted">
+                                Non serve sapere quando aprirà il cantiere: si indicano
+                                giorno di inizio e durata, e si vede subito cosa si
+                                accavalla. È il cronoprogramma preliminare e quello del
+                                piano di sicurezza. La data vera si potrà fissare dopo,
+                                senza rifare il piano.
+                            </small>
+                        </span>
+                    </label>
+                </div>
+
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-light" @click="nuovo = null">Annulla</button>
+                    <button class="btn">Crea</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Fissa la data di inizio -->
+        <div v-if="fissaggio" class="modal-backdrop" @click.self="fissaggio = false">
+            <form class="modal" @submit.prevent="fissaInizio">
+                <h3>Fissa la data di inizio</h3>
+                <p class="muted" style="margin-top:0;">
+                    Indica il giorno in cui apre il cantiere: diventerà il
+                    <strong>Giorno 1</strong> e tutte le lavorazioni si sposteranno di
+                    conseguenza, conservando durate e sovrapposizioni.
+                </p>
+                <div class="form-field">
+                    <label>Data di apertura del cantiere *</label>
+                    <input v-model="dataInizioScelta" type="date" required autofocus />
+                </div>
+                <p class="muted" style="font-size:.85rem;">
+                    L'operazione non si annulla da sola: per tornare a un piano senza date
+                    servirebbe rifare il diagramma.
+                </p>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-light" @click="fissaggio = false">Annulla</button>
+                    <button class="btn">Fissa l'inizio</button>
+                </div>
+            </form>
+        </div>
+
         <!-- Rinomina diagramma -->
         <div v-if="rinomina" class="modal-backdrop" @click.self="rinomina = null">
             <form class="modal" @submit.prevent="salvaRinomina">
@@ -430,6 +554,8 @@ async function apriDalCalendario(evento) {
             :padre-iniziale="dialogo.padreIniziale"
             :altre="piatte"
             :assegnatari="assegnatari"
+            :scala="attivo?.scala"
+            :data-zero="attivo?.data_zero"
             @salvata="dopoSalvataggio"
             @eliminata="dopoSalvataggio"
             @chiudi="dialogo = null"
@@ -539,4 +665,26 @@ async function apriDalCalendario(evento) {
 }
 
 .riga-check input { width: auto; }
+
+/* Le due scale temporali sono una scelta che va spiegata, non un menu a
+   tendina: da essa dipende come si inseriscono tutte le lavorazioni. */
+.scelta {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 14px;
+    margin: 6px 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-weight: 400;
+    cursor: pointer;
+}
+
+.scelta.attiva {
+    border-color: var(--primary);
+    background: #f5f8fc;
+}
+
+.scelta input { width: auto; margin-top: 3px; }
+.scelta small { display: block; margin-top: 3px; }
 </style>

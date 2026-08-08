@@ -81,6 +81,7 @@ modulo attivo.
 | `POST` | `/api/cantieri/{cantiere}/gantt` | Crea un diagramma |
 | `PUT` | `/api/gantt/{gantt}` | Rinomina, flag calendario |
 | `DELETE` | `/api/gantt/{gantt}` | Elimina (lavorazioni in cascata) |
+| `POST` | `/api/gantt/{gantt}/fissa-inizio` | Colloca nel tempo un diagramma a giorni relativi |
 | `POST` | `/api/gantt/{gantt}/pubblica` | Genera il token del feed |
 | `DELETE` | `/api/gantt/{gantt}/pubblica` | Revoca la pubblicazione |
 | `GET` | `/api/gantt/{gantt}/lavorazioni` | Elenco ad albero |
@@ -195,6 +196,46 @@ Il risultato pesa **zero dipendenze aggiunte** e disegna:
 
 Le lavorazioni **senza date** non spariscono: finiscono in un riquadro "Da
 collocare nel tempo" sotto il diagramma, da cui si aprono per assegnare le date.
+
+### Le due scale temporali
+
+Alla creazione si sceglie su cosa si basa il tempo del diagramma. È una scelta
+che va spiegata e non nascosta in un menu, perché da essa dipende come si
+inseriscono tutte le lavorazioni.
+
+| Scala | Come si inserisce | A cosa serve |
+|-------|-------------------|--------------|
+| **Date reali** (`reale`) | Data di inizio e di fine | Il programma lavori vero. Pubblicabile come feed `.ics` e incluso nel calendario. |
+| **Giorni relativi** (`relativa`) | Giorno di inizio e durata, contati dal **Giorno 1** | Programmazione preliminare e cronoprogramma del piano di sicurezza: quando la data di apertura non è nota, o quando non interessa — conta vedere durate e sovrapposizioni. |
+
+Nella scala relativa l'asse mostra i giorni numerati e raggruppati per
+settimana, non compare la linea di "oggi" (non vorrebbe dire niente), e il
+diagramma non può essere pubblicato né finire in un calendario: le sue date
+sono un'ancora convenzionale, spedirle significherebbe mandare a tutti date
+inventate.
+
+Sabato e domenica restano comunque ombreggiati: un cronoprogramma senza date ha
+lo stesso una settimana lavorativa, e vederla aiuta a stimare le durate.
+
+#### Fissare la data di inizio
+
+Quando la data di apertura diventa nota, un pulsante la fissa: `data_zero` si
+sposta sul giorno vero e **tutte le lavorazioni si spostano della stessa
+quantità**. Durate, distanze e sovrapposizioni restano esattamente quelle
+progettate — il piano viene collocato nel tempo, non riscritto. Da quel momento
+il diagramma è a date reali, pubblicabile e includibile nel calendario.
+
+#### Perché non ci sono colonne di offset
+
+Le lavorazioni portano date vere anche nei diagrammi relativi: cambia solo il
+punto di riferimento, cioè `gantt.data_zero`, il giorno che l'interfaccia chiama
+"Giorno 1".
+
+Colonne `offset_inizio` / `durata` avrebbero significato duplicare tutta la
+logica temporale: dipendenze, propagazione degli spostamenti, sovrapposizioni e
+generazione del feed avrebbero dovuto conoscere due rappresentazioni. Così
+invece non sanno nulla della scala, e fissare la data di inizio è una sola
+`UPDATE` di traslazione.
 
 ### Il trascinamento
 

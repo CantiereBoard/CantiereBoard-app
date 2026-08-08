@@ -148,6 +148,10 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
         Route::put('gantt/{gantt}', [GanttController::class, 'update']);
         Route::delete('gantt/{gantt}', [GanttController::class, 'destroy']);
 
+        // Colloca nel tempo un diagramma a giorni relativi: traslazione, non
+        // riscrittura del piano.
+        Route::post('gantt/{gantt}/fissa-inizio', [GanttController::class, 'fissaInizio']);
+
         // Pubblicazione: genera o revoca il token del feed .ics
         Route::post('gantt/{gantt}/pubblica', [GanttController::class, 'pubblica']);
         Route::delete('gantt/{gantt}/pubblica', [GanttController::class, 'revocaPubblicazione']);

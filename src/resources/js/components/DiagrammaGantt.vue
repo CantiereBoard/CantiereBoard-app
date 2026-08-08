@@ -22,6 +22,11 @@ const props = defineProps({
     pixelPerGiorno: { type: Number, default: 26 },
     // Con false le barre si aprono ma non si trascinano.
     modificabile: { type: Boolean, default: true },
+    // 'reale' = asse a date di calendario; 'relativa' = asse a giorni contati
+    // da "Giorno 1", per il cronoprogramma preliminare.
+    scala: { type: String, default: 'reale' },
+    // Il giorno che vale "Giorno 1". Serve solo alla scala relativa.
+    dataZero: { type: String, default: null },
 });
 
 const emit = defineEmits(['apri', 'sposta']);
@@ -33,6 +38,18 @@ const GIORNO_MS = 86_400_000;
 function giorno(valore) {
     const [a, m, g] = String(valore).slice(0, 10).split('-').map(Number);
     return Date.UTC(a, m - 1, g);
+}
+
+const relativa = computed(() => props.scala === 'relativa');
+
+/**
+ * Numero di giorno mostrato all'utente: 1 il giorno di `dataZero`, poi a
+ * salire. Nella scala relativa non esistono date, esistono distanze.
+ */
+function numeroGiorno(tempo) {
+    if (!props.dataZero) return 1;
+
+    return Math.round((tempo - giorno(props.dataZero)) / GIORNO_MS) + 1;
 }
 
 const conDate = computed(() => props.righe.filter((r) => r.lavorazione.data_inizio && r.lavorazione.data_fine));
@@ -65,26 +82,45 @@ const giorni = computed(() => {
     if (!intervallo.value) return [];
 
     return Array.from({ length: totaleGiorni.value }, (_, i) => {
-        const data = new Date(intervallo.value.dal + i * GIORNO_MS);
+        const tempo = intervallo.value.dal + i * GIORNO_MS;
+        const data = new Date(tempo);
         const settimana = data.getUTCDay();
+        const relativo = numeroGiorno(tempo);
 
         return {
             indice: i,
             data,
-            numero: data.getUTCDate(),
+            relativo,
+            numero: relativa.value ? relativo : data.getUTCDate(),
+            // Sabato e domenica restano ombreggiati anche nella scala relativa:
+            // un cronoprogramma senza date ha comunque una settimana lavorativa,
+            // e vederla aiuta a stimare le durate.
             festivo: settimana === 0 || settimana === 6,
-            // Il primo del mese apre un blocco nell'intestazione dei mesi.
-            primoDelMese: data.getUTCDate() === 1,
+            // Apre un blocco nell'intestazione superiore: il primo del mese
+            // nella scala reale, l'inizio di una settimana in quella relativa.
+            primoDelMese: relativa.value
+                ? (relativo - 1) % 7 === 0
+                : data.getUTCDate() === 1,
         };
     });
 });
 
-/** Blocchi mensili dell'intestazione, con la loro larghezza in pixel. */
+/**
+ * Blocchi dell'intestazione superiore.
+ *
+ * Nella scala reale sono i mesi; in quella relativa le settimane, che sono
+ * l'unità con cui si ragiona in un cronoprogramma ("la posa comincia la terza
+ * settimana"). In entrambi i casi si accorpano i giorni con la stessa
+ * etichetta, così un blocco tagliato ai bordi resta della larghezza giusta.
+ */
 const mesi = computed(() => {
     const blocchi = [];
 
     for (const g of giorni.value) {
-        const etichetta = g.data.toLocaleDateString('it-IT', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+        const etichetta = relativa.value
+            ? `Settimana ${Math.floor((g.relativo - 1) / 7) + 1}`
+            : g.data.toLocaleDateString('it-IT', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
         const ultimo = blocchi[blocchi.length - 1];
 
         if (ultimo && ultimo.etichetta === etichetta) {
@@ -101,7 +137,9 @@ const mesi = computed(() => {
 const mostraGiorni = computed(() => props.pixelPerGiorno >= 18);
 
 const oggi = computed(() => {
-    if (!intervallo.value) return null;
+    // In un diagramma a giorni relativi "oggi" non vuol dire niente: il piano
+    // non è ancora collocato nel tempo.
+    if (!intervallo.value || relativa.value) return null;
 
     const adesso = new Date();
     const chiave = Date.UTC(adesso.getFullYear(), adesso.getMonth(), adesso.getDate());
@@ -197,7 +235,15 @@ const frecce = computed(() => {
 const evidenziata = ref(null);
 
 function etichettaPeriodo(lavorazione) {
-    return `${formatData(lavorazione.data_inizio)} → ${formatData(lavorazione.data_fine)}`;
+    if (!relativa.value) {
+        return `${formatData(lavorazione.data_inizio)} → ${formatData(lavorazione.data_fine)}`;
+    }
+
+    const dal = numeroGiorno(giorno(lavorazione.data_inizio));
+    const al = numeroGiorno(giorno(lavorazione.data_fine));
+    const durata = al - dal + 1;
+
+    return `Giorno ${dal} → ${al} (${durata} ${durata === 1 ? 'giorno' : 'giorni'})`;
 }
 
 // --- Trascinamento -------------------------------------------------------

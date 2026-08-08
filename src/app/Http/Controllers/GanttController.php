@@ -5,8 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Cantiere;
 use App\Models\Gantt;
 use App\Models\Lavorazione;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Diagrammi di Gantt di un cantiere (modulo pianificazione).
@@ -34,12 +37,26 @@ class GanttController extends Controller
 
         $data = $request->validate([
             'nome' => ['required', 'string', 'max:255'],
+            'scala' => [Rule::in([Gantt::SCALA_REALE, Gantt::SCALA_RELATIVA])],
+            // Su scala reale è il giorno da cui parte l'asse, ed è facoltativa;
+            // su scala relativa è l'ancora invisibile di "Giorno 1".
+            'data_zero' => ['nullable', 'date'],
             'mostra_in_calendario' => ['boolean'],
         ]);
 
+        $scala = $data['scala'] ?? Gantt::SCALA_REALE;
+        $relativa = $scala === Gantt::SCALA_RELATIVA;
+
         $gantt = $cantiere->gantt()->create([
             'nome' => $data['nome'],
-            'mostra_in_calendario' => $data['mostra_in_calendario'] ?? true,
+            'scala' => $scala,
+            // Un diagramma relativo ha sempre un'ancora: senza, non ci sarebbe
+            // un "Giorno 1" da cui contare.
+            'data_zero' => $relativa
+                ? ($data['data_zero'] ?? Gantt::ANCORA_PREDEFINITA)
+                : ($data['data_zero'] ?? null),
+            // Un diagramma senza date vere non ha senso in un calendario.
+            'mostra_in_calendario' => $relativa ? false : ($data['mostra_in_calendario'] ?? true),
         ]);
 
         return response()->json($this->riga($gantt->loadCount('lavorazioni')), 201);
@@ -54,9 +71,45 @@ class GanttController extends Controller
             'mostra_in_calendario' => ['boolean'],
         ]);
 
+        // La scala non si cambia da qui: passare da relativa a reale significa
+        // collocare il piano nel tempo, ed è l'operazione dedicata
+        // `fissaInizio`. Il contrario non ha un significato univoco.
+        if ($gantt->isRelativa()) {
+            $data['mostra_in_calendario'] = false;
+        }
+
         $gantt->fill($data)->save();
 
         return response()->json($this->riga($gantt->loadCount('lavorazioni')));
+    }
+
+    /**
+     * Colloca nel tempo un diagramma a scala relativa.
+     *
+     * Traslazione, non riscrittura: durate, distanze e sovrapposizioni restano
+     * quelle progettate. Da qui in poi il diagramma è a date reali e può essere
+     * pubblicato e messo in calendario.
+     */
+    public function fissaInizio(Request $request, Gantt $gantt): JsonResponse
+    {
+        abort_unless($gantt->isVisibleTo($request->user()), 403, 'Diagramma non accessibile.');
+
+        if (! $gantt->isRelativa()) {
+            throw ValidationException::withMessages([
+                'scala' => ['Questo diagramma è già su date reali.'],
+            ]);
+        }
+
+        $data = $request->validate([
+            'inizio' => ['required', 'date'],
+        ]);
+
+        $spostate = $gantt->fissaInizio(Carbon::parse($data['inizio'])->startOfDay());
+
+        return response()->json([
+            'gantt' => $this->riga($gantt->loadCount('lavorazioni')),
+            'lavorazioni_spostate' => $spostate,
+        ]);
     }
 
     public function destroy(Request $request, Gantt $gantt): JsonResponse
@@ -116,6 +169,12 @@ class GanttController extends Controller
     {
         abort_unless($gantt->isVisibleTo($request->user()), 403, 'Diagramma non accessibile.');
 
+        if (! $gantt->pubblicabile()) {
+            throw ValidationException::withMessages([
+                'scala' => ['Un diagramma a giorni relativi non ha date vere da mandare a un calendario. Fissa prima la data di inizio.'],
+            ]);
+        }
+
         $gantt->pubblica();
 
         return response()->json($this->riga($gantt, conToken: true));
@@ -142,8 +201,13 @@ class GanttController extends Controller
             'id' => $gantt->id,
             'cantiere_id' => $gantt->cantiere_id,
             'nome' => $gantt->nome,
+            'scala' => $gantt->scala,
+            // Il giorno che l'interfaccia chiama "Giorno 1": le serve per
+            // tradurre le date in distanze e viceversa.
+            'data_zero' => $gantt->data_zero?->toDateString(),
             'mostra_in_calendario' => $gantt->mostra_in_calendario,
             'pubblico' => $gantt->pubblico,
+            'pubblicabile' => $gantt->pubblicabile(),
             'lavorazioni_count' => $gantt->lavorazioni_count ?? null,
         ];
 

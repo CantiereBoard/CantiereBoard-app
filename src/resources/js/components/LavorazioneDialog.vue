@@ -14,6 +14,10 @@ const props = defineProps({
     assegnatari: { type: Array, default: () => [] },
     // Se valorizzato, la nuova lavorazione nasce figlia di questa.
     padreIniziale: { type: Number, default: null },
+    // 'reale' oppure 'relativa': decide se si chiedono date o giorni.
+    scala: { type: String, default: 'reale' },
+    // Il giorno che vale "Giorno 1", per tradurre giorni in date e viceversa.
+    dataZero: { type: String, default: null },
 });
 
 const emit = defineEmits(['salvata', 'eliminata', 'chiudi']);
@@ -32,6 +36,26 @@ const form = ref({
     parent_id: null,
     assegnatario: '',   // "tipo:id", stringa unica per il menu a tendina
 });
+
+/**
+ * Nella scala relativa non si chiedono date ma un giorno di inizio e una
+ * durata: è così che si ragiona quando la data di apertura non si conosce
+ * ancora. La conversione da e verso le date vere avviene qui, e il resto
+ * dell'applicazione non deve saperne nulla.
+ */
+const relativa = computed(() => props.scala === 'relativa');
+const giorni = ref({ inizio: null, durata: 1 });
+
+const GIORNO_MS = 86_400_000;
+
+function aTempo(data) {
+    const [a, m, g] = String(data).slice(0, 10).split('-').map(Number);
+    return Date.UTC(a, m - 1, g);
+}
+
+function aData(tempo) {
+    return new Date(tempo).toISOString().slice(0, 10);
+}
 
 const dipendeDa = ref([]);
 
@@ -57,6 +81,16 @@ onMounted(() => {
             assegnatario: l.assegnatario ? `${l.assegnatario.tipo}:${l.assegnatario.id}` : '',
         };
         dipendeDa.value = [...(l.dipende_da ?? [])];
+
+        if (relativa.value && l.data_inizio && props.dataZero) {
+            const dal = aTempo(l.data_inizio);
+            const al = aTempo(l.data_fine);
+
+            giorni.value = {
+                inizio: Math.round((dal - aTempo(props.dataZero)) / GIORNO_MS) + 1,
+                durata: Math.round((al - dal) / GIORNO_MS) + 1,
+            };
+        }
 
         if (l.promemoria) {
             promemoria.value = {
@@ -90,9 +124,37 @@ const puoAvereFiglie = computed(() => props.lavorazione === null || !props.lavor
     || possibiliPadri.value.length > 0);
 
 const dateIncomplete = computed(() => {
+    if (relativa.value) return false;
+
     const i = !!form.value.data_inizio;
     const f = !!form.value.data_fine;
     return i !== f;
+});
+
+/**
+ * Le due date da mandare al backend, che ragiona sempre in date vere anche
+ * quando l'interfaccia mostra giorni.
+ */
+const dateEffettive = computed(() => {
+    if (!relativa.value) {
+        // Stringa vuota e null significano la stessa cosa per chi compila, ma
+        // solo null supera la validazione 'nullable|date'.
+        return {
+            inizio: form.value.data_inizio || null,
+            fine: form.value.data_fine || null,
+        };
+    }
+
+    const inizio = Number(giorni.value.inizio);
+    const durata = Math.max(1, Number(giorni.value.durata) || 1);
+
+    // Senza giorno di inizio la lavorazione resta non collocata, esattamente
+    // come una senza date nella scala reale.
+    if (!inizio || !props.dataZero) return { inizio: null, fine: null };
+
+    const dal = aTempo(props.dataZero) + (inizio - 1) * GIORNO_MS;
+
+    return { inizio: aData(dal), fine: aData(dal + (durata - 1) * GIORNO_MS) };
 });
 
 function payloadLavorazione() {
@@ -100,10 +162,8 @@ function payloadLavorazione() {
 
     return {
         nome: form.value.nome,
-        // Stringa vuota e null significano la stessa cosa per il backend, ma
-        // solo null supera la validazione 'nullable|date'.
-        data_inizio: form.value.data_inizio || null,
-        data_fine: form.value.data_fine || null,
+        data_inizio: dateEffettive.value.inizio,
+        data_fine: dateEffettive.value.fine,
         avanzamento: Number(form.value.avanzamento) || 0,
         note: form.value.note || null,
         confermata: form.value.confermata,
@@ -196,7 +256,19 @@ async function elimina() {
                 <input v-model="form.nome" required autofocus />
             </div>
 
-            <div class="griglia-due">
+            <!-- Scala relativa: giorno di inizio e durata, non date. -->
+            <div v-if="relativa" class="griglia-due">
+                <div class="form-field">
+                    <label>Comincia il giorno</label>
+                    <input v-model.number="giorni.inizio" type="number" min="1" step="1" placeholder="1" />
+                </div>
+                <div class="form-field">
+                    <label>Durata (giorni)</label>
+                    <input v-model.number="giorni.durata" type="number" min="1" step="1" />
+                </div>
+            </div>
+
+            <div v-else class="griglia-due">
                 <div class="form-field">
                     <label>Inizio</label>
                     <input v-model="form.data_inizio" type="date" />
@@ -207,7 +279,11 @@ async function elimina() {
                 </div>
             </div>
 
-            <p v-if="dateIncomplete" class="muted" style="margin-top:-6px;">
+            <p v-if="relativa" class="muted" style="margin-top:-6px;">
+                Il giorno 1 è l'apertura del cantiere. Lascia vuoto per tenere la
+                lavorazione nell'elenco senza collocarla ancora.
+            </p>
+            <p v-else-if="dateIncomplete" class="muted" style="margin-top:-6px;">
                 Servono entrambe le date, oppure nessuna: senza, la lavorazione resta
                 nell'elenco ma non compare nel diagramma.
             </p>

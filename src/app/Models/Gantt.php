@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -25,14 +28,34 @@ class Gantt extends Model
     /** "Gantt" è invariante in italiano: niente pluralizzazione automatica. */
     protected $table = 'gantt';
 
+    /** Date di calendario: il diagramma vive nel tempo reale. */
+    public const SCALA_REALE = 'reale';
+
+    /**
+     * Giorni relativi: il diagramma parte da "Giorno 1" e non dice quando.
+     * Serve al cronoprogramma preliminare e a quello del piano di sicurezza,
+     * dove conta la sequenza e non la data.
+     */
+    public const SCALA_RELATIVA = 'relativa';
+
+    /**
+     * Ancora usata quando si crea un diagramma relativo senza indicarne una.
+     * È un lunedì, così "Giorno 1" apre la settimana e i raggruppamenti
+     * settimanali dell'asse tornano.
+     */
+    public const ANCORA_PREDEFINITA = '2000-01-03';
+
     protected $fillable = [
         'cantiere_id',
         'nome',
+        'scala',
+        'data_zero',
         'mostra_in_calendario',
         'pubblico',
     ];
 
     protected $casts = [
+        'data_zero' => 'date',
         'mostra_in_calendario' => 'boolean',
         'pubblico' => 'boolean',
     ];
@@ -58,6 +81,62 @@ class Gantt extends Model
     public function lavorazioniRadice(): HasMany
     {
         return $this->lavorazioni()->whereNull('parent_id');
+    }
+
+    // --- Scala temporale ---------------------------------------------------
+
+    public function isRelativa(): bool
+    {
+        return $this->scala === self::SCALA_RELATIVA;
+    }
+
+    /**
+     * Un diagramma relativo non può finire in un calendario né in un feed
+     * `.ics`: le sue date sono un'ancora convenzionale, e pubblicarle
+     * significherebbe spedire a tutti delle date inventate.
+     */
+    public function pubblicabile(): bool
+    {
+        return ! $this->isRelativa();
+    }
+
+    /**
+     * Fissa la data di apertura del cantiere e converte il piano in date reali.
+     *
+     * È una traslazione: `data_zero` si sposta sulla data vera e tutte le
+     * lavorazioni si spostano della stessa quantità, quindi durate, distanze e
+     * sovrapposizioni restano esattamente quelle progettate. Il piano non viene
+     * rifatto, viene collocato nel tempo.
+     *
+     * @return int quante lavorazioni sono state spostate
+     */
+    public function fissaInizio(CarbonInterface $inizio): int
+    {
+        $vecchioZero = $this->data_zero ?? Carbon::parse(self::ANCORA_PREDEFINITA);
+        // Intero e non float: diffInDays restituisce un float, e uno 0.0
+        // finirebbe in un DATE_ADD invece di essere riconosciuto come "niente
+        // da spostare".
+        $giorni = (int) round($vecchioZero->diffInDays($inizio, false));
+
+        $spostate = 0;
+
+        if ($giorni !== 0) {
+            // Query diretta e non $this->lavorazioni(): quella relazione porta
+            // con sé un ORDER BY che in un UPDATE non serve.
+            $spostate = Lavorazione::where('gantt_id', $this->getKey())
+                ->whereNotNull('data_inizio')
+                ->update([
+                    'data_inizio' => DB::raw("DATE_ADD(data_inizio, INTERVAL {$giorni} DAY)"),
+                    'data_fine' => DB::raw("DATE_ADD(data_fine, INTERVAL {$giorni} DAY)"),
+                    'updated_at' => now(),
+                ]);
+        }
+
+        $this->data_zero = $inizio->toDateString();
+        $this->scala = self::SCALA_REALE;
+        $this->save();
+
+        return $spostate;
     }
 
     // --- Pubblicazione -----------------------------------------------------

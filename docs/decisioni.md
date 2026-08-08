@@ -298,3 +298,36 @@ serve per compilarla.
 irraggiungibile — ed era un difetto di *tutte* le modali dell'applicazione:
 `.modal-backdrop` non aveva `overflow-y`. Corretto in
 `bootstrap.css`, quindi vale anche per le altre.
+
+---
+
+## D17 — La scala relativa è un punto di riferimento, non una seconda rappresentazione
+
+**2026-08-08 · accettata**
+
+Un diagramma può essere a **date reali** o a **giorni relativi** (dal Giorno 1).
+Nel secondo caso le lavorazioni portano comunque date vere: cambia solo
+l'origine da cui si contano, cioè `gantt.data_zero`.
+
+**Perché serve la scala relativa.** In programmazione preliminare la data di
+apertura del cantiere spesso non si conosce, e nel cronoprogramma allegato al
+piano di sicurezza non interessa: conta far vedere durate e sovrapposizioni.
+Chiedere date vere in quel momento costringe a inventarle e a rifarle tutte
+quando la data arriva.
+
+**Perché non colonne di offset sulle lavorazioni.** Sarebbero state una seconda
+rappresentazione del tempo, e dipendenze, propagazione degli spostamenti,
+sovrapposizioni e generatore `.ics` avrebbero dovuto conoscerle entrambe. Con
+l'ancora, invece, nessuna di quelle logiche sa che la scala esiste.
+
+**Il guadagno vero** è la conversione: fissare la data di inizio è una
+traslazione — si sposta `data_zero` sul giorno vero e si spostano tutte le
+lavorazioni della stessa quantità. Il piano progettato resta identico e diventa
+reale senza essere rifatto. Con le colonne di offset sarebbe stata una
+riscrittura riga per riga.
+
+**Vincoli che ne discendono.** Un diagramma relativo non è pubblicabile né
+includibile in un calendario: le sue date sono convenzionali e spedirle
+significherebbe mandare a tutti date inventate. La scala non si cambia
+dall'aggiornamento del diagramma — da relativa a reale c'è `fissaInizio`, e il
+percorso inverso non ha un significato univoco.
