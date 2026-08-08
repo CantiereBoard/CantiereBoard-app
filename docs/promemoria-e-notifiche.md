@@ -59,11 +59,28 @@ docker compose logs -f scheduler
 docker compose exec app php artisan promemoria:invia   # forza un giro subito
 ```
 
+### Dove si imposta
+
+Nel dialogo di una lavorazione, riquadro **Promemoria**: si spunta "Avvisami su
+questa lavorazione", si sceglie quando, a chi e se mandare anche una email.
+
+Le notifiche arrivate compaiono nella **campanella** in fondo alla barra
+laterale, con il numero di non lette. Cliccando una notifica si apre il cantiere
+a cui appartiene e la notifica risulta letta.
+
 ## Il canale ntfy
 
 [ntfy](https://ntfy.sh) recapita notifiche push sul telefono senza registrazioni
-né app proprietarie. Ogni utente configura il **proprio** canale dalle proprie
-impostazioni: non è una configurazione di sistema, non sta nel `.env`.
+né app proprietarie.
+
+**Il canale è legato all'utente, non al cantiere.** Ognuno configura il proprio
+da *Impostazioni*: non è una configurazione di sistema e non sta nel `.env`. La
+ragione è che i promemoria sono personali — uno può impostarne uno "solo per me",
+e un topic condiviso per cantiere lo manderebbe a tutti.
+
+> Un topic **di cantiere** — da dare per esempio al committente perché segua
+> l'avanzamento — sarebbe un'aggiunta pulita e non fatta: una colonna su
+> `cantieri` e un destinatario in più nel dispatcher.
 
 Quando un canale è configurato, **ogni** notifica in-app viene rilanciata anche
 lì, indipendentemente dalla scelta sull'email: sono due cose diverse, una è un

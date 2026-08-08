@@ -113,10 +113,8 @@ schermata **Utenti**:
 docker compose exec app php artisan org:moduli default --attiva=gantt
 ```
 
-> **Stato attuale:** il backend del modulo è completo (diagrammi, lavorazioni,
-> dipendenze, propagazione degli spostamenti, promemoria, ntfy, feed `.ics`) ma
-> **non ha ancora un'interfaccia**. Attivarlo oggi rende disponibili le API e
-> non aggiunge voci di menu.
+Una volta attivo compare la voce **Pianificazione** nel menu, e la scheda di
+ogni cantiere guadagna un pulsante per passare al suo diagramma.
 
 ## Promemoria
 

@@ -3,7 +3,10 @@ import { useAuthStore } from '../stores/auth';
 
 import Login from '../views/Login.vue';
 import Moduli from '../views/Moduli.vue';
+import Impostazioni from '../views/Impostazioni.vue';
 import Dashboard from '../views/Dashboard.vue';
+import Pianificazione from '../views/Pianificazione.vue';
+import PianificazioneCantiere from '../views/PianificazioneCantiere.vue';
 import CantieriList from '../views/CantieriList.vue';
 import CantiereDetail from '../views/CantiereDetail.vue';
 import ImpreseList from '../views/ImpreseList.vue';
@@ -19,6 +22,7 @@ const routes = [
     { path: '/pub/:token', name: 'pub-cantiere', component: PubCantiere, meta: { public: true } },
 
     { path: '/moduli', name: 'moduli', component: Moduli },
+    { path: '/impostazioni', name: 'impostazioni', component: Impostazioni },
     { path: '/utenti', name: 'utenti', component: Users, meta: { admin: true } },
 
     // Anagrafiche condivise: appartengono alla base, non a un modulo.
@@ -32,6 +36,16 @@ const routes = [
     // Modulo sicurezza cantieri
     { path: '/', name: 'dashboard', component: Dashboard, meta: { module: 'sicurezza' } },
     { path: '/tipi-documento', name: 'tipi-documento', component: DocumentTypes, meta: { module: 'sicurezza' } },
+
+    // Modulo pianificazione e Gantt
+    { path: '/pianificazione', name: 'pianificazione', component: Pianificazione, meta: { module: 'gantt' } },
+    {
+        path: '/pianificazione/:id',
+        name: 'pianificazione-cantiere',
+        component: PianificazioneCantiere,
+        props: true,
+        meta: { module: 'gantt' },
+    },
 ];
 
 const router = createRouter({

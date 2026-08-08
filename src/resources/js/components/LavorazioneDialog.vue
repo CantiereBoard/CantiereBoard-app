@@ -1,0 +1,356 @@
+<script setup>
+import { ref, computed, onMounted } from 'vue';
+import api from '../lib/api';
+
+const props = defineProps({
+    ganttId: { type: Number, required: true },
+    // null = nuova lavorazione
+    lavorazione: { type: Object, default: null },
+    // Lavorazioni già presenti nel diagramma: servono per il padre e per le
+    // dipendenze. Sono le radici e le figlie, appiattite.
+    altre: { type: Array, default: () => [] },
+    // Imprese e artigiani associati al cantiere, già normalizzati in
+    // { tipo, id, nome, colore }.
+    assegnatari: { type: Array, default: () => [] },
+    // Se valorizzato, la nuova lavorazione nasce figlia di questa.
+    padreIniziale: { type: Number, default: null },
+});
+
+const emit = defineEmits(['salvata', 'eliminata', 'chiudi']);
+
+const nuova = computed(() => props.lavorazione === null);
+const salvando = ref(false);
+const errore = ref('');
+
+const form = ref({
+    nome: '',
+    data_inizio: '',
+    data_fine: '',
+    avanzamento: 0,
+    note: '',
+    confermata: false,
+    parent_id: null,
+    assegnatario: '',   // "tipo:id", stringa unica per il menu a tendina
+});
+
+const dipendeDa = ref([]);
+
+const promemoria = ref({
+    attivo: false,
+    notifica_il: '',
+    nota: '',
+    via_email: false,
+    destinatari: 'autore',
+});
+
+onMounted(() => {
+    if (props.lavorazione) {
+        const l = props.lavorazione;
+        form.value = {
+            nome: l.nome,
+            data_inizio: l.data_inizio ?? '',
+            data_fine: l.data_fine ?? '',
+            avanzamento: l.avanzamento ?? 0,
+            note: l.note ?? '',
+            confermata: !!l.confermata,
+            parent_id: l.parent_id,
+            assegnatario: l.assegnatario ? `${l.assegnatario.tipo}:${l.assegnatario.id}` : '',
+        };
+        dipendeDa.value = [...(l.dipende_da ?? [])];
+
+        if (l.promemoria) {
+            promemoria.value = {
+                attivo: true,
+                // datetime-local vuole "YYYY-MM-DDTHH:MM" senza fuso.
+                notifica_il: String(l.promemoria.notifica_il ?? '').slice(0, 16),
+                nota: l.promemoria.nota ?? '',
+                via_email: !!l.promemoria.via_email,
+                destinatari: l.promemoria.destinatari ?? 'autore',
+            };
+        }
+    } else if (props.padreIniziale) {
+        form.value.parent_id = props.padreIniziale;
+    }
+});
+
+/** Possibili padri: solo lavorazioni di primo livello, e mai sé stessa. */
+const possibiliPadri = computed(() => props.altre.filter(
+    (l) => l.parent_id === null && l.id !== props.lavorazione?.id
+));
+
+/**
+ * Possibili dipendenze: tutte tranne sé stessa. I cicli li rifiuta il backend,
+ * che conosce l'intero grafo; qui filtrare oltre darebbe l'illusione di
+ * un controllo completo che il frontend non può fare.
+ */
+const possibiliDipendenze = computed(() => props.altre.filter((l) => l.id !== props.lavorazione?.id));
+
+/** Le sotto-lavorazioni non possono averne altre: niente scelta del padre. */
+const puoAvereFiglie = computed(() => props.lavorazione === null || !props.lavorazione.parent_id
+    || possibiliPadri.value.length > 0);
+
+const dateIncomplete = computed(() => {
+    const i = !!form.value.data_inizio;
+    const f = !!form.value.data_fine;
+    return i !== f;
+});
+
+function payloadLavorazione() {
+    const [tipo, id] = form.value.assegnatario ? form.value.assegnatario.split(':') : [null, null];
+
+    return {
+        nome: form.value.nome,
+        // Stringa vuota e null significano la stessa cosa per il backend, ma
+        // solo null supera la validazione 'nullable|date'.
+        data_inizio: form.value.data_inizio || null,
+        data_fine: form.value.data_fine || null,
+        avanzamento: Number(form.value.avanzamento) || 0,
+        note: form.value.note || null,
+        confermata: form.value.confermata,
+        parent_id: form.value.parent_id || null,
+        assegnatario_type: tipo,
+        assegnatario_id: id ? Number(id) : null,
+    };
+}
+
+async function salva() {
+    if (dateIncomplete.value) {
+        errore.value = 'Indica entrambe le date oppure nessuna delle due.';
+        return;
+    }
+
+    salvando.value = true;
+    errore.value = '';
+
+    try {
+        let id = props.lavorazione?.id;
+
+        if (nuova.value) {
+            const { data } = await api.post(`/gantt/${props.ganttId}/lavorazioni`, payloadLavorazione());
+            id = data.id;
+        } else {
+            await api.put(`/lavorazioni/${id}`, payloadLavorazione());
+        }
+
+        // Dipendenze e promemoria hanno rotte proprie: si salvano dopo, quando
+        // la lavorazione ha certamente un id.
+        await api.put(`/lavorazioni/${id}/dipendenze`, { dipende_da: dipendeDa.value });
+        await salvaPromemoria(id);
+
+        emit('salvata');
+    } catch (e) {
+        const errs = e.response?.data?.errors;
+        errore.value = errs
+            ? Object.values(errs).flat().join(' ')
+            : (e.response?.data?.message || 'Salvataggio non riuscito.');
+    } finally {
+        salvando.value = false;
+    }
+}
+
+async function salvaPromemoria(id) {
+    const eraAttivo = !!props.lavorazione?.promemoria;
+
+    if (promemoria.value.attivo && promemoria.value.notifica_il) {
+        await api.put(`/lavorazioni/${id}/promemoria`, {
+            notifica_il: promemoria.value.notifica_il,
+            nota: promemoria.value.nota || null,
+            via_email: promemoria.value.via_email,
+            destinatari: promemoria.value.destinatari,
+        });
+    } else if (eraAttivo) {
+        await api.delete(`/lavorazioni/${id}/promemoria`);
+    }
+}
+
+async function elimina() {
+    const figlie = props.altre.filter((l) => l.parent_id === props.lavorazione.id).length;
+    const avviso = figlie
+        ? `Eliminare "${props.lavorazione.nome}" e le sue ${figlie} sotto-lavorazioni?`
+        : `Eliminare "${props.lavorazione.nome}"?`;
+
+    if (!confirm(avviso)) return;
+
+    await api.delete(`/lavorazioni/${props.lavorazione.id}`);
+    emit('eliminata');
+}
+</script>
+
+<template>
+    <div class="modal-backdrop" @click.self="emit('chiudi')">
+        <form class="modal modal-largo" @submit.prevent="salva">
+            <h3>{{ nuova ? 'Nuova lavorazione' : 'Modifica lavorazione' }}</h3>
+
+            <div class="form-field">
+                <label>Nome *</label>
+                <input v-model="form.nome" required autofocus />
+            </div>
+
+            <div class="griglia-due">
+                <div class="form-field">
+                    <label>Inizio</label>
+                    <input v-model="form.data_inizio" type="date" />
+                </div>
+                <div class="form-field">
+                    <label>Fine</label>
+                    <input v-model="form.data_fine" type="date" />
+                </div>
+            </div>
+
+            <p v-if="dateIncomplete" class="muted" style="margin-top:-6px;">
+                Servono entrambe le date, oppure nessuna: senza, la lavorazione resta
+                nell'elenco ma non compare nel diagramma.
+            </p>
+
+            <div class="griglia-due">
+                <div class="form-field">
+                    <label>Assegnata a</label>
+                    <select v-model="form.assegnatario">
+                        <option value="">— nessuno —</option>
+                        <option v-for="a in assegnatari" :key="`${a.tipo}:${a.id}`" :value="`${a.tipo}:${a.id}`">
+                            {{ a.nome }}{{ a.tipo === 'artigiano' ? ' (artigiano)' : '' }}
+                        </option>
+                    </select>
+                    <small v-if="!assegnatari.length" class="muted">
+                        Nessuna impresa o artigiano associato al cantiere.
+                    </small>
+                </div>
+
+                <div class="form-field">
+                    <label>Avanzamento: {{ form.avanzamento }}%</label>
+                    <input v-model.number="form.avanzamento" type="range" min="0" max="100" step="5" />
+                </div>
+            </div>
+
+            <div v-if="puoAvereFiglie" class="form-field">
+                <label>Sotto-lavorazione di</label>
+                <select v-model="form.parent_id">
+                    <option :value="null">— è una lavorazione principale —</option>
+                    <option v-for="p in possibiliPadri" :key="p.id" :value="p.id">{{ p.nome }}</option>
+                </select>
+                <small class="muted">L'annidamento è di un solo livello.</small>
+            </div>
+
+            <div class="form-field">
+                <label>Dipende da <span class="muted">(inizia dopo che queste sono finite)</span></label>
+                <select v-model="dipendeDa" multiple size="4">
+                    <option v-for="d in possibiliDipendenze" :key="d.id" :value="d.id">{{ d.nome }}</option>
+                </select>
+                <small class="muted">
+                    Spostando la fine di una di queste, questa lavorazione slitta della
+                    stessa quantità.
+                </small>
+            </div>
+
+            <div class="form-field">
+                <label>Note</label>
+                <textarea v-model="form.note" rows="2"></textarea>
+            </div>
+
+            <label class="riga-check">
+                <input v-model="form.confermata" type="checkbox" />
+                <span>
+                    <strong>Confermata</strong>
+                    <small class="muted">Finché non lo è, nel diagramma resta tratteggiata.</small>
+                </span>
+            </label>
+
+            <!-- Promemoria -->
+            <fieldset class="promemoria">
+                <legend>Promemoria</legend>
+
+                <label class="riga-check">
+                    <input v-model="promemoria.attivo" type="checkbox" />
+                    <span>Avvisami su questa lavorazione</span>
+                </label>
+
+                <template v-if="promemoria.attivo">
+                    <div class="griglia-due">
+                        <div class="form-field">
+                            <label>Quando *</label>
+                            <input v-model="promemoria.notifica_il" type="datetime-local" :required="promemoria.attivo" />
+                        </div>
+                        <div class="form-field">
+                            <label>A chi</label>
+                            <select v-model="promemoria.destinatari">
+                                <option value="autore">Solo a me</option>
+                                <option value="cantiere">A tutti quelli del cantiere</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-field">
+                        <label>Nota</label>
+                        <input v-model="promemoria.nota" placeholder="Cosa ricordare" />
+                    </div>
+
+                    <label class="riga-check">
+                        <input v-model="promemoria.via_email" type="checkbox" />
+                        <span>
+                            Manda anche una email
+                            <small class="muted">
+                                La notifica nell'applicazione arriva comunque, e se hai
+                                configurato ntfy arriva anche lì.
+                            </small>
+                        </span>
+                    </label>
+
+                    <p v-if="lavorazione?.promemoria?.inviato" class="muted" style="margin-bottom:0;">
+                        Questo promemoria è già stato spedito: salvando con una data futura
+                        verrà rimesso in coda.
+                    </p>
+                </template>
+            </fieldset>
+
+            <p v-if="errore" class="error">{{ errore }}</p>
+
+            <div class="modal-actions">
+                <button v-if="!nuova" type="button" class="btn btn-danger" style="margin-right:auto;" @click="elimina">
+                    Elimina
+                </button>
+                <button type="button" class="btn btn-light" @click="emit('chiudi')">Annulla</button>
+                <button class="btn" :disabled="salvando">{{ salvando ? 'Salvataggio…' : 'Salva' }}</button>
+            </div>
+        </form>
+    </div>
+</template>
+
+<style scoped>
+.modal-largo { max-width: 620px; }
+
+.griglia-due {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 14px;
+}
+
+.riga-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    margin: 8px 0 12px;
+    font-weight: 400;
+    cursor: pointer;
+}
+
+.riga-check input { width: auto; margin-top: 3px; }
+.riga-check small { display: block; }
+
+.promemoria {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px 4px;
+    margin: 6px 0 4px;
+}
+
+.promemoria legend {
+    padding: 0 6px;
+    font-size: .82rem;
+    font-weight: 600;
+    color: #5d6873;
+}
+
+@media (max-width: 560px) {
+    .griglia-due { grid-template-columns: 1fr; }
+}
+</style>

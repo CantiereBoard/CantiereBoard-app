@@ -105,4 +105,4 @@ Nel menu, le voci di un modulo stanno dentro `v-if="auth.hasModule('...')"`.
 |--------|------|---------|-------|
 | `core` | Base | community | ✅ completo |
 | `sicurezza` | Sicurezza cantieri | community | ✅ completo |
-| `gantt` | Pianificazione e Gantt | community | 🚧 backend pronto, manca l'interfaccia — vedi [port-buntgant.md](port-buntgant.md) |
+| `gantt` | Pianificazione e Gantt | community | ✅ utilizzabile; mancano trascinamento e vista calendario — vedi [port-buntgant.md](port-buntgant.md) |

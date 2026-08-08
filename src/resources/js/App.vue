@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useAuthStore } from './stores/auth';
+import CampanellaNotifiche from './components/CampanellaNotifiche.vue';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -60,13 +61,22 @@ async function logout() {
                     <router-link :to="{ name: 'tipi-documento' }">Tipi documento</router-link>
                 </template>
 
-                <!-- Modulo pianificazione e Gantt: le voci arrivano con il port -->
+                <!-- Modulo pianificazione e Gantt -->
+                <template v-if="auth.hasModule('gantt')">
+                    <div v-if="piuModuli" class="nav-sezione">📅 Pianificazione</div>
+                    <router-link :to="{ name: 'pianificazione' }">Diagrammi di Gantt</router-link>
+                </template>
 
+                <div v-if="piuModuli" class="nav-sezione">👤 Account</div>
+                <router-link :to="{ name: 'impostazioni' }">Impostazioni</router-link>
                 <router-link v-if="isAdmin" :to="{ name: 'utenti' }">Utenti</router-link>
             </nav>
             <div v-if="auth.user" class="user-box">
-                {{ auth.user.name }}
-                <span class="pill" style="margin-left:6px;">{{ auth.roleLabel }}</span>
+                <CampanellaNotifiche />
+                <span class="user-nome">
+                    {{ auth.user.name }}
+                    <span class="pill">{{ auth.roleLabel }}</span>
+                </span>
             </div>
             <button class="logout" @click="logout">Esci</button>
         </aside>
@@ -89,4 +99,21 @@ async function logout() {
     text-transform: uppercase;
     opacity: .55;
 }
+
+/* La campanella sta accanto al nome, in fondo alla barra: è l'unico punto
+   sempre visibile in ogni pagina. */
+.user-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.user-nome {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.user-nome .pill { margin-left: 4px; }
 </style>

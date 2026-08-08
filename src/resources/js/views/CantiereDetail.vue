@@ -5,7 +5,11 @@ import api from '../lib/api';
 import { formatData as fmtData } from '../lib/format';
 import StatoDot from '../components/StatoDot.vue';
 import ShareModal from '../components/ShareModal.vue';
+import { useAuthStore } from '../stores/auth';
+import { useRouter } from 'vue-router';
 
+const auth = useAuthStore();
+const router = useRouter();
 const condividi = ref(false);
 const generandoToken = ref(false);
 const mostraQr = ref(false);
@@ -70,12 +74,36 @@ async function loadChecklist() {
     loading.value = false;
 }
 
+/**
+ * Questa pagina è la scheda del cantiere, che è un'anagrafica condivisa, ma
+ * tutto il suo contenuto viene dalla checklist documentale: senza il modulo
+ * sicurezza resterebbe vuota.
+ *
+ * Finché non sarà divisa in schede per modulo (vedi docs/architettura.md),
+ * chi ha solo la pianificazione viene mandato direttamente lì, che è l'unica
+ * vista del cantiere che può effettivamente usare.
+ */
+function rottaAlternativa() {
+    if (auth.hasModule('sicurezza')) return null;
+
+    return auth.hasModule('gantt')
+        ? { name: 'pianificazione-cantiere', params: { id: props.id } }
+        : { name: 'cantieri' };
+}
+
 async function loadAnagrafiche() {
     impreseDisponibili.value = (await api.get('/imprese')).data;
     artigianiDisponibili.value = (await api.get('/artigiani')).data;
 }
 
 onMounted(async () => {
+    const altrove = rottaAlternativa();
+
+    if (altrove) {
+        router.replace(altrove);
+        return;
+    }
+
     await Promise.all([loadChecklist(), loadAnagrafiche(), loadVerbali()]);
 });
 
@@ -374,6 +402,13 @@ async function eliminaVerbale(v) {
                 <span v-else class="badge badge-rosso">
                     {{ checklist.riepilogo.mancanti_obbligatori }} mancanti · {{ checklist.riepilogo.scaduti }} scaduti
                 </span>
+                <!-- Il cantiere è condiviso fra i moduli: da qui si passa al
+                     lato pianificazione dello stesso cantiere. -->
+                <router-link
+                    v-if="auth.hasModule('gantt')"
+                    :to="{ name: 'pianificazione-cantiere', params: { id } }"
+                    class="btn btn-light btn-sm"
+                >📅 Pianificazione</router-link>
                 <button class="btn btn-light btn-sm" @click="apriModificaCantiere">Modifica cantiere</button>
                 <button class="btn btn-light btn-sm" @click="condividi = true">Condividi cantiere</button>
             </div>

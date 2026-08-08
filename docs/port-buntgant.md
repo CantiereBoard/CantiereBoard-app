@@ -58,12 +58,16 @@ documenti sono già agganciati a cantieri, imprese e artigiani.
 | Scheduling delle dipendenze (port di `schedule.js`) | ✅ fatto |
 | Feed `.ics` (port di `ics.js`) | ✅ fatto |
 | Promemoria e notifiche (port di `notifier.js`, `mailer.js`, `ntfy.js`) | ✅ fatto |
-| Frontend Vue: diagramma, calendario, elenco lavorazioni | ⬜ da fare |
+| Frontend: diagramma, elenco lavorazioni, dialogo, promemoria | ✅ fatto |
+| Frontend: campanella delle notifiche e impostazioni ntfy | ✅ fatto |
+| Vista calendario (FullCalendar nell'originale) | ⬜ da fare |
+| Trascinamento delle barre nel diagramma | ⬜ da fare |
 | `CantiereDetail.vue` diviso in schede per modulo | ⬜ da fare |
 
-> Il backend del modulo è completo ma **non ancora provato con dati reali**:
-> non ha una interfaccia, e le migrazioni non sono state eseguite in questo
-> ambiente. Vedi la nota in fondo a [operazioni.md](operazioni.md).
+> Il modulo è utilizzabile da interfaccia. Il **frontend è compilato e
+> verificato** (`vite build`, 112 moduli); il **backend non è mai stato
+> eseguito** in questo ambiente, perché le migrazioni richiedono Docker. Vedi
+> la nota in [operazioni.md](operazioni.md).
 
 ## API del modulo
 
@@ -156,6 +160,46 @@ Dal suo README, tutto ciò che il modulo deve saper fare a port completato:
   per utente;
 - **feed `.ics`** per ogni gantt pubblico, a un URL non indovinabile;
 - colore per impresa/artigiano, usato per dipingere le lavorazioni assegnate.
+
+## Il frontend
+
+| File | Cosa fa |
+|------|---------|
+| [`views/Pianificazione.vue`](../src/resources/js/views/Pianificazione.vue) | Elenco dei cantieri da cui scegliere quale pianificare |
+| [`views/PianificazioneCantiere.vue`](../src/resources/js/views/PianificazioneCantiere.vue) | Diagrammi del cantiere, barra strumenti, pubblicazione del feed |
+| [`components/DiagrammaGantt.vue`](../src/resources/js/components/DiagrammaGantt.vue) | Il diagramma vero e proprio |
+| [`components/LavorazioneDialog.vue`](../src/resources/js/components/LavorazioneDialog.vue) | Dati, assegnatario, padre, dipendenze e promemoria in un unico dialogo |
+| [`components/CampanellaNotifiche.vue`](../src/resources/js/components/CampanellaNotifiche.vue) | La campanella nella barra laterale |
+| [`views/Impostazioni.vue`](../src/resources/js/views/Impostazioni.vue) | Canale ntfy personale, con prova di invio |
+
+### Il diagramma è scritto a mano
+
+Niente `frappe-gantt` né altre librerie. Il progetto non usa librerie di
+componenti ([CONTRIBUTING.md](../CONTRIBUTING.md)) e un Gantt di questa portata
+— barre, annidamento a un livello, frecce di dipendenza — costa meno da scrivere
+che da domare: le librerie del settore vanno quasi sempre piegate a forza per
+colorare le barre per impresa e per distinguere le lavorazioni non confermate.
+
+Il risultato pesa **zero dipendenze aggiunte** e disegna:
+
+- barre colorate con il colore dell'impresa o dell'artigiano assegnato;
+- sotto-lavorazioni più sottili e rientrate, marcate con `└─`;
+- lavorazioni non confermate tratteggiate e trasparenti;
+- avanzamento come riempimento interno alla barra;
+- frecce a gomito fra le dipendenze, disegnate **sotto** le barre perché non
+  ne coprano il testo;
+- la linea di oggi e le colonne dei festivi ombreggiate;
+- tre scale (mese / settimana / giorno) per passare da una settimana a un anno.
+
+Le lavorazioni **senza date** non spariscono: finiscono in un riquadro "Da
+collocare nel tempo" sotto il diagramma, da cui si aprono per assegnare le date.
+
+### Cosa manca al diagramma
+
+Lo **spostamento trascinando le barre**. L'API lo supporta già — è `PUT` su una
+lavorazione, con la propagazione lungo le dipendenze che avviene da sola — ma il
+trascinamento fatto bene (aggancio alla griglia, vincoli, annulla) è un lavoro a
+sé. Per ora le date si cambiano dal dialogo.
 
 ## Cosa non viene portato
 
