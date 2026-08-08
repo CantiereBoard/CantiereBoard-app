@@ -39,6 +39,9 @@ onMounted(load);
 const me = computed(() => condivisi.value.find((u) => u.id === auth.user?.id));
 const sonoOwner = computed(() => auth.isAdmin || me.value?.pivot?.role === 'owner');
 const possoCondividere = computed(() => {
+    // Un utente di sola lettura non condivide nulla: il backend lo bloccherebbe
+    // comunque, ma mostrargli i comandi sarebbe solo una promessa mancata.
+    if (!auth.canWrite) return false;
     if (!props.withCapabilities) return true; // imprese/artigiani: chiunque abbia accesso
     return sonoOwner.value || (me.value?.pivot?.capabilities || []).includes('condividi');
 });

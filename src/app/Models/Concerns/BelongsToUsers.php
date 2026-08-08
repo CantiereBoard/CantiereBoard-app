@@ -27,12 +27,13 @@ trait BelongsToUsers
     }
 
     /**
-     * Limita la query alle entità visibili all'utente:
-     * un admin vede tutto, gli altri solo quelle a cui sono associati.
+     * Limita la query alle entità visibili all'utente: chi amministra vede
+     * tutto (entro la propria organizzazione, per via dello scope globale sul
+     * tenant), gli altri solo quelle a cui sono associati.
      */
     public function scopeVisibiliA(Builder $query, User $user): Builder
     {
-        if ($user->is_admin) {
+        if ($user->amministra()) {
             return $query;
         }
 
@@ -41,7 +42,7 @@ trait BelongsToUsers
 
     public function isVisibleTo(User $user): bool
     {
-        return $user->is_admin || $this->utenti()->whereKey($user->id)->exists();
+        return $user->amministra() || $this->utenti()->whereKey($user->id)->exists();
     }
 
     /** Ruolo dell'utente sull'entità ('owner' | 'member') o null se non associato. */
@@ -57,11 +58,18 @@ trait BelongsToUsers
 
     /**
      * Verifica se l'utente può eseguire una capability sull'entità.
-     * Admin globale e owner possono tutto.
+     * Chi amministra e il proprietario possono tutto.
      */
     public function userCan(User $user, string $capability): bool
     {
-        if ($user->is_admin) {
+        // Il ruolo di sola lettura non concede alcuna capacità, nemmeno sulle
+        // entità che l'utente possiede: è un vincolo globale che sta sopra al
+        // pivot di condivisione.
+        if (! $user->puoScrivere()) {
+            return false;
+        }
+
+        if ($user->amministra()) {
             return true;
         }
 

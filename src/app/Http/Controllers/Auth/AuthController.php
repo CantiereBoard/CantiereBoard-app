@@ -3,10 +3,11 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Support\Moduli;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use App\Models\User;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -26,17 +27,25 @@ class AuthController extends Controller
             ]);
         }
 
+        // Un'organizzazione sospesa (abbonamento scaduto, prova finita) non
+        // perde i propri dati: semplicemente nessuno dei suoi utenti entra.
+        if ($user->organization !== null && ! $user->organization->attiva && ! $user->isSuperadmin()) {
+            throw ValidationException::withMessages([
+                'email' => ['Questa organizzazione è sospesa. Contatta l\'amministratore.'],
+            ]);
+        }
+
         $token = $user->createToken('spa')->plainTextToken;
 
         return response()->json([
             'token' => $token,
-            'user' => $user->only(['id', 'name', 'email', 'is_admin']),
+            'user' => $this->profilo($user),
         ]);
     }
 
     public function me(Request $request): JsonResponse
     {
-        return response()->json($request->user()->only(['id', 'name', 'email', 'is_admin']));
+        return response()->json($this->profilo($request->user()));
     }
 
     public function logout(Request $request): JsonResponse
@@ -44,5 +53,33 @@ class AuthController extends Controller
         $request->user()->currentAccessToken()->delete();
 
         return response()->json(['message' => 'Logout effettuato.']);
+    }
+
+    /**
+     * Profilo restituito al frontend: oltre all'identità, tutto ciò che serve
+     * alla SPA per costruire il menu e decidere cosa mostrare senza altre
+     * chiamate (ruolo, permessi derivati, moduli attivi).
+     */
+    private function profilo(User $user): array
+    {
+        $moduli = $user->moduliAttivi();
+
+        return [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'role' => $user->ruolo()->value,
+            'role_label' => $user->ruolo()->etichetta(),
+            'is_admin' => $user->amministra(),
+            'is_superadmin' => $user->isSuperadmin(),
+            'can_write' => $user->puoScrivere(),
+            'organization' => $user->organization === null ? null : [
+                'id' => $user->organization->id,
+                'nome' => $user->organization->nome,
+                'slug' => $user->organization->slug,
+            ],
+            'moduli' => $moduli,
+            'moduli_dettaglio' => Moduli::perFrontend($moduli),
+        ];
     }
 }

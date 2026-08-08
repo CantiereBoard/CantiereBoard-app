@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\BelongsToUsers;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Cantiere extends Model
 {
-    use HasFactory, BelongsToUsers;
+    use HasFactory, BelongsToOrganization, BelongsToUsers;
 
     /**
      * Capacità assegnabili agli utenti con cui il cantiere è condiviso.

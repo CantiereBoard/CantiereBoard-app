@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use Closure;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Blocca ogni richiesta che modifica dati se l'utente è di sola lettura.
+ *
+ * Rete di sicurezza applicata a tutto il gruppo autenticato: i permessi fini
+ * restano quelli per-entità, ma un viewer non deve poter scrivere da nessuna
+ * parte, nemmeno attraverso una rotta a cui ci si dimenticasse di applicare i
+ * controlli puntuali. Le richieste in lettura passano indisturbate.
+ */
+class EnsureUserCanWrite
+{
+    /** Verbi che non modificano nulla e vanno lasciati passare sempre. */
+    private const VERBI_SICURI = ['GET', 'HEAD', 'OPTIONS'];
+
+    /**
+     * Rotte in scrittura che devono restare accessibili anche in sola lettura:
+     * riguardano la sessione dell'utente, non i dati dell'applicazione.
+     */
+    private const ROTTE_ESENTI = ['logout'];
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        $utente = $request->user();
+
+        if ($utente === null
+            || in_array($request->method(), self::VERBI_SICURI, true)
+            || $this->esente($request)
+        ) {
+            return $next($request);
+        }
+
+        if (! $utente->puoScrivere()) {
+            abort(403, 'Il tuo utente ha accesso in sola lettura.');
+        }
+
+        return $next($request);
+    }
+
+    private function esente(Request $request): bool
+    {
+        foreach (self::ROTTE_ESENTI as $rotta) {
+            if ($request->is("api/{$rotta}")) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

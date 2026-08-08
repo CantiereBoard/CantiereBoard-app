@@ -1,11 +1,45 @@
-# Gestionale Sicurezza Cantieri
+# ERPbunt
 
-Applicazione web per la gestione della documentazione relativa al **coordinamento della
-sicurezza in cantiere** (fase di progettazione ed esecuzione).
+Piattaforma gestionale **modulare** e **multi-organizzazione**: un solo portale,
+un solo accesso, e per ogni utente si decide quali moduli sono attivi.
 
 Stack: **Laravel 12** (API) + **Vue.js 3** (SPA) + **MariaDB**, il tutto orchestrato con **Docker**.
 
-## Funzionalità
+> Distribuito sotto **AGPL-3.0** con disponibilità di licenza commerciale.
+> Vedi [LICENSING.md](LICENSING.md).
+
+## Moduli
+
+| Modulo | Chiave | Cosa fa | Stato |
+|--------|--------|---------|-------|
+| Base | `core` | Accesso, utenti, ruoli, organizzazioni. Sempre attivo. | ✅ |
+| Sicurezza cantieri | `sicurezza` | Cantieri, imprese, artigiani, documenti con scadenze, verbali. | ✅ |
+| Progetti e Gantt | `gantt` | Progetti, attività, diagrammi di Gantt, calendario, feed `.ics`. | 🚧 in arrivo (port di BuntGant) |
+
+Il registro dei moduli è [`src/config/modules.php`](src/config/modules.php): è la
+sola fonte di verità su quali moduli esistono. Le tabelle `module_organization`
+e `module_user` dicono soltanto a chi sono concessi.
+
+Un modulo è utilizzabile solo se **entrambi** i livelli lo consentono: il piano
+dell'organizzazione e il permesso sul singolo utente.
+
+## Ruoli
+
+| Ruolo | Può fare |
+|-------|----------|
+| **Super amministratore** | Tutto, su tutte le organizzazioni. Gestisce piani e moduli. Ce n'è uno solo e non è assegnabile dall'interfaccia. |
+| **Amministratore** | Governa la propria organizzazione: utenti, dati, condivisioni, moduli concessi agli utenti. |
+| **Editor** | Crea e modifica ciò che possiede o che gli è stato condiviso in scrittura. |
+| **Sola lettura** | Consulta senza poter modificare nulla, in nessun contesto. |
+
+Nessuno può modificare o eliminare un utente di pari livello o superiore al
+proprio, né assegnare un ruolo pari o superiore al proprio.
+
+Il ruolo globale si somma ai permessi **per singola entità** (proprietario /
+membro con capacità), che restano invariati: il ruolo dice *che genere di cose*
+puoi fare, la condivisione dice *su quali oggetti*.
+
+## Funzionalità del modulo sicurezza
 
 - **Area privata** con autenticazione (token Sanctum).
 - **Cantieri**: creazione e gestione.
@@ -95,6 +129,50 @@ docker compose exec app php artisan admin:crea \
 ```
 
 > Nessun utente di default viene più creato automaticamente dalle migrazioni.
+
+Il **primo** amministratore di un'installazione diventa **super amministratore**;
+i successivi sono amministratori normali. Puoi forzare la scelta con `--ruolo`.
+
+Se l'email esiste già il comando si ferma, per non sovrascrivere un account per
+sbaglio. Per reimpostare di proposito nome, password o ruolo di un utente
+esistente, aggiungi `--aggiorna`:
+
+```bash
+docker compose exec app php artisan admin:crea \
+  --email=admin@tuodominio.it --name="Mario Rossi" \
+  --password="UnaPasswordRobusta#2025" --aggiorna
+```
+
+### Organizzazioni e moduli
+
+Su un'installazione singola esiste una sola organizzazione (`default`), creata
+dalle migrazioni, e la cosa resta invisibile: gli amministratori assegnano i
+moduli agli utenti dalla schermata **Utenti**.
+
+Per servire più clienti dalla stessa installazione:
+
+```bash
+# nuovo tenant, con i soli moduli indicati
+docker compose exec app php artisan org:crea "Studio Rossi" --moduli=sicurezza
+
+# primo amministratore del tenant
+docker compose exec app php artisan admin:crea --org=studio-rossi --ruolo=admin
+
+# cambio di piano: concede o revoca moduli a tutto il tenant
+docker compose exec app php artisan org:moduli studio-rossi --attiva=gantt
+docker compose exec app php artisan org:moduli studio-rossi --disattiva=gantt
+```
+
+`org:moduli` senza opzioni mostra soltanto la situazione attuale.
+
+## Licenza e contributi
+
+ERPbunt è software libero sotto [AGPL-3.0](LICENSE), con licenza commerciale
+disponibile in parallelo: il modello e le sue ragioni sono spiegati in
+[LICENSING.md](LICENSING.md).
+
+I contributi esterni richiedono la firma del [CLA](CLA.md) — vedi
+[CONTRIBUTING.md](CONTRIBUTING.md) per l'ambiente di sviluppo e le convenzioni.
 
 ## Gestione dati sensibili
 

@@ -21,6 +21,12 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'admin' => \App\Http\Middleware\EnsureUserIsAdmin::class,
+            // Ruolo minimo richiesto, es. 'ruolo:admin' (passa anche superadmin).
+            'ruolo' => \App\Http\Middleware\EnsureUserHasRole::class,
+            // Modulo che deve essere attivo per l'utente, es. 'module:sicurezza'.
+            'module' => \App\Http\Middleware\EnsureModuleIsEnabled::class,
+            // Nega qualunque scrittura agli utenti di sola lettura.
+            'scrittura' => \App\Http\Middleware\EnsureUserCanWrite::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

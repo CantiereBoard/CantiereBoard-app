@@ -2,9 +2,14 @@
 
 namespace App\Models;
 
+use App\Enums\Ruolo;
+use App\Support\Moduli;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
@@ -12,10 +17,11 @@ class User extends Authenticatable
     use HasApiTokens, HasFactory, Notifiable;
 
     protected $fillable = [
+        'organization_id',
         'name',
         'email',
         'password',
-        'is_admin',
+        'role',
     ];
 
     protected $hidden = [
@@ -26,8 +32,21 @@ class User extends Authenticatable
     protected $casts = [
         'email_verified_at' => 'datetime',
         'password' => 'hashed',
-        'is_admin' => 'boolean',
+        'role' => Ruolo::class,
     ];
+
+    /**
+     * Esposto nelle risposte JSON perché il frontend e le viste di
+     * condivisione ragionano ancora in termini di "è un amministratore?".
+     */
+    protected $appends = ['is_admin'];
+
+    // --- Relazioni ---------------------------------------------------------
+
+    public function organization(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class);
+    }
 
     public function cantieri()
     {
@@ -42,5 +61,126 @@ class User extends Authenticatable
     public function artigiani()
     {
         return $this->belongsToMany(Artigiano::class)->withTimestamps();
+    }
+
+    // --- Ruolo -------------------------------------------------------------
+
+    /**
+     * Ruolo dell'utente, con fallback al livello meno privilegiato: un valore
+     * sconosciuto in colonna non deve mai tradursi in permessi in più.
+     */
+    public function ruolo(): Ruolo
+    {
+        return $this->role instanceof Ruolo ? $this->role : Ruolo::Viewer;
+    }
+
+    public function isSuperadmin(): bool
+    {
+        return $this->ruolo() === Ruolo::Superadmin;
+    }
+
+    /** Amministra la propria organizzazione (admin o superadmin). */
+    public function amministra(): bool
+    {
+        return $this->ruolo()->amministra();
+    }
+
+    public function puoScrivere(): bool
+    {
+        return $this->ruolo()->puoScrivere();
+    }
+
+    /**
+     * Un utente può agire su un altro solo se lo sovrasta di ruolo, e solo
+     * dentro la propria organizzazione. Il superadmin è l'unica eccezione a
+     * entrambe le regole.
+     */
+    public function puoGestire(self $altro): bool
+    {
+        if ($this->isSuperadmin()) {
+            return true;
+        }
+
+        if (! $this->ruolo()->gestisceUtenti()) {
+            return false;
+        }
+
+        if ($this->organization_id !== $altro->organization_id) {
+            return false;
+        }
+
+        return $this->ruolo()->livello() > $altro->ruolo()->livello();
+    }
+
+    protected function isAdmin(): Attribute
+    {
+        return Attribute::get(fn () => $this->amministra());
+    }
+
+    // --- Moduli ------------------------------------------------------------
+
+    /**
+     * Moduli effettivamente utilizzabili dall'utente.
+     *
+     * È l'intersezione fra ciò che il piano dell'organizzazione concede e ciò
+     * che l'amministratore ha abilitato sulla singola persona, più i moduli
+     * core che non dipendono da nessuno dei due. Il superadmin li ha tutti:
+     * amministra l'installazione, non un tenant.
+     *
+     * @return list<string>
+     */
+    public function moduliAttivi(): array
+    {
+        if ($this->isSuperadmin()) {
+            return Moduli::chiavi();
+        }
+
+        $organizzazione = $this->organization?->moduliAttivi() ?? Moduli::chiaviCore();
+
+        $concessi = DB::table('module_user')
+            ->where('user_id', $this->getKey())
+            ->where('attivo', true)
+            ->pluck('module')
+            ->all();
+
+        return array_values(array_unique([
+            ...Moduli::chiaviCore(),
+            ...array_intersect($organizzazione, $concessi),
+        ]));
+    }
+
+    public function haModulo(string $chiave): bool
+    {
+        return in_array($chiave, $this->moduliAttivi(), true);
+    }
+
+    /**
+     * Sostituisce l'elenco dei moduli concessi all'utente.
+     * I moduli core non vengono registrati: sono impliciti.
+     *
+     * @param  list<string>  $chiavi
+     */
+    public function sincronizzaModuli(array $chiavi): void
+    {
+        $validi = array_values(array_filter(
+            array_unique($chiavi),
+            fn (string $c) => Moduli::esiste($c) && ! Moduli::isCore($c)
+        ));
+
+        DB::table('module_user')->where('user_id', $this->getKey())->delete();
+
+        if ($validi === []) {
+            return;
+        }
+
+        $adesso = now();
+
+        DB::table('module_user')->insert(array_map(fn (string $chiave) => [
+            'user_id' => $this->getKey(),
+            'module' => $chiave,
+            'attivo' => true,
+            'created_at' => $adesso,
+            'updated_at' => $adesso,
+        ], $validi));
     }
 }

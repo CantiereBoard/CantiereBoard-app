@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\DocumentType;
+use App\Models\Organization;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
@@ -45,15 +46,27 @@ class DatabaseSeeder extends Seeder
         // e ordine di visualizzazione a ogni esecuzione. Resta additivo: non
         // elimina i tipi non in lista (es. quelli aggiunti a mano dall'interfaccia).
         // L'indice della lista definisce l'ordine in pagina.
-        foreach ($tipi as $i => [$scope, $nome, $obbligatorio, $scadenza]) {
-            DocumentType::updateOrCreate(
-                ['nome' => $nome, 'scope' => $scope],
-                [
-                    'obbligatorio' => $obbligatorio,
-                    'richiede_scadenza' => $scadenza,
-                    'ordine' => $i + 1,
-                ]
-            );
+        //
+        // I tipi di documento appartengono al tenant, quindi l'elenco va
+        // replicato per ogni organizzazione: da qui in poi ognuna è libera di
+        // personalizzare i propri senza toccare quelli delle altre.
+        // organization_id fa parte della chiave di ricerca: senza, la seconda
+        // organizzazione sovrascriverebbe le righe della prima.
+        foreach (Organization::orderBy('id')->get() as $organizzazione) {
+            foreach ($tipi as $i => [$scope, $nome, $obbligatorio, $scadenza]) {
+                DocumentType::withoutGlobalScopes()->updateOrCreate(
+                    [
+                        'organization_id' => $organizzazione->id,
+                        'nome' => $nome,
+                        'scope' => $scope,
+                    ],
+                    [
+                        'obbligatorio' => $obbligatorio,
+                        'richiede_scadenza' => $scadenza,
+                        'ordine' => $i + 1,
+                    ]
+                );
+            }
         }
     }
 }

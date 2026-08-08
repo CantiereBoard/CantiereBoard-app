@@ -1,0 +1,61 @@
+# Contribuire a ERPbunt
+
+Grazie per l'interesse. Poche regole, tutte con una ragione pratica dietro.
+
+## Prima di tutto: il CLA
+
+ERPbunt è distribuito sotto AGPL-3.0 e, in parallelo, sotto licenza commerciale
+(vedi [LICENSING.md](LICENSING.md)). Perché questo doppio regime possa reggere,
+ogni contributo esterno deve essere accompagnato dalla firma del
+[Contributor License Agreement](CLA.md) — una riga da aggiungere a
+[`.github/CLA-signatures.md`](.github/CLA-signatures.md).
+
+Continui a essere proprietario del tuo codice: il CLA concede al titolare del
+progetto una licenza ampia, non gli cede il copyright.
+
+Le pull request senza firma non possono essere unite, per quanto valide siano.
+
+## Ambiente di sviluppo
+
+```bash
+cp .env.example .env          # personalizza le credenziali
+docker compose up -d          # db + app + web
+docker compose run --rm --no-deps node sh -c "npm install && npm run build"
+docker compose exec app php artisan migrate
+docker compose exec app php artisan admin:crea
+```
+
+L'app risponde su <http://localhost:8080>. Per lavorare sul frontend con
+ricaricamento a caldo, avvia anche il container Vite:
+
+```bash
+docker compose --profile dev up -d node
+```
+
+Dopo ogni modifica a file `.vue`, `.js` o `.css` in produzione ricordati di
+ricompilare il bundle, altrimenti l'app continua a servire gli asset vecchi.
+
+## Struttura a moduli
+
+ERPbunt è organizzato in moduli attivabili per singolo utente. Il registro è in
+[`src/config/modules.php`](src/config/modules.php): per aggiungerne uno, dichiaralo
+lì e proteggi le sue rotte con il middleware `module:<chiave>`. La convenzione
+completa è documentata nel commento in testa a quel file.
+
+## Convenzioni di codice
+
+- **Lingua** — il dominio applicativo (nomi di tabelle, modelli, rotte,
+  interfaccia) è in italiano; i termini tecnici di Laravel e Vue restano in
+  inglese. I commenti sono in italiano e spiegano il *perché*, non il *cosa*.
+- **Backend** — Laravel 12, PHP 8.2+, PSR-12. Le autorizzazioni passano dai
+  Policy e dai middleware, mai da controlli sparsi nei controller.
+- **Frontend** — Vue 3 con `<script setup>`, Pinia per lo stato, nessuna
+  libreria di componenti: gli stili stanno in `resources/js/bootstrap.css`.
+- **Migration** — mai modificare una migration già rilasciata; aggiungine una
+  nuova. Ogni migration che tocca dati esistenti deve preservarli e avere un
+  `down()` funzionante.
+
+## Pull request
+
+Una PR per argomento, con una descrizione che spieghi il problema risolto.
+Se cambia il comportamento visibile, aggiorna il README nello stesso commit.

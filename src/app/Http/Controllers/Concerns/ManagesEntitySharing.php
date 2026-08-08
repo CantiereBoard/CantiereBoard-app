@@ -51,7 +51,7 @@ trait ManagesEntitySharing
     protected function updateUtenteOf(Model $entity, User $user, Request $request): JsonResponse
     {
         abort_unless($entity->isVisibleTo($request->user()), 403, 'Risorsa non accessibile.');
-        abort_unless($entity->isOwner($request->user()) || $request->user()->is_admin, 403, 'Solo il proprietario può modificare i permessi.');
+        abort_unless($entity->isOwner($request->user()) || $request->user()->amministra(), 403, 'Solo il proprietario può modificare i permessi.');
 
         if ($entity->isOwner($user)) {
             return response()->json(['message' => 'Non puoi modificare i permessi del proprietario.'], 422);
@@ -77,7 +77,7 @@ trait ManagesEntitySharing
             return response()->json(['message' => 'Il proprietario non può essere rimosso.'], 422);
         }
 
-        $isOwnerOrAdmin = $entity->isOwner($request->user()) || $request->user()->is_admin;
+        $isOwnerOrAdmin = $entity->isOwner($request->user()) || $request->user()->amministra();
         abort_unless($isOwnerOrAdmin || $request->user()->id === $user->id, 403, 'Operazione non consentita.');
 
         $entity->utenti()->detach($user->id);
@@ -93,7 +93,7 @@ trait ManagesEntitySharing
     {
         $richieste = array_values(array_unique($richieste));
 
-        if ($entity->isOwner($requester) || $requester->is_admin) {
+        if ($entity->isOwner($requester) || $requester->amministra()) {
             return $richieste;
         }
 
