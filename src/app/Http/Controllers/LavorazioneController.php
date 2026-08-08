@@ -284,7 +284,7 @@ class LavorazioneController extends Controller
     private function albero(Gantt $gantt): array
     {
         $lavorazioni = $gantt->lavorazioni()
-            ->with(['assegnatario', 'dipendenze:id'])
+            ->with(['assegnatario', 'dipendenze:id', 'promemoria'])
             ->get();
 
         $perPadre = $lavorazioni->groupBy('parent_id');
@@ -303,7 +303,7 @@ class LavorazioneController extends Controller
 
     private function riga(Lavorazione $lavorazione): array
     {
-        $lavorazione->loadMissing(['assegnatario', 'dipendenze:id']);
+        $lavorazione->loadMissing(['assegnatario', 'dipendenze:id', 'promemoria']);
 
         return [
             'id' => $lavorazione->id,
@@ -318,6 +318,29 @@ class LavorazioneController extends Controller
             'ordine' => $lavorazione->ordine,
             'assegnatario' => $this->assegnatario($lavorazione),
             'dipende_da' => $lavorazione->dipendenze->pluck('id')->all(),
+            'promemoria' => $this->promemoria($lavorazione),
+        ];
+    }
+
+    /**
+     * Il promemoria impostato sulla lavorazione, se c'è. Sta nella riga perché
+     * per chi usa l'applicazione è un attributo della lavorazione, non un
+     * oggetto da andare a cercare altrove.
+     */
+    private function promemoria(Lavorazione $lavorazione): ?array
+    {
+        $promemoria = $lavorazione->promemoria;
+
+        if ($promemoria === null) {
+            return null;
+        }
+
+        return [
+            'notifica_il' => $promemoria->notifica_il?->toIso8601String(),
+            'nota' => $promemoria->nota,
+            'via_email' => $promemoria->via_email,
+            'destinatari' => $promemoria->destinatari,
+            'inviato' => $promemoria->inviato(),
         ];
     }
 

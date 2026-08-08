@@ -22,17 +22,27 @@ class User extends Authenticatable
         'email',
         'password',
         'role',
+        'ntfy_url',
+        'ntfy_username',
+        'ntfy_password',
     ];
 
     protected $hidden = [
         'password',
         'remember_token',
+        // Il segreto ntfy non torna mai al browser: si imposta e si sostituisce,
+        // non si rilegge. L'interfaccia mostra solo se è configurato.
+        'ntfy_password',
     ];
 
     protected $casts = [
         'email_verified_at' => 'datetime',
         'password' => 'hashed',
         'role' => Ruolo::class,
+        // Cifrato a riposo: è una credenziale verso un servizio esterno, e a
+        // differenza della password dell'utente va riletta in chiaro a ogni
+        // invio, quindi non può essere un hash.
+        'ntfy_password' => 'encrypted',
     ];
 
     /**

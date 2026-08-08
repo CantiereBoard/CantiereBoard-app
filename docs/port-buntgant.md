@@ -56,12 +56,12 @@ documenti sono già agganciati a cantieri, imprese e artigiani.
 | Modelli Eloquent `Gantt` e `Lavorazione` | ✅ fatto |
 | API: diagrammi, lavorazioni, dipendenze | ✅ fatto |
 | Scheduling delle dipendenze (port di `schedule.js`) | ✅ fatto |
-| Feed `.ics` (port di `ics.js`) e vista pubblica | ⬜ da fare |
-| Promemoria e notifiche (port di `notifier.js`, `mailer.js`, `ntfy.js`) | ⬜ da fare |
+| Feed `.ics` (port di `ics.js`) | ✅ fatto |
+| Promemoria e notifiche (port di `notifier.js`, `mailer.js`, `ntfy.js`) | ✅ fatto |
 | Frontend Vue: diagramma, calendario, elenco lavorazioni | ⬜ da fare |
 | `CantiereDetail.vue` diviso in schede per modulo | ⬜ da fare |
 
-> Il backend del modulo è funzionante ma **non ancora provato con dati reali**:
+> Il backend del modulo è completo ma **non ancora provato con dati reali**:
 > non ha una interfaccia, e le migrazioni non sono state eseguite in questo
 > ambiente. Vedi la nota in fondo a [operazioni.md](operazioni.md).
 
@@ -83,9 +83,23 @@ modulo attivo.
 | `PUT` | `/api/lavorazioni/{lavorazione}` | Modifica **e propaga lo spostamento** |
 | `DELETE` | `/api/lavorazioni/{lavorazione}` | Elimina (sotto-lavorazioni in cascata) |
 | `PUT` | `/api/lavorazioni/{lavorazione}/dipendenze` | Sostituisce l'elenco delle dipendenze |
+| `PUT` | `/api/lavorazioni/{lavorazione}/promemoria` | Imposta o aggiorna il promemoria |
+| `DELETE` | `/api/lavorazioni/{lavorazione}/promemoria` | Rimuove il promemoria |
 
 I diagrammi non hanno permessi propri: ereditano quelli del cantiere. Chi vede
 il cantiere vede i suoi diagrammi.
+
+Fuori dal modulo, perché devono restare raggiungibili anche a modulo spento:
+
+| Metodo | Rotta | Cosa fa |
+|--------|-------|---------|
+| `GET` | `/api/notifiche` | La campanella: promemoria recapitati e conteggio non lette |
+| `POST` | `/api/notifiche/{consegna}/letta` | Segna letta una notifica |
+| `POST` | `/api/notifiche/tutte-lette` | Segna lette tutte le proprie |
+| `GET` | `/api/profilo/ntfy` | Stato del canale ntfy personale |
+| `PUT` | `/api/profilo/ntfy` | Configura il canale |
+| `POST` | `/api/profilo/ntfy/prova` | Invia una notifica di prova |
+| `GET` | `/calendario/{token}.ics` | **Pubblica**, senza autenticazione: il feed iCalendar |
 
 ## Lo scheduling
 

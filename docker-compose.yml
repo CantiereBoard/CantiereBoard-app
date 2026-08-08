@@ -46,6 +46,40 @@ services:
     networks:
       - bcse
 
+  # Tiene vivo lo scheduler di Laravel. Senza questo processo i promemoria
+  # delle lavorazioni resterebbero in coda per sempre: nessuno chiamerebbe mai
+  # `promemoria:invia`. Condivide immagine e volumi con `app`, cambia solo il
+  # comando; le attività pianificate sono in src/routes/console.php.
+  scheduler:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    container_name: bcse_scheduler
+    restart: unless-stopped
+    working_dir: /var/www/html
+    # Entrypoint dedicato: quello di `app` esegue anche `migrate --seed`, e due
+    # container che migrano insieme lo stesso database si pestano i piedi.
+    entrypoint: ["bash", "/usr/local/bin/scheduler.sh"]
+    environment:
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-bcse}
+      DB_USERNAME: ${DB_USERNAME:-bcse}
+      DB_PASSWORD: ${DB_PASSWORD:-secret}
+    volumes:
+      - ./src:/var/www/html
+      - ./docker/php/local.ini:/usr/local/etc/php/conf.d/local.ini:ro
+      - ./docker/php/scheduler.sh:/usr/local/bin/scheduler.sh:ro
+      - ./data/documenti:/var/www/html/storage/app/public/documenti
+    depends_on:
+      db:
+        condition: service_healthy
+      app:
+        condition: service_started
+    networks:
+      - bcse
+
   web:
     image: nginx:1.27-alpine
     container_name: bcse_web

@@ -20,10 +20,18 @@ class EnsureUserCanWrite
     private const VERBI_SICURI = ['GET', 'HEAD', 'OPTIONS'];
 
     /**
-     * Rotte in scrittura che devono restare accessibili anche in sola lettura:
-     * riguardano la sessione dell'utente, non i dati dell'applicazione.
+     * Rotte in scrittura che devono restare accessibili anche in sola lettura.
+     *
+     * Riguardano l'utente e non i dati dell'applicazione: uscire, segnare come
+     * letta una notifica arrivata a te, configurare il canale su cui ricevere
+     * le tue notifiche. Negarle a un viewer significherebbe dargli una
+     * campanella che non si spegne mai.
      */
-    private const ROTTE_ESENTI = ['logout'];
+    private const ROTTE_ESENTI = [
+        'logout',
+        'notifiche/*',
+        'profilo/*',
+    ];
 
     public function handle(Request $request, Closure $next): Response
     {

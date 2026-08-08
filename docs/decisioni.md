@@ -195,3 +195,66 @@ lavorazioni per diagramma) non giustificano di ottimizzare oltre.
 **Nota.** I cicli restano comunque rifiutati in ingresso quando si salvano le
 dipendenze: non per lo scheduling, che li regge, ma perché un diagramma ciclico
 è impossibile da interpretare per chi lo guarda.
+
+---
+
+## D12 — La notifica in-app viene committata prima dei canali esterni
+
+**2026-08-08 · accettata**
+
+Il dispatcher scrive le consegne e marca il promemoria come inviato dentro una
+transazione; email e ntfy partono **dopo** il commit.
+
+**Perché.** Sono canali che possono fallire per ragioni che non riguardano
+l'applicazione — SMTP irraggiungibile, topic ntfy sbagliato, rete giù. Se
+stessero dentro la transazione, un errore di rete annullerebbe anche la notifica
+in-app, che invece l'utente vedrebbe senza problemi. Il prezzo è che un
+promemoria può risultare "inviato" pur non essendo arrivato via email: è il
+compromesso giusto, perché la campanella è la garanzia e gli altri canali sono
+la comodità.
+
+**Doppio invio.** Impedito dal blocco di riga più il ricontrollo su
+`inviato_il`, non da `SKIP LOCKED`: un secondo processo attende un istante e poi
+trova il promemoria già spedito, che è esattamente il comportamento voluto.
+
+---
+
+## D13 — Campanella e impostazioni ntfy stanno nella base, non nel modulo
+
+**2026-08-08 · accettata**
+
+Le rotte `/api/notifiche/*` e `/api/profilo/ntfy` sono fuori da
+`module:gantt` e fuori dal middleware `scrittura`.
+
+**Perché fuori dal modulo.** I promemoria nascono dalla pianificazione, ma una
+notifica già recapitata deve restare leggibile anche se quel modulo viene
+spento: nasconderla lascerebbe un avviso non letto che l'utente non può più
+raggiungere.
+
+**Perché esenti dalla sola lettura.** Segnare come letta una notifica arrivata a
+te e configurare il canale su cui ricevi le tue notifiche non sono scritture sui
+dati dell'applicazione. Negarle a un viewer significherebbe dargli una campanella
+che non si spegne mai.
+
+---
+
+## D14 — Il segreto ntfy è cifrato, non hashato, e non torna mai indietro
+
+**2026-08-08 · accettata**
+
+`users.ntfy_password` usa il cast `encrypted`; la colonna è in `$hidden` e l'API
+espone solo `ha_password: true|false`.
+
+**Perché cifrato e non hashato.** A differenza della password dell'utente, va
+riletto in chiaro a ogni invio per costruire l'header `Authorization`. Un hash
+lo renderebbe inutilizzabile.
+
+**Perché non torna al browser.** È una credenziale verso un servizio esterno: si
+imposta e si sostituisce, non si rilegge. Da qui i tre stati del campo in
+scrittura — assente lascia invariato, vuoto cancella, valorizzato sostituisce —
+che permettono di cambiare l'URL senza dover reinserire un segreto che non si
+può leggere.
+
+**Username presente o assente distingue Basic da Bearer**, che è la convenzione
+di ntfy stesso: un access token si incolla da solo, senza un utente a cui
+appartenere.

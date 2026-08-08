@@ -1,0 +1,175 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Gantt;
+use App\Models\Lavorazione;
+use DateTimeImmutable;
+use Illuminate\Support\Collection;
+
+/**
+ * Generatore di calendari iCalendar (RFC 5545), senza dipendenze esterne.
+ *
+ * Produce un feed sottoscrivibile da Nextcloud, iOS, Android, Outlook e
+ * Thunderbird a partire dalle lavorazioni di un diagramma. Ogni lavorazione
+ * diventa un evento di giornata intera.
+ */
+class GeneratoreIcs
+{
+    /**
+     * @param  Collection<int, Lavorazione>  $lavorazioni
+     */
+    public function perGantt(Gantt $gantt, Collection $lavorazioni, ?DateTimeImmutable $adesso = null): string
+    {
+        $adesso ??= new DateTimeImmutable;
+        $cantiere = $gantt->cantiere;
+
+        $righe = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//ERPbunt//Pianificazione//IT',
+            'CALSCALE:GREGORIAN',
+            'METHOD:PUBLISH',
+            'X-WR-CALNAME:'.$this->esc($this->titoloCalendario($gantt)),
+        ];
+
+        foreach ($lavorazioni as $lavorazione) {
+            // Una lavorazione senza date non è collocata nel tempo: nel
+            // calendario non ha dove stare.
+            if (! $lavorazione->haDate()) {
+                continue;
+            }
+
+            $righe = array_merge($righe, [
+                'BEGIN:VEVENT',
+                'UID:lavorazione-'.$lavorazione->id.'@erpbunt',
+                'DTSTAMP:'.$this->timestampUtc($adesso),
+                'DTSTART;VALUE=DATE:'.$lavorazione->data_inizio->format('Ymd'),
+                // Negli eventi di giornata intera DTEND è **esclusivo**: senza
+                // il giorno in più l'ultimo giorno della lavorazione sparirebbe
+                // dal calendario.
+                'DTEND;VALUE=DATE:'.$lavorazione->data_fine->copy()->addDay()->format('Ymd'),
+                'SUMMARY:'.$this->esc($this->titoloEvento($lavorazione)),
+                'DESCRIPTION:'.$this->esc($this->descrizioneEvento($gantt, $cantiere?->nome, $lavorazione)),
+                'END:VEVENT',
+            ]);
+        }
+
+        $righe[] = 'END:VCALENDAR';
+
+        return implode("\r\n", array_map(fn (string $r) => $this->piega($r), $righe))."\r\n";
+    }
+
+    /** Nome del calendario come lo vedrà chi lo sottoscrive. */
+    private function titoloCalendario(Gantt $gantt): string
+    {
+        $cantiere = $gantt->cantiere?->nome;
+
+        return $cantiere === null ? $gantt->nome : "{$cantiere} — {$gantt->nome}";
+    }
+
+    /**
+     * Le lavorazioni non confermate sono marcate nel titolo: in un calendario
+     * esterno non c'è modo di disegnarle diversamente, e chi le legge deve
+     * sapere che sono ancora provvisorie.
+     */
+    private function titoloEvento(Lavorazione $lavorazione): string
+    {
+        return $lavorazione->confermata
+            ? $lavorazione->nome
+            : "[da confermare] {$lavorazione->nome}";
+    }
+
+    private function descrizioneEvento(Gantt $gantt, ?string $cantiere, Lavorazione $lavorazione): string
+    {
+        $parti = array_filter([
+            $cantiere === null ? null : "Cantiere: {$cantiere}",
+            "Diagramma: {$gantt->nome}",
+            $lavorazione->assegnatario === null
+                ? null
+                : 'Assegnata a: '.$this->nomeAssegnatario($lavorazione),
+            $lavorazione->avanzamento > 0 ? "Avanzamento: {$lavorazione->avanzamento}%" : null,
+            $lavorazione->note,
+        ]);
+
+        return implode("\n", $parti);
+    }
+
+    private function nomeAssegnatario(Lavorazione $lavorazione): string
+    {
+        $entita = $lavorazione->assegnatario;
+
+        return $entita->ragione_sociale ?? $entita->nominativo ?? (string) $entita->getKey();
+    }
+
+    /** Marca temporale UTC completa, richiesta da DTSTAMP. */
+    private function timestampUtc(DateTimeImmutable $quando): string
+    {
+        return $quando->setTimezone(new \DateTimeZone('UTC'))->format('Ymd\THis\Z');
+    }
+
+    /**
+     * Escape dei caratteri speciali nei valori testuali (RFC 5545 §3.3.11).
+     * La barra rovesciata va sostituita per prima, altrimenti raddoppierebbe
+     * anche quelle introdotte dalle sostituzioni successive.
+     */
+    private function esc(string $testo): string
+    {
+        return str_replace(
+            ['\\', ';', ',', "\r\n", "\n", "\r"],
+            ['\\\\', '\\;', '\\,', '\\n', '\\n', '\\n'],
+            $testo
+        );
+    }
+
+    /**
+     * Piegatura delle righe: oltre 75 **ottetti** una riga va spezzata con
+     * CRLF seguito da uno spazio.
+     *
+     * Il taglio è calcolato sui byte ma non spezza mai un carattere UTF-8 a
+     * metà: una riga con accenti tagliata a metà carattere produrrebbe un feed
+     * che alcuni calendari rifiutano di leggere. (L'originale JavaScript
+     * tagliava sulla lunghezza della stringa, che con i caratteri multibyte non
+     * coincide con gli ottetti.)
+     */
+    private function piega(string $riga): string
+    {
+        if (strlen($riga) <= 75) {
+            return $riga;
+        }
+
+        $pezzi = [];
+        $resto = $riga;
+        $limite = 75;
+
+        while (strlen($resto) > $limite) {
+            $taglio = $this->tagliaSicuro($resto, $limite);
+            $pezzi[] = ($pezzi === [] ? '' : ' ').substr($resto, 0, $taglio);
+            $resto = substr($resto, $taglio);
+            // Dalla seconda riga in poi lo spazio iniziale occupa un ottetto.
+            $limite = 74;
+        }
+
+        $pezzi[] = ' '.$resto;
+
+        return implode("\r\n", $pezzi);
+    }
+
+    /**
+     * Arretra il punto di taglio fino a non trovarsi dentro una sequenza
+     * UTF-8: i byte di continuazione hanno i due bit alti a `10`.
+     */
+    private function tagliaSicuro(string $testo, int $limite): int
+    {
+        $taglio = $limite;
+
+        while ($taglio > 0 && (ord($testo[$taglio]) & 0xC0) === 0x80) {
+            $taglio--;
+        }
+
+        // Un carattere singolo più lungo del limite non esiste in UTF-8
+        // (al massimo 4 byte), ma se il taglio degenerasse a zero meglio
+        // tagliare comunque che entrare in un ciclo infinito.
+        return $taglio > 0 ? $taglio : $limite;
+    }
+}

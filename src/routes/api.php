@@ -9,6 +9,9 @@ use App\Http\Controllers\DocumentTypeController;
 use App\Http\Controllers\GanttController;
 use App\Http\Controllers\ImpresaController;
 use App\Http\Controllers\LavorazioneController;
+use App\Http\Controllers\NotificheController;
+use App\Http\Controllers\ProfiloController;
+use App\Http\Controllers\PromemoriaController;
 use App\Http\Controllers\PubCantiereController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VerbaleController;
@@ -32,6 +35,18 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
 
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/logout', [AuthController::class, 'logout']);
+
+    // Impostazioni personali: il canale ntfy su cui ricevere le notifiche.
+    Route::get('profilo/ntfy', [ProfiloController::class, 'ntfy']);
+    Route::put('profilo/ntfy', [ProfiloController::class, 'salvaNtfy']);
+    Route::post('profilo/ntfy/prova', [ProfiloController::class, 'provaNtfy']);
+
+    // La campanella. Fuori dai moduli di proposito: i promemoria nascono dalla
+    // pianificazione, ma una notifica già recapitata deve restare leggibile
+    // anche se quel modulo viene spento.
+    Route::get('notifiche', [NotificheController::class, 'index']);
+    Route::post('notifiche/{consegna}/letta', [NotificheController::class, 'segnaLetta']);
+    Route::post('notifiche/tutte-lette', [NotificheController::class, 'segnaTutteLette']);
 
     // Utenti: elenco accessibile a tutti (serve per la condivisione),
     // creazione/modifica/eliminazione riservate agli amministratori.
@@ -140,6 +155,11 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
         Route::put('lavorazioni/{lavorazione}', [LavorazioneController::class, 'update']);
         Route::delete('lavorazioni/{lavorazione}', [LavorazioneController::class, 'destroy']);
         Route::put('lavorazioni/{lavorazione}/dipendenze', [LavorazioneController::class, 'dipendenze']);
+
+        // Promemoria: al massimo uno per lavorazione, quindi salvare è sempre
+        // un upsert e non serve una rotta di creazione distinta.
+        Route::put('lavorazioni/{lavorazione}/promemoria', [PromemoriaController::class, 'salva']);
+        Route::delete('lavorazioni/{lavorazione}/promemoria', [PromemoriaController::class, 'elimina']);
     });
 
 });

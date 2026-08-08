@@ -114,8 +114,32 @@ docker compose exec app php artisan org:moduli default --attiva=gantt
 ```
 
 > **Stato attuale:** il backend del modulo è completo (diagrammi, lavorazioni,
-> dipendenze, propagazione degli spostamenti) ma **non ha ancora un'interfaccia**.
-> Attivarlo oggi rende disponibili le API e non aggiunge voci di menu.
+> dipendenze, propagazione degli spostamenti, promemoria, ntfy, feed `.ics`) ma
+> **non ha ancora un'interfaccia**. Attivarlo oggi rende disponibili le API e
+> non aggiunge voci di menu.
+
+## Promemoria
+
+Perché i promemoria delle lavorazioni partano serve lo scheduler in esecuzione.
+Il servizio `scheduler` di `docker-compose.yml` lo tiene vivo da solo; dopo aver
+aggiornato il file va creato:
+
+```bash
+docker compose up -d scheduler
+docker compose logs -f scheduler
+```
+
+Per forzare un giro subito, senza aspettare il minuto:
+
+```bash
+docker compose exec app php artisan promemoria:invia
+```
+
+Le email dei promemoria partono solo con `MAIL_MAILER=smtp` configurato in
+`src/.env`; con `log` finiscono in `storage/logs/laravel.log`. Il canale ntfy è
+invece personale e si configura dall'applicazione, non dal `.env`.
+
+Dettagli in [promemoria-e-notifiche.md](promemoria-e-notifiche.md).
 
 ## Backup
 

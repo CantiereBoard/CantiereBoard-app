@@ -16,6 +16,7 @@ documentazione da correggere nello stesso commit.
 | [moduli.md](moduli.md) | Come funzionano i moduli e come se ne aggiunge uno |
 | [ruoli-e-permessi.md](ruoli-e-permessi.md) | I quattro ruoli globali e come si compongono con la condivisione per entità |
 | [multi-tenancy.md](multi-tenancy.md) | Le organizzazioni, l'isolamento dei dati, il provisioning |
+| [promemoria-e-notifiche.md](promemoria-e-notifiche.md) | Promemoria, campanella, canale ntfy (pubblico o protetto) e feed `.ics` |
 | [port-buntgant.md](port-buntgant.md) | Il port di BuntGant nel modulo pianificazione: mappatura, stato, cosa manca |
 | [operazioni.md](operazioni.md) | Comandi quotidiani: avvio, migrazioni, build, amministratori |
 | [decisioni.md](decisioni.md) | Log delle decisioni architetturali e il perché di ognuna |

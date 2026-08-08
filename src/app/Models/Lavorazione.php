@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 /**
@@ -66,6 +67,12 @@ class Lavorazione extends Model
     public function sottoLavorazioni(): HasMany
     {
         return $this->hasMany(self::class, 'parent_id')->orderBy('ordine')->orderBy('id');
+    }
+
+    /** Il promemoria impostato su questa lavorazione, se c'è (al massimo uno). */
+    public function promemoria(): HasOne
+    {
+        return $this->hasOne(Promemoria::class);
     }
 
     /** Lavorazioni da cui questa dipende: non può iniziare prima che finiscano. */
