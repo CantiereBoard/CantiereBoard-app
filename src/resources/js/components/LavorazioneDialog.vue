@@ -32,7 +32,9 @@ const form = ref({
     data_fine: '',
     avanzamento: 0,
     note: '',
-    confermata: false,
+    // Si inserisce quello che si è deciso di fare: l'incertezza è l'eccezione
+    // da segnalare, non la regola da smentire a ogni riga.
+    confermata: true,
     parent_id: null,
     assegnatario: '',   // "tipo:id", stringa unica per il menu a tendina
 });
@@ -43,8 +45,28 @@ const form = ref({
  * ancora. La conversione da e verso le date vere avviene qui, e il resto
  * dell'applicazione non deve saperne nulla.
  */
+/**
+ * L'interfaccia chiede "da confermare", il modello memorizza "confermata":
+ * la casella deve segnalare l'eccezione, e una casella che nasce già spuntata
+ * si legge come un'imposizione da smentire.
+ */
+const daConfermare = computed({
+    get: () => !form.value.confermata,
+    set: (valore) => { form.value.confermata = !valore; },
+});
+
 const relativa = computed(() => props.scala === 'relativa');
-const giorni = ref({ inizio: null, durata: 1 });
+
+/**
+ * Una nuova lavorazione in scala relativa nasce già collocata al Giorno 1.
+ *
+ * In un diagramma senza date non c'è motivo di lasciarla in sospeso: il giorno
+ * di inizio è un numero che si sposta poi trascinando la barra, mentre lasciarlo
+ * vuoto la farebbe sparire dal diagramma proprio nel momento in cui la si sta
+ * creando per vederla. Nella scala reale invece le date restano facoltative:
+ * lì "non so ancora quando" è un'informazione vera.
+ */
+const giorni = ref({ inizio: 1, durata: 1 });
 
 const GIORNO_MS = 86_400_000;
 
@@ -82,14 +104,20 @@ onMounted(() => {
         };
         dipendeDa.value = [...(l.dipende_da ?? [])];
 
-        if (relativa.value && l.data_inizio && props.dataZero) {
-            const dal = aTempo(l.data_inizio);
-            const al = aTempo(l.data_fine);
+        if (relativa.value) {
+            if (l.data_inizio && props.dataZero) {
+                const dal = aTempo(l.data_inizio);
+                const al = aTempo(l.data_fine);
 
-            giorni.value = {
-                inizio: Math.round((dal - aTempo(props.dataZero)) / GIORNO_MS) + 1,
-                durata: Math.round((al - dal) / GIORNO_MS) + 1,
-            };
+                giorni.value = {
+                    inizio: Math.round((dal - aTempo(props.dataZero)) / GIORNO_MS) + 1,
+                    durata: Math.round((al - dal) / GIORNO_MS) + 1,
+                };
+            } else {
+                // Lavorazione esistente non ancora collocata: il campo resta
+                // vuoto, così riaprirla non la sposta al Giorno 1 di nascosto.
+                giorni.value = { inizio: null, durata: 1 };
+            }
         }
 
         if (l.promemoria) {
@@ -333,11 +361,16 @@ async function elimina() {
                 <textarea v-model="form.note" rows="2"></textarea>
             </div>
 
+            <!-- La spunta segnala l'eccezione, non la regola: la casella è
+                 "da confermare" e nasce vuota. -->
             <label class="riga-check">
-                <input v-model="form.confermata" type="checkbox" />
+                <input v-model="daConfermare" type="checkbox" />
                 <span>
-                    <strong>Confermata</strong>
-                    <small class="muted">Finché non lo è, nel diagramma resta tratteggiata.</small>
+                    <strong>Da confermare</strong>
+                    <small class="muted">
+                        Nel diagramma e nel calendario resta tratteggiata e trasparente,
+                        per distinguerla da ciò che è già deciso.
+                    </small>
                 </span>
             </label>
 

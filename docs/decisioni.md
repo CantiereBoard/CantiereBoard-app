@@ -331,3 +331,30 @@ includibile in un calendario: le sue date sono convenzionali e spedirle
 significherebbe mandare a tutti date inventate. La scala non si cambia
 dall'aggiornamento del diagramma — da relativa a reale c'è `fissaInizio`, e il
 percorso inverso non ha un significato univoco.
+
+**Correzione successiva.** Fissare la data resta comunque *facoltativo*: un
+diagramma relativo si usa dalla creazione in poi senza mai indicarne una. In
+scala relativa una nuova lavorazione nasce quindi collocata al Giorno 1, perché
+lasciare vuoto il giorno di inizio la faceva sparire dal diagramma proprio
+mentre la si stava creando per vederla.
+
+---
+
+## D18 — Le lavorazioni nascono confermate
+
+**2026-08-09 · accettata**
+
+Il valore predefinito di `lavorazioni.confermata` passa da `false` a `true`, e
+l'interfaccia chiede *"da confermare"* invece di *"confermata"*.
+
+**Perché.** L'originale le faceva nascere da confermare, ma nell'uso reale è il
+contrario: si inserisce quello che si è deciso di fare, e l'incertezza è
+l'eccezione. Con il predefinito invertito ci si trovava a spuntare "confermata"
+su quasi tutte le righe — il segno che il difetto stava dalla parte sbagliata.
+
+**Perché anche l'etichetta cambia.** Una casella deve segnalare l'eccezione: se
+nasce già spuntata si legge come un'imposizione da smentire. Il modello continua
+a memorizzare `confermata`, la vista la presenta rovesciata.
+
+**Le righe esistenti non vengono toccate:** il loro stato è un'informazione
+inserita da qualcuno, non un valore predefinito da correggere.

@@ -151,8 +151,10 @@ Dal suo README, tutto ciò che il modulo deve saper fare a port completato:
   avanzamento 0-100, note e dipendenze molti-a-molti;
 - **sotto-lavorazioni**, un livello solo, che ereditano tutte le proprietà del
   padre e vengono eliminate con lui;
-- **stato di conferma**: le lavorazioni nascono non confermate e sono disegnate
-  in modo diverso finché non lo diventano;
+- **stato di conferma**: le lavorazioni sono disegnate tratteggiate e trasparenti
+  finché sono da confermare. **Diversamente dall'originale nascono confermate**:
+  si inserisce quello che si è deciso di fare, e l'incertezza è l'eccezione da
+  segnalare con una spunta, non la regola da smentire su ogni riga;
 - **scheduling a ritardo costante**: spostando la fine di una lavorazione,
   tutto ciò che ne dipende slitta della stessa quantità conservando la durata;
   spostando (non ridimensionando) una lavorazione, si spostano anche le sue
@@ -216,6 +218,16 @@ inventate.
 
 Sabato e domenica restano comunque ombreggiati: un cronoprogramma senza date ha
 lo stesso una settimana lavorativa, e vederla aiuta a stimare le durate.
+
+Un diagramma relativo **non richiede mai una data**: si usa così com'è, dalla
+creazione in poi. Fissare la data di inizio è un'operazione facoltativa, che
+serve solo il giorno in cui si vuole trasformarlo in un programma lavori vero.
+
+Per lo stesso motivo, in scala relativa una nuova lavorazione **nasce collocata
+al Giorno 1**: il giorno di inizio è un numero che poi si sposta trascinando la
+barra, e lasciarlo vuoto la farebbe sparire dal diagramma proprio mentre la si
+sta creando per vederla. In scala reale le date restano invece facoltative — lì
+"non so ancora quando" è un'informazione vera.
 
 #### Fissare la data di inizio
 

@@ -397,8 +397,14 @@ async function apriDalCalendario(evento) {
             <div v-if="senzaDate.length" class="card" style="margin-top:16px;">
                 <h2 style="margin-top:0;">Da collocare nel tempo</h2>
                 <p class="muted" style="margin-top:0;">
-                    Queste lavorazioni non hanno ancora date, quindi non compaiono nel
-                    diagramma né nel calendario.
+                    <template v-if="attivo?.scala === 'relativa'">
+                        Queste lavorazioni non hanno ancora un giorno di inizio, quindi non
+                        compaiono nel diagramma.
+                    </template>
+                    <template v-else>
+                        Queste lavorazioni non hanno ancora date, quindi non compaiono nel
+                        diagramma né nel calendario.
+                    </template>
                 </p>
                 <ul class="da-collocare">
                     <li v-for="l in senzaDate" :key="l.id">

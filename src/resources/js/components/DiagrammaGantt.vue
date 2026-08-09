@@ -353,7 +353,13 @@ function anteprima(lavorazione) {
     <div v-if="!righe.length" class="empty">Nessuna lavorazione in questo diagramma.</div>
 
     <div v-else-if="!intervallo" class="empty">
-        Nessuna lavorazione ha ancora delle date: assegnale per vederle nel diagramma.
+        <template v-if="relativa">
+            Nessuna lavorazione è ancora collocata: indica il giorno di inizio e la
+            durata per vederle nel diagramma.
+        </template>
+        <template v-else>
+            Nessuna lavorazione ha ancora delle date: assegnale per vederle nel diagramma.
+        </template>
     </div>
 
     <div v-else class="gantt">
