@@ -42,6 +42,11 @@ async function submit() {
                 {{ loading ? 'Accesso…' : 'Accedi' }}
             </button>
             <p v-if="error" class="error">{{ error }}</p>
+            <p style="text-align:center; margin-bottom:0;">
+                <router-link :to="{ name: 'password-dimenticata' }" class="muted" style="font-size:.9rem;">
+                    Password dimenticata?
+                </router-link>
+            </p>
         </form>
     </div>
 </template>

@@ -93,14 +93,16 @@ php artisan org:moduli studio-rossi
 `org:crea` chiama il seeder, così il nuovo tenant nasce già con i tipi di
 documento predefiniti invece che vuoto.
 
-## Cosa manca per un SaaS vero
+Dall'interfaccia, lo stesso lavoro si fa da **Organizzazioni**, riservata al
+superadmin: vedi [accessi.md](accessi.md).
 
-Queste parti non ci sono e, quando arriveranno, andranno in un **repository
-separato** installato come pacchetto privato — vedi [../LICENSING.md](../LICENSING.md):
+## Cosa manca per un SaaS vero
 
 - registrazione self-service e onboarding;
 - fatturazione e integrazione con un gestore di pagamenti;
-- pannello di provisioning (oggi si passa dai comandi artisan);
-- scelta del tenant al login per un utente presente in più organizzazioni
-  (oggi `users.email` è unica a livello globale e ogni utente appartiene a una
-  sola organizzazione).
+- scelta del tenant al login per un utente presente in più organizzazioni.
+
+Le ragioni per cui non ci sono — alcune tecniche, altre commerciali — sono in
+[accessi.md](accessi.md). Quando arriveranno, le parti proprietarie andranno in
+un **repository separato** installato come pacchetto privato: vedi
+[../LICENSING.md](../LICENSING.md).

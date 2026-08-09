@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Ruolo;
+use App\Mail\AccessoUtente;
 use App\Support\Moduli;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -10,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Password;
 use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
@@ -71,6 +74,35 @@ class User extends Authenticatable
     public function artigiani()
     {
         return $this->belongsToMany(Artigiano::class)->withTimestamps();
+    }
+
+    // --- Accesso -----------------------------------------------------------
+
+    /**
+     * Email di recupero password.
+     *
+     * Sovrascritta per usare il Mailable del progetto invece della notifica
+     * predefinita di Laravel: il link deve puntare alla SPA, non a una rotta
+     * del backend, perché è Vue a raccogliere la nuova password.
+     */
+    public function sendPasswordResetNotification($token): void
+    {
+        Mail::to($this->email)->send(new AccessoUtente($this, $token));
+    }
+
+    /**
+     * Invito a un account appena creato: stesso meccanismo del recupero — un
+     * token a tempo che autorizza a scrivere una password — ma con parole
+     * diverse, perché per chi lo riceve è un'altra cosa.
+     *
+     * Nasce da qui la regola che un amministratore non sceglie la password
+     * altrui: la sceglie la persona, e nessun altro la conosce.
+     */
+    public function inviaInvito(): void
+    {
+        $token = Password::broker()->createToken($this);
+
+        Mail::to($this->email)->send(new AccessoUtente($this, $token, AccessoUtente::MODO_INVITO));
     }
 
     // --- Ruolo -------------------------------------------------------------

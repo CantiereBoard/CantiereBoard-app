@@ -3,13 +3,18 @@
 namespace App\Http\Controllers;
 
 use App\Enums\Ruolo;
+use App\Models\Organization;
 use App\Models\User;
 use App\Support\Moduli;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class UserController extends Controller
 {
@@ -51,6 +56,12 @@ class UserController extends Controller
                 'descrizione' => Moduli::meta($chiave)['descrizione'],
                 'icona' => Moduli::meta($chiave)['icona'] ?? null,
             ], $this->moduliConcedibili($richiedente)),
+
+            // Solo al superadmin serve scegliere l'organizzazione: per tutti
+            // gli altri esiste solo la propria e il campo non va mostrato.
+            'organizzazioni' => $richiedente->isSuperadmin()
+                ? Organization::orderBy('nome')->get(['id', 'nome', 'slug'])
+                : [],
         ]);
     }
 
@@ -61,24 +72,44 @@ class UserController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'string', Password::min(8)],
+            // Facoltativa: senza, l'utente riceve un invito e se la sceglie da
+            // sé. È la strada da preferire — vedi sotto.
+            'password' => ['nullable', 'string', Password::min(8)],
             'role' => ['required', Rule::in($this->ruoliAssegnabili($richiedente))],
             'moduli' => ['array'],
             'moduli.*' => ['string', Rule::in($this->moduliConcedibili($richiedente))],
+            // Solo il superadmin può creare utenti fuori dalla propria
+            // organizzazione: per gli altri il campo viene ignorato.
+            'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
         ]);
 
+        $organizzazione = $richiedente->isSuperadmin()
+            ? ($data['organization_id'] ?? $richiedente->organization_id)
+            : $richiedente->organization_id;
+
+        // Password provvisoria e irrecuperabile quando si invita: la riga deve
+        // esistere prima di poter generare il token, ma nessuno deve poter
+        // entrare con una password che l'utente non ha scelto.
+        $invito = empty($data['password']);
+
         $user = User::create([
-            // Un amministratore crea utenti solo nella propria organizzazione.
-            'organization_id' => $richiedente->organization_id,
+            'organization_id' => $organizzazione,
             'name' => $data['name'],
             'email' => $data['email'],
-            'password' => Hash::make($data['password']),
+            'password' => Hash::make($invito ? Str::random(48) : $data['password']),
             'role' => $data['role'],
         ]);
 
         $user->sincronizzaModuli($data['moduli'] ?? []);
 
-        return response()->json($this->riga($user->fresh(), $richiedente), 201);
+        if ($invito) {
+            $this->invia($user);
+        }
+
+        return response()->json(
+            $this->riga($user->fresh(), $richiedente) + ['invitato' => $invito],
+            201
+        );
     }
 
     public function update(Request $request, User $user): JsonResponse
@@ -120,6 +151,28 @@ class UserController extends Controller
         return response()->json($this->riga($user->fresh(), $richiedente));
     }
 
+    /**
+     * Rimanda il link per impostare la password.
+     *
+     * Serve quando l'invito è scaduto o non è mai arrivato. Non tocca la
+     * password attuale: finché il nuovo link non viene usato, chi era già
+     * dentro resta dentro.
+     */
+    public function reinvita(Request $request, User $user): JsonResponse
+    {
+        abort_unless(
+            $request->user()->puoGestire($user),
+            403,
+            'Non puoi inviare un accesso a un utente di pari livello o superiore al tuo.'
+        );
+
+        $this->invia($user);
+
+        return response()->json([
+            'messaggio' => "Invito inviato a {$user->email}.",
+        ]);
+    }
+
     public function destroy(Request $request, User $user): JsonResponse
     {
         if ($request->user()->id === $user->id) {
@@ -138,6 +191,25 @@ class UserController extends Controller
     }
 
     // --- Helper ------------------------------------------------------------
+
+    /**
+     * Manda l'invito, traducendo un guasto della posta in un errore
+     * comprensibile: senza SMTP configurato l'invito non parte, e
+     * l'amministratore deve saperlo subito invece di scoprirlo dall'utente che
+     * non riesce a entrare.
+     */
+    private function invia(User $user): void
+    {
+        try {
+            $user->inviaInvito();
+        } catch (Throwable $e) {
+            Log::error("[utenti] invito a {$user->email} non riuscito: {$e->getMessage()}");
+
+            throw ValidationException::withMessages([
+                'email' => ["L'account è stato salvato ma l'invito non è partito: controlla la configurazione della posta (MAIL_MAILER). Puoi rimandarlo dall'elenco utenti."],
+            ]);
+        }
+    }
 
     /**
      * Utenti visibili a chi sta chiedendo: la propria organizzazione, oppure
@@ -195,6 +267,9 @@ class UserController extends Controller
             'role_label' => $user->ruolo()->etichetta(),
             'is_admin' => $user->amministra(),
             'moduli' => $user->moduliAttivi(),
+            // Serve al superadmin, che vede utenti di organizzazioni diverse
+            // nello stesso elenco.
+            'organizzazione' => $user->organization?->only(['id', 'nome']),
             // Dice al frontend se mostrare i pulsanti di modifica ed
             // eliminazione su questa riga.
             'gestibile' => $richiedente->puoGestire($user),

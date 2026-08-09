@@ -312,6 +312,13 @@ modulo è lungo e il pulsante Salva non deve mai finire fuori vista.
 
 ## Il repository originale
 
-`/home/fosco/FoscoDocker/BuntGant` — resta come riferimento durante il port.
-Non ha dati né utenti da preservare (confermato). A port completato può essere
-archiviato.
+`/home/fosco/FoscoDocker/BuntGant` — **archiviato il 9 agosto 2026**, tag
+`archiviato-2026-08-09`. Non riceve più modifiche e resta come riferimento
+storico del codice Node/Fastify/PostgreSQL originale.
+
+Il suo stack Docker va tenuto spento: fra l'altro occupava la porta 5173, che
+serve al dev server di ERPbunt.
+
+```bash
+cd /home/fosco/FoscoDocker/BuntGant && docker compose down
+```

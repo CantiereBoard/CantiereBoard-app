@@ -1,0 +1,216 @@
+<script setup>
+import { ref, onMounted } from 'vue';
+import api from '../lib/api';
+import { useAuthStore } from '../stores/auth';
+
+const auth = useAuthStore();
+
+const organizzazioni = ref([]);
+const moduliDisponibili = ref([]);
+const caricamento = ref(true);
+const form = ref(null);
+const salvando = ref(false);
+const errore = ref('');
+
+function vuota() {
+    return { id: null, nome: '', slug: '', piano: '', attiva: true, moduli: [] };
+}
+
+async function carica() {
+    const [elenco, opzioni] = await Promise.all([
+        api.get('/organizzazioni'),
+        api.get('/users/opzioni'),
+    ]);
+    organizzazioni.value = elenco.data;
+    moduliDisponibili.value = opzioni.data.moduli;
+    caricamento.value = false;
+}
+onMounted(carica);
+
+function nuova() {
+    errore.value = '';
+    form.value = vuota();
+}
+
+function modifica(o) {
+    errore.value = '';
+    form.value = { ...o, piano: o.piano ?? '', moduli: [...o.moduli] };
+}
+
+async function salva() {
+    salvando.value = true;
+    errore.value = '';
+
+    try {
+        const payload = {
+            nome: form.value.nome,
+            piano: form.value.piano || null,
+            attiva: form.value.attiva,
+            moduli: form.value.moduli,
+        };
+        // Lo slug si manda solo se scritto: vuoto, lo deriva il backend dal nome.
+        if (form.value.slug) payload.slug = form.value.slug;
+
+        if (form.value.id) {
+            await api.put(`/organizzazioni/${form.value.id}`, payload);
+        } else {
+            await api.post('/organizzazioni', payload);
+        }
+
+        form.value = null;
+        await carica();
+    } catch (e) {
+        const errs = e.response?.data?.errors;
+        errore.value = errs
+            ? Object.values(errs).flat().join(' ')
+            : (e.response?.data?.message || 'Salvataggio non riuscito.');
+    } finally {
+        salvando.value = false;
+    }
+}
+
+async function elimina(o) {
+    if (!confirm(`Eliminare l'organizzazione "${o.nome}"? Con lei spariscono tutti i suoi dati.`)) return;
+
+    try {
+        await api.delete(`/organizzazioni/${o.id}`);
+        await carica();
+    } catch (e) {
+        alert(e.response?.data?.message || 'Eliminazione non riuscita.');
+    }
+}
+
+function nomeModulo(chiave) {
+    return moduliDisponibili.value.find((m) => m.chiave === chiave)?.nome ?? chiave;
+}
+</script>
+
+<template>
+    <div>
+        <div class="toolbar">
+            <div>
+                <h1>Organizzazioni</h1>
+                <p class="subtitle" style="margin:0;">
+                    Ogni organizzazione è un cliente con i propri dati, isolati dagli
+                    altri. I moduli concessi qui sono il limite massimo: dentro, ogni
+                    amministratore decide chi può usarli.
+                </p>
+            </div>
+            <button class="btn" @click="nuova">+ Nuova organizzazione</button>
+        </div>
+
+        <div v-if="caricamento" class="empty">Caricamento…</div>
+
+        <div v-else class="card" style="padding:0;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Nome</th><th>Identificativo</th><th>Piano</th>
+                        <th>Moduli</th><th>Utenti</th><th>Stato</th><th aria-label="Azioni"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="o in organizzazioni" :key="o.id">
+                        <td>
+                            <strong>{{ o.nome }}</strong>
+                            <span v-if="o.id === auth.organization?.id" class="muted"> (la tua)</span>
+                        </td>
+                        <td data-label="Identificativo"><code>{{ o.slug }}</code></td>
+                        <td data-label="Piano">{{ o.piano || '—' }}</td>
+                        <td data-label="Moduli">
+                            <span v-for="m in o.moduli" :key="m" class="pill" style="margin-right:4px;">
+                                {{ nomeModulo(m) }}
+                            </span>
+                            <span v-if="!o.moduli.length" class="muted">nessuno</span>
+                        </td>
+                        <td data-label="Utenti">{{ o.utenti_count }}</td>
+                        <td data-label="Stato">
+                            <span class="badge" :class="o.attiva ? 'badge-verde' : 'badge-rosso'">
+                                {{ o.attiva ? 'Attiva' : 'Sospesa' }}
+                            </span>
+                        </td>
+                        <td style="text-align:right; white-space:nowrap;">
+                            <button class="btn btn-light btn-sm" @click="modifica(o)">Modifica</button>
+                            <button
+                                class="btn btn-danger btn-sm"
+                                :disabled="o.id === auth.organization?.id || o.utenti_count > 0"
+                                :title="o.utenti_count > 0 ? 'Ha ancora degli utenti' : ''"
+                                @click="elimina(o)"
+                            >Elimina</button>
+                        </td>
+                    </tr>
+                    <tr v-if="!organizzazioni.length"><td colspan="7" class="empty">Nessuna organizzazione.</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div v-if="form" class="modal-backdrop" @click.self="form = null">
+            <form class="modal" @submit.prevent="salva">
+                <h3>{{ form.id ? 'Modifica organizzazione' : 'Nuova organizzazione' }}</h3>
+
+                <div class="form-field">
+                    <label>Nome *</label>
+                    <input v-model="form.nome" required autofocus placeholder="Studio Rossi" />
+                </div>
+
+                <div class="form-field">
+                    <label>Identificativo breve</label>
+                    <input v-model="form.slug" placeholder="derivato dal nome" pattern="[A-Za-z0-9_-]+" />
+                    <small class="muted">
+                        Serve nei comandi da terminale (<code>admin:crea --org=…</code>).
+                        Lascialo vuoto e lo deriviamo dal nome.
+                    </small>
+                </div>
+
+                <div class="form-field">
+                    <label>Piano</label>
+                    <input v-model="form.piano" placeholder="base, completo, prova…" />
+                    <small class="muted">Etichetta libera, per ora solo descrittiva.</small>
+                </div>
+
+                <div class="form-field">
+                    <label>Moduli concessi</label>
+                    <label v-for="m in moduliDisponibili" :key="m.chiave" class="modulo-check">
+                        <input type="checkbox" :value="m.chiave" v-model="form.moduli" />
+                        <span>
+                            <strong>{{ m.icona }} {{ m.nome }}</strong>
+                            <small class="muted">{{ m.descrizione }}</small>
+                        </span>
+                    </label>
+                </div>
+
+                <label class="modulo-check">
+                    <input type="checkbox" v-model="form.attiva" />
+                    <span>
+                        <strong>Attiva</strong>
+                        <small class="muted">
+                            Sospendendola nessuno dei suoi utenti riesce più ad accedere,
+                            ma i dati restano intatti e riattivarla è immediato.
+                        </small>
+                    </span>
+                </label>
+
+                <p v-if="errore" class="error">{{ errore }}</p>
+
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-light" @click="form = null">Annulla</button>
+                    <button class="btn" :disabled="salvando">{{ salvando ? 'Salvataggio…' : 'Salva' }}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</template>
+
+<style scoped>
+.modulo-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 6px 0;
+    font-weight: 400;
+    cursor: pointer;
+}
+
+.modulo-check input { margin-top: 3px; width: auto; }
+.modulo-check small { display: block; font-size: 12px; }
+</style>

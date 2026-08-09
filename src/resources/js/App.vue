@@ -70,6 +70,7 @@ async function logout() {
                 <div v-if="piuModuli" class="nav-sezione">👤 Account</div>
                 <router-link :to="{ name: 'impostazioni' }">Impostazioni</router-link>
                 <router-link v-if="isAdmin" :to="{ name: 'utenti' }">Utenti</router-link>
+                <router-link v-if="auth.isSuperadmin" :to="{ name: 'organizzazioni' }">Organizzazioni</router-link>
             </nav>
             <div v-if="auth.user" class="user-box">
                 <CampanellaNotifiche />

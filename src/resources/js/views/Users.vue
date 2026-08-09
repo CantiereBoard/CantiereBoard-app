@@ -10,13 +10,15 @@ const users = ref([]);
 // frontend non deve replicarne le regole.
 const ruoliDisponibili = ref([]);
 const moduliDisponibili = ref([]);
+const organizzazioniDisponibili = ref([]);
+const avviso = ref('');
 const showModal = ref(false);
 const saving = ref(false);
 const errore = ref('');
 const form = ref(blank());
 
 function blank() {
-    return { id: null, name: '', email: '', password: '', role: 'editor', moduli: [] };
+    return { id: null, name: '', email: '', password: '', role: 'editor', moduli: [], organization_id: null };
 }
 
 const ruoloScelto = computed(
@@ -31,6 +33,7 @@ async function load() {
     users.value = elenco.data;
     ruoliDisponibili.value = opzioni.data.ruoli;
     moduliDisponibili.value = opzioni.data.moduli;
+    organizzazioniDisponibili.value = opzioni.data.organizzazioni ?? [];
 }
 onMounted(load);
 
@@ -77,10 +80,21 @@ async function salva() {
             payload.password = form.value.password;
         }
 
+        // L'organizzazione si sceglie solo alla creazione: spostare un utente
+        // fra tenant porterebbe con sé cantieri e condivisioni, e non è
+        // un'operazione da elenco.
+        if (!form.value.id && form.value.organization_id) {
+            payload.organization_id = form.value.organization_id;
+        }
+
         if (form.value.id) {
             await api.put(`/users/${form.value.id}`, payload);
+            avviso.value = '';
         } else {
-            await api.post('/users', payload);
+            const { data } = await api.post('/users', payload);
+            avviso.value = data.invitato
+                ? `Invito inviato a ${data.email}: sceglierà da sé la password.`
+                : '';
         }
         showModal.value = false;
         await load();
@@ -89,6 +103,18 @@ async function salva() {
         errore.value = errs ? Object.values(errs).flat().join(' ') : (e.response?.data?.message || 'Salvataggio non riuscito.');
     } finally {
         saving.value = false;
+    }
+}
+
+async function reinvita(u) {
+    if (!confirm(`Mandare a ${u.email} un link per impostare la password?`)) return;
+
+    try {
+        const { data } = await api.post(`/users/${u.id}/reinvita`);
+        avviso.value = data.messaggio;
+    } catch (e) {
+        const errs = e.response?.data?.errors;
+        alert(errs ? Object.values(errs).flat().join(' ') : 'Invio non riuscito.');
     }
 }
 
@@ -115,15 +141,24 @@ async function elimina(u) {
             <button class="btn" @click="nuovo">+ Nuovo utente</button>
         </div>
 
+        <p v-if="avviso" class="avviso">{{ avviso }}</p>
+
         <div class="card" style="padding:0;">
             <table>
                 <thead>
-                    <tr><th>Nome</th><th>Email</th><th>Ruolo</th><th>Moduli</th><th aria-label="Azioni"></th></tr>
+                    <tr>
+                        <th>Nome</th><th>Email</th>
+                        <th v-if="auth.isSuperadmin">Organizzazione</th>
+                        <th>Ruolo</th><th>Moduli</th><th aria-label="Azioni"></th>
+                    </tr>
                 </thead>
                 <tbody>
                     <tr v-for="u in users" :key="u.id">
                         <td><strong>{{ u.name }}</strong><span v-if="u.id === auth.user?.id" class="muted"> (tu)</span></td>
                         <td data-label="Email">{{ u.email }}</td>
+                        <td v-if="auth.isSuperadmin" data-label="Organizzazione">
+                            {{ u.organizzazione?.nome ?? '—' }}
+                        </td>
                         <td data-label="Ruolo">
                             <span class="badge" :class="u.is_admin ? 'badge-verde' : 'badge-grigio'">
                                 {{ u.role_label }}
@@ -140,12 +175,15 @@ async function elimina(u) {
                                  può agire sulla riga (mai su pari grado o superiori). -->
                             <template v-if="u.gestibile">
                                 <button class="btn btn-light btn-sm" @click="modifica(u)">Modifica</button>
+                                <!-- Non tocca la password attuale: serve a chi non ha mai
+                                     ricevuto l'invito o se l'è fatto scadere. -->
+                                <button class="btn btn-light btn-sm" @click="reinvita(u)">Invia accesso</button>
                                 <button class="btn btn-danger btn-sm" @click="elimina(u)" :disabled="u.id === auth.user?.id">Elimina</button>
                             </template>
                             <span v-else class="muted">—</span>
                         </td>
                     </tr>
-                    <tr v-if="!users.length"><td colspan="5" class="empty">Nessun utente.</td></tr>
+                    <tr v-if="!users.length"><td :colspan="auth.isSuperadmin ? 6 : 5" class="empty">Nessun utente.</td></tr>
                 </tbody>
             </table>
         </div>
@@ -155,9 +193,30 @@ async function elimina(u) {
                 <h3>{{ form.id ? 'Modifica utente' : 'Nuovo utente' }}</h3>
                 <div class="form-field"><label>Nome *</label><input v-model="form.name" required /></div>
                 <div class="form-field"><label>Email *</label><input v-model="form.email" type="email" required /></div>
+                <!-- Organizzazione: solo il superadmin la sceglie, e solo alla
+                     creazione. -->
+                <div v-if="auth.isSuperadmin && !form.id && organizzazioniDisponibili.length" class="form-field">
+                    <label>Organizzazione</label>
+                    <select v-model="form.organization_id">
+                        <option :value="null">{{ auth.organization?.nome }} (la tua)</option>
+                        <option v-for="o in organizzazioniDisponibili" :key="o.id" :value="o.id">
+                            {{ o.nome }}
+                        </option>
+                    </select>
+                </div>
+
                 <div class="form-field">
-                    <label>Password {{ form.id ? '(lascia vuoto per non cambiarla)' : '*' }}</label>
-                    <input v-model="form.password" type="password" :required="!form.id" autocomplete="new-password" />
+                    <label>
+                        Password
+                        <template v-if="form.id">(lascia vuoto per non cambiarla)</template>
+                        <template v-else>(lascia vuoto per invitarlo via email)</template>
+                    </label>
+                    <input v-model="form.password" type="password" autocomplete="new-password" />
+                    <small v-if="!form.id" class="muted">
+                        Lasciandolo vuoto l'utente riceve un link e sceglie da sé la
+                        password: è la strada da preferire, perché nessuno — nemmeno tu —
+                        finisce per conoscerla.
+                    </small>
                 </div>
                 <div class="form-field">
                     <label>Ruolo</label>
@@ -209,5 +268,14 @@ async function elimina(u) {
 .modulo-check small {
     display: block;
     font-size: 12px;
+}
+
+.avviso {
+    padding: 10px 14px;
+    margin: 0 0 14px;
+    background: #e3f6ea;
+    border-left: 3px solid var(--verde);
+    border-radius: 0 6px 6px 0;
+    font-size: 13.5px;
 }
 </style>

@@ -387,3 +387,50 @@ più.
 della pagina dedicata con un flag `incorporato` che ne nasconde l'intestazione.
 Se ne fosse stata scritta una seconda versione, le due sarebbero divergite alla
 prima modifica.
+
+---
+
+## D20 — Nessuno sceglie la password di un altro
+
+**2026-08-09 · accettata**
+
+Creando un utente la password può essere lasciata vuota: l'account nasce con una
+password casuale che nessuno conosce e la persona riceve un invito per
+sceglierne una propria. È la strada suggerita dall'interfaccia.
+
+**Perché.** Una password decisa da un amministratore è una password che almeno
+due persone conoscono, e che quasi sempre viene comunicata su un canale peggiore
+dell'email (un messaggio, una telefonata, un foglietto). L'invito sposta la
+scelta su chi la userà.
+
+**Perché un solo meccanismo con il recupero.** Invito e recupero sono la stessa
+cosa — un token a tempo che autorizza a scrivere una password — quindi
+condividono rotta di conferma e Mailable. Cambiano solo le parole, perché per
+chi le riceve sono due situazioni diverse. Duplicare la logica del token per
+distinguerle avrebbe significato due posti dove sbagliare la scadenza.
+
+**Impostare la password chiude le sessioni aperte.** Token API e
+`remember_token` vengono invalidati: reimpostare la password è ciò che si fa
+quando si teme che qualcun altro sia dentro, e lasciarlo lì svuoterebbe il gesto.
+
+**Nessuna enumerazione degli indirizzi:** la richiesta di recupero risponde
+sempre allo stesso modo, che l'email esista o no.
+
+---
+
+## D21 — La registrazione self-service non è una decisione tecnica
+
+**2026-08-09 · rimandata**
+
+Il pannello Organizzazioni permette al superadmin di creare tenant, concedere
+moduli e sospendere. **Non** esiste una registrazione aperta al pubblico.
+
+**Perché non è stata fatta.** Aprire le registrazioni richiede prima di
+decidere cosa ottiene un tenant appena registrato: quali moduli, per quanto
+tempo, con quali limiti, e cosa succede alla scadenza. Sono decisioni
+commerciali, e finché non sono prese il codice non può implementarle — potrebbe
+solo inventarle.
+
+L'impianto per riceverle c'è già: `organizations.piano` è il gancio, e
+`module_organization` sa già scadere (`scade_il`). Manca la politica, non il
+meccanismo.

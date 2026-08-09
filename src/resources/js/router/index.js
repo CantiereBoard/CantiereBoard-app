@@ -2,6 +2,9 @@ import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 
 import Login from '../views/Login.vue';
+import PasswordDimenticata from '../views/PasswordDimenticata.vue';
+import ImpostaPassword from '../views/ImpostaPassword.vue';
+import Organizzazioni from '../views/Organizzazioni.vue';
 import Moduli from '../views/Moduli.vue';
 import Impostazioni from '../views/Impostazioni.vue';
 import Dashboard from '../views/Dashboard.vue';
@@ -19,11 +22,15 @@ import PubCantiere from '../views/PubCantiere.vue';
 // Le rotte senza module appartengono alla base e sono sempre raggiungibili.
 const routes = [
     { path: '/login', name: 'login', component: Login, meta: { public: true } },
+    // Recupero password: pubbliche perché ci arriva chi non riesce ad accedere.
+    { path: '/password-dimenticata', name: 'password-dimenticata', component: PasswordDimenticata, meta: { public: true } },
+    { path: '/imposta-password', name: 'imposta-password', component: ImpostaPassword, meta: { public: true } },
     { path: '/pub/:token', name: 'pub-cantiere', component: PubCantiere, meta: { public: true } },
 
     { path: '/moduli', name: 'moduli', component: Moduli },
     { path: '/impostazioni', name: 'impostazioni', component: Impostazioni },
     { path: '/utenti', name: 'utenti', component: Users, meta: { admin: true } },
+    { path: '/organizzazioni', name: 'organizzazioni', component: Organizzazioni, meta: { superadmin: true } },
 
     // Anagrafiche condivise: appartengono alla base, non a un modulo.
     // Lo stesso cantiere serve al modulo sicurezza per i documenti e al modulo
@@ -87,6 +94,11 @@ router.beforeEach(async (to) => {
 
     // Rotte riservate agli amministratori
     if (to.meta.admin && !auth.isAdmin) {
+        return rottaIniziale(auth);
+    }
+
+    // Rotte che amministrano l'installazione, non un tenant.
+    if (to.meta.superadmin && !auth.isSuperadmin) {
         return rottaIniziale(auth);
     }
 

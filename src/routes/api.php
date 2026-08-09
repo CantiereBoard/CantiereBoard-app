@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ArtigianoController;
 use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\CantiereController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
@@ -10,6 +11,7 @@ use App\Http\Controllers\GanttController;
 use App\Http\Controllers\ImpresaController;
 use App\Http\Controllers\LavorazioneController;
 use App\Http\Controllers\NotificheController;
+use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\ProfiloController;
 use App\Http\Controllers\PromemoriaController;
 use App\Http\Controllers\PubCantiereController;
@@ -23,6 +25,12 @@ Route::get('/pub/cantieri/{token}/documenti/{document}', [PubCantiereController:
 
 // --- Autenticazione ---
 Route::post('/login', [AuthController::class, 'login']);
+
+// Recupero password e primo accesso su invito: pubbliche per forza di cose,
+// perché chi le usa non riesce ad autenticarsi. La protezione è il token a
+// tempo salvato in password_reset_tokens.
+Route::post('/password/richiedi', [PasswordController::class, 'richiedi']);
+Route::post('/password/imposta', [PasswordController::class, 'imposta']);
 
 // Il middleware 'scrittura' vale per tutto il gruppo autenticato: nega in
 // blocco POST/PUT/DELETE agli utenti di sola lettura, così un permesso
@@ -57,7 +65,17 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
         Route::get('users/opzioni', [UserController::class, 'opzioni']);
         Route::post('users', [UserController::class, 'store']);
         Route::put('users/{user}', [UserController::class, 'update']);
+        Route::post('users/{user}/reinvita', [UserController::class, 'reinvita']);
         Route::delete('users/{user}', [UserController::class, 'destroy']);
+    });
+
+    // Organizzazioni: il provisioning del SaaS, riservato al superadmin perché
+    // è l'unico ruolo che amministra l'installazione e non un tenant.
+    Route::middleware('ruolo:superadmin')->group(function () {
+        Route::get('organizzazioni', [OrganizationController::class, 'index']);
+        Route::post('organizzazioni', [OrganizationController::class, 'store']);
+        Route::put('organizzazioni/{organization}', [OrganizationController::class, 'update']);
+        Route::delete('organizzazioni/{organization}', [OrganizationController::class, 'destroy']);
     });
 
     // --- Anagrafiche condivise fra i moduli -------------------------------
