@@ -6,10 +6,9 @@ import { formatData as fmtData } from '../lib/format';
 import StatoDot from '../components/StatoDot.vue';
 import ShareModal from '../components/ShareModal.vue';
 import { useAuthStore } from '../stores/auth';
-import { useRouter } from 'vue-router';
+import PianificazioneCantiere from './PianificazioneCantiere.vue';
 
 const auth = useAuthStore();
-const router = useRouter();
 const condividi = ref(false);
 const generandoToken = ref(false);
 const mostraQr = ref(false);
@@ -51,7 +50,29 @@ async function copiaLink(token) {
 const props = defineProps({ id: { type: [String, Number], required: true } });
 
 const checklist = ref(null);
+// Il cantiere in sé, indipendente dai moduli: regge intestazione e anagrafica
+// anche per chi non ha la sicurezza.
+const cantiere = ref(null);
 const loading = ref(true);
+
+/**
+ * Le linguette disponibili dipendono dai moduli attivi.
+ *
+ * L'anagrafica c'è sempre: è il cantiere in quanto tale, e senza di lei chi ha
+ * solo la pianificazione non avrebbe da nessuna parte dove associare le imprese
+ * a cui assegnare le lavorazioni.
+ */
+const schede = computed(() => [
+    { chiave: 'anagrafica', etichetta: '📁 Anagrafica', attiva: true },
+    { chiave: 'sicurezza', etichetta: '🦺 Sicurezza', attiva: auth.hasModule('sicurezza') },
+    { chiave: 'pianificazione', etichetta: '📅 Pianificazione', attiva: auth.hasModule('gantt') },
+].filter((s) => s.attiva));
+
+const scheda = ref('anagrafica');
+
+/** Imprese e artigiani associati, dall'anagrafica e non dalla checklist. */
+const impreseAssociate = computed(() => cantiere.value?.imprese ?? []);
+const artigianiAssociate = computed(() => cantiere.value?.artigiani ?? []);
 
 // Anagrafiche disponibili per l'associazione
 const impreseDisponibili = ref([]);
@@ -69,26 +90,28 @@ const allegato = ref(null); // { documentable_type, documentable_id, label }
 const allegatoForm = ref({ titolo: '', file: null, data_scadenza: '', note: '' });
 const salvandoAllegato = ref(false);
 
-async function loadChecklist() {
-    checklist.value = (await api.get(`/cantieri/${props.id}/checklist`)).data;
-    loading.value = false;
+/**
+ * Il cantiere in quanto anagrafica condivisa: nome, stato, imprese e artigiani
+ * associati. Non dipende da nessun modulo, ed è ciò che tiene in piedi la
+ * pagina anche per chi ha solo la pianificazione.
+ */
+async function loadCantiere() {
+    cantiere.value = (await api.get(`/cantieri/${props.id}`)).data;
 }
 
 /**
- * Questa pagina è la scheda del cantiere, che è un'anagrafica condivisa, ma
- * tutto il suo contenuto viene dalla checklist documentale: senza il modulo
- * sicurezza resterebbe vuota.
- *
- * Finché non sarà divisa in schede per modulo (vedi docs/architettura.md),
- * chi ha solo la pianificazione viene mandato direttamente lì, che è l'unica
- * vista del cantiere che può effettivamente usare.
+ * La checklist documentale è del modulo sicurezza: chi non ce l'ha non la
+ * chiede nemmeno, altrimenti si prenderebbe un 403 a ogni apertura.
  */
-function rottaAlternativa() {
-    if (auth.hasModule('sicurezza')) return null;
+async function loadChecklist() {
+    if (!auth.hasModule('sicurezza')) return;
 
-    return auth.hasModule('gantt')
-        ? { name: 'pianificazione-cantiere', params: { id: props.id } }
-        : { name: 'cantieri' };
+    checklist.value = (await api.get(`/cantieri/${props.id}/checklist`)).data;
+}
+
+/** Ricarica ciò che cambia quando si associa o si toglie un'anagrafica. */
+async function ricarica() {
+    await Promise.all([loadCantiere(), loadChecklist()]);
 }
 
 async function loadAnagrafiche() {
@@ -97,40 +120,40 @@ async function loadAnagrafiche() {
 }
 
 onMounted(async () => {
-    const altrove = rottaAlternativa();
+    await Promise.all([loadCantiere(), loadChecklist(), loadAnagrafiche(), loadVerbali()]);
+    loading.value = false;
 
-    if (altrove) {
-        router.replace(altrove);
-        return;
-    }
-
-    await Promise.all([loadChecklist(), loadAnagrafiche(), loadVerbali()]);
+    // Chi apre un cantiere di solito va a vedere i documenti: si atterra lì
+    // se il modulo c'è, altrimenti sulla prima linguetta disponibile.
+    scheda.value = auth.hasModule('sicurezza')
+        ? 'sicurezza'
+        : (schede.value[0]?.chiave ?? 'anagrafica');
 });
 
 async function associaImpresa() {
     if (!nuovaImpresa.value.impresa_id) return;
     await api.post(`/cantieri/${props.id}/imprese`, nuovaImpresa.value);
     nuovaImpresa.value = { impresa_id: '', ruolo: 'esecutrice', descrizione: '' };
-    await loadChecklist();
+    await ricarica();
 }
 
 async function rimuoviImpresa(impresaId) {
     if (!confirm('Rimuovere l\'impresa da questo cantiere? I documenti collegati verranno eliminati.')) return;
     await api.delete(`/cantieri/${props.id}/imprese/${impresaId}`);
-    await loadChecklist();
+    await ricarica();
 }
 
 async function associaArtigiano() {
     if (!nuovoArtigiano.value.artigiano_id) return;
     await api.post(`/cantieri/${props.id}/artigiani`, nuovoArtigiano.value);
     nuovoArtigiano.value = { artigiano_id: '', descrizione: '' };
-    await loadChecklist();
+    await ricarica();
 }
 
 async function rimuoviArtigiano(artigianoId) {
     if (!confirm('Rimuovere l\'artigiano da questo cantiere? I documenti collegati verranno eliminati.')) return;
     await api.delete(`/cantieri/${props.id}/artigiani/${artigianoId}`);
-    await loadChecklist();
+    await ricarica();
 }
 
 // Sottotitolo (descrizione breve) di impresa/artigiano nel cantiere — modifica inline
@@ -300,6 +323,8 @@ const impreseDelCantiere = computed(() => (checklist.value?.sezioni || []).filte
 const artigianiDelCantiere = computed(() => (checklist.value?.sezioni || []).filter((s) => s.tipo === 'artigiano').map((s) => s.entita));
 
 async function loadVerbali() {
+    if (!auth.hasModule('sicurezza')) return;
+
     verbali.value = (await api.get(`/cantieri/${props.id}/verbali`)).data;
 }
 
@@ -388,65 +413,68 @@ async function eliminaVerbale(v) {
 
 <template>
     <div v-if="loading" class="empty">Caricamento…</div>
-    <div v-else-if="checklist">
+    <div v-else-if="cantiere">
         <router-link :to="{ name: 'cantieri' }" class="muted">← Tutti i cantieri</router-link>
         <div class="toolbar" style="margin-top:8px;">
             <div>
-                <h1>{{ checklist.cantiere.nome }}</h1>
+                <h1>{{ cantiere.nome }}</h1>
                 <p class="subtitle" style="margin:0;">
-                    Stato cantiere: <span class="pill">{{ checklist.cantiere.stato }}</span>
+                    Stato cantiere: <span class="pill">{{ cantiere.stato }}</span>
                 </p>
             </div>
             <div style="display:flex; align-items:center; gap:10px;">
-                <span v-if="checklist.riepilogo.in_regola" class="badge badge-verde">Documentazione in regola</span>
-                <span v-else class="badge badge-rosso">
-                    {{ checklist.riepilogo.mancanti_obbligatori }} mancanti · {{ checklist.riepilogo.scaduti }} scaduti
-                </span>
-                <!-- Il cantiere è condiviso fra i moduli: da qui si passa al
-                     lato pianificazione dello stesso cantiere. -->
-                <router-link
-                    v-if="auth.hasModule('gantt')"
-                    :to="{ name: 'pianificazione-cantiere', params: { id } }"
-                    class="btn btn-light btn-sm"
-                >📅 Pianificazione</router-link>
+                <template v-if="checklist">
+                    <span v-if="checklist.riepilogo.in_regola" class="badge badge-verde">Documentazione in regola</span>
+                    <span v-else class="badge badge-rosso">
+                        {{ checklist.riepilogo.mancanti_obbligatori }} mancanti · {{ checklist.riepilogo.scaduti }} scaduti
+                    </span>
+                </template>
                 <button class="btn btn-light btn-sm" @click="apriModificaCantiere">Modifica cantiere</button>
                 <button class="btn btn-light btn-sm" @click="condividi = true">Condividi cantiere</button>
             </div>
         </div>
 
-        <!-- Gestione link pubblico -->
-        <div class="card" style="margin-bottom:20px;">
-            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
-                <div>
-                    <strong style="font-size:.95rem;">Link pubblico</strong>
-                    <p class="muted" style="margin:2px 0 0;">Chiunque abbia il link può visualizzare il cantiere e scaricare i documenti.</p>
-                </div>
-                <div v-if="!checklist.cantiere.token_pubblico">
-                    <button class="btn btn-light btn-sm" @click="generaToken" :disabled="generandoToken">
-                        {{ generandoToken ? 'Generazione…' : 'Genera link pubblico' }}
-                    </button>
-                </div>
-                <div v-else style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                    <a :href="urlPubblico(checklist.cantiere.token_pubblico)" target="_blank"
-                       class="muted" style="font-size:.82rem; word-break:break-all;">
-                        {{ urlPubblico(checklist.cantiere.token_pubblico) }}
-                    </a>
-                    <button class="btn btn-light btn-sm" @click="copiaLink(checklist.cantiere.token_pubblico)">Copia</button>
-                    <button class="btn btn-light btn-sm" @click="mostraQr = !mostraQr">{{ mostraQr ? 'Nascondi QR' : 'QR code' }}</button>
-                    <button class="btn btn-light btn-sm" @click="generaToken" :disabled="generandoToken">Rigenera</button>
-                    <button class="btn btn-danger btn-sm" @click="revocaToken">Revoca</button>
-                </div>
-            </div>
-
-            <!-- QR code del link pubblico -->
-            <div v-if="checklist.cantiere.token_pubblico && mostraQr"
-                 style="margin-top:16px; padding-top:16px; border-top:1px solid var(--border); display:flex; flex-direction:column; align-items:center; gap:10px;">
-                <div ref="qrWrap" style="background:#fff; padding:12px; border:1px solid var(--border); border-radius:10px;">
-                    <QrcodeVue :value="urlPubblico(checklist.cantiere.token_pubblico)" :size="180" level="M" />
-                </div>
-                <button class="btn btn-light btn-sm" @click="scaricaQr">Scarica QR (PNG)</button>
-            </div>
+        <!-- Linguette: lo stesso cantiere visto dai moduli attivi.
+             Con un modulo solo la barra sarebbe una scelta fittizia, quindi
+             compare da due in su. -->
+        <div v-if="schede.length > 1" class="linguette">
+            <button
+                v-for="s in schede"
+                :key="s.chiave"
+                class="linguetta"
+                :class="{ attiva: scheda === s.chiave }"
+                @click="scheda = s.chiave"
+            >{{ s.etichetta }}</button>
         </div>
+
+        <!-- ===================== ANAGRAFICA ===================== -->
+        <div v-show="scheda === 'anagrafica'">
+            <div class="card">
+                <h3 style="margin-top:0;">Imprese e artigiani del cantiere</h3>
+
+                <p v-if="!impreseAssociate.length && !artigianiAssociate.length" class="muted">
+                    Nessuna impresa o artigiano associato. Aggiungili qui sotto: serviranno
+                    per i documenti nella scheda Sicurezza e per assegnare le lavorazioni
+                    nella scheda Pianificazione.
+                </p>
+
+                <ul v-else class="associati">
+                    <li v-for="i in impreseAssociate" :key="`impresa-${i.id}`">
+                        <span class="punto" :style="{ background: i.colore }"></span>
+                        <span class="associato-nome">{{ i.ragione_sociale }}</span>
+                        <span v-if="i.pivot?.ruolo" class="pill">{{ i.pivot.ruolo }}</span>
+                        <span v-if="i.pivot?.descrizione" class="muted">{{ i.pivot.descrizione }}</span>
+                        <button class="btn btn-danger btn-sm" @click="rimuoviImpresa(i.id)">Rimuovi</button>
+                    </li>
+                    <li v-for="a in artigianiAssociate" :key="`artigiano-${a.id}`">
+                        <span class="punto" :style="{ background: a.colore }"></span>
+                        <span class="associato-nome">{{ a.nominativo }}</span>
+                        <span class="pill">artigiano</span>
+                        <span v-if="a.pivot?.descrizione" class="muted">{{ a.pivot.descrizione }}</span>
+                        <button class="btn btn-danger btn-sm" @click="rimuoviArtigiano(a.id)">Rimuovi</button>
+                    </li>
+                </ul>
+            </div>
 
         <!-- Associazione anagrafiche -->
         <div class="card">
@@ -489,6 +517,47 @@ async function eliminaVerbale(v) {
                 </div>
             </div>
             <p class="muted">Le anagrafiche si gestiscono nelle sezioni Imprese e Artigiani.</p>
+        </div>
+        </div>
+
+
+        <!-- ====================== SICUREZZA ====================== -->
+        <!-- v-if e non v-show: il contenuto dereferenzia `checklist`, e v-show
+             renderizzerebbe comunque il DOM anche per chi non ha il modulo. -->
+        <div v-if="checklist && scheda === 'sicurezza'">
+
+        <!-- Gestione link pubblico -->
+        <div class="card" style="margin-bottom:20px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+                <div>
+                    <strong style="font-size:.95rem;">Link pubblico</strong>
+                    <p class="muted" style="margin:2px 0 0;">Chiunque abbia il link può visualizzare il cantiere e scaricare i documenti.</p>
+                </div>
+                <div v-if="!checklist.cantiere.token_pubblico">
+                    <button class="btn btn-light btn-sm" @click="generaToken" :disabled="generandoToken">
+                        {{ generandoToken ? 'Generazione…' : 'Genera link pubblico' }}
+                    </button>
+                </div>
+                <div v-else style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <a :href="urlPubblico(checklist.cantiere.token_pubblico)" target="_blank"
+                       class="muted" style="font-size:.82rem; word-break:break-all;">
+                        {{ urlPubblico(checklist.cantiere.token_pubblico) }}
+                    </a>
+                    <button class="btn btn-light btn-sm" @click="copiaLink(checklist.cantiere.token_pubblico)">Copia</button>
+                    <button class="btn btn-light btn-sm" @click="mostraQr = !mostraQr">{{ mostraQr ? 'Nascondi QR' : 'QR code' }}</button>
+                    <button class="btn btn-light btn-sm" @click="generaToken" :disabled="generandoToken">Rigenera</button>
+                    <button class="btn btn-danger btn-sm" @click="revocaToken">Revoca</button>
+                </div>
+            </div>
+
+            <!-- QR code del link pubblico -->
+            <div v-if="checklist.cantiere.token_pubblico && mostraQr"
+                 style="margin-top:16px; padding-top:16px; border-top:1px solid var(--border); display:flex; flex-direction:column; align-items:center; gap:10px;">
+                <div ref="qrWrap" style="background:#fff; padding:12px; border:1px solid var(--border); border-radius:10px;">
+                    <QrcodeVue :value="urlPubblico(checklist.cantiere.token_pubblico)" :size="180" level="M" />
+                </div>
+                <button class="btn btn-light btn-sm" @click="scaricaQr">Scarica QR (PNG)</button>
+            </div>
         </div>
 
         <!-- Verbali -->
@@ -630,6 +699,16 @@ async function eliminaVerbale(v) {
                 </table>
                 <div v-else class="muted" style="font-size:.85rem; padding:4px 2px;">Nessun allegato libero.</div>
             </div>
+        </div>
+
+        </div>
+
+        <!-- ==================== PIANIFICAZIONE ==================== -->
+        <!-- Lo stesso cantiere visto dal modulo pianificazione. Il componente
+             è quello della pagina dedicata, incorporato senza la sua
+             intestazione. -->
+        <div v-if="scheda === 'pianificazione'">
+            <PianificazioneCantiere :id="id" incorporato />
         </div>
 
         <!-- Modale upload -->
@@ -806,6 +885,64 @@ async function eliminaVerbale(v) {
         </div>
 
         <ShareModal v-if="condividi" resource="cantieri" :id="id" with-capabilities
-                    :title="checklist.cantiere.nome" @close="condividi = false" />
+                    :title="cantiere.nome" @close="condividi = false" />
     </div>
 </template>
+
+<style scoped>
+/* Linguette: lo stesso cantiere visto dai moduli attivi. */
+.linguette {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin: 16px 0 14px;
+    border-bottom: 1px solid var(--border);
+}
+
+.linguetta {
+    padding: 9px 16px;
+    border: 1px solid var(--border);
+    border-bottom: 0;
+    border-radius: 8px 8px 0 0;
+    background: #eef1f5;
+    color: #5d6873;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    /* Scende di un pixel per coprire il bordo del contenitore: è ciò che dà
+       l'effetto della linguetta agganciata al contenuto. */
+    margin-bottom: -1px;
+}
+
+.linguetta.attiva {
+    background: #fff;
+    color: var(--primary);
+    border-bottom: 1px solid #fff;
+}
+
+/* Elenco delle imprese e degli artigiani associati al cantiere. */
+.associati { list-style: none; margin: 0; padding: 0; }
+
+.associati li {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex-wrap: wrap;
+    padding: 9px 0;
+    border-top: 1px solid #f1f4f7;
+}
+
+.associati li:first-child { border-top: 0; }
+
+.associato-nome { font-weight: 600; }
+
+/* Il colore con cui il modulo pianificazione dipinge le loro lavorazioni. */
+.punto {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+}
+
+.associati li .btn { margin-left: auto; }
+</style>

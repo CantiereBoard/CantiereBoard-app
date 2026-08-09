@@ -62,7 +62,10 @@ documenti sono già agganciati a cantieri, imprese e artigiani.
 | Frontend: campanella delle notifiche e impostazioni ntfy | ✅ fatto |
 | Vista calendario (FullCalendar nell'originale) | ✅ fatto, scritta a mano |
 | Trascinamento e ridimensionamento delle barre | ✅ fatto |
-| `CantiereDetail.vue` diviso in schede per modulo | ⬜ da fare |
+| Scheda cantiere divisa in linguette per modulo | ✅ fatto |
+
+**Il port è completo.** Restano rifiniture, non pezzi mancanti: vedi i debiti
+noti in [architettura.md](architettura.md).
 
 > Il modulo è utilizzabile da interfaccia. Il **frontend è compilato e
 > verificato** (`vite build`, 112 moduli); il **backend non è mai stato

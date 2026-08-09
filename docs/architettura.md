@@ -67,6 +67,27 @@ con una relazione polimorfa sugli alias già registrati in
 [`AppServiceProvider`](../src/app/Providers/AppServiceProvider.php). Il modulo
 dipende dall'anagrafica, mai il contrario.
 
+### La scheda del cantiere
+
+[`CantiereDetail.vue`](../src/resources/js/views/CantiereDetail.vue) è il punto
+in cui la separazione si vede: una sola pagina con una linguetta per livello.
+
+| Linguetta | Contenuto | Quando c'è |
+|-----------|-----------|------------|
+| 📁 **Anagrafica** | Imprese e artigiani associati, con il colore che il Gantt userà per le loro lavorazioni | sempre |
+| 🦺 **Sicurezza** | Checklist documentale, link pubblico, verbali | con il modulo `sicurezza` |
+| 📅 **Pianificazione** | Diagrammi, lavorazioni, calendario | con il modulo `gantt` |
+
+L'intestazione — nome, stato, condivisione, modifica — sta **sopra** le
+linguette e si regge su `GET /cantieri/{id}`, che è una rotta della base. È
+questo a permettere alla pagina di funzionare anche per chi ha un modulo solo:
+la checklist viene chiesta unicamente se il modulo sicurezza è attivo, e la
+linguetta corrispondente non compare nemmeno.
+
+La linguetta Pianificazione incorpora il componente della pagina dedicata
+(`incorporato`), che nasconde la propria intestazione e riusa tutto il resto:
+non esistono due implementazioni della stessa cosa.
+
 ### La regola per decidere dove va una cosa nuova
 
 > Se spegnendo il modulo l'entità dovesse continuare a esistere per gli altri
@@ -135,5 +156,5 @@ amministratore?".
 
 | Cosa | Perché | Dove si risolve |
 |------|--------|-----------------|
-| `CantiereDetail.vue` carica `/cantieri/{id}/checklist`, che è una rotta del modulo sicurezza, pur essendo la pagina di un'entità condivisa | La pagina è nata quando esisteva un modulo solo | Va divisa in schede (Anagrafica / Sicurezza / Pianificazione). **Tampone attuale:** chi non ha il modulo sicurezza viene rimandato alla pianificazione dello stesso cantiere, che è l'unica vista che può usare |
 | Il trascinamento non ha un "annulla" | Uno spostamento sbagliato si corregge ritrascinando o dal pannello | Servirebbe una pila di annullamenti, che oggi non esiste da nessuna parte nell'applicazione |
+| La linguetta scelta non finisce nell'indirizzo | Ricaricando la pagina si torna alla linguetta predefinita | Basterebbe un parametro di query, da aggiungere se diventa fastidioso |

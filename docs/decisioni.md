@@ -358,3 +358,32 @@ a memorizzare `confermata`, la vista la presenta rovesciata.
 
 **Le righe esistenti non vengono toccate:** il loro stato è un'informazione
 inserita da qualcuno, non un valore predefinito da correggere.
+
+---
+
+## D19 — La scheda del cantiere ha una linguetta per livello
+
+**2026-08-09 · accettata**
+
+Una sola pagina con tre linguette — Anagrafica, Sicurezza, Pianificazione — al
+posto di due pagine separate collegate da un pulsante.
+
+**Perché.** È la conseguenza diretta di [D2](#d2--le-anagrafiche-condivise-stanno-nella-base-non-nel-modulo-sicurezza):
+se il cantiere è un solo oggetto guardato da lati diversi, deve essere anche una
+sola pagina. Due pagine costringono a ricordare da quale si è arrivati e
+riportano dentro l'interfaccia una separazione che nei dati non esiste.
+
+**Cosa ha richiesto.** L'intestazione non poteva più reggersi sulla checklist,
+che è del modulo sicurezza: ora si regge su `GET /cantieri/{id}`, rotta della
+base. Da qui discende che la pagina funziona anche per chi ha un modulo solo —
+la checklist viene chiesta unicamente se il modulo c'è, e la linguetta
+corrispondente non compare.
+
+Prima di questo, chi aveva solo la pianificazione veniva **rimandato altrove**:
+un tampone che serviva a non mostrargli una pagina vuota, e che ora non serve
+più.
+
+**Nessuna duplicazione.** La linguetta Pianificazione incorpora il componente
+della pagina dedicata con un flag `incorporato` che ne nasconde l'intestazione.
+Se ne fosse stata scritta una seconda versione, le due sarebbero divergite alla
+prima modifica.
