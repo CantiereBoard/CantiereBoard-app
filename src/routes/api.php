@@ -169,6 +169,8 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
         // Colloca nel tempo un diagramma a giorni relativi: traslazione, non
         // riscrittura del piano.
         Route::post('gantt/{gantt}/fissa-inizio', [GanttController::class, 'fissaInizio']);
+        // …e il percorso inverso: torna a contare i giorni dal primo.
+        Route::post('gantt/{gantt}/rendi-relativo', [GanttController::class, 'rendiRelativo']);
 
         // Pubblicazione: genera o revoca il token del feed .ics
         Route::post('gantt/{gantt}/pubblica', [GanttController::class, 'pubblica']);
@@ -180,6 +182,10 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
         Route::put('lavorazioni/{lavorazione}', [LavorazioneController::class, 'update']);
         Route::delete('lavorazioni/{lavorazione}', [LavorazioneController::class, 'destroy']);
         Route::put('lavorazioni/{lavorazione}/dipendenze', [LavorazioneController::class, 'dipendenze']);
+
+        // Riordino: arriva la sequenza di visualizzazione completa, non i
+        // singoli spostamenti.
+        Route::put('gantt/{gantt}/ordine', [LavorazioneController::class, 'riordina']);
 
         // Promemoria: al massimo uno per lavorazione, quindi salvare è sempre
         // un upsert e non serve una rotta di creazione distinta.

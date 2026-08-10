@@ -1,10 +1,11 @@
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import DiagrammaGantt from '../components/DiagrammaGantt.vue';
 import CalendarioLavorazioni from '../components/CalendarioLavorazioni.vue';
 import LavorazioneDialog from '../components/LavorazioneDialog.vue';
+import { costruisciSvg, scaricaPng, scaricaSvg } from '../lib/ganttImmagine';
 
 const props = defineProps({
     id: { type: [String, Number], required: true },
@@ -30,14 +31,19 @@ const vista = ref('diagramma');
 const eventi = ref([]);
 const caricamentoCalendario = ref(false);
 
-// Larghezza di un giorno: tre livelli, sufficienti a passare da una settimana
-// a un anno senza perdere la leggibilità.
+// Larghezza di un giorno in pixel. Le etichette dicono quanto tempo entra
+// grosso modo in una schermata, non il livello di dettaglio: è così che uno
+// pensa quando cerca la vista giusta ("fammi vedere l'anno").
 const ZOOM = [
+    { etichetta: 'Anno', px: 3 },
+    { etichetta: '3 mesi', px: 5 },
     { etichetta: 'Mese', px: 8 },
     { etichetta: 'Settimana', px: 16 },
     { etichetta: 'Giorno', px: 30 },
 ];
-const zoom = ref(1);
+// Si parte da "Settimana": abbastanza fitto da leggere i nomi delle barre,
+// abbastanza largo da vedere un mese intero.
+const zoom = ref(3);
 
 const dialogo = ref(null);       // { lavorazione, padreIniziale }
 const rinomina = ref(null);      // diagramma in corso di rinomina
@@ -107,7 +113,21 @@ async function caricaTutto() {
         caricamento.value = false;
     }
 }
-onMounted(caricaTutto);
+/**
+ * Il diagramma vuole tutta la larghezza disponibile.
+ *
+ * `.content` è limitato a 1200px, che va bene per un modulo o una tabella ma
+ * strozza un Gantt proprio dove serve spazio. La classe sul body allarga il
+ * contenitore finché questa pagina è montata — vale anche quando la
+ * pianificazione è una linguetta della scheda cantiere, perché lì è montata
+ * solo con la linguetta aperta.
+ */
+onMounted(() => {
+    document.body.classList.add('pagina-larga');
+    caricaTutto();
+});
+
+onBeforeUnmount(() => document.body.classList.remove('pagina-larga'));
 
 async function caricaLavorazioni() {
     if (!attivoId.value) {
@@ -238,6 +258,80 @@ async function spostaDaDiagramma({ lavorazione, giorniInizio, giorniFine }) {
     await caricaLavorazioni();
 }
 
+/**
+ * Salva il nuovo ordine deciso trascinando.
+ *
+ * Arriva la sequenza completa già corretta dal diagramma, che è l'unico a
+ * sapere cosa si stava trascinando; qui si scrive e si ricarica.
+ */
+async function riordina(ordine) {
+    avviso.value = '';
+
+    try {
+        await api.put(`/gantt/${attivoId.value}/ordine`, { ordine });
+    } catch (e) {
+        avviso.value = e.response?.data?.message || 'Riordino non riuscito.';
+    }
+
+    await caricaLavorazioni();
+}
+
+/**
+ * Toglie le date e torna a un cronoprogramma a giorni.
+ *
+ * Le lavorazioni non si spostano: cambia il punto da cui si contano. Si perde
+ * però il feed pubblicato, perché un diagramma senza date vere non può
+ * alimentare un calendario — e chi l'aveva sottoscritto va avvisato a voce.
+ */
+async function rendiRelativo() {
+    const avvertimento = attivo.value.pubblico
+        ? 'Il calendario pubblico verrà revocato e il suo indirizzo azzerato: chi lo aveva sottoscritto smetterà di ricevere aggiornamenti. Procedere?'
+        : 'Il diagramma tornerà a contare i giorni dal primo, senza date di calendario. Le lavorazioni non si spostano. Procedere?';
+
+    if (!confirm(avvertimento)) return;
+
+    const { data } = await api.post(`/gantt/${attivo.value.id}/rendi-relativo`);
+
+    Object.assign(attivo.value, data.gantt, { token_pubblico: null });
+    avviso.value = data.feed_revocato
+        ? 'Diagramma riportato a giorni relativi. Il calendario pubblico è stato revocato.'
+        : 'Diagramma riportato a giorni relativi.';
+
+    await caricaLavorazioni();
+}
+
+/**
+ * Esporta il diagramma come immagine.
+ *
+ * Non è una fotografia della pagina ma un secondo disegno in SVG fatto dagli
+ * stessi dati: vettoriale, stampabile e indipendente da cosa si sta vedendo
+ * a schermo in quel momento. Il PNG è lo stesso SVG rasterizzato.
+ */
+async function esporta(formato) {
+    const svg = costruisciSvg({
+        righe: righe.value,
+        pixelPerGiorno: ZOOM[zoom.value].px,
+        scala: attivo.value?.scala,
+        dataZero: attivo.value?.data_zero,
+        titolo: `${cantiere.value.nome} — ${attivo.value.nome}`,
+    });
+
+    if (!svg) {
+        avviso.value = 'Non c\'è ancora niente da esportare: nessuna lavorazione è collocata nel tempo.';
+        return;
+    }
+
+    const nome = `gantt-${cantiere.value.nome}-${attivo.value.nome}`
+        .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+    try {
+        if (formato === 'svg') scaricaSvg(svg, nome);
+        else await scaricaPng(svg, nome);
+    } catch (e) {
+        avviso.value = e.message;
+    }
+}
+
 function apriNuova(padreIniziale = null) {
     dialogo.value = { lavorazione: null, padreIniziale };
 }
@@ -365,6 +459,15 @@ async function apriDalCalendario(evento) {
                     </template>
                 </div>
 
+                <div class="gruppo">
+                    <button v-if="vista === 'diagramma'" class="btn btn-light btn-sm"
+                            title="Immagine pronta da stampare o da allegare"
+                            @click="esporta('png')">🖼 PNG</button>
+                    <button v-if="vista === 'diagramma'" class="btn btn-light btn-sm"
+                            title="Vettoriale: si ingrandisce senza sgranare"
+                            @click="esporta('svg')">SVG</button>
+                </div>
+
                 <div class="gruppo" v-if="auth.canWrite">
                     <button class="btn btn-sm" @click="apriNuova()">+ Lavorazione</button>
                     <button class="btn btn-light btn-sm" @click="rinomina = attivo; nuovoNome = attivo.nome">
@@ -387,12 +490,14 @@ async function apriDalCalendario(evento) {
                     :data-zero="attivo.data_zero"
                     @apri="apriEsistente"
                     @sposta="spostaDaDiagramma"
+                    @riordina="riordina"
                 />
 
                 <p v-if="avviso" class="avviso">{{ avviso }}</p>
                 <p v-else-if="auth.canWrite && righe.length" class="muted suggerimento">
-                    Trascina una barra per spostarla, i suoi bordi per allungarla o
-                    accorciarla. Chi dipende da lei slitta di conseguenza.
+                    Trascina una barra per spostarla nel tempo, i suoi bordi per
+                    allungarla o accorciarla: chi dipende da lei slitta di conseguenza.
+                    Con la maniglia a sinistra del nome cambi invece l'ordine delle righe.
                 </p>
             </template>
 
@@ -474,6 +579,15 @@ async function apriDalCalendario(evento) {
                     </p>
                     <button class="btn btn-danger btn-sm" @click="revoca">Revoca</button>
                 </template>
+
+                <p class="muted" style="margin:18px 0 8px; border-top:1px solid var(--border); padding-top:14px;">
+                    Se la data di apertura salta, o se vuoi riusare questo programma come
+                    modello per un altro cantiere, puoi togliere le date e tornare a
+                    contare i giorni dal primo. Le lavorazioni non si spostano.
+                </p>
+                <button class="btn btn-light btn-sm" @click="rendiRelativo">
+                    ⏱ Torna a giorni relativi
+                </button>
             </div>
         </template>
 

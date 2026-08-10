@@ -139,6 +139,46 @@ class Gantt extends Model
         return $spostate;
     }
 
+    /**
+     * Toglie le date di calendario e torna a un cronoprogramma a giorni.
+     *
+     * È il percorso inverso di `fissaInizio`, e serve quando la data di
+     * apertura salta o quando un programma lavori va riusato come modello per
+     * un altro cantiere.
+     *
+     * **Le lavorazioni non si spostano.** Cambia solo il punto da cui si
+     * contano: `data_zero` va sul giorno in cui comincia la prima lavorazione,
+     * che diventa "Giorno 1". Durate, distanze e sovrapposizioni restano
+     * identiche, e rifissare in seguito la stessa data ridà esattamente il
+     * piano di partenza.
+     *
+     * L'unica cosa che si perde è la pubblicazione: un diagramma senza date
+     * vere non può alimentare un calendario, quindi il feed viene revocato.
+     *
+     * @return bool se c'era un feed pubblicato che è stato revocato
+     */
+    public function rendiRelativo(): bool
+    {
+        $primaData = Lavorazione::where('gantt_id', $this->getKey())
+            ->whereNotNull('data_inizio')
+            ->min('data_inizio');
+
+        // Senza lavorazioni datate non c'è un "Giorno 1" da cui contare:
+        // si riparte dall'ancora convenzionale.
+        $this->data_zero = $primaData ?? self::ANCORA_PREDEFINITA;
+        $this->scala = self::SCALA_RELATIVA;
+
+        $eraPubblicato = (bool) $this->pubblico;
+
+        $this->pubblico = false;
+        $this->token_pubblico = null;
+        $this->mostra_in_calendario = false;
+
+        $this->save();
+
+        return $eraPubblicato;
+    }
+
     // --- Pubblicazione -----------------------------------------------------
 
     /**

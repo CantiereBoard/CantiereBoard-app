@@ -1,0 +1,332 @@
+/**
+ * Esportazione del diagramma di Gantt come immagine.
+ *
+ * Il diagramma sullo schermo è HTML e CSS, e non esiste un modo affidabile di
+ * fotografarlo: le soluzioni che ci provano (html2canvas e simili) reimplementano
+ * un motore di rendering e sbagliano proprio sulle cose che qui contano —
+ * bordi tratteggiati, sovrapposizioni, testo troncato.
+ *
+ * Quindi l'immagine non è una fotografia ma un **secondo disegno**, in SVG,
+ * fatto dagli stessi dati. Costa un po' di codice ripetuto ma dà un risultato
+ * prevedibile, vettoriale, stampabile e senza dipendenze aggiunte.
+ *
+ * L'SVG contiene solo forme e testo — niente immagini esterne, niente
+ * foreignObject — ed è questo che permette di rasterizzarlo in PNG senza che
+ * il canvas venga marcato come "sporco" e diventi illeggibile.
+ */
+
+const GIORNO_MS = 86_400_000;
+
+const ALTEZZA_RIGA = 30;
+const ALTEZZA_MESI = 24;
+const ALTEZZA_SETTIMANE = 20;
+const ALTEZZA_GIORNI = 20;
+const LARGHEZZA_NOMI = 230;
+const MARGINE = 16;
+const ALTEZZA_TITOLO = 34;
+
+const COLORE_TESTO = '#1c2733';
+const COLORE_TENUE = '#6b7280';
+const COLORE_BORDO = '#e2e6ec';
+const COLORE_GRIGLIA = '#f1f4f7';
+const COLORE_FESTIVO = '#fafbfc';
+
+function aGiorno(valore) {
+    const [a, m, g] = String(valore).slice(0, 10).split('-').map(Number);
+    return Date.UTC(a, m - 1, g);
+}
+
+/** `&`, `<` e `>` dentro un nome romperebbero l'XML. */
+function esc(testo) {
+    return String(testo ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+/**
+ * Tronca un'etichetta che non entra nello spazio disponibile.
+ * L'SVG non sa fare `text-overflow`, quindi il taglio va deciso qui: la stima
+ * a 0,58 em per carattere è grossolana ma sta sempre dalla parte giusta con i
+ * caratteri di sistema.
+ */
+function tronca(testo, larghezza, dimensione) {
+    const massimo = Math.floor(larghezza / (dimensione * 0.58));
+
+    return testo.length <= massimo ? testo : `${testo.slice(0, Math.max(1, massimo - 1))}…`;
+}
+
+/**
+ * Costruisce l'SVG del diagramma.
+ *
+ * @param {object} opzioni
+ * @param {Array}  opzioni.righe          [{ lavorazione, livello }]
+ * @param {number} opzioni.pixelPerGiorno larghezza di un giorno
+ * @param {string} opzioni.scala          'reale' | 'relativa'
+ * @param {string} opzioni.dataZero       giorno che vale "Giorno 1"
+ * @param {string} opzioni.titolo         intestazione dell'immagine
+ * @returns {string|null} l'SVG, o null se non c'è niente di collocato nel tempo
+ */
+export function costruisciSvg({ righe, pixelPerGiorno, scala, dataZero, titolo }) {
+    const datate = righe.filter((r) => r.lavorazione.data_inizio && r.lavorazione.data_fine);
+
+    if (!datate.length) return null;
+
+    const relativa = scala === 'relativa';
+
+    let dal = Math.min(...datate.map((r) => aGiorno(r.lavorazione.data_inizio))) - 2 * GIORNO_MS;
+
+    // Nella scala relativa l'asse non comincia mai prima del Giorno 1: il
+    // margine di cortesia produrrebbe caselle numerate 0 e -1.
+    if (relativa && dataZero) dal = Math.max(dal, aGiorno(dataZero));
+
+    const al = Math.max(...datate.map((r) => aGiorno(r.lavorazione.data_fine))) + 3 * GIORNO_MS;
+    const totaleGiorni = Math.round((al - dal) / GIORNO_MS);
+
+    // Nell'immagine i giorni si mostrano solo se restano leggibili: il PNG non
+    // si può ingrandire come lo schermo.
+    const mostraGiorni = pixelPerGiorno >= 14;
+    const altezzaTestata = ALTEZZA_MESI
+        + (relativa ? ALTEZZA_SETTIMANE : 0)
+        + (mostraGiorni ? ALTEZZA_GIORNI : 0);
+
+    const larghezzaTempo = totaleGiorni * pixelPerGiorno;
+    const larghezza = LARGHEZZA_NOMI + larghezzaTempo + MARGINE * 2;
+    const altezzaCorpo = righe.length * ALTEZZA_RIGA;
+    const altezza = ALTEZZA_TITOLO + altezzaTestata + altezzaCorpo + MARGINE * 2;
+
+    const x0 = MARGINE + LARGHEZZA_NOMI;
+    const y0 = MARGINE + ALTEZZA_TITOLO + altezzaTestata;
+
+    const numeroGiorno = (tempo) => (dataZero
+        ? Math.round((tempo - aGiorno(dataZero)) / GIORNO_MS) + 1
+        : 1);
+
+    const giorni = Array.from({ length: totaleGiorni }, (_, i) => {
+        const tempo = dal + i * GIORNO_MS;
+        const data = new Date(tempo);
+        const settimana = data.getUTCDay();
+
+        return {
+            i,
+            data,
+            relativo: numeroGiorno(tempo),
+            festivo: settimana === 0 || settimana === 6,
+        };
+    });
+
+    const parti = [];
+
+    parti.push(`<rect width="${larghezza}" height="${altezza}" fill="#ffffff"/>`);
+
+    parti.push(testo(MARGINE, MARGINE + 20, esc(titolo), {
+        dimensione: 15, peso: 700, colore: COLORE_TESTO,
+    }));
+
+    // --- Intestazione ----------------------------------------------------
+
+    const yTestata = MARGINE + ALTEZZA_TITOLO;
+    parti.push(...intestazione({
+        giorni, relativa, x0, y: yTestata, pixelPerGiorno, mostraGiorni,
+    }));
+
+    // --- Griglia ---------------------------------------------------------
+
+    giorni.forEach((g) => {
+        const x = x0 + g.i * pixelPerGiorno;
+
+        if (g.festivo) {
+            parti.push(`<rect x="${x}" y="${y0}" width="${pixelPerGiorno}" height="${altezzaCorpo}" fill="${COLORE_FESTIVO}"/>`);
+        }
+
+        parti.push(`<line x1="${x}" y1="${y0}" x2="${x}" y2="${y0 + altezzaCorpo}" stroke="${COLORE_GRIGLIA}" stroke-width="1"/>`);
+    });
+
+    // --- Righe -----------------------------------------------------------
+
+    righe.forEach((riga, i) => {
+        const y = y0 + i * ALTEZZA_RIGA;
+        const l = riga.lavorazione;
+
+        parti.push(`<line x1="${MARGINE}" y1="${y}" x2="${x0 + larghezzaTempo}" y2="${y}" stroke="${COLORE_GRIGLIA}" stroke-width="1"/>`);
+
+        const rientro = riga.livello > 0 ? 14 : 0;
+        const etichetta = (riga.livello > 0 ? '└─ ' : '') + l.nome;
+
+        parti.push(testo(
+            MARGINE + rientro,
+            y + ALTEZZA_RIGA / 2 + 4,
+            esc(tronca(etichetta, LARGHEZZA_NOMI - rientro - 8, 11.5)),
+            { dimensione: 11.5, peso: riga.livello > 0 ? 400 : 600, colore: COLORE_TESTO }
+        ));
+
+        if (!l.data_inizio) return;
+
+        const inizio = aGiorno(l.data_inizio);
+        const fine = aGiorno(l.data_fine);
+        const bx = x0 + ((inizio - dal) / GIORNO_MS) * pixelPerGiorno;
+        const bw = Math.max(((fine - inizio) / GIORNO_MS + 1) * pixelPerGiorno, 4);
+        const altezzaBarra = riga.livello > 0 ? 12 : 18;
+        const by = y + (ALTEZZA_RIGA - altezzaBarra) / 2;
+        const colore = l.assegnatario?.colore ?? '#7a8794';
+
+        parti.push(
+            `<rect x="${bx}" y="${by}" width="${bw}" height="${altezzaBarra}" rx="3"`
+            + ` fill="${l.confermata ? colore : 'none'}" stroke="${colore}" stroke-width="1.5"`
+            + (l.confermata ? '' : ' stroke-dasharray="4 3"')
+            + '/>'
+        );
+
+        if (l.avanzamento > 0 && l.confermata) {
+            parti.push(`<rect x="${bx}" y="${by}" width="${bw * l.avanzamento / 100}" height="${altezzaBarra}" rx="3" fill="rgba(0,0,0,.22)"/>`);
+        }
+
+        // Il nome nella barra solo se ci sta davvero: mezza parola tagliata è
+        // peggio di niente, e nell'elenco a sinistra c'è già per intero.
+        const dimensione = riga.livello > 0 ? 9 : 10.5;
+        if (bw > 46) {
+            parti.push(testo(bx + 5, by + altezzaBarra / 2 + 3.5,
+                esc(tronca(l.nome, bw - 10, dimensione)),
+                { dimensione, peso: 600, colore: l.confermata ? '#ffffff' : colore }));
+        }
+    });
+
+    parti.push(`<line x1="${MARGINE}" y1="${y0 + altezzaCorpo}" x2="${x0 + larghezzaTempo}" y2="${y0 + altezzaCorpo}" stroke="${COLORE_BORDO}" stroke-width="1"/>`);
+    parti.push(`<line x1="${x0}" y1="${MARGINE + ALTEZZA_TITOLO}" x2="${x0}" y2="${y0 + altezzaCorpo}" stroke="${COLORE_BORDO}" stroke-width="1"/>`);
+
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${larghezza}" height="${altezza}"`
+        + ` viewBox="0 0 ${larghezza} ${altezza}" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">`
+        + parti.join('')
+        + '</svg>';
+}
+
+function testo(x, y, contenuto, { dimensione, peso, colore, ancora = 'start' }) {
+    return `<text x="${x}" y="${y}" font-size="${dimensione}" font-weight="${peso}"`
+        + ` fill="${colore}" text-anchor="${ancora}">${contenuto}</text>`;
+}
+
+/** Le righe dell'intestazione, accorpando i giorni con la stessa etichetta. */
+function intestazione({ giorni, relativa, x0, y, pixelPerGiorno, mostraGiorni }) {
+    const parti = [];
+
+    const accorpa = (chiaveDi) => {
+        const blocchi = [];
+
+        giorni.forEach((g) => {
+            const chiave = chiaveDi(g);
+            const ultimo = blocchi[blocchi.length - 1];
+
+            if (ultimo && ultimo.chiave === chiave) ultimo.giorni += 1;
+            else blocchi.push({ chiave, giorni: 1, da: g.i });
+        });
+
+        return blocchi;
+    };
+
+    const disegna = (blocchi, yRiga, altezzaRiga, dimensione, parola) => {
+        // La parola va sul primo blocco che la contiene per intero: ai bordi
+        // i blocchi sono tagliati e ci finirebbe troncata.
+        const servono = parola ? (parola.length + 4) * dimensione * 0.58 : 0;
+        const conLaParola = parola
+            ? blocchi.findIndex((b) => b.giorni * pixelPerGiorno >= servono)
+            : -1;
+
+        blocchi.forEach((b, i) => {
+            const x = x0 + b.da * pixelPerGiorno;
+            const w = b.giorni * pixelPerGiorno;
+            const etichetta = i === conLaParola ? `${parola} ${b.chiave}` : String(b.chiave);
+
+            parti.push(`<line x1="${x}" y1="${yRiga}" x2="${x}" y2="${yRiga + altezzaRiga}" stroke="${COLORE_BORDO}" stroke-width="1"/>`);
+
+            if (w > 18) {
+                parti.push(testo(x + w / 2, yRiga + altezzaRiga / 2 + 3.5,
+                    esc(tronca(etichetta, w - 4, dimensione)),
+                    { dimensione, peso: 600, colore: COLORE_TENUE, ancora: 'middle' }));
+            }
+        });
+    };
+
+    let corrente = y;
+
+    disegna(
+        accorpa((g) => (relativa
+            ? Math.floor((g.relativo - 1) / 28) + 1
+            : g.data.toLocaleDateString('it-IT', { month: 'long', year: 'numeric', timeZone: 'UTC' }))),
+        corrente, ALTEZZA_MESI, 11, relativa ? 'Mese' : null
+    );
+    corrente += ALTEZZA_MESI;
+
+    if (relativa) {
+        disegna(accorpa((g) => Math.floor((g.relativo - 1) / 7) + 1),
+            corrente, ALTEZZA_SETTIMANE, 10, 'Settimana');
+        corrente += ALTEZZA_SETTIMANE;
+    }
+
+    if (mostraGiorni) {
+        giorni.forEach((g) => {
+            const x = x0 + g.i * pixelPerGiorno;
+            parti.push(testo(x + pixelPerGiorno / 2, corrente + ALTEZZA_GIORNI / 2 + 3,
+                relativa ? g.relativo : g.data.getUTCDate(),
+                { dimensione: 9, peso: 400, colore: COLORE_TENUE, ancora: 'middle' }));
+        });
+    }
+
+    return parti;
+}
+
+/** Fa scaricare un file al browser. */
+function scarica(blob, nomeFile) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+
+    a.href = url;
+    a.download = nomeFile;
+    a.click();
+
+    URL.revokeObjectURL(url);
+}
+
+export function scaricaSvg(svg, nomeFile) {
+    scarica(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), `${nomeFile}.svg`);
+}
+
+/**
+ * Rasterizza l'SVG in PNG.
+ *
+ * Il fattore di scala serve alla stampa: a 2× il testo resta nitido anche
+ * ingrandendo, senza che il file diventi ingestibile.
+ */
+export function scaricaPng(svg, nomeFile, scala = 2) {
+    return new Promise((risolvi, rifiuta) => {
+        const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+
+        img.onload = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = img.width * scala;
+            canvas.height = img.height * scala;
+
+            const ctx = canvas.getContext('2d');
+            // Lo sfondo bianco è già nell'SVG, ma un PNG senza di esso avrebbe
+            // trasparenza dove il disegno non arriva.
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+            canvas.toBlob((png) => {
+                URL.revokeObjectURL(url);
+                if (!png) return rifiuta(new Error('Conversione in PNG non riuscita.'));
+                scarica(png, `${nomeFile}.png`);
+                risolvi();
+            }, 'image/png');
+        };
+
+        img.onerror = () => {
+            URL.revokeObjectURL(url);
+            rifiuta(new Error('Lettura del disegno non riuscita.'));
+        };
+
+        img.src = url;
+    });
+}

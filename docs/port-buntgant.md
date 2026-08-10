@@ -85,6 +85,8 @@ modulo attivo.
 | `PUT` | `/api/gantt/{gantt}` | Rinomina, flag calendario |
 | `DELETE` | `/api/gantt/{gantt}` | Elimina (lavorazioni in cascata) |
 | `POST` | `/api/gantt/{gantt}/fissa-inizio` | Colloca nel tempo un diagramma a giorni relativi |
+| `POST` | `/api/gantt/{gantt}/rendi-relativo` | Toglie le date e torna a contare i giorni |
+| `PUT` | `/api/gantt/{gantt}/ordine` | Riordina le lavorazioni |
 | `POST` | `/api/gantt/{gantt}/pubblica` | Genera il token del feed |
 | `DELETE` | `/api/gantt/{gantt}/pubblica` | Revoca la pubblicazione |
 | `GET` | `/api/gantt/{gantt}/lavorazioni` | Elenco ad albero |
@@ -232,6 +234,24 @@ barra, e lasciarlo vuoto la farebbe sparire dal diagramma proprio mentre la si
 sta creando per vederla. In scala reale le date restano invece facoltative — lì
 "non so ancora quando" è un'informazione vera.
 
+#### L'intestazione
+
+Nella scala relativa l'asse ha tre righe: **mesi**, **settimane** e giorni. La
+parola compare **una volta sola**, sul primo blocco abbastanza largo da
+contenerla — "Mese 1, 2, 3" invece di "Mese 1, Mese 2, Mese 3": ripeterla su
+ogni casella è rumore che ruba spazio dove ce n'è poco. Non sul primo blocco in
+assoluto, perché ai bordi i blocchi sono tagliati e la parola vi comparirebbe
+come "Sett…".
+
+Un mese relativo vale **quattro settimane**. Farlo di 28 giorni invece che di 30
+tiene le due righe allineate, e un'intestazione dove i blocchi combaciano si
+legge molto meglio di una dove la settimana 5 sta a cavallo fra due mesi. Lo
+scarto rispetto a un mese di calendario è di due giorni, irrilevante per una
+programmazione preliminare.
+
+L'asse non comincia mai prima del Giorno 1: il margine di cortesia che le altre
+scale hanno a sinistra produrrebbe caselle numerate 0 e −1.
+
 #### Fissare la data di inizio
 
 Quando la data di apertura diventa nota, un pulsante la fissa: `data_zero` si
@@ -239,6 +259,18 @@ sposta sul giorno vero e **tutte le lavorazioni si spostano della stessa
 quantità**. Durate, distanze e sovrapposizioni restano esattamente quelle
 progettate — il piano viene collocato nel tempo, non riscritto. Da quel momento
 il diagramma è a date reali, pubblicabile e includibile nel calendario.
+
+#### E il percorso inverso
+
+`rendi-relativo` toglie le date e torna a contare i giorni dal primo: serve
+quando la data di apertura salta, o quando un programma lavori va riusato come
+modello per un altro cantiere. **Le lavorazioni non si spostano**: `data_zero`
+va sul giorno in cui comincia la prima, che diventa "Giorno 1". Rifissare in
+seguito la stessa data ridà esattamente il piano di partenza.
+
+L'unica cosa che si perde è la pubblicazione: un diagramma senza date vere non
+può alimentare un calendario, quindi il feed viene revocato e il suo indirizzo
+azzerato. L'interfaccia lo dice prima di procedere.
 
 #### Perché non ci sono colonne di offset
 
@@ -274,6 +306,28 @@ Dettagli che fanno la differenza fra un gesto usabile e uno frustrante:
 - Dopo il salvataggio si ricarica tutto, perché il backend può aver spostato
   altre lavorazioni: quante, lo dice `lavorazioni_spostate`, e la pagina lo
   riferisce.
+
+### Il riordino delle righe
+
+La maniglia a sinistra del nome trascina la riga in verticale. Le regole nascono
+dalla struttura, non da una scelta di comodo: una **sotto-lavorazione si muove
+solo fra le sorelle**, perché fuori da lì cambierebbe padre — che è un'altra
+operazione e si fa dal pannello; una **lavorazione di primo livello viaggia con
+le proprie figlie**, perché lasciarle indietro le staccherebbe dal padre sullo
+schermo pur restando legate nei dati.
+
+Al rilascio parte una sola `PUT` con l'intera sequenza di visualizzazione, e il
+backend assegna `ordine` per posizione con un unico `CASE`: riordinare una
+lista lunga non deve costare una query per riga.
+
+Il trascinamento parte **solo dalla maniglia**: sul resto della riga il click
+apre la lavorazione, e i due gesti non devono contendersi lo stesso spazio.
+
+### L'esportazione come immagine
+
+Due pulsanti, **PNG** e **SVG**. L'immagine non è una fotografia della pagina ma
+un **secondo disegno**, in SVG, fatto dagli stessi dati: vedi
+[decisioni.md](decisioni.md#d22).
 
 ### Il calendario
 

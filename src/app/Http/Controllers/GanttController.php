@@ -71,9 +71,9 @@ class GanttController extends Controller
             'mostra_in_calendario' => ['boolean'],
         ]);
 
-        // La scala non si cambia da qui: passare da relativa a reale significa
-        // collocare il piano nel tempo, ed è l'operazione dedicata
-        // `fissaInizio`. Il contrario non ha un significato univoco.
+        // La scala non si cambia da qui: le due conversioni hanno conseguenze
+        // che vanno spiegate e confermate, e stanno nelle azioni dedicate
+        // `fissaInizio` e `rendiRelativo`.
         if ($gantt->isRelativa()) {
             $data['mostra_in_calendario'] = false;
         }
@@ -109,6 +109,33 @@ class GanttController extends Controller
         return response()->json([
             'gantt' => $this->riga($gantt->loadCount('lavorazioni')),
             'lavorazioni_spostate' => $spostate,
+        ]);
+    }
+
+    /**
+     * Riporta un diagramma a giorni relativi.
+     *
+     * Serve quando la data di apertura salta, o quando un programma lavori va
+     * riusato come modello per un altro cantiere. Non sposta niente: cambia il
+     * punto da cui si contano i giorni.
+     */
+    public function rendiRelativo(Request $request, Gantt $gantt): JsonResponse
+    {
+        abort_unless($gantt->isVisibleTo($request->user()), 403, 'Diagramma non accessibile.');
+
+        if ($gantt->isRelativa()) {
+            throw ValidationException::withMessages([
+                'scala' => ['Questo diagramma è già a giorni relativi.'],
+            ]);
+        }
+
+        $eraPubblicato = $gantt->rendiRelativo();
+
+        return response()->json([
+            'gantt' => $this->riga($gantt->loadCount('lavorazioni')),
+            // Chi aveva sottoscritto il calendario va avvisato di persona:
+            // l'indirizzo è stato azzerato e non tornerà uguale.
+            'feed_revocato' => $eraPubblicato,
         ]);
     }
 

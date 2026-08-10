@@ -29,7 +29,7 @@ const props = defineProps({
     dataZero: { type: String, default: null },
 });
 
-const emit = defineEmits(['apri', 'sposta']);
+const emit = defineEmits(['apri', 'sposta', 'riordina']);
 
 const ALTEZZA_RIGA = 34;
 const GIORNO_MS = 86_400_000;
@@ -64,10 +64,18 @@ const intervallo = computed(() => {
     const inizi = conDate.value.map((r) => giorno(r.lavorazione.data_inizio));
     const fini = conDate.value.map((r) => giorno(r.lavorazione.data_fine));
 
-    return {
-        dal: Math.min(...inizi) - 2 * GIORNO_MS,
-        al: Math.max(...fini) + 3 * GIORNO_MS,
-    };
+    // Due giorni di respiro a sinistra, tre a destra, perché le barre non
+    // finiscano appiccicate al bordo.
+    let dal = Math.min(...inizi) - 2 * GIORNO_MS;
+
+    // Nella scala relativa l'asse non va mai prima del Giorno 1: il respiro
+    // produrrebbe caselle numerate 0 e -1, che in un cronoprogramma non
+    // significano niente.
+    if (relativa.value && props.dataZero) {
+        dal = Math.max(dal, giorno(props.dataZero));
+    }
+
+    return { dal, al: Math.max(...fini) + 3 * GIORNO_MS };
 });
 
 const totaleGiorni = computed(() => (
@@ -96,8 +104,9 @@ const giorni = computed(() => {
             // un cronoprogramma senza date ha comunque una settimana lavorativa,
             // e vederla aiuta a stimare le durate.
             festivo: settimana === 0 || settimana === 6,
-            // Apre un blocco nell'intestazione superiore: il primo del mese
-            // nella scala reale, l'inizio di una settimana in quella relativa.
+            // Segna il confine che va disegnato più marcato nella griglia:
+            // il primo del mese nella scala reale, l'inizio di una settimana in
+            // quella relativa.
             primoDelMese: relativa.value
                 ? (relativo - 1) % 7 === 0
                 : data.getUTCDate() === 1,
@@ -106,35 +115,106 @@ const giorni = computed(() => {
 });
 
 /**
- * Blocchi dell'intestazione superiore.
+ * Un mese relativo vale quattro settimane.
  *
- * Nella scala reale sono i mesi; in quella relativa le settimane, che sono
- * l'unità con cui si ragiona in un cronoprogramma ("la posa comincia la terza
- * settimana"). In entrambi i casi si accorpano i giorni con la stessa
- * etichetta, così un blocco tagliato ai bordi resta della larghezza giusta.
+ * In un cronoprogramma senza date i mesi non esistono davvero: servono solo
+ * come scala grossolana per leggere le durate ("finiamo verso il terzo mese").
+ * Farli di 28 giorni invece che di 30 li tiene **allineati alle settimane**, e
+ * un'intestazione dove le due righe combaciano si legge molto meglio di una
+ * dove la settimana 5 sta a cavallo fra due mesi. Lo scarto rispetto a un mese
+ * di calendario è di due giorni, irrilevante per una programmazione preliminare.
  */
-const mesi = computed(() => {
+const GIORNI_PER_MESE_RELATIVO = 28;
+
+/**
+ * Accorpa i giorni consecutivi che condividono la stessa etichetta.
+ *
+ * Serve a entrambe le righe dell'intestazione, e fa sì che un blocco tagliato
+ * ai bordi del diagramma resti largo quanto la parte visibile invece che
+ * quanto un blocco intero.
+ */
+function accorpa(etichettaDi) {
     const blocchi = [];
 
     for (const g of giorni.value) {
-        const etichetta = relativa.value
-            ? `Settimana ${Math.floor((g.relativo - 1) / 7) + 1}`
-            : g.data.toLocaleDateString('it-IT', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-
+        const chiave = etichettaDi(g);
         const ultimo = blocchi[blocchi.length - 1];
 
-        if (ultimo && ultimo.etichetta === etichetta) {
+        if (ultimo && ultimo.chiave === chiave) {
             ultimo.giorni += 1;
         } else {
-            blocchi.push({ etichetta, giorni: 1 });
+            blocchi.push({ chiave, giorni: 1 });
         }
     }
 
     return blocchi;
+}
+
+/**
+ * Numera i blocchi mettendo la parola solo sul primo.
+ *
+ * "Mese 1, 2, 3" invece di "Mese 1, Mese 2, Mese 3": la parola serve una volta
+ * sola a dire cosa sono i numeri, ripeterla su ogni casella è rumore che ruba
+ * spazio proprio dove ce n'è poco. Il primo blocco visibile porta la parola
+ * anche quando non è il numero 1, perché il diagramma può cominciare a metà.
+ */
+function conLegenda(blocchi, parola) {
+    // La parola va sul primo blocco **abbastanza largo da contenerla**, non
+    // semplicemente sul primo: ai bordi del diagramma i blocchi sono tagliati,
+    // e metterla lì la mostrerebbe come "Sett…". Stima prudente della
+    // larghezza del testo.
+    const servono = (parola.length + 4) * 7;
+    const conLaParola = blocchi.findIndex((b) => b.giorni * props.pixelPerGiorno >= servono);
+
+    return blocchi.map((b, i) => ({
+        ...b,
+        etichetta: i === conLaParola ? `${parola} ${b.chiave}` : String(b.chiave),
+    }));
+}
+
+/**
+ * Riga superiore dell'intestazione: i mesi.
+ *
+ * Nella scala reale sono i mesi di calendario, con il nome per esteso; in
+ * quella relativa sono blocchi di quattro settimane numerati da 1.
+ */
+const mesi = computed(() => {
+    if (!relativa.value) {
+        return accorpa((g) => g.data.toLocaleDateString('it-IT', {
+            month: 'long', year: 'numeric', timeZone: 'UTC',
+        })).map((b) => ({ ...b, etichetta: b.chiave }));
+    }
+
+    const blocchi = accorpa((g) => Math.floor((g.relativo - 1) / GIORNI_PER_MESE_RELATIVO) + 1);
+
+    return conLegenda(blocchi, 'Mese');
 });
 
-/** Mostra il numero del giorno solo se c'è spazio per leggerlo. */
+/**
+ * Riga intermedia: le settimane. Solo nella scala relativa — con date vere il
+ * numero della settimana dell'anno direbbe poco e l'intestazione ha già il mese
+ * e il giorno.
+ */
+const settimane = computed(() => {
+    if (!relativa.value) return [];
+
+    const blocchi = accorpa((g) => Math.floor((g.relativo - 1) / 7) + 1);
+
+    return conLegenda(blocchi, 'Settimana');
+});
+
 const mostraGiorni = computed(() => props.pixelPerGiorno >= 18);
+
+// Altezze delle righe dell'intestazione. Calcolate e non fisse perché il
+// numero di righe cambia: la scala relativa ne ha una in più, e la riga dei
+// giorni sparisce quando le colonne sono troppo strette per leggerli.
+const ALTEZZA_MESI = 24;
+const ALTEZZA_SETTIMANE = 20;
+const ALTEZZA_GIORNI = 22;
+
+const altezzaTestata = computed(() => ALTEZZA_MESI
+    + (relativa.value ? ALTEZZA_SETTIMANE : 0)
+    + (mostraGiorni.value ? ALTEZZA_GIORNI : 0));
 
 const oggi = computed(() => {
     // In un diagramma a giorni relativi "oggi" non vuol dire niente: il piano
@@ -244,6 +324,149 @@ function etichettaPeriodo(lavorazione) {
     const durata = al - dal + 1;
 
     return `Giorno ${dal} → ${al} (${durata} ${durata === 1 ? 'giorno' : 'giorni'})`;
+}
+
+// --- Riordino verticale --------------------------------------------------
+
+/**
+ * Trascinamento verticale di una riga per cambiarne la posizione.
+ *
+ * Le regole nascono dalla struttura, non da una scelta di comodo: una
+ * sotto-lavorazione si muove solo fra le sorelle, perché fuori da lì
+ * cambierebbe padre — che è un'altra operazione, e si fa dal pannello. Una
+ * lavorazione di primo livello si muove insieme alle proprie figlie, perché
+ * lasciarle indietro le staccherebbe dal padre sullo schermo pur restando
+ * legate nei dati.
+ */
+const riordino = ref(null);
+
+/** I blocchi padre+figlie, che sono l'unità di spostamento delle radici. */
+const blocchi = computed(() => {
+    const risultato = [];
+
+    props.righe.forEach((riga, indice) => {
+        if (riga.livello === 0) {
+            risultato.push({ indice, righe: [riga] });
+        } else if (risultato.length) {
+            risultato[risultato.length - 1].righe.push(riga);
+        }
+    });
+
+    return risultato;
+});
+
+function avviaRiordino(evento, indice) {
+    if (!props.modificabile) return;
+
+    evento.preventDefault();
+    evento.stopPropagation();
+
+    riordino.value = { indice, yIniziale: evento.clientY, scarto: 0, destinazione: indice };
+
+    window.addEventListener('pointermove', duranteRiordino);
+    window.addEventListener('pointerup', concludiRiordino, { once: true });
+}
+
+function duranteRiordino(evento) {
+    const r = riordino.value;
+    if (!r) return;
+
+    r.scarto = evento.clientY - r.yIniziale;
+
+    const passi = Math.round(r.scarto / ALTEZZA_RIGA);
+    r.destinazione = destinazioneValida(r.indice, r.indice + passi);
+}
+
+/**
+ * Corregge la destinazione perché resti dentro i confini consentiti: le
+ * sorelle per una sotto-lavorazione, le posizioni di primo livello per una
+ * radice.
+ */
+function destinazioneValida(da, grezza) {
+    const riga = props.righe[da];
+    if (!riga) return da;
+
+    if (riga.livello > 0) {
+        const sorelle = props.righe
+            .map((r, i) => ({ r, i }))
+            .filter(({ r }) => r.livello > 0 && r.lavorazione.parent_id === riga.lavorazione.parent_id)
+            .map(({ i }) => i);
+
+        return Math.min(Math.max(grezza, sorelle[0]), sorelle[sorelle.length - 1]);
+    }
+
+    // Una radice atterra su un'altra radice: le posizioni intermedie sono
+    // figlie di qualcun altro e non sono un posto dove stare.
+    const radici = blocchi.value.map((b) => b.indice);
+    const vicina = radici.reduce(
+        (migliore, i) => (Math.abs(i - grezza) < Math.abs(migliore - grezza) ? i : migliore),
+        radici[0]
+    );
+
+    return vicina;
+}
+
+function concludiRiordino() {
+    window.removeEventListener('pointermove', duranteRiordino);
+
+    const r = riordino.value;
+    riordino.value = null;
+
+    if (!r || r.destinazione === r.indice) return;
+
+    emit('riordina', nuovaSequenza(r.indice, r.destinazione));
+}
+
+/**
+ * L'ordine di visualizzazione completo dopo lo spostamento: è ciò che il
+ * backend si aspetta, e lascia a chi disegna la responsabilità di rispettare
+ * la struttura ad albero.
+ *
+ * @returns {number[]} id nell'ordine in cui vanno mostrati
+ */
+function nuovaSequenza(da, a) {
+    const riga = props.righe[da];
+
+    if (riga.livello > 0) {
+        // Sposta la sola sotto-lavorazione fra le righe visibili: le sorelle
+        // sono contigue, quindi basta togliere e reinserire.
+        const lista = props.righe.slice();
+        const [mossa] = lista.splice(da, 1);
+        lista.splice(a, 0, mossa);
+
+        return lista.map((x) => x.lavorazione.id);
+    }
+
+    // Radice: viaggia il blocco intero.
+    const indiceBlocco = blocchi.value.findIndex((b) => b.indice === da);
+    const indiceTarget = blocchi.value.findIndex((b) => b.indice === a);
+
+    const ordinati = blocchi.value.slice();
+    const [mosso] = ordinati.splice(indiceBlocco, 1);
+    ordinati.splice(indiceTarget, 0, mosso);
+
+    return ordinati.flatMap((b) => b.righe.map((x) => x.lavorazione.id));
+}
+
+/** Scostamento verticale della riga che si sta trascinando. */
+function scartoRiordino(indice) {
+    const r = riordino.value;
+
+    if (!r) return 0;
+
+    // Il blocco trascinato segue il puntatore; le figlie lo seguono insieme.
+    const riga = props.righe[r.indice];
+    const coinvolta = indice === r.indice
+        || (riga?.livello === 0 && props.righe[indice]?.livello > 0
+            && indice > r.indice && indice <= ultimaFiglia(r.indice));
+
+    return coinvolta ? r.scarto : 0;
+}
+
+function ultimaFiglia(indiceRadice) {
+    let i = indiceRadice;
+    while (props.righe[i + 1] && props.righe[i + 1].livello > 0) i++;
+    return i;
 }
 
 // --- Trascinamento -------------------------------------------------------
@@ -365,16 +588,32 @@ function anteprima(lavorazione) {
     <div v-else class="gantt">
         <!-- Colonna dei nomi, fissa -->
         <div class="gantt-nomi">
-            <div class="gantt-testata-nomi">Lavorazione</div>
+            <div class="gantt-testata-nomi" :style="{ height: `${altezzaTestata}px` }">Lavorazione</div>
             <div
                 v-for="(riga, i) in righe"
                 :key="riga.lavorazione.id"
                 class="gantt-nome"
-                :class="{ figlia: riga.livello > 0, evidenziata: evidenziata === i }"
+                :class="{
+                    figlia: riga.livello > 0,
+                    evidenziata: evidenziata === i,
+                    'in-riordino': scartoRiordino(i) !== 0,
+                    bersaglio: riordino && riordino.destinazione === i && riordino.indice !== i,
+                }"
+                :style="{ transform: `translateY(${scartoRiordino(i)}px)` }"
                 @mouseenter="evidenziata = i"
                 @mouseleave="evidenziata = null"
                 @click="emit('apri', riga.lavorazione)"
             >
+                <!-- La maniglia è l'unico punto da cui si trascina: sul resto
+                     della riga il click apre la lavorazione, e le due cose non
+                     devono contendersi lo stesso gesto. -->
+                <span
+                    v-if="modificabile"
+                    class="gantt-presa"
+                    title="Trascina per cambiare l'ordine"
+                    @pointerdown="avviaRiordino($event, i)"
+                    @click.stop
+                >⠿</span>
                 <span v-if="riga.livello > 0" class="gantt-ramo">└─</span>
                 <span class="gantt-etichetta">{{ riga.lavorazione.nome }}</span>
                 <span
@@ -389,16 +628,28 @@ function anteprima(lavorazione) {
         <!-- Area temporale, scorrevole -->
         <div class="gantt-scroll">
             <div class="gantt-tela" :style="{ width: `${larghezza}px` }">
-                <div class="gantt-testata">
-                    <div class="gantt-mesi">
+                <div class="gantt-testata" :style="{ height: `${altezzaTestata}px` }">
+                    <div class="gantt-mesi" :style="{ height: `${ALTEZZA_MESI}px` }">
                         <div
-                            v-for="mese in mesi"
-                            :key="mese.etichetta"
+                            v-for="(mese, i) in mesi"
+                            :key="`mese-${i}`"
                             class="gantt-mese"
                             :style="{ width: `${mese.giorni * pixelPerGiorno}px` }"
                         >{{ mese.etichetta }}</div>
                     </div>
-                    <div v-if="mostraGiorni" class="gantt-giorni">
+
+                    <!-- Le settimane solo nella scala relativa: con date vere il
+                         numero della settimana dell'anno direbbe poco. -->
+                    <div v-if="relativa" class="gantt-settimane" :style="{ height: `${ALTEZZA_SETTIMANE}px` }">
+                        <div
+                            v-for="(sett, i) in settimane"
+                            :key="`sett-${i}`"
+                            class="gantt-settimana"
+                            :style="{ width: `${sett.giorni * pixelPerGiorno}px` }"
+                        >{{ sett.etichetta }}</div>
+                    </div>
+
+                    <div v-if="mostraGiorni" class="gantt-giorni" :style="{ height: `${ALTEZZA_GIORNI}px` }">
                         <div
                             v-for="g in giorni"
                             :key="g.indice"
@@ -447,8 +698,12 @@ function anteprima(lavorazione) {
                         v-for="(riga, i) in righe"
                         :key="riga.lavorazione.id"
                         class="gantt-corsia"
-                        :class="{ evidenziata: evidenziata === i }"
-                        :style="{ top: `${i * ALTEZZA_RIGA}px`, height: `${ALTEZZA_RIGA}px` }"
+                        :class="{ evidenziata: evidenziata === i, 'in-riordino': scartoRiordino(i) !== 0 }"
+                        :style="{
+                            top: `${i * ALTEZZA_RIGA}px`,
+                            height: `${ALTEZZA_RIGA}px`,
+                            transform: `translateY(${scartoRiordino(i)}px)`,
+                        }"
                         @mouseenter="evidenziata = i"
                         @mouseleave="evidenziata = null"
                     >
@@ -509,7 +764,6 @@ function anteprima(lavorazione) {
 }
 
 .gantt-testata-nomi {
-    height: 46px;
     display: flex;
     align-items: flex-end;
     padding: 0 12px 6px;
@@ -537,6 +791,38 @@ function anteprima(lavorazione) {
 
 .gantt-ramo { color: #b6bfc8; font-size: 11px; }
 
+/* Maniglia del riordino: discreta finché non serve, così non compete con il
+   nome della lavorazione per l'attenzione. */
+.gantt-presa {
+    flex: 0 0 auto;
+    color: #c3cad1;
+    font-size: 12px;
+    line-height: 1;
+    cursor: grab;
+    letter-spacing: -1px;
+    opacity: 0;
+    transition: opacity .12s;
+}
+
+.gantt-nome:hover .gantt-presa { opacity: 1; }
+
+/* Mentre si trascina, la riga si stacca dalle altre e non intercetta il
+   puntatore: altrimenti inciamperebbe su sé stessa. */
+.gantt-nome.in-riordino,
+.gantt-corsia.in-riordino {
+    position: relative;
+    z-index: 5;
+    background: #fff;
+    box-shadow: 0 3px 12px rgba(15, 25, 40, .18);
+    pointer-events: none;
+}
+
+.gantt-corsia.in-riordino { background: rgba(255, 255, 255, .92); }
+
+/* Dove atterrerà: una riga marcata sopra, che è più leggibile di un'ombra
+   quando le righe sono fitte. */
+.gantt-nome.bersaglio { box-shadow: inset 0 2px 0 var(--primary); }
+
 .gantt-etichetta {
     flex: 1;
     overflow: hidden;
@@ -557,7 +843,6 @@ function anteprima(lavorazione) {
 .gantt-tela { position: relative; }
 
 .gantt-testata {
-    height: 46px;
     border-bottom: 1px solid var(--border);
     background: #fbfcfd;
     position: sticky;
@@ -565,7 +850,24 @@ function anteprima(lavorazione) {
     z-index: 3;
 }
 
-.gantt-mesi { display: flex; height: 24px; }
+.gantt-mesi { display: flex; }
+
+/* Riga delle settimane: stesso impianto dei mesi, un gradino più piccola per
+   dire a colpo d'occhio che è la scala di dettaglio. */
+.gantt-settimane { display: flex; }
+
+.gantt-settimana {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #6b7280;
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid #f1f4f7;
+    overflow: hidden;
+    white-space: nowrap;
+}
 
 .gantt-mese {
     display: flex;
@@ -581,7 +883,7 @@ function anteprima(lavorazione) {
     text-transform: capitalize;
 }
 
-.gantt-giorni { display: flex; height: 22px; }
+.gantt-giorni { display: flex; }
 
 .gantt-giorno {
     display: flex;

@@ -59,6 +59,11 @@ a { color: var(--primary); text-decoration: none; }
 
 .content { flex: 1; padding: 28px 34px; max-width: 1200px; }
 
+/* Pagine che vogliono tutta la larghezza: il diagramma di Gantt, che a 1200px
+   resterebbe strozzato proprio dove serve spazio. La classe la mette e la
+   toglie il componente che ne ha bisogno. */
+body.pagina-larga .content { max-width: none; }
+
 h1 { font-size: 1.6rem; margin: 0 0 6px; }
 h2 { font-size: 1.2rem; margin: 24px 0 10px; }
 .subtitle { color: #6b7785; margin: 0 0 22px; }

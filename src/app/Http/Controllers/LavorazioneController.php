@@ -139,6 +139,54 @@ class LavorazioneController extends Controller
         return response()->json($this->riga($lavorazione->fresh()));
     }
 
+    /**
+     * Riordina le lavorazioni del diagramma.
+     *
+     * Riceve l'ordine di visualizzazione già deciso dal frontend — radici e
+     * sotto-lavorazioni nella sequenza in cui compaiono — e assegna `ordine`
+     * per posizione. Il vincolo che una figlia resti sotto il proprio padre lo
+     * fa rispettare l'interfaccia, che è l'unica a sapere cosa l'utente stava
+     * trascinando; qui basta che l'ordine relativo fra pari venga conservato,
+     * ed è ciò che la ricostruzione dell'albero rilegge.
+     *
+     * Un solo `CASE` invece di N update: riordinare una lista lunga non deve
+     * costare una query per riga.
+     */
+    public function riordina(Request $request, Gantt $gantt): JsonResponse
+    {
+        abort_unless($gantt->isVisibleTo($request->user()), 403, 'Diagramma non accessibile.');
+
+        $data = $request->validate([
+            'ordine' => ['required', 'array'],
+            'ordine.*' => [
+                'integer',
+                // Solo lavorazioni di questo diagramma: un id estraneo qui
+                // riordinerebbe il piano di qualcun altro.
+                Rule::exists('lavorazioni', 'id')->where('gantt_id', $gantt->id),
+            ],
+        ]);
+
+        $ids = array_values(array_unique(array_map('intval', $data['ordine'])));
+
+        if ($ids === []) {
+            return response()->json(['riordinate' => 0]);
+        }
+
+        $casi = '';
+        foreach ($ids as $posizione => $id) {
+            $casi .= " WHEN {$id} THEN {$posizione}";
+        }
+
+        $riordinate = Lavorazione::where('gantt_id', $gantt->id)
+            ->whereIn('id', $ids)
+            ->update([
+                'ordine' => DB::raw("CASE id{$casi} ELSE ordine END"),
+                'updated_at' => now(),
+            ]);
+
+        return response()->json(['riordinate' => $riordinate]);
+    }
+
     // --- Validazione -------------------------------------------------------
 
     /**

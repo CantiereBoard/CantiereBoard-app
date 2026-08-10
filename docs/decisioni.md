@@ -434,3 +434,47 @@ solo inventarle.
 L'impianto per riceverle c'è già: `organizations.piano` è il gancio, e
 `module_organization` sa già scadere (`scade_il`). Manca la politica, non il
 meccanismo.
+
+---
+
+## D22 — L'immagine esportata è un secondo disegno, non una fotografia
+
+**2026-08-09 · accettata**
+
+L'esportazione in PNG e SVG genera un **SVG nuovo dagli stessi dati**
+([`lib/ganttImmagine.js`](../src/resources/js/lib/ganttImmagine.js)), invece di
+catturare il DOM.
+
+**Perché.** Il diagramma a schermo è HTML e CSS, e non esiste un modo affidabile
+di fotografarlo: le librerie che ci provano reimplementano un motore di
+rendering e sbagliano proprio sulle cose che qui contano — bordi tratteggiati,
+sovrapposizioni, testo troncato. Il prezzo è un po' di geometria ripetuta; il
+guadagno è un risultato prevedibile, vettoriale, stampabile e senza dipendenze
+aggiunte.
+
+**Il PNG è lo stesso SVG rasterizzato** a 2× su canvas. Funziona senza tainting
+perché l'SVG contiene solo forme e testo: niente immagini esterne, niente
+`foreignObject`.
+
+**Cosa cambia rispetto allo schermo:** i giorni compaiono solo sopra una soglia
+più alta (un PNG non si ingrandisce), e il nome dentro la barra compare solo se
+ci sta per intero — nell'elenco a sinistra c'è già completo, e mezza parola
+tagliata è peggio di niente.
+
+---
+
+## D23 — Le due conversioni di scala sono azioni dedicate, non un campo
+
+**2026-08-09 · accettata**
+
+Passare da giorni relativi a date reali e viceversa si fa con `fissa-inizio` e
+`rendi-relativo`, non cambiando `scala` dall'aggiornamento del diagramma.
+
+**Perché.** Non sono modifiche di un attributo: la prima trasla tutte le
+lavorazioni, la seconda revoca il feed pubblicato e ne azzera l'indirizzo.
+Conseguenze che vanno spiegate e confermate prima, non scoperte dopo. Un menu a
+tendina accanto al nome le farebbe sembrare reversibili e innocue.
+
+**Nessuna delle due riscrive il piano.** Cambia solo il punto da cui si contano
+i giorni: fissare una data e poi tornare relativi e rifissare la stessa data
+ridà esattamente il diagramma di partenza.
