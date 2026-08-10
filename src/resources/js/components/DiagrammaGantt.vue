@@ -759,6 +759,9 @@ function anteprima(lavorazione) {
 
 .gantt-nomi {
     flex: 0 0 232px;
+    /* Non si comprime: è il riferimento fisso mentre la parte temporale
+       scorre. */
+    min-width: 232px;
     border-right: 1px solid var(--border);
     background: #fbfcfd;
 }
@@ -839,7 +842,14 @@ function anteprima(lavorazione) {
 
 /* --- Area temporale --- */
 
-.gantt-scroll { flex: 1; overflow-x: auto; }
+/* L'unica area che scorre in orizzontale.
+   min-width: 0 le permette di restringersi sotto la larghezza della tela: senza,
+   crescerebbe fino a contenerla e a scorrere sarebbe la pagina intera. */
+.gantt-scroll {
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+}
 .gantt-tela { position: relative; }
 
 .gantt-testata {
@@ -987,6 +997,6 @@ function anteprima(lavorazione) {
 }
 
 @media (max-width: 720px) {
-    .gantt-nomi { flex-basis: 148px; }
+    .gantt-nomi { flex-basis: 148px; min-width: 148px; }
 }
 </style>

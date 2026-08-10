@@ -158,3 +158,14 @@ amministratore?".
 |------|--------|-----------------|
 | Il trascinamento non ha un "annulla" | Uno spostamento sbagliato si corregge ritrascinando o dal pannello | Servirebbe una pila di annullamenti, che oggi non esiste da nessuna parte nell'applicazione |
 | La linguetta scelta non finisce nell'indirizzo | Ricaricando la pagina si torna alla linguetta predefinita | Basterebbe un parametro di query, da aggiungere se diventa fastidioso |
+
+### Una trappola del layout, da ricordare
+
+`.content` e `.gantt-scroll` portano entrambe `min-width: 0`, e non è
+cosmetico: un elemento flex vale **almeno quanto il suo contenuto** salvo che
+glielo si impedisca. Senza, un diagramma largo allarga la pagina invece di
+scorrere al proprio interno, e al primo scorrimento orizzontale si porta via
+anche il menu laterale.
+
+La regola vale per qualunque area scorrevole innestata in un contenitore flex:
+se scorre la pagina invece del riquadro, il colpevole è quasi sempre questo.
