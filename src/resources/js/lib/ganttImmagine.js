@@ -23,7 +23,7 @@ const ALTEZZA_SETTIMANE = 20;
 const ALTEZZA_GIORNI = 20;
 const LARGHEZZA_NOMI = 230;
 const MARGINE = 16;
-const ALTEZZA_TITOLO = 34;
+const ALTEZZA_TITOLO = 42;
 
 const COLORE_TESTO = '#1c2733';
 const COLORE_TENUE = '#6b7280';
@@ -67,21 +67,18 @@ function tronca(testo, larghezza, dimensione) {
  * @param {string} opzioni.titolo         intestazione dell'immagine
  * @returns {string|null} l'SVG, o null se non c'è niente di collocato nel tempo
  */
-export function costruisciSvg({ righe, pixelPerGiorno, scala, dataZero, titolo }) {
-    const datate = righe.filter((r) => r.lavorazione.data_inizio && r.lavorazione.data_fine);
-
-    if (!datate.length) return null;
-
+export function costruisciSvg({
+    righe, pixelPerGiorno, scala, dataZero, titolo, sottotitolo = null, finestra = null,
+}) {
     const relativa = scala === 'relativa';
+    const estremi = finestra ?? estremiDa(righe, relativa, dataZero);
 
-    let dal = Math.min(...datate.map((r) => aGiorno(r.lavorazione.data_inizio))) - 2 * GIORNO_MS;
+    if (!estremi) return null;
 
-    // Nella scala relativa l'asse non comincia mai prima del Giorno 1: il
-    // margine di cortesia produrrebbe caselle numerate 0 e -1.
-    if (relativa && dataZero) dal = Math.max(dal, aGiorno(dataZero));
-
-    const al = Math.max(...datate.map((r) => aGiorno(r.lavorazione.data_fine))) + 3 * GIORNO_MS;
+    const { dal, al } = estremi;
     const totaleGiorni = Math.round((al - dal) / GIORNO_MS);
+
+    if (totaleGiorni <= 0) return null;
 
     // Nell'immagine i giorni si mostrano solo se restano leggibili: il PNG non
     // si può ingrandire come lo schermo.
@@ -119,9 +116,17 @@ export function costruisciSvg({ righe, pixelPerGiorno, scala, dataZero, titolo }
 
     parti.push(`<rect width="${larghezza}" height="${altezza}" fill="#ffffff"/>`);
 
-    parti.push(testo(MARGINE, MARGINE + 20, esc(titolo), {
+    parti.push(testo(MARGINE, MARGINE + 17, esc(titolo), {
         dimensione: 15, peso: 700, colore: COLORE_TESTO,
     }));
+
+    // Su un'esportazione spezzata dice quale foglio è e che periodo copre:
+    // senza, tre fogli identici nell'aspetto sono indistinguibili.
+    if (sottotitolo) {
+        parti.push(testo(MARGINE, MARGINE + 31, esc(sottotitolo), {
+            dimensione: 11, peso: 400, colore: COLORE_TENUE,
+        }));
+    }
 
     // --- Intestazione ----------------------------------------------------
 
@@ -164,8 +169,18 @@ export function costruisciSvg({ righe, pixelPerGiorno, scala, dataZero, titolo }
 
         const inizio = aGiorno(l.data_inizio);
         const fine = aGiorno(l.data_fine);
-        const bx = x0 + ((inizio - dal) / GIORNO_MS) * pixelPerGiorno;
-        const bw = Math.max(((fine - inizio) / GIORNO_MS + 1) * pixelPerGiorno, 4);
+
+        // Fuori dalla finestra di questo foglio: la riga resta (con il suo
+        // nome, così i fogli si affiancano) ma la barra non c'è.
+        if (fine < dal || inizio > al - GIORNO_MS) return;
+
+        // Ritagliata al foglio: una barra che continua oltre il bordo va
+        // tagliata, non fatta sbordare fuori dal disegno.
+        const inizioVisibile = Math.max(inizio, dal);
+        const fineVisibile = Math.min(fine, al - GIORNO_MS);
+
+        const bx = x0 + ((inizioVisibile - dal) / GIORNO_MS) * pixelPerGiorno;
+        const bw = Math.max(((fineVisibile - inizioVisibile) / GIORNO_MS + 1) * pixelPerGiorno, 4);
         const altezzaBarra = riga.livello > 0 ? 12 : 18;
         const by = y + (ALTEZZA_RIGA - altezzaBarra) / 2;
         const colore = l.assegnatario?.colore ?? '#7a8794';
@@ -198,6 +213,162 @@ export function costruisciSvg({ righe, pixelPerGiorno, scala, dataZero, titolo }
         + ` viewBox="0 0 ${larghezza} ${altezza}" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">`
         + parti.join('')
         + '</svg>';
+}
+
+/**
+ * Estremi temporali dell'intero diagramma, con il respiro ai lati.
+ * Restituisce null se nessuna lavorazione è collocata nel tempo.
+ */
+function estremiDa(righe, relativa, dataZero) {
+    const datate = righe.filter((r) => r.lavorazione.data_inizio && r.lavorazione.data_fine);
+
+    if (!datate.length) return null;
+
+    let dal = Math.min(...datate.map((r) => aGiorno(r.lavorazione.data_inizio))) - 2 * GIORNO_MS;
+
+    // Nella scala relativa l'asse non comincia mai prima del Giorno 1: il
+    // margine di cortesia produrrebbe caselle numerate 0 e -1.
+    if (relativa && dataZero) dal = Math.max(dal, aGiorno(dataZero));
+
+    const al = Math.max(...datate.map((r) => aGiorno(r.lavorazione.data_fine))) + 3 * GIORNO_MS;
+
+    return { dal, al };
+}
+
+/**
+ * Divide il periodo in fogli da tre mesi.
+ *
+ * I tagli cadono su confini di mese, non ogni 90 giorni esatti: fogli che
+ * cominciano a metà mese sono impossibili da rileggere affiancati, ed è
+ * esattamente quello che si fa con un cronoprogramma stampato.
+ *
+ * Nella scala relativa il mese vale quattro settimane, come nell'intestazione:
+ * un foglio copre dunque dodici settimane esatte e i tagli cadono a inizio
+ * settimana.
+ *
+ * @returns {Array<{dal:number, al:number, etichetta:string}>}
+ */
+export function finestreTrimestrali({ righe, scala, dataZero }) {
+    const relativa = scala === 'relativa';
+    const estremi = estremiDa(righe, relativa, dataZero);
+
+    if (!estremi) return [];
+
+    const tagli = relativa
+        ? tagliRelativi(estremi, dataZero)
+        : tagliDiCalendario(estremi);
+
+    return tagli
+        .map(({ dal, al }) => ({
+            dal: Math.max(dal, estremi.dal),
+            al: Math.min(al, estremi.al),
+        }))
+        // Un foglio senza nemmeno una barra è carta sprecata: capita in coda,
+        // dove il margine di cortesia sconfina di qualche giorno nel trimestre
+        // successivo.
+        .filter((f) => f.al > f.dal && contieneLavorazioni(righe, f))
+        .map((f) => ({
+            ...f,
+            // L'etichetta descrive il periodo **effettivamente disegnato**, non
+            // il trimestre nominale: un foglio che comincia a febbraio non deve
+            // dire "gennaio".
+            etichetta: relativa ? etichettaRelativa(f, dataZero) : etichettaReale(f),
+        }));
+}
+
+/** Vero se almeno una lavorazione si affaccia dentro la finestra. */
+function contieneLavorazioni(righe, { dal, al }) {
+    return righe.some((r) => {
+        const l = r.lavorazione;
+        if (!l.data_inizio || !l.data_fine) return false;
+
+        return aGiorno(l.data_fine) >= dal && aGiorno(l.data_inizio) < al;
+    });
+}
+
+/** Tagli ogni dodici settimane a partire dal Giorno 1. */
+function tagliRelativi({ dal, al }, dataZero) {
+    const zero = dataZero ? aGiorno(dataZero) : dal;
+    const PASSO = 3 * 28 * GIORNO_MS;
+    const tagli = [];
+
+    let inizio = zero + Math.floor((dal - zero) / PASSO) * PASSO;
+
+    while (inizio < al) {
+        tagli.push({ dal: inizio, al: inizio + PASSO });
+        inizio += PASSO;
+    }
+
+    return tagli;
+}
+
+/** Tagli sui trimestri di calendario: gennaio, aprile, luglio, ottobre. */
+function tagliDiCalendario({ dal, al }) {
+    const primo = new Date(dal);
+    let anno = primo.getUTCFullYear();
+    let mese = Math.floor(primo.getUTCMonth() / 3) * 3;
+    const tagli = [];
+
+    while (Date.UTC(anno, mese, 1) < al) {
+        tagli.push({ dal: Date.UTC(anno, mese, 1), al: Date.UTC(anno, mese + 3, 1) });
+
+        mese += 3;
+        if (mese > 11) { mese -= 12; anno += 1; }
+    }
+
+    return tagli;
+}
+
+function etichettaReale({ dal, al }) {
+    const primo = new Date(dal);
+    const ultimo = new Date(al - GIORNO_MS);
+
+    const da = nomeMese(primo.getUTCFullYear(), primo.getUTCMonth());
+    const a = nomeMese(ultimo.getUTCFullYear(), ultimo.getUTCMonth());
+
+    return da === a ? da : `${da} – ${a}`;
+}
+
+function etichettaRelativa({ dal, al }, dataZero) {
+    const zero = dataZero ? aGiorno(dataZero) : dal;
+    const meseDi = (tempo) => Math.floor((tempo - zero) / (28 * GIORNO_MS)) + 1;
+
+    const da = meseDi(dal);
+    const a = meseDi(al - GIORNO_MS);
+
+    return da === a ? `Mese ${da}` : `Mesi ${da}–${a}`;
+}
+
+function nomeMese(anno, mese) {
+    return new Date(Date.UTC(anno, mese, 1))
+        .toLocaleDateString('it-IT', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
+/**
+ * Il diagramma spezzato in fogli da tre mesi.
+ *
+ * Ogni foglio ripete **tutte** le righe con i loro nomi, comprese quelle che in
+ * quel periodo non hanno lavorazioni: è ciò che permette di affiancare i fogli
+ * e leggerli come un unico diagramma. Le barre che attraversano il confine sono
+ * ritagliate al bordo e ricompaiono sul foglio successivo.
+ *
+ * @returns {Array<{svg:string, etichetta:string, indice:number, totale:number}>}
+ */
+export function costruisciSvgSpezzato(opzioni) {
+    const finestre = finestreTrimestrali(opzioni);
+
+    return finestre
+        .map((finestra, i) => ({
+            svg: costruisciSvg({
+                ...opzioni,
+                finestra,
+                sottotitolo: `Foglio ${i + 1} di ${finestre.length} · ${finestra.etichetta}`,
+            }),
+            etichetta: finestra.etichetta,
+            indice: i + 1,
+            totale: finestre.length,
+        }))
+        .filter((f) => f.svg !== null);
 }
 
 function testo(x, y, contenuto, { dimensione, peso, colore, ancora = 'start' }) {

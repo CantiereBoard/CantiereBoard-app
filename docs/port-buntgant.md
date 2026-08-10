@@ -325,9 +325,29 @@ apre la lavorazione, e i due gesti non devono contendersi lo stesso spazio.
 
 ### L'esportazione come immagine
 
-Due pulsanti, **PNG** e **SVG**. L'immagine non è una fotografia della pagina ma
-un **secondo disegno**, in SVG, fatto dagli stessi dati: vedi
-[decisioni.md](decisioni.md#d22).
+L'immagine non è una fotografia della pagina ma un **secondo disegno**, in SVG,
+fatto dagli stessi dati: vedi [decisioni.md](decisioni.md).
+
+Si sceglie il **formato** — PNG per stampare o allegare, SVG per ingrandire
+senza sgranare — e la **suddivisione**:
+
+- **Diagramma intero**: un'immagine sola, larga quanto serve.
+- **Spezzato ogni tre mesi**: un'immagine per trimestre. Ogni foglio ripete
+  **tutte** le righe con i loro nomi, comprese quelle che in quel periodo non
+  hanno lavorazioni — è ciò che permette di affiancare i fogli e leggerli come
+  un unico diagramma. Le barre che attraversano il confine sono ritagliate al
+  bordo e ricompaiono sul foglio successivo.
+
+I tagli cadono su **confini di mese**, non ogni novanta giorni esatti: fogli che
+cominciano a metà mese sono impossibili da rileggere affiancati. Nella scala
+relativa un foglio copre dodici settimane esatte, coerente con il mese di
+quattro settimane dell'intestazione.
+
+Due accorgimenti che vengono dalla prova sul campo: i fogli **senza nemmeno una
+barra vengono scartati** (capitano in coda, dove il margine di cortesia sconfina
+di qualche giorno nel trimestre successivo), e l'etichetta di ogni foglio
+descrive il periodo **effettivamente disegnato**, non il trimestre nominale —
+un foglio che comincia a febbraio non deve intitolarsi "gennaio".
 
 ### Il calendario
 

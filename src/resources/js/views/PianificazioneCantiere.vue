@@ -5,7 +5,7 @@ import { useAuthStore } from '../stores/auth';
 import DiagrammaGantt from '../components/DiagrammaGantt.vue';
 import CalendarioLavorazioni from '../components/CalendarioLavorazioni.vue';
 import LavorazioneDialog from '../components/LavorazioneDialog.vue';
-import { costruisciSvg, scaricaPng, scaricaSvg } from '../lib/ganttImmagine';
+import { costruisciSvg, costruisciSvgSpezzato, finestreTrimestrali, scaricaPng, scaricaSvg } from '../lib/ganttImmagine';
 
 const props = defineProps({
     id: { type: [String, Number], required: true },
@@ -301,34 +301,87 @@ async function rendiRelativo() {
 }
 
 /**
- * Esporta il diagramma come immagine.
+ * Esportazione come immagine.
  *
  * Non è una fotografia della pagina ma un secondo disegno in SVG fatto dagli
- * stessi dati: vettoriale, stampabile e indipendente da cosa si sta vedendo
- * a schermo in quel momento. Il PNG è lo stesso SVG rasterizzato.
+ * stessi dati: vettoriale, stampabile e indipendente da cosa si sta vedendo a
+ * schermo. Il PNG è lo stesso SVG rasterizzato.
  */
-async function esporta(formato) {
-    const svg = costruisciSvg({
+const esportazione = ref(null);   // { formato, spezza }
+const esportando = ref(false);
+
+function apriEsportazione() {
+    esportazione.value = { formato: 'png', spezza: false };
+}
+
+/** Quanti fogli produrrebbe la suddivisione trimestrale. */
+const fogliPrevisti = computed(() => (attivo.value
+    ? finestreTrimestrali({
+        righe: righe.value,
+        scala: attivo.value.scala,
+        dataZero: attivo.value.data_zero,
+    }).length
+    : 0));
+
+function nomeFile() {
+    return `gantt-${cantiere.value.nome}-${attivo.value.nome}`
+        .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+function opzioniDisegno() {
+    return {
         righe: righe.value,
         pixelPerGiorno: ZOOM[zoom.value].px,
         scala: attivo.value?.scala,
         dataZero: attivo.value?.data_zero,
         titolo: `${cantiere.value.nome} — ${attivo.value.nome}`,
-    });
+    };
+}
 
-    if (!svg) {
-        avviso.value = 'Non c\'è ancora niente da esportare: nessuna lavorazione è collocata nel tempo.';
-        return;
-    }
-
-    const nome = `gantt-${cantiere.value.nome}-${attivo.value.nome}`
-        .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+async function esegui() {
+    const { formato, spezza } = esportazione.value;
+    esportando.value = true;
 
     try {
-        if (formato === 'svg') scaricaSvg(svg, nome);
-        else await scaricaPng(svg, nome);
+        const base = nomeFile();
+        const salva = (svg, nome) => (formato === 'svg' ? scaricaSvg(svg, nome) : scaricaPng(svg, nome));
+
+        if (!spezza) {
+            const svg = costruisciSvg(opzioniDisegno());
+
+            if (!svg) {
+                avviso.value = 'Non c\'è ancora niente da esportare: nessuna lavorazione è collocata nel tempo.';
+                return;
+            }
+
+            await salva(svg, base);
+            esportazione.value = null;
+            return;
+        }
+
+        const fogli = costruisciSvgSpezzato(opzioniDisegno());
+
+        if (!fogli.length) {
+            avviso.value = 'Non c\'è ancora niente da esportare: nessuna lavorazione è collocata nel tempo.';
+            return;
+        }
+
+        for (const foglio of fogli) {
+            await salva(foglio.svg, `${base}-${foglio.indice}-di-${foglio.totale}`);
+
+            // I browser bloccano una raffica di download partiti tutti insieme:
+            // una pausa fra un foglio e l'altro li fa passare tutti.
+            if (foglio.indice < foglio.totale) {
+                await new Promise((r) => setTimeout(r, 400));
+            }
+        }
+
+        avviso.value = `Esportati ${fogli.length} fogli da tre mesi.`;
+        esportazione.value = null;
     } catch (e) {
         avviso.value = e.message;
+    } finally {
+        esportando.value = false;
     }
 }
 
@@ -461,11 +514,8 @@ async function apriDalCalendario(evento) {
 
                 <div class="gruppo">
                     <button v-if="vista === 'diagramma'" class="btn btn-light btn-sm"
-                            title="Immagine pronta da stampare o da allegare"
-                            @click="esporta('png')">🖼 PNG</button>
-                    <button v-if="vista === 'diagramma'" class="btn btn-light btn-sm"
-                            title="Vettoriale: si ingrandisce senza sgranare"
-                            @click="esporta('svg')">SVG</button>
+                            title="Esporta il diagramma come immagine"
+                            @click="apriEsportazione">🖼 Esporta immagine</button>
                 </div>
 
                 <div class="gruppo" v-if="auth.canWrite">
@@ -590,6 +640,79 @@ async function apriDalCalendario(evento) {
                 </button>
             </div>
         </template>
+
+        <!-- Esportazione come immagine -->
+        <div v-if="esportazione" class="modal-backdrop" @click.self="esportazione = null">
+            <form class="modal" @submit.prevent="esegui">
+                <h3>Esporta il diagramma</h3>
+
+                <div class="form-field">
+                    <label>Formato</label>
+
+                    <label class="scelta" :class="{ attiva: esportazione.formato === 'png' }">
+                        <input type="radio" value="png" v-model="esportazione.formato" />
+                        <span>
+                            <strong>🖼 PNG</strong>
+                            <small class="muted">
+                                Immagine pronta da stampare o da allegare a una relazione.
+                            </small>
+                        </span>
+                    </label>
+
+                    <label class="scelta" :class="{ attiva: esportazione.formato === 'svg' }">
+                        <input type="radio" value="svg" v-model="esportazione.formato" />
+                        <span>
+                            <strong>📐 SVG</strong>
+                            <small class="muted">
+                                Vettoriale: si ingrandisce senza sgranare e si può ritoccare
+                                con un programma di disegno.
+                            </small>
+                        </span>
+                    </label>
+                </div>
+
+                <div class="form-field">
+                    <label>Suddivisione</label>
+
+                    <label class="scelta" :class="{ attiva: !esportazione.spezza }">
+                        <input type="radio" :value="false" v-model="esportazione.spezza" />
+                        <span>
+                            <strong>Diagramma intero</strong>
+                            <small class="muted">
+                                Un'immagine sola, larga quanto serve.
+                            </small>
+                        </span>
+                    </label>
+
+                    <label class="scelta" :class="{ attiva: esportazione.spezza }">
+                        <input type="radio" :value="true" v-model="esportazione.spezza" />
+                        <span>
+                            <strong>Spezzato ogni tre mesi</strong>
+                            <small class="muted">
+                                Un'immagine per trimestre, ognuna con l'elenco completo delle
+                                lavorazioni a sinistra: i fogli si affiancano e si leggono
+                                come un unico diagramma.
+                                <template v-if="fogliPrevisti">
+                                    Ne verranno {{ fogliPrevisti }}.
+                                </template>
+                            </small>
+                        </span>
+                    </label>
+                </div>
+
+                <p v-if="esportazione.spezza && fogliPrevisti > 1" class="muted" style="font-size:.85rem;">
+                    Il browser potrebbe chiederti il permesso di scaricare più file:
+                    è normale, sono i fogli.
+                </p>
+
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-light" @click="esportazione = null">Annulla</button>
+                    <button class="btn" :disabled="esportando">
+                        {{ esportando ? 'Esportazione…' : 'Esporta' }}
+                    </button>
+                </div>
+            </form>
+        </div>
 
         <!-- Nuovo diagramma -->
         <div v-if="nuovo" class="modal-backdrop" @click.self="nuovo = null">
