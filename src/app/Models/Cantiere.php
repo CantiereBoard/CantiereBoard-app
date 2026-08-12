@@ -52,14 +52,14 @@ class Cantiere extends Model
     public function imprese(): BelongsToMany
     {
         return $this->belongsToMany(Impresa::class, 'cantiere_impresa')
-            ->withPivot('ruolo', 'descrizione')
+            ->withPivot('ruolo', 'descrizione', 'colore')
             ->withTimestamps();
     }
 
     public function artigiani(): BelongsToMany
     {
         return $this->belongsToMany(Artigiano::class, 'cantiere_artigiano')
-            ->withPivot('descrizione')
+            ->withPivot('descrizione', 'colore')
             ->withTimestamps();
     }
 
@@ -98,6 +98,31 @@ class Cantiere extends Model
     public function usaModulo(string $chiave): bool
     {
         return Moduli::isCore($chiave) || in_array($chiave, $this->moduliUsati(), true);
+    }
+
+    /**
+     * Colore con cui disegnare le lavorazioni di ogni assegnatario su questo
+     * cantiere, indicizzato per «tipo:id».
+     *
+     * Il colore scelto sul cantiere vince su quello dell'anagrafica: la
+     * leggibilità di un diagramma dipende dai colori che ci stanno accanto, e
+     * quelli cambiano da cantiere a cantiere.
+     *
+     * @return array<string, string>
+     */
+    public function coloriAssegnatari(): array
+    {
+        $mappa = [];
+
+        foreach ($this->imprese as $impresa) {
+            $mappa["impresa:{$impresa->id}"] = $impresa->pivot->colore ?: $impresa->colore;
+        }
+
+        foreach ($this->artigiani as $artigiano) {
+            $mappa["artigiano:{$artigiano->id}"] = $artigiano->pivot->colore ?: $artigiano->colore;
+        }
+
+        return $mappa;
     }
 
     public function verbali(): HasMany

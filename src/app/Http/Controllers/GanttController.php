@@ -178,6 +178,10 @@ class GanttController extends Controller
             ->orderBy('data_inizio')
             ->get();
 
+        // Una volta sola per tutta la risposta: il colore dipende dal cantiere,
+        // che qui è uno solo.
+        $colori = $cantiere->coloriAssegnatari();
+
         return response()->json($lavorazioni->map(fn (Lavorazione $l) => [
             'id' => $l->id,
             'nome' => $l->nome,
@@ -189,7 +193,8 @@ class GanttController extends Controller
             'gantt' => ['id' => $l->gantt_id, 'nome' => $l->gantt?->nome],
             'assegnatario' => $l->assegnatario === null ? null : [
                 'nome' => $l->assegnatario->ragione_sociale ?? $l->assegnatario->nominativo,
-                'colore' => $l->assegnatario->colore,
+                'colore' => $colori["{$l->assegnatario_type}:{$l->assegnatario_id}"]
+                    ?? $l->assegnatario->colore,
             ],
         ]));
     }

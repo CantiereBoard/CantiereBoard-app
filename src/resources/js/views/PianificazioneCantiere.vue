@@ -63,11 +63,13 @@ const assegnatari = computed(() => {
     if (!cantiere.value) return [];
 
     return [
+        // Il colore scelto sul cantiere ha la precedenza su quello
+        // dell'anagrafica: è quello con cui si vedranno le barre qui.
         ...(cantiere.value.imprese ?? []).map((i) => ({
-            tipo: 'impresa', id: i.id, nome: i.ragione_sociale, colore: i.colore,
+            tipo: 'impresa', id: i.id, nome: i.ragione_sociale, colore: i.pivot?.colore || i.colore,
         })),
         ...(cantiere.value.artigiani ?? []).map((a) => ({
-            tipo: 'artigiano', id: a.id, nome: a.nominativo, colore: a.colore,
+            tipo: 'artigiano', id: a.id, nome: a.nominativo, colore: a.pivot?.colore || a.colore,
         })),
     ];
 });

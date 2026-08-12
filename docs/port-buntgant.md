@@ -21,7 +21,7 @@ lavorazioni.
 |---|---|---|
 | `projects` | `cantieri` | **già esistente**, anagrafica condivisa. Non si crea niente. |
 | `project_members` | `cantiere_user` | **già esistente**, con `role` owner/member e `capabilities` |
-| `companies` (rubrica per progetto, con colore) | `imprese` + `artigiani` | **già esistenti** e riutilizzabili su più cantieri. Serve solo aggiungere il colore. |
+| `companies` (rubrica per progetto, con colore) | `imprese` + `artigiani` | **già esistenti** e riutilizzabili su più cantieri. Il colore sta sul pivot `cantiere_impresa` / `cantiere_artigiano`, con ripiego su quello dell'anagrafica. |
 | `users` | `users` | già esistente; nessun utente BuntGant da migrare |
 | `gantts` | `gantt` | nuovo, figlio di `cantieri` |
 | `tasks` | `lavorazioni` | nuovo, figlio di `gantt` |
@@ -169,6 +169,10 @@ Dal suo README, tutto ciò che il modulo deve saper fare a port completato:
   per utente;
 - **feed `.ics`** per ogni gantt pubblico, a un URL non indovinabile;
 - colore per impresa/artigiano, usato per dipingere le lavorazioni assegnate.
+  **Diversamente dall'originale è per cantiere**: la leggibilità di un diagramma
+  dipende dai colori che stanno accanto, e quelli cambiano da un cantiere
+  all'altro. Si sceglie associando l'impresa al cantiere e si corregge
+  dall'elenco; senza scelta esplicita vale quello dell'anagrafica.
 
 ## Il frontend
 

@@ -11,6 +11,7 @@ use App\Services\DocumentChecklistService;
 use App\Support\Moduli;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -244,12 +245,16 @@ class CantiereController extends Controller
             'impresa_id' => ['required', 'exists:imprese,id'],
             'ruolo' => ['nullable', 'in:affidataria,esecutrice,subappaltatrice,altro'],
             'descrizione' => ['nullable', 'string', 'max:50'],
+            // Il colore con cui compariranno le sue lavorazioni nel Gantt di
+            // QUESTO cantiere. Senza, vale quello dell'anagrafica.
+            'colore' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
         ]);
 
         $cantiere->imprese()->syncWithoutDetaching([
             $data['impresa_id'] => [
                 'ruolo' => $data['ruolo'] ?? 'esecutrice',
                 'descrizione' => $data['descrizione'] ?? null,
+                'colore' => $data['colore'] ?? null,
             ],
         ]);
 
@@ -262,11 +267,17 @@ class CantiereController extends Controller
 
         $data = $request->validate([
             'descrizione' => ['nullable', 'string', 'max:50'],
+            'colore' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
         ]);
 
-        $cantiere->imprese()->updateExistingPivot($impresa->id, ['descrizione' => $data['descrizione'] ?? null]);
+        // Aggiornamento parziale: si tocca solo ciò che è arrivato, così
+        // cambiare il colore non cancella la descrizione e viceversa.
+        $cantiere->imprese()->updateExistingPivot(
+            $impresa->id,
+            Arr::only($data, array_keys($request->only(['descrizione', 'colore'])))
+        );
 
-        return response()->json(['message' => 'Descrizione aggiornata.']);
+        return response()->json(['message' => 'Associazione aggiornata.']);
     }
 
     public function detachImpresa(Request $request, Cantiere $cantiere, Impresa $impresa): JsonResponse
@@ -285,10 +296,14 @@ class CantiereController extends Controller
         $data = $request->validate([
             'artigiano_id' => ['required', 'exists:artigiani,id'],
             'descrizione' => ['nullable', 'string', 'max:50'],
+            'colore' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
         ]);
 
         $cantiere->artigiani()->syncWithoutDetaching([
-            $data['artigiano_id'] => ['descrizione' => $data['descrizione'] ?? null],
+            $data['artigiano_id'] => [
+                'descrizione' => $data['descrizione'] ?? null,
+                'colore' => $data['colore'] ?? null,
+            ],
         ]);
 
         return response()->json(['message' => 'Artigiano associato al cantiere.']);
@@ -300,11 +315,15 @@ class CantiereController extends Controller
 
         $data = $request->validate([
             'descrizione' => ['nullable', 'string', 'max:50'],
+            'colore' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
         ]);
 
-        $cantiere->artigiani()->updateExistingPivot($artigiano->id, ['descrizione' => $data['descrizione'] ?? null]);
+        $cantiere->artigiani()->updateExistingPivot(
+            $artigiano->id,
+            Arr::only($data, array_keys($request->only(['descrizione', 'colore'])))
+        );
 
-        return response()->json(['message' => 'Descrizione aggiornata.']);
+        return response()->json(['message' => 'Associazione aggiornata.']);
     }
 
     public function detachArtigiano(Request $request, Cantiere $cantiere, Artigiano $artigiano): JsonResponse

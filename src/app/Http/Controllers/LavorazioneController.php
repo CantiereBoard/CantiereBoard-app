@@ -21,6 +21,14 @@ use Illuminate\Validation\ValidationException;
  */
 class LavorazioneController extends Controller
 {
+    /**
+     * Colori degli assegnatari, per cantiere, calcolati una volta sola.
+     * Senza la memoria locale ogni riga rileggerebbe imprese e artigiani.
+     *
+     * @var array<int, array<string, string>>
+     */
+    private array $coloriPerCantiere = [];
+
     public function __construct(private readonly SpostamentoLavorazioni $spostamento) {}
 
     public function index(Request $request, Gantt $gantt): JsonResponse
@@ -396,6 +404,18 @@ class LavorazioneController extends Controller
      * Impresa o artigiano incaricato, ridotto a ciò che serve per disegnare:
      * un'etichetta e il colore con cui dipingere la barra.
      */
+    /** @return array<string, string> */
+    private function colori(Lavorazione $lavorazione): array
+    {
+        $cantiere = $lavorazione->gantt?->cantiere;
+
+        if ($cantiere === null) {
+            return [];
+        }
+
+        return $this->coloriPerCantiere[$cantiere->id] ??= $cantiere->coloriAssegnatari();
+    }
+
     private function assegnatario(Lavorazione $lavorazione): ?array
     {
         $entita = $lavorazione->assegnatario;
@@ -404,13 +424,17 @@ class LavorazioneController extends Controller
             return null;
         }
 
+        $chiave = "{$lavorazione->assegnatario_type}:{$entita->getKey()}";
+
         return [
             'tipo' => $lavorazione->assegnatario_type,
             'id' => $entita->getKey(),
             'nome' => $entita instanceof Impresa
                 ? $entita->ragione_sociale
                 : ($entita instanceof Artigiano ? $entita->nominativo : (string) $entita->getKey()),
-            'colore' => $entita->colore,
+            // Il colore scelto su questo cantiere vince su quello
+            // dell'anagrafica: la leggibilità dipende da cosa gli sta accanto.
+            'colore' => $this->colori($lavorazione)[$chiave] ?? $entita->colore,
         ];
     }
 }

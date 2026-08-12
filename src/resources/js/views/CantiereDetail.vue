@@ -179,8 +179,46 @@ const artigianiAssociate = computed(() => cantiere.value?.artigiani ?? []);
 // Anagrafiche disponibili per l'associazione
 const impreseDisponibili = ref([]);
 const artigianiDisponibili = ref([]);
-const nuovaImpresa = ref({ impresa_id: '', ruolo: 'esecutrice', descrizione: '' });
-const nuovoArtigiano = ref({ artigiano_id: '', descrizione: '' });
+/**
+ * Tavolozza da cui proporre il colore di una nuova associazione.
+ *
+ * Tinte distanti fra loro: il colore serve a distinguere le barre del Gantt, e
+ * due sfumature vicine non distinguono niente. La proposta è il primo colore
+ * non ancora usato su questo cantiere, così aggiungendo imprese di seguito non
+ * si ottengono tre volte lo stesso.
+ */
+const TAVOLOZZA = [
+    '#c0392b', '#2980b9', '#27ae60', '#e67e22', '#8e44ad',
+    '#16a085', '#d35400', '#2c3e50', '#c2185b', '#7f8c8d',
+];
+
+const nuovaImpresa = ref({ impresa_id: '', ruolo: 'esecutrice', descrizione: '', colore: TAVOLOZZA[0] });
+const nuovoArtigiano = ref({ artigiano_id: '', descrizione: '', colore: TAVOLOZZA[1] });
+
+/** Colore effettivo di un'associazione: quello del cantiere, o l'anagrafica. */
+function coloreDi(riga) {
+    return riga.pivot?.colore || riga.colore || '#7a8794';
+}
+
+const coloriInUso = computed(() => [
+    ...impreseAssociate.value.map(coloreDi),
+    ...artigianiAssociate.value.map(coloreDi),
+]);
+
+function coloreProposto() {
+    return TAVOLOZZA.find((c) => !coloriInUso.value.includes(c)) ?? TAVOLOZZA[0];
+}
+
+/** Salva il colore di una singola associazione, senza toccare la descrizione. */
+async function salvaColore(risorsa, riga, valore) {
+    try {
+        await api.put(`/cantieri/${props.id}/${risorsa}/${riga.id}`, { colore: valore });
+        riga.pivot = { ...(riga.pivot ?? {}), colore: valore };
+    } catch (e) {
+        alert(e.response?.data?.message || 'Colore non salvato.');
+        await loadCantiere();
+    }
+}
 
 // Modale upload (documento tipizzato della checklist)
 const upload = ref(null); // { documentable_type, documentable_id, document_type_id, nome }
@@ -279,7 +317,7 @@ onMounted(async () => {
 async function associaImpresa() {
     if (!nuovaImpresa.value.impresa_id) return;
     await api.post(`/cantieri/${props.id}/imprese`, nuovaImpresa.value);
-    nuovaImpresa.value = { impresa_id: '', ruolo: 'esecutrice', descrizione: '' };
+    nuovaImpresa.value = { impresa_id: '', ruolo: 'esecutrice', descrizione: '', colore: coloreProposto() };
     await ricarica();
 }
 
@@ -292,7 +330,7 @@ async function rimuoviImpresa(impresaId) {
 async function associaArtigiano() {
     if (!nuovoArtigiano.value.artigiano_id) return;
     await api.post(`/cantieri/${props.id}/artigiani`, nuovoArtigiano.value);
-    nuovoArtigiano.value = { artigiano_id: '', descrizione: '' };
+    nuovoArtigiano.value = { artigiano_id: '', descrizione: '', colore: coloreProposto() };
     await ricarica();
 }
 
@@ -610,14 +648,29 @@ async function eliminaVerbale(v) {
 
                 <ul v-else class="associati">
                     <li v-for="i in impreseAssociate" :key="`impresa-${i.id}`">
-                        <span class="punto" :style="{ background: i.colore }"></span>
+                        <!-- Il colore si cambia da qui: è dove si guarda l'elenco
+                             delle imprese, ed è lì che ci si accorge che due si
+                             confondono nel diagramma. -->
+                        <input
+                            type="color"
+                            class="colore"
+                            :value="coloreDi(i)"
+                            title="Colore delle sue lavorazioni nel Gantt e nel calendario"
+                            @change="salvaColore('imprese', i, $event.target.value)"
+                        />
                         <span class="associato-nome">{{ i.ragione_sociale }}</span>
                         <span v-if="i.pivot?.ruolo" class="pill">{{ i.pivot.ruolo }}</span>
                         <span v-if="i.pivot?.descrizione" class="muted">{{ i.pivot.descrizione }}</span>
                         <button class="btn btn-danger btn-sm" @click="rimuoviImpresa(i.id)">Rimuovi</button>
                     </li>
                     <li v-for="a in artigianiAssociate" :key="`artigiano-${a.id}`">
-                        <span class="punto" :style="{ background: a.colore }"></span>
+                        <input
+                            type="color"
+                            class="colore"
+                            :value="coloreDi(a)"
+                            title="Colore delle sue lavorazioni nel Gantt e nel calendario"
+                            @change="salvaColore('artigiani', a, $event.target.value)"
+                        />
                         <span class="associato-nome">{{ a.nominativo }}</span>
                         <span class="pill">artigiano</span>
                         <span v-if="a.pivot?.descrizione" class="muted">{{ a.pivot.descrizione }}</span>
@@ -648,6 +701,10 @@ async function eliminaVerbale(v) {
                                 <option value="altro">Altro</option>
                             </select>
                         </div>
+                        <div>
+                            <label>Colore</label>
+                            <input v-model="nuovaImpresa.colore" type="color" class="colore" />
+                        </div>
                         <button class="btn" @click="associaImpresa">Aggiungi</button>
                     </div>
                     <input v-model="nuovaImpresa.descrizione" maxlength="50" placeholder="Descrizione breve (facoltativa, max 50)" style="margin-top:8px;" />
@@ -661,12 +718,21 @@ async function eliminaVerbale(v) {
                                 <option v-for="a in artigianiDisponibili" :key="a.id" :value="a.id">{{ a.cognome }} {{ a.nome }}</option>
                             </select>
                         </div>
+                        <div>
+                            <label>Colore</label>
+                            <input v-model="nuovoArtigiano.colore" type="color" class="colore" />
+                        </div>
                         <button class="btn" @click="associaArtigiano">Aggiungi</button>
                     </div>
                     <input v-model="nuovoArtigiano.descrizione" maxlength="50" placeholder="Descrizione breve (facoltativa, max 50)" style="margin-top:8px;" />
                 </div>
             </div>
-            <p class="muted">Le anagrafiche si gestiscono nelle sezioni Imprese e Artigiani.</p>
+            <p class="muted">
+                Le anagrafiche si gestiscono nelle sezioni Imprese e Artigiani. Il colore
+                vale <strong>solo su questo cantiere</strong>: è con quello che si vedranno
+                le loro lavorazioni nel Gantt e nel calendario, e la stessa impresa può
+                averne uno diverso altrove.
+            </p>
         </div>
 
             <!-- Moduli usati su questo cantiere: scelta del proprietario. -->
@@ -1185,12 +1251,17 @@ async function eliminaVerbale(v) {
 
 .associato-nome { font-weight: 600; }
 
-/* Il colore con cui il modulo pianificazione dipinge le loro lavorazioni. */
-.punto {
-    width: 11px;
-    height: 11px;
-    border-radius: 50%;
+/* Il colore con cui il modulo pianificazione dipinge le loro lavorazioni:
+   si vede e si cambia nello stesso punto. */
+.colore {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 6px;
     flex: 0 0 auto;
+    cursor: pointer;
+    background: none;
 }
 
 .associati li .btn { margin-left: auto; }
