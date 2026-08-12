@@ -60,6 +60,21 @@ nessun controller deve ricordarsene.
 Per una query legittimamente trasversale c'è lo scope esplicito
 `->senzaFiltroOrganizzazione()`, che rende l'intenzione visibile nel codice.
 
+### «Condivisa» ha due confini, e vanno detti entrambi
+
+Le anagrafiche sono comuni ai cantieri, ma "comuni" si ferma a due livelli:
+
+1. **all'organizzazione** — lo scope sul tenant: un'impresa non esiste per gli
+   altri clienti;
+2. **a chi ne ha accesso** — `visibiliA`: un amministratore vede tutte quelle
+   dell'organizzazione, gli altri solo quelle che hanno creato o che sono state
+   loro condivise.
+
+I testi dell'interfaccia lo dicono entrambi, nominando l'organizzazione. Un
+"condivisa fra tutti i cantieri" senza qualificazione lascia credere che
+l'anagrafica sia globale, ed è la premessa sbagliata da cui partono le domande
+su chi vede cosa.
+
 ## Un dettaglio: i tipi di documento
 
 `document_types` aveva un vincolo di unicità su `(nome, scope)`. Con più tenant

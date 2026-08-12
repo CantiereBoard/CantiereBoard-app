@@ -1,8 +1,11 @@
 <script setup>
-import { ref, watch, onMounted } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
 import api from '../lib/api';
+import { useAuthStore } from '../stores/auth';
 import ShareModal from '../components/ShareModal.vue';
 import FiltriElenco from '../components/FiltriElenco.vue';
+
+const auth = useAuthStore();
 
 const condividi = ref(null); // impresa da condividere
 
@@ -19,6 +22,15 @@ const form = ref(blank());
 function blank() {
     return { id: null, ragione_sociale: '', partita_iva: '', codice_fiscale: '', referente: '', email: '', pec: '', telefono: '', indirizzo: '', comune: '', note: '', mansioni: [] };
 }
+
+
+/**
+ * Il nome dell'organizzazione, per dire con precisione dove arriva la
+ * condivisione: l'anagrafica è comune ai cantieri **di questa organizzazione**,
+ * non del mondo. Su un'installazione singola è comunque il nome che l'utente
+ * riconosce.
+ */
+const organizzazione = computed(() => auth.organization?.nome ?? 'questa organizzazione');
 
 async function load() {
     const params = { q: ricerca.value || undefined };
@@ -76,7 +88,14 @@ async function elimina(i) {
         <div class="toolbar">
             <div>
                 <h1>Imprese</h1>
-                <p class="subtitle" style="margin:0;">Anagrafica condivisa tra tutti i cantieri.</p>
+                <p class="subtitle" style="margin:0;">
+                    Anagrafica di <strong>{{ organizzazione }}</strong>: un'impresa si
+                    registra una volta sola e si riusa su tutti i cantieri
+                    dell'organizzazione.
+                    <template v-if="!auth.isAdmin">
+                        Qui vedi quelle che hai creato o che ti sono state condivise.
+                    </template>
+                </p>
             </div>
             <button class="btn" @click="nuovo">+ Nuova impresa</button>
         </div>

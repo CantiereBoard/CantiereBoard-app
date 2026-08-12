@@ -1,10 +1,12 @@
 <script setup>
-import { ref, watch, onMounted } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../lib/api';
+import { useAuthStore } from '../stores/auth';
 import FiltriElenco from '../components/FiltriElenco.vue';
 
 const router = useRouter();
+const auth = useAuthStore();
 const cantieri = ref([]);
 // Filtri dell'elenco: viaggiano al server invece di essere applicati qui,
 // così restano corretti anche quando le righe non ci stanno tutte in memoria.
@@ -16,6 +18,15 @@ const form = ref(blank());
 function blank() {
     return { nome: '', codice: '', indirizzo: '', comune: '', committente: '', committente_email: '', direttore_lavori_nome: '', direttore_lavori_email: '', data_inizio: '', stato: 'progettazione' };
 }
+
+
+/**
+ * Il nome dell'organizzazione, per dire con precisione dove arriva la
+ * condivisione: l'anagrafica è comune ai cantieri **di questa organizzazione**,
+ * non del mondo. Su un'installazione singola è comunque il nome che l'utente
+ * riconosce.
+ */
+const organizzazione = computed(() => auth.organization?.nome ?? 'questa organizzazione');
 
 async function load() {
     const params = { q: ricerca.value || undefined };
@@ -49,7 +60,15 @@ async function salva() {
         <div class="toolbar">
             <div>
                 <h1>Cantieri</h1>
-                <p class="subtitle" style="margin:0;">Elenco dei cantieri gestiti.</p>
+                <p class="subtitle" style="margin:0;">
+                    <template v-if="auth.isAdmin">
+                        Tutti i cantieri di <strong>{{ organizzazione }}</strong>.
+                    </template>
+                    <template v-else>
+                        I cantieri di <strong>{{ organizzazione }}</strong> che hai creato
+                        o che ti sono stati condivisi.
+                    </template>
+                </p>
             </div>
             <button class="btn" @click="apri">+ Nuovo cantiere</button>
         </div>
