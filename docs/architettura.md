@@ -88,6 +88,42 @@ La linguetta Pianificazione incorpora il componente della pagina dedicata
 (`incorporato`), che nasconde la propria intestazione e riusa tutto il resto:
 non esistono due implementazioni della stessa cosa.
 
+### Mansioni
+
+`mansioni` etichetta imprese e artigiani con il mestiere che fanno — idraulico,
+elettricista, cartongesso. Sta nella base perché descrive anagrafiche condivise
+e resta sensata qualunque modulo sia acceso.
+
+La relazione è **polimorfa** (`mansionabili`) perché la stessa mansione deve
+descrivere sia un'impresa sia un artigiano, che qui sono due tabelle distinte:
+gli alias `impresa` e `artigiano` sono gli stessi già usati dai documenti e
+dall'assegnazione delle lavorazioni.
+
+L'elenco è **dell'organizzazione**, non un catalogo fisso: ogni studio lavora
+con le categorie che gli servono. Il seeder ne propone dodici di uso comune come
+punto di partenza. Leggerlo può chiunque — serve ai filtri e ai moduli di
+modifica — mentre modificarlo è da amministratori, perché rinominare una
+mansione cambia l'etichetta a tutta l'organizzazione.
+
+### Ricerca
+
+Due strumenti che rispondono a due domande diverse, ed è il motivo per cui sono
+separati:
+
+| | Filtri di pagina | Ricerca globale |
+|---|---|---|
+| Domanda | "restringi questo elenco" | "dov'è quel nome?" |
+| Dove | cantieri, imprese, artigiani | casella sopra il menu, ovunque |
+| Cosa | un tipo solo, tutti i risultati | tutti i tipi, i primi per ciascuno |
+
+Entrambi filtrano **sul server**, non in memoria: restano corretti anche quando
+le righe non ci stanno tutte nel browser. La ricerca parte quando si smette di
+scrivere, non a ogni tasto.
+
+La ricerca globale (`GET /api/ricerca`) rispetta gli stessi confini di tutto il
+resto — scope sul tenant, `visibiliA` per la condivisione — e mostra le
+lavorazioni solo a chi ha il modulo pianificazione.
+
 ### La regola per decidere dove va una cosa nuova
 
 > Se spegnendo il modulo l'entità dovesse continuare a esistere per gli altri

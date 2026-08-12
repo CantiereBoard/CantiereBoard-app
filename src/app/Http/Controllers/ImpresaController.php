@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ManagesEntitySharing;
+use App\Models\Mansione;
 use App\Models\Impresa;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
 
 class ImpresaController extends Controller
@@ -20,29 +22,44 @@ class ImpresaController extends Controller
         if ($search = $request->query('q')) {
             $query->where(function ($q) use ($search) {
                 $q->where('ragione_sociale', 'like', "%{$search}%")
-                    ->orWhere('partita_iva', 'like', "%{$search}%");
+                    ->orWhere('partita_iva', 'like', "%{$search}%")
+                    ->orWhere('codice_fiscale', 'like', "%{$search}%")
+                    ->orWhere('comune', 'like', "%{$search}%")
+                    ->orWhere('referente', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%");
             });
         }
 
-        return response()->json($query->get());
+        // Filtro per mansione: accetta più id, e vale come "almeno una di
+        // queste" — cercando un idraulico non si vuole escludere chi fa anche
+        // altro.
+        $mansioni = array_filter((array) $request->query('mansioni', []));
+
+        if ($mansioni !== []) {
+            $query->whereHas('mansioni', fn ($q) => $q->whereIn('mansioni.id', $mansioni));
+        }
+
+        return response()->json($query->with('mansioni:id,nome')->get());
     }
 
     public function store(Request $request): JsonResponse
     {
-        $impresa = Impresa::create($this->validateData($request));
+        $impresa = Impresa::create(Arr::except($this->validateData($request), ['mansioni']));
         $impresa->utenti()->attach($request->user()->id, [
             'role' => 'owner',
             'capabilities' => Impresa::CAPABILITIES,
         ]);
 
-        return response()->json($impresa, 201);
+        $this->sincronizzaMansioni($request, $impresa);
+
+        return response()->json($impresa->load('mansioni:id,nome'), 201);
     }
 
     public function show(Request $request, Impresa $impresa): JsonResponse
     {
         $this->ensureVisible($impresa, $request);
 
-        $impresa->load(['documenti.documentType', 'cantieri', 'utenti' => fn ($q) => $q->orderBy('name')]);
+        $impresa->load(['documenti.documentType', 'cantieri', 'mansioni:id,nome', 'utenti' => fn ($q) => $q->orderBy('name')]);
 
         return response()->json($impresa);
     }
@@ -51,9 +68,10 @@ class ImpresaController extends Controller
     {
         $this->ensureVisible($impresa, $request);
 
-        $impresa->update($this->validateData($request));
+        $impresa->update(Arr::except($this->validateData($request), ['mansioni']));
+        $this->sincronizzaMansioni($request, $impresa);
 
-        return response()->json($impresa);
+        return response()->json($impresa->load('mansioni:id,nome'));
     }
 
     public function attachUtente(Request $request, Impresa $impresa): JsonResponse
@@ -100,6 +118,23 @@ class ImpresaController extends Controller
         abort_unless($impresa->isVisibleTo($request->user()), 403, 'Impresa non accessibile.');
     }
 
+    /**
+     * Allinea le mansioni assegnate.
+     *
+     * Il campo è facoltativo: se non arriva, le mansioni restano come sono —
+     * un aggiornamento parziale non deve svuotarle per omissione.
+     */
+    protected function sincronizzaMansioni(Request $request, $entita): void
+    {
+        if (! $request->has('mansioni')) {
+            return;
+        }
+
+        $ids = Mansione::whereIn('id', (array) $request->input('mansioni', []))->pluck('id');
+
+        $entita->mansioni()->sync($ids);
+    }
+
     protected function validateData(Request $request): array
     {
         return $request->validate([
@@ -113,6 +148,10 @@ class ImpresaController extends Controller
             'pec' => ['nullable', 'email', 'max:255'],
             'telefono' => ['nullable', 'string', 'max:50'],
             'note' => ['nullable', 'string'],
+            // Le mansioni non passano da qui: hanno una tabella pivot propria
+            // e vengono allineate dopo il salvataggio.
+            'mansioni' => ['sometimes', 'array'],
+            'mansioni.*' => ['integer'],
         ]);
     }
 }

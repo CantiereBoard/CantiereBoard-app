@@ -1,10 +1,14 @@
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, watch, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../lib/api';
+import FiltriElenco from '../components/FiltriElenco.vue';
 
 const router = useRouter();
 const cantieri = ref([]);
+// Filtri dell'elenco: viaggiano al server invece di essere applicati qui,
+// così restano corretti anche quando le righe non ci stanno tutte in memoria.
+const ricerca = ref('');
 const showModal = ref(false);
 const saving = ref(false);
 const form = ref(blank());
@@ -14,9 +18,17 @@ function blank() {
 }
 
 async function load() {
-    cantieri.value = (await api.get('/cantieri')).data;
+    const params = { q: ricerca.value || undefined };
+
+    cantieri.value = (await api.get('/cantieri', { params })).data;
 }
-onMounted(load);
+
+// Ogni cambio di filtro ricarica: il debounce sta nel componente dei filtri.
+watch(ricerca, load);
+
+onMounted(async () => {
+    await load();
+});
 
 function apri() { form.value = blank(); showModal.value = true; }
 
@@ -42,6 +54,14 @@ async function salva() {
             <button class="btn" @click="apri">+ Nuovo cantiere</button>
         </div>
 
+        <FiltriElenco
+            v-model:q="ricerca"
+            
+            
+            segnaposto="Cerca per nome, codice, comune, committente…"
+            :risultati="cantieri.length"
+        />
+
         <div class="card" style="padding:0;">
             <table>
                 <thead>
@@ -54,7 +74,7 @@ async function salva() {
                         <td data-label="Committente">{{ c.committente || '—' }}</td>
                         <td data-label="Stato"><span class="pill">{{ c.stato }}</span></td>
                     </tr>
-                    <tr v-if="!cantieri.length"><td colspan="4" class="empty">Nessun cantiere presente.</td></tr>
+                    <tr v-if="!cantieri.length"><td colspan="4" class="empty">Nessun cantiere corrisponde ai filtri.</td></tr>
                 </tbody>
             </table>
         </div>

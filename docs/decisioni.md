@@ -478,3 +478,46 @@ tendina accanto al nome le farebbe sembrare reversibili e innocue.
 **Nessuna delle due riscrive il piano.** Cambia solo il punto da cui si contano
 i giorni: fissare una data e poi tornare relativi e rifissare la stessa data
 ridà esattamente il diagramma di partenza.
+
+---
+
+## D24 — Filtri di pagina e ricerca globale sono due cose, non una
+
+**2026-08-09 · accettata**
+
+Le pagine di elenco hanno i propri filtri (testo, e per imprese e artigiani
+anche la mansione); il menu ha in più una casella di ricerca che attraversa
+tutti i tipi.
+
+**Perché non una sola.** Rispondono a domande diverse. I filtri servono a
+restringere un elenco che si sta già guardando e devono darlo **completo**; la
+ricerca globale serve a ritrovare un nome senza sapere dove sta, e deve dare
+**pochi risultati per tipo** — un elenco lungo lì dentro sarebbe illeggibile.
+Fonderle avrebbe significato un componente che fa male entrambe le cose.
+
+**Entrambe filtrano sul server.** Filtrare in memoria funziona finché le righe
+ci stanno tutte nel browser, e smette di funzionare senza avvisare il giorno in
+cui non ci stanno più.
+
+---
+
+## D25 — Le mansioni sono polimorfe e appartengono all'organizzazione
+
+**2026-08-09 · accettata**
+
+Una tabella `mansioni` per tenant, collegata a imprese e artigiani da un pivot
+polimorfo.
+
+**Perché polimorfa.** La stessa mansione deve descrivere sia un'impresa sia un
+artigiano, che qui sono due tabelle distinte per ragioni di dominio che
+precedono le mansioni. Due pivot separati avrebbero raddoppiato query e
+manutenzione a ogni lettura; il morph è già il meccanismo dei documenti e
+dell'assegnazione delle lavorazioni.
+
+**Perché dell'organizzazione e non un elenco fisso.** Ogni studio lavora con le
+proprie categorie, e le stesse parole cambiano confine da un cantiere all'altro.
+Il seeder ne propone dodici come punto di partenza, non come vincolo.
+
+**Perché il filtro vale "almeno una".** Cercando un idraulico non si vuole
+escludere chi fa anche altro: l'intersezione avrebbe reso il filtro inutile
+proprio sulle imprese più strutturate.

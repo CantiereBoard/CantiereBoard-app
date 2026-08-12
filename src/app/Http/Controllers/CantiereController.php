@@ -19,12 +19,27 @@ class CantiereController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $cantieri = Cantiere::visibiliA($request->user())
+        $query = Cantiere::visibiliA($request->user())
             ->withCount(['imprese', 'artigiani'])
-            ->orderBy('nome')
-            ->get();
+            ->orderBy('nome');
 
-        return response()->json($cantieri);
+        // Ricerca su ciò con cui un cantiere viene davvero nominato a voce:
+        // il nome, il codice, il comune, il committente.
+        if ($search = $request->query('q')) {
+            $query->where(function ($q) use ($search) {
+                $q->where('nome', 'like', "%{$search}%")
+                    ->orWhere('codice', 'like', "%{$search}%")
+                    ->orWhere('comune', 'like', "%{$search}%")
+                    ->orWhere('indirizzo', 'like', "%{$search}%")
+                    ->orWhere('committente', 'like', "%{$search}%");
+            });
+        }
+
+        if ($stato = $request->query('stato')) {
+            $query->where('stato', $stato);
+        }
+
+        return response()->json($query->get());
     }
 
     public function store(Request $request): JsonResponse

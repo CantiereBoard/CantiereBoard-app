@@ -5,6 +5,7 @@ import Login from '../views/Login.vue';
 import PasswordDimenticata from '../views/PasswordDimenticata.vue';
 import ImpostaPassword from '../views/ImpostaPassword.vue';
 import Organizzazioni from '../views/Organizzazioni.vue';
+import MansioniView from '../views/Mansioni.vue';
 import Moduli from '../views/Moduli.vue';
 import Impostazioni from '../views/Impostazioni.vue';
 import Dashboard from '../views/Dashboard.vue';
@@ -39,6 +40,9 @@ const routes = [
     { path: '/cantieri/:id', name: 'cantiere', component: CantiereDetail, props: true },
     { path: '/imprese', name: 'imprese', component: ImpreseList },
     { path: '/artigiani', name: 'artigiani', component: ArtigianiList },
+    // Le mansioni descrivono le anagrafiche condivise, quindi stanno nella base;
+    // modificarle è da amministratori perché cambia le etichette a tutti.
+    { path: '/mansioni', name: 'mansioni', component: MansioniView, meta: { admin: true } },
 
     // Modulo sicurezza cantieri
     { path: '/', name: 'dashboard', component: Dashboard, meta: { module: 'sicurezza' } },

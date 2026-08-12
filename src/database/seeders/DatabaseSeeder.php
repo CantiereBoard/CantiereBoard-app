@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\DocumentType;
+use App\Models\Mansione;
 use App\Models\Organization;
 use Illuminate\Database\Seeder;
 
@@ -11,6 +12,44 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         $this->seedDocumentTypes();
+        $this->seedMansioni();
+    }
+
+    /**
+     * Mansioni di partenza: un elenco corto e di uso comune, da cui ogni
+     * organizzazione parte per costruirsi il proprio.
+     *
+     * firstOrCreate e non updateOrCreate: una mansione rinominata dall'utente
+     * non deve tornare al nome originale al primo riavvio del container, e una
+     * cancellata di proposito non deve riapparire… ma questo secondo caso
+     * accade comunque, perché il seeder non sa distinguere "mai creata" da
+     * "creata e poi eliminata". È il compromesso di un elenco iniziale.
+     */
+    protected function seedMansioni(): void
+    {
+        $mansioni = [
+            'Edile / muratore',
+            'Movimento terra e scavi',
+            'Carpenteria metallica',
+            'Coperture e lattoneria',
+            'Impermeabilizzazioni',
+            'Elettricista',
+            'Idraulico / termoidraulico',
+            'Infissi e serramenti',
+            'Cartongesso',
+            'Pavimenti e rivestimenti',
+            'Pittore e decoratore',
+            'Ponteggi',
+        ];
+
+        foreach (Organization::orderBy('id')->get() as $organizzazione) {
+            foreach ($mansioni as $nome) {
+                Mansione::withoutGlobalScopes()->firstOrCreate([
+                    'organization_id' => $organizzazione->id,
+                    'nome' => $nome,
+                ]);
+            }
+        }
     }
 
     protected function seedDocumentTypes(): void

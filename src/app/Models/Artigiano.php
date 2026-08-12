@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Database\Eloquent\Relations\MorphToMany;
 
 class Artigiano extends Model
 {
@@ -40,6 +41,15 @@ class Artigiano extends Model
     public function getNominativoAttribute(): string
     {
         return trim("{$this->cognome} {$this->nome}");
+    }
+
+    /**
+     * I mestieri: idraulico, elettricista, edile… Relazione polimorfa perché la
+     * stessa mansione descrive anche gli artigiani, che sono un'altra tabella.
+     */
+    public function mansioni(): MorphToMany
+    {
+        return $this->morphToMany(Mansione::class, 'mansionabile')->withTimestamps();
     }
 
     public function cantieri(): BelongsToMany

@@ -1,26 +1,47 @@
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, watch, onMounted } from 'vue';
 import api from '../lib/api';
 import ShareModal from '../components/ShareModal.vue';
+import FiltriElenco from '../components/FiltriElenco.vue';
 
 const condividi = ref(null); // artigiano da condividere
 
 const artigiani = ref([]);
+// Filtri dell'elenco: viaggiano al server invece di essere applicati qui,
+// così restano corretti anche quando le righe non ci stanno tutte in memoria.
+const ricerca = ref('');
+const mansioniAttive = ref([]);
+const mansioni = ref([]);
 const showModal = ref(false);
 const saving = ref(false);
 const form = ref(blank());
 
 function blank() {
-    return { id: null, nome: '', cognome: '', attivita: '', partita_iva: '', codice_fiscale: '', email: '', pec: '', telefono: '', indirizzo: '', comune: '', note: '' };
+    return { id: null, nome: '', cognome: '', attivita: '', partita_iva: '', codice_fiscale: '', email: '', pec: '', telefono: '', indirizzo: '', comune: '', note: '', mansioni: [] };
 }
 
 async function load() {
-    artigiani.value = (await api.get('/artigiani')).data;
+    const params = { q: ricerca.value || undefined };
+
+    if (mansioniAttive.value.length) params.mansioni = mansioniAttive.value;
+
+    artigiani.value = (await api.get('/artigiani', { params })).data;
 }
-onMounted(load);
+
+// Ogni cambio di filtro ricarica: il debounce sta nel componente dei filtri.
+watch(ricerca, load);
+watch(mansioniAttive, load);
+
+onMounted(async () => {
+    mansioni.value = (await api.get('/mansioni')).data;
+    await load();
+});
 
 function nuovo() { form.value = blank(); showModal.value = true; }
-function modifica(a) { form.value = { ...a }; showModal.value = true; }
+function modifica(a) {
+    form.value = { ...a, mansioni: (a.mansioni ?? []).map((m) => m.id) };
+    showModal.value = true;
+}
 
 async function salva() {
     saving.value = true;
@@ -58,15 +79,29 @@ async function elimina(a) {
             <button class="btn" @click="nuovo">+ Nuovo artigiano</button>
         </div>
 
+        <FiltriElenco
+            v-model:q="ricerca"
+            v-model:mansioni-attive="mansioniAttive"
+            :mansioni="mansioni"
+            segnaposto="Cerca per nome, attività, partita IVA, comune…"
+            :risultati="artigiani.length"
+        />
+
         <div class="card" style="padding:0;">
             <table>
                 <thead>
-                    <tr><th>Nominativo</th><th>Attività</th><th>P. IVA</th><th>Contatti</th><th></th></tr>
+                    <tr><th>Nominativo</th><th>Attività</th><th>Mansioni</th><th>P. IVA</th><th>Contatti</th><th></th></tr>
                 </thead>
                 <tbody>
                     <tr v-for="a in artigiani" :key="a.id">
                         <td><strong>{{ a.cognome }} {{ a.nome }}</strong></td>
                         <td data-label="Attività">{{ a.attivita || '—' }}</td>
+                        <td data-label="Mansioni">
+                            <span v-for="m in (a.mansioni ?? [])" :key="m.id" class="pill" style="margin:0 4px 3px 0; display:inline-block;">
+                                {{ m.nome }}
+                            </span>
+                            <span v-if="!(a.mansioni ?? []).length" class="muted">—</span>
+                        </td>
                         <td data-label="P. IVA">{{ a.partita_iva || '—' }}</td>
                         <td data-label="Contatti" class="muted">{{ a.email || a.telefono || '—' }}</td>
                         <td style="text-align:right; white-space:nowrap;">
@@ -75,7 +110,7 @@ async function elimina(a) {
                             <button class="btn btn-danger btn-sm" @click="elimina(a)">Elimina</button>
                         </td>
                     </tr>
-                    <tr v-if="!artigiani.length"><td colspan="5" class="empty">Nessun artigiano registrato.</td></tr>
+                    <tr v-if="!artigiani.length"><td colspan="6" class="empty">Nessun artigiano corrisponde ai filtri.</td></tr>
                 </tbody>
             </table>
         </div>
@@ -100,6 +135,26 @@ async function elimina(a) {
                     <div><label>Indirizzo</label><input v-model="form.indirizzo" /></div>
                     <div><label>Comune</label><input v-model="form.comune" /></div>
                 </div>
+                <div class="form-field">
+                    <label>Mansioni</label>
+                    <div class="scelta-mansioni">
+                        <button
+                            v-for="m in mansioni"
+                            :key="m.id"
+                            type="button"
+                            class="tag"
+                            :class="{ attivo: form.mansioni.includes(m.id) }"
+                            @click="form.mansioni = form.mansioni.includes(m.id)
+                                ? form.mansioni.filter((x) => x !== m.id)
+                                : [...form.mansioni, m.id]"
+                        >{{ m.nome }}</button>
+                    </div>
+                    <small v-if="!mansioni.length" class="muted">
+                        Nessuna mansione definita. Le gestisce un amministratore dalla
+                        pagina Mansioni.
+                    </small>
+                </div>
+
                 <div class="modal-actions">
                     <button type="button" class="btn btn-light" @click="showModal = false">Annulla</button>
                     <button class="btn" :disabled="saving">Salva</button>
@@ -111,3 +166,32 @@ async function elimina(a) {
                     :title="`${condividi.cognome} ${condividi.nome}`" @close="condividi = null" />
     </div>
 </template>
+
+<style scoped>
+/* Le mansioni si scelgono a vista, come etichette da accendere: un menu a
+   selezione multipla nasconderebbe quali sono attive. */
+.scelta-mansioni {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.tag {
+    padding: 5px 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: #fff;
+    font-size: 12.5px;
+    color: #44505d;
+    cursor: pointer;
+}
+
+.tag:hover { border-color: var(--primary); }
+
+.tag.attivo {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+    font-weight: 600;
+}
+</style>

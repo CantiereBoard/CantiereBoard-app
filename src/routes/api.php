@@ -10,11 +10,13 @@ use App\Http\Controllers\DocumentTypeController;
 use App\Http\Controllers\GanttController;
 use App\Http\Controllers\ImpresaController;
 use App\Http\Controllers\LavorazioneController;
+use App\Http\Controllers\MansioneController;
 use App\Http\Controllers\NotificheController;
 use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\ProfiloController;
 use App\Http\Controllers\PromemoriaController;
 use App\Http\Controllers\PubCantiereController;
+use App\Http\Controllers\RicercaController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VerbaleController;
 use Illuminate\Support\Facades\Route;
@@ -99,6 +101,20 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
     Route::post('artigiani/{artigiano}/utenti', [ArtigianoController::class, 'attachUtente']);
     Route::put('artigiani/{artigiano}/utenti/{user}', [ArtigianoController::class, 'updateUtente']);
     Route::delete('artigiani/{artigiano}/utenti/{user}', [ArtigianoController::class, 'detachUtente']);
+
+    // Ricerca globale: una casella sola che attraversa i tipi. Rispetta gli
+    // stessi confini di tutto il resto — tenant, condivisione, moduli.
+    Route::get('ricerca', RicercaController::class);
+
+    // Mansioni: leggibili da tutti perché servono ai filtri e ai moduli di
+    // modifica; modificarle è da amministratori, perché rinominarne una cambia
+    // le etichette a tutta l'organizzazione.
+    Route::get('mansioni', [MansioneController::class, 'index']);
+    Route::middleware('admin')->group(function () {
+        Route::post('mansioni', [MansioneController::class, 'store']);
+        Route::put('mansioni/{mansione}', [MansioneController::class, 'update']);
+        Route::delete('mansioni/{mansione}', [MansioneController::class, 'destroy']);
+    });
 
     // Anagrafiche riutilizzabili su più cantieri.
     // I nomi dei parametri sono forzati al singolare per combaciare con il

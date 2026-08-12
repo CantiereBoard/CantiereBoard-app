@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useAuthStore } from './stores/auth';
 import CampanellaNotifiche from './components/CampanellaNotifiche.vue';
+import RicercaGlobale from './components/RicercaGlobale.vue';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -44,6 +45,9 @@ async function logout() {
                 <span class="brand-icon">🧱</span>
                 <span>ERPbunt</span>
             </div>
+            <!-- Sopra il menu: si cerca prima di sapere in che pagina andare. -->
+            <RicercaGlobale />
+
             <nav @click="menuOpen = false">
                 <router-link v-if="piuModuli" :to="{ name: 'moduli' }">Moduli</router-link>
 
@@ -53,6 +57,7 @@ async function logout() {
                 <router-link :to="{ name: 'cantieri' }">Cantieri</router-link>
                 <router-link :to="{ name: 'imprese' }">Imprese</router-link>
                 <router-link :to="{ name: 'artigiani' }">Artigiani</router-link>
+                <router-link v-if="isAdmin" :to="{ name: 'mansioni' }">Mansioni</router-link>
 
                 <!-- Modulo sicurezza cantieri -->
                 <template v-if="auth.hasModule('sicurezza')">
