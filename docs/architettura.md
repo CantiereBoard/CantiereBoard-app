@@ -74,9 +74,14 @@ in cui la separazione si vede: una sola pagina con una linguetta per livello.
 
 | Linguetta | Contenuto | Quando c'è |
 |-----------|-----------|------------|
-| 📁 **Anagrafica** | Imprese e artigiani associati, con il colore che il Gantt userà per le loro lavorazioni | sempre |
+| 🏗 **Cantiere** | Imprese e artigiani associati, moduli in uso, archiviazione ed eliminazione | sempre |
 | 🦺 **Sicurezza** | Checklist documentale, link pubblico, verbali | con il modulo `sicurezza` |
 | 📅 **Pianificazione** | Diagrammi, lavorazioni, calendario | con il modulo `gantt` |
+
+Si apre **sempre su Cantiere**, salvo che l'indirizzo chieda un'altra linguetta
+(`?scheda=…`). È l'unica che c'è comunque, ed è il contesto da cui si decide
+dove andare: aprire su un modulo darebbe per scontato quale interessi, e
+cambierebbe da cantiere a cantiere a seconda di quali sono attivi.
 
 L'intestazione — nome, stato, condivisione, modifica — sta **sopra** le
 linguette e si regge su `GET /cantieri/{id}`, che è una rotta della base. È

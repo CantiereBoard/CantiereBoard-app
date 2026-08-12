@@ -75,7 +75,7 @@ function usa(modulo) {
 }
 
 const schede = computed(() => [
-    { chiave: 'anagrafica', etichetta: '📁 Anagrafica', attiva: true },
+    { chiave: 'cantiere', etichetta: '🏗 Cantiere', attiva: true },
     { chiave: 'sicurezza', etichetta: '🦺 Sicurezza', attiva: usa('sicurezza') },
     { chiave: 'pianificazione', etichetta: '📅 Pianificazione', attiva: usa('gantt') },
 ].filter((s) => s.attiva));
@@ -118,7 +118,7 @@ async function salvaModuli() {
 
         // La linguetta aperta potrebbe essere appena sparita.
         if (!schede.value.some((s) => s.chiave === scheda.value)) {
-            scheda.value = schede.value[0]?.chiave ?? 'anagrafica';
+            scheda.value = schede.value[0]?.chiave ?? 'cantiere';
         }
     } catch (e) {
         alert(e.response?.data?.message || 'Salvataggio non riuscito.');
@@ -127,7 +127,7 @@ async function salvaModuli() {
     }
 }
 
-const scheda = ref('anagrafica');
+const scheda = ref('cantiere');
 
 // La linguetta aperta sta nell'indirizzo: ricaricando si torna dov'eri, e un
 // collegamento a una scheda precisa funziona. `replace` e non `push`, perché
@@ -269,10 +269,11 @@ onMounted(async () => {
         return;
     }
 
-    // Altrimenti chi apre un cantiere di solito va a vedere i documenti.
-    scheda.value = usa('sicurezza')
-        ? 'sicurezza'
-        : (schede.value[0]?.chiave ?? 'anagrafica');
+    // Altrimenti si apre sempre sul cantiere: è l'unica linguetta che c'è
+    // comunque, ed è il contesto da cui si decide dove andare. Aprire su un
+    // modulo darebbe per scontato quale interessi, e cambierebbe da cantiere a
+    // cantiere a seconda di quali sono attivi.
+    scheda.value = 'cantiere';
 });
 
 async function associaImpresa() {
@@ -596,8 +597,8 @@ async function eliminaVerbale(v) {
             >{{ s.etichetta }}</button>
         </div>
 
-        <!-- ===================== ANAGRAFICA ===================== -->
-        <div v-show="scheda === 'anagrafica'">
+        <!-- ====================== CANTIERE ====================== -->
+        <div v-show="scheda === 'cantiere'">
             <div class="card">
                 <h3 style="margin-top:0;">Imprese e artigiani del cantiere</h3>
 
