@@ -21,14 +21,18 @@ class Mansione extends Model
 
     protected $fillable = ['organization_id', 'nome'];
 
+    /**
+     * Il nome della tabella pivot è esplicito in tutte le relazioni: senza,
+     * Laravel pluralizza 'mansionabile' all'inglese e cerca «mansionabiles».
+     */
     public function imprese(): MorphToMany
     {
-        return $this->morphedByMany(Impresa::class, 'mansionabile')->withTimestamps();
+        return $this->morphedByMany(Impresa::class, 'mansionabile', 'mansionabili')->withTimestamps();
     }
 
     public function artigiani(): MorphToMany
     {
-        return $this->morphedByMany(Artigiano::class, 'mansionabile')->withTimestamps();
+        return $this->morphedByMany(Artigiano::class, 'mansionabile', 'mansionabili')->withTimestamps();
     }
 
     /**

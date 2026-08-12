@@ -41,7 +41,11 @@ class Impresa extends Model
      */
     public function mansioni(): MorphToMany
     {
-        return $this->morphToMany(Mansione::class, 'mansionabile')->withTimestamps();
+        // Il nome della tabella pivot è indicato esplicitamente: senza, Laravel
+        // lo deriva pluralizzando 'mansionabile' all'inglese e cerca
+        // «mansionabiles», che non esiste. È la stessa trappola dei parametri
+        // di rotta in routes/api.php — l'inflector non conosce l'italiano.
+        return $this->morphToMany(Mansione::class, 'mansionabile', 'mansionabili')->withTimestamps();
     }
 
     public function cantieri(): BelongsToMany

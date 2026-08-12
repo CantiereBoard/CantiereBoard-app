@@ -54,6 +54,12 @@ completa è documentata nel commento in testa a quel file.
 - **Migration** — mai modificare una migration già rilasciata; aggiungine una
   nuova. Ogni migration che tocca dati esistenti deve preservarli e avere un
   `down()` funzionante.
+- **Nomi italiani, nomi espliciti.** L'inflector di Laravel conosce solo
+  l'inglese: da `impresa` deriva `impresas`, da `mansionabile` deriva
+  `mansionabiles`. Ogni volta che un nome è italiano vanno indicati a mano
+  `$table` sul modello, il nome della **tabella pivot** nelle relazioni
+  molti-a-molti e i `parameters()` sulle rotte. Non si vede in fase di scrittura:
+  si vede in produzione, come «Base table or view not found».
 
 ## Pull request
 
