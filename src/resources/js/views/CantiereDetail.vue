@@ -112,6 +112,10 @@ async function salvaModuli() {
         cantiere.value.moduli_usati = data.moduli_usati;
         configurazione.value = null;
 
+        // Un modulo appena riacceso non ha ancora i suoi dati; uno appena
+        // spento li deve lasciare andare.
+        await caricaDipendentiDaiModuli();
+
         // La linguetta aperta potrebbe essere appena sparita.
         if (!schede.value.some((s) => s.chiave === scheda.value)) {
             scheda.value = schede.value[0]?.chiave ?? 'anagrafica';
@@ -198,18 +202,48 @@ async function loadCantiere() {
 }
 
 /**
- * La checklist documentale è del modulo sicurezza: chi non ce l'ha non la
- * chiede nemmeno, altrimenti si prenderebbe un 403 a ogni apertura.
+ * La checklist documentale è del modulo sicurezza, e il modulo dev'essere in
+ * uso **su questo cantiere**: guardare solo i moduli dell'utente non basta,
+ * perché il proprietario può averlo spento qui.
+ *
+ * Il 403 viene comunque assorbito: fra il caricamento e il clic qualcuno può
+ * aver cambiato la scelta, e in quel caso «non c'è» è la risposta giusta, non
+ * un errore da mostrare.
  */
 async function loadChecklist() {
-    if (!auth.hasModule('sicurezza')) return;
+    if (!usa('sicurezza')) {
+        checklist.value = null;
+        return;
+    }
 
-    checklist.value = (await api.get(`/cantieri/${props.id}/checklist`)).data;
+    checklist.value = await senzaVeto(api.get(`/cantieri/${props.id}/checklist`));
+}
+
+/**
+ * Esegue una richiesta che dipende da un modulo, trattando il 403 come
+ * «questa parte non è in uso qui» invece che come un guasto. Senza, un solo
+ * 403 farebbe fallire l'intero caricamento della pagina.
+ */
+async function senzaVeto(promessa) {
+    try {
+        return (await promessa).data;
+    } catch (e) {
+        if (e.response?.status === 403) return null;
+        throw e;
+    }
 }
 
 /** Ricarica ciò che cambia quando si associa o si toglie un'anagrafica. */
 async function ricarica() {
-    await Promise.all([loadCantiere(), loadChecklist()]);
+    // In sequenza: la checklist può partire solo dopo aver saputo quali moduli
+    // usa il cantiere.
+    await loadCantiere();
+    await loadChecklist();
+}
+
+/** Tutto ciò che dipende dai moduli scelti per questo cantiere. */
+async function caricaDipendentiDaiModuli() {
+    await Promise.all([loadChecklist(), loadVerbali()]);
 }
 
 async function loadAnagrafiche() {
@@ -218,7 +252,12 @@ async function loadAnagrafiche() {
 }
 
 onMounted(async () => {
-    await Promise.all([loadCantiere(), loadChecklist(), loadAnagrafiche(), loadVerbali()]);
+    // Il cantiere per primo: dice quali moduli sono in uso, e senza quella
+    // risposta le chiamate dei moduli partirebbero alla cieca prendendosi un
+    // 403 legittimo.
+    await loadCantiere();
+    await Promise.all([caricaDipendentiDaiModuli(), loadAnagrafiche()]);
+
     loading.value = false;
 
     // La linguetta chiesta nell'indirizzo ha la precedenza: è così che
@@ -429,9 +468,13 @@ const impreseDelCantiere = computed(() => (checklist.value?.sezioni || []).filte
 const artigianiDelCantiere = computed(() => (checklist.value?.sezioni || []).filter((s) => s.tipo === 'artigiano').map((s) => s.entita));
 
 async function loadVerbali() {
-    if (!auth.hasModule('sicurezza')) return;
+    // Come la checklist: serve il modulo sull'utente **e** sul cantiere.
+    if (!usa('sicurezza')) {
+        verbali.value = [];
+        return;
+    }
 
-    verbali.value = (await api.get(`/cantieri/${props.id}/verbali`)).data;
+    verbali.value = await senzaVeto(api.get(`/cantieri/${props.id}/verbali`)) ?? [];
 }
 
 function blankVerbale() {

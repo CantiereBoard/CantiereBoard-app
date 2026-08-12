@@ -52,6 +52,14 @@ l'interfaccia mostra e quello che l'API accetta. Per il modulo gantt basta un
 punto solo, `Gantt::isVisibleTo()`, che copre diagrammi, lavorazioni, dipendenze
 e promemoria.
 
+> **Attenzione all'ordine dei caricamenti.** Una pagina che chiede dati di un
+> modulo per-cantiere deve prima sapere quali moduli quel cantiere usa: la
+> scheda carica il cantiere e *poi* checklist e verbali, non in parallelo.
+> Chiedere in parallelo significa partire alla cieca e prendersi un 403
+> legittimo. Le chiamate che dipendono da un modulo assorbono comunque il 403
+> come «questa parte non è in uso qui», perché fra un caricamento e un clic la
+> scelta può essere cambiata.
+
 I moduli `core` sono impliciti: non compaiono in nessuna delle due tabelle e non
 sono mai revocabili.
 
