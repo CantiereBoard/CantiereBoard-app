@@ -6,9 +6,11 @@ import { formatData as fmtData } from '../lib/format';
 import StatoDot from '../components/StatoDot.vue';
 import ShareModal from '../components/ShareModal.vue';
 import { useAuthStore } from '../stores/auth';
+import { useRouter } from 'vue-router';
 import PianificazioneCantiere from './PianificazioneCantiere.vue';
 
 const auth = useAuthStore();
+const router = useRouter();
 const condividi = ref(false);
 const generandoToken = ref(false);
 const mostraQr = ref(false);
@@ -69,6 +71,33 @@ const schede = computed(() => [
 ].filter((s) => s.attiva));
 
 const scheda = ref('anagrafica');
+
+// Eliminazione del cantiere: modale a sé perché è l'unica azione
+// dell'applicazione che distrugge irreversibilmente anche il lavoro altrui.
+const eliminazione = ref(false);
+const confermaNome = ref('');
+const eliminando = ref(false);
+
+const puoEliminare = computed(() => cantiere.value?.permessi?.eliminare === true);
+// Il nome digitato deve corrispondere: su un'azione irreversibile che porta via
+// verbali e pianificazione di tutti, un clic distratto non deve bastare.
+const confermaValida = computed(
+    () => confermaNome.value.trim() === (cantiere.value?.nome ?? '').trim()
+);
+
+async function eliminaCantiere() {
+    if (!confermaValida.value) return;
+
+    eliminando.value = true;
+
+    try {
+        await api.delete(`/cantieri/${props.id}`);
+        router.push({ name: 'cantieri' });
+    } catch (e) {
+        alert(e.response?.data?.message || 'Eliminazione non riuscita.');
+        eliminando.value = false;
+    }
+}
 
 /** Imprese e artigiani associati, dall'anagrafica e non dalla checklist. */
 const impreseAssociate = computed(() => cantiere.value?.imprese ?? []);
@@ -518,6 +547,29 @@ async function eliminaVerbale(v) {
             </div>
             <p class="muted">Le anagrafiche si gestiscono nelle sezioni Imprese e Artigiani.</p>
         </div>
+
+            <!-- Eliminazione: in fondo e visivamente separata, perché non è
+                 un'azione da sfiorare per sbaglio mentre si fa altro. -->
+            <div v-if="puoEliminare" class="card pericolo">
+                <h3 style="margin-top:0;">Elimina il cantiere</h3>
+                <p class="muted" style="margin-top:0;">
+                    L'operazione <strong>non si può annullare</strong>. Insieme al cantiere
+                    spariscono, anche per gli altri utenti con cui è condiviso:
+                </p>
+                <ul class="muted elenco-perdite">
+                    <li>i suoi <strong>documenti propri</strong>, con i file caricati;</li>
+                    <li>i <strong>verbali</strong> di sopralluogo;</li>
+                    <li>i <strong>diagrammi di Gantt</strong> con tutte le lavorazioni;</li>
+                    <li>le associazioni con imprese e artigiani, e le condivisioni.</li>
+                </ul>
+                <p class="muted">
+                    Restano invece in anagrafica le imprese e gli artigiani, con i loro
+                    documenti: perdono solo il riferimento a questo cantiere.
+                </p>
+                <button class="btn btn-danger" @click="eliminazione = true; confermaNome = ''">
+                    Elimina questo cantiere
+                </button>
+            </div>
         </div>
 
 
@@ -884,6 +936,27 @@ async function eliminaVerbale(v) {
             </form>
         </div>
 
+        <!-- Conferma dell'eliminazione -->
+        <div v-if="eliminazione" class="modal-backdrop" @click.self="eliminazione = false">
+            <form class="modal" @submit.prevent="eliminaCantiere">
+                <h3>Eliminare «{{ cantiere.nome }}»?</h3>
+                <p class="muted" style="margin-top:0;">
+                    Non si torna indietro. Per confermare, scrivi il nome del cantiere
+                    esattamente com'è:
+                </p>
+                <div class="form-field">
+                    <label>Nome del cantiere</label>
+                    <input v-model="confermaNome" autofocus :placeholder="cantiere.nome" />
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-light" @click="eliminazione = false">Annulla</button>
+                    <button class="btn btn-danger" :disabled="!confermaValida || eliminando">
+                        {{ eliminando ? 'Eliminazione…' : 'Elimina definitivamente' }}
+                    </button>
+                </div>
+            </form>
+        </div>
+
         <ShareModal v-if="condividi" resource="cantieri" :id="id" with-capabilities
                     :title="cantiere.nome" @close="condividi = false" />
     </div>
@@ -945,4 +1018,20 @@ async function eliminaVerbale(v) {
 }
 
 .associati li .btn { margin-left: auto; }
+
+/* Riquadro dell'eliminazione: si distingue dagli altri prima ancora di
+   leggerlo, così non lo si scorre per errore. */
+.pericolo {
+    border-color: #f3c9c5;
+    background: #fffafa;
+    margin-top: 24px;
+}
+
+.pericolo h3 { color: var(--rosso); }
+
+.elenco-perdite {
+    margin: 0 0 12px;
+    padding-left: 20px;
+    line-height: 1.7;
+}
 </style>

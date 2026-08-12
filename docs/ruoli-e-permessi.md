@@ -68,6 +68,25 @@ Le capacità concedibili sono dichiarate nella costante `CAPABILITIES` di ogni
 modello. Un membro non-owner può concedere ad altri solo capacità che possiede a
 sua volta.
 
+## Eliminare un cantiere
+
+Non basta avervi accesso: serve esserne **proprietario**, oppure amministrare
+l'organizzazione — quest'ultimo perché qualcuno deve poter fare pulizia anche
+quando il proprietario non c'è più.
+
+La ragione della restrizione è che l'eliminazione porta via, **anche per gli
+altri utenti con cui il cantiere è condiviso**, i documenti propri del cantiere
+con i loro file, i verbali e l'intera pianificazione. Un cantiere condiviso in
+scrittura resta di chi l'ha creato.
+
+Restano invece in anagrafica le imprese e gli artigiani con i loro documenti:
+perdono solo il riferimento al cantiere, perché il vincolo su
+`documents.cantiere_id` è "null on delete".
+
+`GET /api/cantieri/{id}` restituisce `permessi.eliminare`, così l'interfaccia
+non deve ricalcolare la regola per conto proprio e le due risposte non possono
+divergere.
+
 ## Middleware disponibili
 
 Registrati in [`bootstrap/app.php`](../src/bootstrap/app.php):

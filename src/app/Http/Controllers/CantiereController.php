@@ -51,7 +51,15 @@ class CantiereController extends Controller
             'utenti' => fn ($q) => $q->orderBy('name'),
         ]);
 
-        return response()->json($cantiere);
+        // I permessi viaggiano con il cantiere: senza, l'interfaccia dovrebbe
+        // ricalcolare da sé chi è proprietario e chi amministra, e le due
+        // risposte finirebbero prima o poi per divergere.
+        return response()->json($cantiere->toArray() + [
+            'permessi' => [
+                'eliminare' => $this->puoEliminare($cantiere, $request->user()),
+                'proprietario' => $cantiere->isOwner($request->user()),
+            ],
+        ]);
     }
 
     public function update(Request $request, Cantiere $cantiere): JsonResponse
@@ -65,9 +73,23 @@ class CantiereController extends Controller
         return response()->json($cantiere);
     }
 
+    /**
+     * Elimina il cantiere.
+     *
+     * Non basta avervi accesso: serve esserne **proprietario**, oppure
+     * amministrare l'organizzazione. Un cantiere condiviso in lettura o in
+     * scrittura resta di chi l'ha creato, e con lui se ne andrebbero i verbali
+     * e l'intera pianificazione anche per tutti gli altri.
+     */
     public function destroy(Request $request, Cantiere $cantiere): JsonResponse
     {
         $this->ensureVisible($cantiere, $request);
+
+        abort_unless(
+            $this->puoEliminare($cantiere, $request->user()),
+            403,
+            'Solo il proprietario del cantiere può eliminarlo.'
+        );
 
         // Elimina solo i documenti PROPRI del cantiere (record + file fisico).
         // I documenti di imprese e artigiani vengono preservati: il vincolo
@@ -210,6 +232,16 @@ class CantiereController extends Controller
     /**
      * Verifica che l'utente possa accedere al cantiere (admin o utente associato).
      */
+    /**
+     * Chi può eliminare: il proprietario, e chi amministra l'organizzazione —
+     * quest'ultimo perché deve poter fare pulizia anche quando il proprietario
+     * non c'è più.
+     */
+    protected function puoEliminare(Cantiere $cantiere, User $utente): bool
+    {
+        return $cantiere->isOwner($utente) || $utente->amministra();
+    }
+
     protected function ensureVisible(Cantiere $cantiere, Request $request): void
     {
         abort_unless($cantiere->isVisibleTo($request->user()), 403, 'Cantiere non accessibile.');
