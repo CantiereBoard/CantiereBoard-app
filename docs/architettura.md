@@ -105,6 +105,23 @@ punto di partenza. Leggerlo può chiunque — serve ai filtri e ai moduli di
 modifica — mentre modificarlo è da amministratori, perché rinominare una
 mansione cambia l'etichetta a tutta l'organizzazione.
 
+### Archivio
+
+Cantieri, imprese e artigiani portano `archiviato_il`: una data, non un
+booleano, perché sapere *quando* qualcosa è uscito di scena costa una colonna
+sola e risponde a una domanda che prima o poi arriva.
+
+**Non è `SoftDeletes` e non è un cestino.** Le righe archiviate sono dati validi
+a tutti gli effetti: la scheda si apre, i documenti si conservano, i verbali
+restano. Vanno escluse solo dagli elenchi correnti, e il filtro è **esplicito**
+lì dove serve invece di essere uno scope globale — uno scope globale le
+nasconderebbe ovunque, comprese le relazioni già caricate e le pagine che devono
+ancora mostrarle.
+
+Archiviare un cantiere segue la stessa regola dell'eliminarlo (proprietario o
+amministratore) perché sparisce dagli elenchi di **tutti** quelli con cui è
+condiviso.
+
 ### Ricerca
 
 Due strumenti che rispondono a due domande diverse, ed è il motivo per cui sono
@@ -193,7 +210,6 @@ amministratore?".
 | Cosa | Perché | Dove si risolve |
 |------|--------|-----------------|
 | Il trascinamento non ha un "annulla" | Uno spostamento sbagliato si corregge ritrascinando o dal pannello | Servirebbe una pila di annullamenti, che oggi non esiste da nessuna parte nell'applicazione |
-| La linguetta scelta non finisce nell'indirizzo | Ricaricando la pagina si torna alla linguetta predefinita | Basterebbe un parametro di query, da aggiungere se diventa fastidioso |
 
 ### Una trappola del layout, da ricordare
 

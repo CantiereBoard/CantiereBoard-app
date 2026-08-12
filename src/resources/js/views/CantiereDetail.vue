@@ -1,16 +1,17 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
 import QrcodeVue from 'qrcode.vue';
 import api from '../lib/api';
 import { formatData as fmtData } from '../lib/format';
 import StatoDot from '../components/StatoDot.vue';
 import ShareModal from '../components/ShareModal.vue';
 import { useAuthStore } from '../stores/auth';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import PianificazioneCantiere from './PianificazioneCantiere.vue';
 
 const auth = useAuthStore();
 const router = useRouter();
+const route = useRoute();
 const condividi = ref(false);
 const generandoToken = ref(false);
 const mostraQr = ref(false);
@@ -124,6 +125,15 @@ async function salvaModuli() {
 
 const scheda = ref('anagrafica');
 
+// La linguetta aperta sta nell'indirizzo: ricaricando si torna dov'eri, e un
+// collegamento a una scheda precisa funziona. `replace` e non `push`, perché
+// cambiare linguetta non è una navigazione da ripercorrere col tasto indietro.
+watch(scheda, (valore) => {
+    if (valore && route.query.scheda !== valore) {
+        router.replace({ query: { ...route.query, scheda: valore } });
+    }
+});
+
 // Eliminazione del cantiere: modale a sé perché è l'unica azione
 // dell'applicazione che distrugge irreversibilmente anche il lavoro altrui.
 const eliminazione = ref(false);
@@ -136,6 +146,13 @@ const puoEliminare = computed(() => cantiere.value?.permessi?.eliminare === true
 const confermaValida = computed(
     () => confermaNome.value.trim() === (cantiere.value?.nome ?? '').trim()
 );
+
+async function archiviaCantiere() {
+    if (!confirm(`Archiviare «${cantiere.value.nome}»? Sparirà dagli elenchi correnti, anche per chi lo condivide, ma non viene eliminato: documenti, verbali e pianificazione restano, e lo ritrovi nell'Archivio.`)) return;
+
+    await api.post(`/cantieri/${props.id}/archivia`);
+    router.push({ name: 'cantieri' });
+}
 
 async function eliminaCantiere() {
     if (!confermaValida.value) return;
@@ -204,8 +221,16 @@ onMounted(async () => {
     await Promise.all([loadCantiere(), loadChecklist(), loadAnagrafiche(), loadVerbali()]);
     loading.value = false;
 
-    // Chi apre un cantiere di solito va a vedere i documenti: si atterra lì
-    // se il modulo c'è, altrimenti sulla prima linguetta disponibile.
+    // La linguetta chiesta nell'indirizzo ha la precedenza: è così che
+    // funzionano i collegamenti diretti, compresi quelli della ricerca globale.
+    const chiesta = String(route.query.scheda ?? '');
+
+    if (schede.value.some((s) => s.chiave === chiesta)) {
+        scheda.value = chiesta;
+        return;
+    }
+
+    // Altrimenti chi apre un cantiere di solito va a vedere i documenti.
     scheda.value = usa('sicurezza')
         ? 'sicurezza'
         : (schede.value[0]?.chiave ?? 'anagrafica');
@@ -647,6 +672,17 @@ async function eliminaVerbale(v) {
 
             <!-- Eliminazione: in fondo e visivamente separata, perché non è
                  un'azione da sfiorare per sbaglio mentre si fa altro. -->
+            <div v-if="puoEliminare" class="card">
+                <h3 style="margin-top:0;">Archivia il cantiere</h3>
+                <p class="muted" style="margin-top:0;">
+                    A lavori conclusi, toglie il cantiere dagli elenchi correnti senza
+                    perdere niente: documenti, verbali e pianificazione restano al loro
+                    posto e la scheda si può ancora aprire dall'Archivio. È quasi sempre
+                    quello che serve, invece di eliminare.
+                </p>
+                <button class="btn" @click="archiviaCantiere">📦 Archivia</button>
+            </div>
+
             <div v-if="puoEliminare" class="card pericolo">
                 <h3 style="margin-top:0;">Elimina il cantiere</h3>
                 <p class="muted" style="margin-top:0;">
@@ -853,11 +889,10 @@ async function eliminaVerbale(v) {
         </div>
 
         <!-- ==================== PIANIFICAZIONE ==================== -->
-        <!-- Lo stesso cantiere visto dal modulo pianificazione. Il componente
-             è quello della pagina dedicata, incorporato senza la sua
-             intestazione. -->
+        <!-- La pianificazione non ha una pagina propria: è un aspetto del
+             cantiere, e si guarda da qui. -->
         <div v-if="scheda === 'pianificazione'">
-            <PianificazioneCantiere :id="id" incorporato />
+            <PianificazioneCantiere :id="id" />
         </div>
 
         <!-- Modale upload -->

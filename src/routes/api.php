@@ -102,6 +102,16 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
     Route::put('artigiani/{artigiano}/utenti/{user}', [ArtigianoController::class, 'updateUtente']);
     Route::delete('artigiani/{artigiano}/utenti/{user}', [ArtigianoController::class, 'detachUtente']);
 
+    // Archiviazione: mette da parte senza eliminare. Le rotte stanno prima
+    // degli apiResource perché «archivia» non deve essere scambiato per l'id
+    // di una risorsa.
+    Route::post('cantieri/{cantiere}/archivia', [CantiereController::class, 'archivia']);
+    Route::delete('cantieri/{cantiere}/archivia', [CantiereController::class, 'ripristina']);
+    Route::post('imprese/{impresa}/archivia', [ImpresaController::class, 'archivia']);
+    Route::delete('imprese/{impresa}/archivia', [ImpresaController::class, 'ripristina']);
+    Route::post('artigiani/{artigiano}/archivia', [ArtigianoController::class, 'archivia']);
+    Route::delete('artigiani/{artigiano}/archivia', [ArtigianoController::class, 'ripristina']);
+
     // Ricerca globale: una casella sola che attraversa i tipi. Rispetta gli
     // stessi confini di tutto il resto — tenant, condivisione, moduli.
     Route::get('ricerca', RicercaController::class);

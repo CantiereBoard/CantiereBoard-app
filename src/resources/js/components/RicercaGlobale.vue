@@ -51,7 +51,11 @@ async function cerca() {
 }
 
 function vai(risultato) {
-    router.push({ name: risultato.rotta, params: risultato.parametri });
+    router.push({
+        name: risultato.rotta,
+        params: risultato.parametri,
+        query: risultato.query ?? {},
+    });
     chiudi();
 }
 

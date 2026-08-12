@@ -6,11 +6,10 @@ import PasswordDimenticata from '../views/PasswordDimenticata.vue';
 import ImpostaPassword from '../views/ImpostaPassword.vue';
 import Organizzazioni from '../views/Organizzazioni.vue';
 import MansioniView from '../views/Mansioni.vue';
+import Archivio from '../views/Archivio.vue';
 import Moduli from '../views/Moduli.vue';
 import Impostazioni from '../views/Impostazioni.vue';
 import Dashboard from '../views/Dashboard.vue';
-import Pianificazione from '../views/Pianificazione.vue';
-import PianificazioneCantiere from '../views/PianificazioneCantiere.vue';
 import CantieriList from '../views/CantieriList.vue';
 import CantiereDetail from '../views/CantiereDetail.vue';
 import ImpreseList from '../views/ImpreseList.vue';
@@ -43,20 +42,13 @@ const routes = [
     // Le mansioni descrivono le anagrafiche condivise, quindi stanno nella base;
     // modificarle è da amministratori perché cambia le etichette a tutti.
     { path: '/mansioni', name: 'mansioni', component: MansioniView, meta: { admin: true } },
+    // L'archivio raccoglie ciò che è stato messo da parte: sta nella base
+    // perché riguarda le anagrafiche condivise.
+    { path: '/archivio', name: 'archivio', component: Archivio },
 
     // Modulo sicurezza cantieri
     { path: '/', name: 'dashboard', component: Dashboard, meta: { module: 'sicurezza' } },
     { path: '/tipi-documento', name: 'tipi-documento', component: DocumentTypes, meta: { module: 'sicurezza' } },
-
-    // Modulo pianificazione e Gantt
-    { path: '/pianificazione', name: 'pianificazione', component: Pianificazione, meta: { module: 'gantt' } },
-    {
-        path: '/pianificazione/:id',
-        name: 'pianificazione-cantiere',
-        component: PianificazioneCantiere,
-        props: true,
-        meta: { module: 'gantt' },
-    },
 ];
 
 const router = createRouter({

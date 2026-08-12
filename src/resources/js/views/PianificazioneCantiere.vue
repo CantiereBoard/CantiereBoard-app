@@ -7,11 +7,15 @@ import CalendarioLavorazioni from '../components/CalendarioLavorazioni.vue';
 import LavorazioneDialog from '../components/LavorazioneDialog.vue';
 import { costruisciSvg, costruisciSvgSpezzato, finestreTrimestrali, scaricaPng, scaricaSvg } from '../lib/ganttImmagine';
 
+/**
+ * La pianificazione di un cantiere.
+ *
+ * Vive solo dentro la scheda del cantiere, come linguetta: è un aspetto del
+ * cantiere, non un'entità da cercare a parte. Una sezione separata avrebbe
+ * costretto a scegliere due volte lo stesso cantiere.
+ */
 const props = defineProps({
     id: { type: [String, Number], required: true },
-    // Vero quando la pianificazione è una linguetta della scheda cantiere:
-    // titolo e ritorno all'elenco li mette già la pagina che la ospita.
-    incorporato: { type: Boolean, default: false },
 });
 
 const auth = useAuthStore();
@@ -444,24 +448,7 @@ async function apriDalCalendario(evento) {
     <!-- Con il pannello aperto la pagina si stringe invece di finirci sotto:
          serve a poter continuare a leggere il diagramma mentre si inserisce. -->
     <div v-else-if="cantiere" :class="{ 'con-pannello': dialogo }">
-        <template v-if="!incorporato">
-            <router-link :to="{ name: 'pianificazione' }" class="muted">← Tutti i cantieri</router-link>
-
-            <div class="toolbar" style="margin-top:8px;">
-                <div>
-                    <h1>{{ cantiere.nome }}</h1>
-                    <p class="subtitle" style="margin:0;">
-                        Pianificazione ·
-                        <router-link :to="{ name: 'cantiere', params: { id: cantiere.id } }">
-                            vai alla scheda del cantiere
-                        </router-link>
-                    </p>
-                </div>
-                <button v-if="auth.canWrite" class="btn" @click="apriCreazione">+ Nuovo diagramma</button>
-            </div>
-        </template>
-
-        <div v-else class="toolbar" style="margin-bottom:14px;">
+        <div class="toolbar" style="margin-bottom:14px;">
             <p class="subtitle" style="margin:0;">
                 Diagrammi di Gantt e lavorazioni di questo cantiere.
             </p>

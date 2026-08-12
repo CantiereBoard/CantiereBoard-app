@@ -81,7 +81,10 @@ return [
         'icona' => '📅',
         'edition' => 'community',
         'core' => false,
-        'rotta' => 'pianificazione',
+        // Nessuna pagina propria: la pianificazione si guarda dentro il
+        // cantiere, che è l'oggetto di cui è un aspetto. Una sezione separata
+        // avrebbe fatto scegliere due volte lo stesso cantiere.
+        'rotta' => 'cantieri',
     ],
 
 ];

@@ -70,6 +70,13 @@ async function salva() {
     }
 }
 
+async function archivia(a) {
+    if (!confirm(`Archiviare «${`${a.cognome} ${a.nome}`}»? Sparirà dagli elenchi correnti ma non viene eliminato: lo ritrovi nell'Archivio e puoi ripristinarlo.`)) return;
+
+    await api.post(`/artigiani/${a.id}/archivia`);
+    await load();
+}
+
 async function elimina(a) {
     if (!confirm(`Eliminare l'artigiano "${a.cognome} ${a.nome}"? Verranno eliminati anche i suoi documenti.`)) return;
     try {
@@ -126,6 +133,7 @@ async function elimina(a) {
                         <td style="text-align:right; white-space:nowrap;">
                             <button class="btn btn-light btn-sm" @click="condividi = a">Condividi</button>
                             <button class="btn btn-light btn-sm" @click="modifica(a)">Modifica</button>
+                            <button class="btn btn-light btn-sm" @click="archivia(a)">Archivia</button>
                             <button class="btn btn-danger btn-sm" @click="elimina(a)">Elimina</button>
                         </td>
                     </tr>

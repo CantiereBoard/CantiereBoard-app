@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Archiviabile;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\BelongsToUsers;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\MorphToMany;
 
 class Artigiano extends Model
 {
-    use HasFactory, BelongsToOrganization, BelongsToUsers;
+    use HasFactory, Archiviabile, BelongsToOrganization, BelongsToUsers;
 
     /** Capacità assegnabili agli utenti con cui l'artigiano è condiviso. */
     public const CAPABILITIES = ['condividi'];
@@ -47,6 +48,10 @@ class Artigiano extends Model
      * I mestieri: idraulico, elettricista, edile… Relazione polimorfa perché la
      * stessa mansione descrive anche gli artigiani, che sono un'altra tabella.
      */
+    protected $casts = [
+        'archiviato_il' => 'datetime',
+    ];
+
     public function mansioni(): MorphToMany
     {
         // Il nome della tabella pivot è indicato esplicitamente: senza, Laravel

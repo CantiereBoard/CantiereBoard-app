@@ -552,3 +552,44 @@ amministra l'organizzazione.
 **Non è una barriera di sicurezza,** ed è giusto dirlo: chi ha il modulo vedrebbe
 gli stessi dati su un altro cantiere. Il controllo lato API serve a non lasciare
 aperte rotte che l'interfaccia ha smesso di mostrare.
+
+---
+
+## D27 — La pianificazione non ha una sezione propria
+
+**2026-08-09 · accettata**
+
+Tolta la voce di menu «Pianificazione» e la pagina che elencava i cantieri: il
+diagramma si guarda dalla linguetta dentro la scheda del cantiere.
+
+**Perché.** La pianificazione è un *aspetto* del cantiere, non un'entità che si
+cerca a parte. Una sezione separata faceva scegliere due volte lo stesso
+cantiere — una volta per i documenti, una per le lavorazioni — e reintroduceva
+nell'interfaccia proprio la separazione che [D2](#d2) aveva tolto dai dati.
+
+**Conseguenza utile.** La linguetta aperta è finita nell'indirizzo
+(`?scheda=pianificazione`), il che ha risolto anche un debito noto — ricaricando
+si torna dov'eri — e permette alla ricerca globale di portare una lavorazione
+direttamente sulla sua linguetta.
+
+---
+
+## D28 — Archiviare non è eliminare, e non è `SoftDeletes`
+
+**2026-08-09 · accettata**
+
+Cantieri, imprese e artigiani si archiviano con una colonna `archiviato_il`, e
+il filtro è esplicito negli elenchi invece di essere uno scope globale.
+
+**Perché non `SoftDeletes`.** Quella è una cancellazione differita: la riga è
+concettualmente sparita e va nascosta dappertutto. Qui è il contrario — il
+cantiere chiuso è un dato che va **conservato**, la sua scheda deve restare
+apribile e i documenti consultabili. Usare `SoftDeletes` avrebbe significato
+combattere contro il framework per rimostrare ciò che lui nasconde.
+
+**Perché niente scope globale.** Nasconderebbe le righe archiviate anche nelle
+relazioni già caricate e nelle pagine che devono ancora mostrarle — l'archivio
+per primo. Il filtro sta dove serve: negli elenchi correnti.
+
+**Perché una data e non un flag.** «Quando è stato chiuso quel cantiere?» è una
+domanda che arriva, e la risposta costa la stessa colonna.

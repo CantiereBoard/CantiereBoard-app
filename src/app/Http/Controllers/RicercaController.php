@@ -69,6 +69,7 @@ class RicercaController extends Controller
     private function cantieri($utente, string $come): array
     {
         return Cantiere::visibiliA($utente)
+            ->attivi()
             ->where(fn ($q) => $q
                 ->where('nome', 'like', $come)
                 ->orWhere('codice', 'like', $come)
@@ -83,6 +84,7 @@ class RicercaController extends Controller
                 'dettaglio' => implode(' · ', array_filter([$c->comune, $c->committente])),
                 'rotta' => 'cantiere',
                 'parametri' => ['id' => $c->id],
+                'query' => [],
             ])
             ->all();
     }
@@ -90,6 +92,7 @@ class RicercaController extends Controller
     private function imprese($utente, string $come): array
     {
         return Impresa::visibiliA($utente)
+            ->attivi()
             ->where(fn ($q) => $q
                 ->where('ragione_sociale', 'like', $come)
                 ->orWhere('partita_iva', 'like', $come)
@@ -108,6 +111,7 @@ class RicercaController extends Controller
                 ])),
                 'rotta' => 'imprese',
                 'parametri' => [],
+                'query' => [],
             ])
             ->all();
     }
@@ -115,6 +119,7 @@ class RicercaController extends Controller
     private function artigiani($utente, string $come): array
     {
         return Artigiano::visibiliA($utente)
+            ->attivi()
             ->where(fn ($q) => $q
                 ->where('cognome', 'like', $come)
                 ->orWhere('nome', 'like', $come)
@@ -134,6 +139,7 @@ class RicercaController extends Controller
                 ])),
                 'rotta' => 'artigiani',
                 'parametri' => [],
+                'query' => [],
             ])
             ->all();
     }
@@ -144,7 +150,8 @@ class RicercaController extends Controller
      */
     private function lavorazioni($utente, string $come): array
     {
-        $cantieriVisibili = Cantiere::visibiliA($utente)->pluck('id');
+        // Anche le lavorazioni seguono l'archivio del loro cantiere.
+        $cantieriVisibili = Cantiere::visibiliA($utente)->attivi()->pluck('id');
 
         return Lavorazione::whereHas('gantt', fn ($q) => $q->whereIn('cantiere_id', $cantieriVisibili))
             ->where('nome', 'like', $come)
@@ -159,8 +166,11 @@ class RicercaController extends Controller
                     $l->gantt?->cantiere?->nome,
                     $l->gantt?->nome,
                 ])),
-                'rotta' => 'pianificazione-cantiere',
+                // Si atterra sul cantiere, direttamente sulla sua linguetta di
+                // pianificazione: la lavorazione non ha una pagina propria.
+                'rotta' => 'cantiere',
                 'parametri' => ['id' => $l->gantt?->cantiere_id],
+                'query' => ['scheda' => 'pianificazione'],
             ])
             ->filter(fn ($r) => $r['parametri']['id'] !== null)
             ->values()

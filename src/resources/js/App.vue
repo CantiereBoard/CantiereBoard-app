@@ -58,18 +58,13 @@ async function logout() {
                 <router-link :to="{ name: 'imprese' }">Imprese</router-link>
                 <router-link :to="{ name: 'artigiani' }">Artigiani</router-link>
                 <router-link v-if="isAdmin" :to="{ name: 'mansioni' }">Mansioni</router-link>
+                <router-link :to="{ name: 'archivio' }">Archivio</router-link>
 
                 <!-- Modulo sicurezza cantieri -->
                 <template v-if="auth.hasModule('sicurezza')">
                     <div v-if="piuModuli" class="nav-sezione">🦺 Sicurezza</div>
                     <router-link :to="{ name: 'dashboard' }">Dashboard</router-link>
                     <router-link :to="{ name: 'tipi-documento' }">Tipi documento</router-link>
-                </template>
-
-                <!-- Modulo pianificazione e Gantt -->
-                <template v-if="auth.hasModule('gantt')">
-                    <div v-if="piuModuli" class="nav-sezione">📅 Pianificazione</div>
-                    <router-link :to="{ name: 'pianificazione' }">Diagrammi di Gantt</router-link>
                 </template>
 
                 <div v-if="piuModuli" class="nav-sezione">👤 Account</div>

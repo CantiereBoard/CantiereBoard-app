@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Archiviabile;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Support\Moduli;
 use App\Models\Concerns\BelongsToUsers;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Cantiere extends Model
 {
-    use HasFactory, BelongsToOrganization, BelongsToUsers;
+    use HasFactory, Archiviabile, BelongsToOrganization, BelongsToUsers;
 
     /**
      * Capacità assegnabili agli utenti con cui il cantiere è condiviso.
@@ -41,6 +42,7 @@ class Cantiere extends Model
     ];
 
     protected $casts = [
+        'archiviato_il' => 'datetime',
         'data_inizio' => 'date',
         'data_fine_presunta' => 'date',
         // null = tutti i moduli disponibili; un elenco limita a quelli.

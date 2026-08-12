@@ -72,6 +72,13 @@ async function salva() {
     }
 }
 
+async function archivia(i) {
+    if (!confirm(`Archiviare «${i.ragione_sociale}»? Sparirà dagli elenchi correnti ma non viene eliminato: lo ritrovi nell'Archivio e puoi ripristinarlo.`)) return;
+
+    await api.post(`/imprese/${i.id}/archivia`);
+    await load();
+}
+
 async function elimina(i) {
     if (!confirm(`Eliminare l'impresa "${i.ragione_sociale}"? Verranno eliminati anche i suoi documenti.`)) return;
     try {
@@ -128,6 +135,7 @@ async function elimina(i) {
                         <td style="text-align:right; white-space:nowrap;">
                             <button class="btn btn-light btn-sm" @click="condividi = i">Condividi</button>
                             <button class="btn btn-light btn-sm" @click="modifica(i)">Modifica</button>
+                            <button class="btn btn-light btn-sm" @click="archivia(i)">Archivia</button>
                             <button class="btn btn-danger btn-sm" @click="elimina(i)">Elimina</button>
                         </td>
                     </tr>

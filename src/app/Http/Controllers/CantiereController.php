@@ -25,6 +25,11 @@ class CantiereController extends Controller
             ->withCount(['imprese', 'artigiani'])
             ->orderBy('nome');
 
+        // Gli elenchi correnti mostrano solo ciò che è in uso: l'archivio si
+        // guarda dalla sua sezione, non mescolato al lavoro di tutti i giorni.
+        $query->when(! $request->boolean('archiviati'), fn ($q) => $q->attivi())
+            ->when($request->boolean('archiviati'), fn ($q) => $q->archiviati());
+
         // Ricerca su ciò con cui un cantiere viene davvero nominato a voce:
         // il nome, il codice, il comune, il committente.
         if ($search = $request->query('q')) {
@@ -115,6 +120,43 @@ class CantiereController extends Controller
      * scrittura resta di chi l'ha creato, e con lui se ne andrebbero i verbali
      * e l'intera pianificazione anche per tutti gli altri.
      */
+    /**
+     * Archivia il cantiere.
+     *
+     * Stessa regola dell'eliminazione — proprietario o amministratore — perché
+     * sparisce dagli elenchi di tutti quelli con cui è condiviso. La differenza
+     * è che qui non si perde niente: si riapre dall'archivio e torna com'era.
+     */
+    public function archivia(Request $request, Cantiere $cantiere): JsonResponse
+    {
+        $this->ensureVisible($cantiere, $request);
+
+        abort_unless(
+            $this->puoEliminare($cantiere, $request->user()),
+            403,
+            'Solo il proprietario del cantiere può archiviarlo.'
+        );
+
+        $cantiere->archivia();
+
+        return response()->json(['archiviato_il' => $cantiere->archiviato_il]);
+    }
+
+    public function ripristina(Request $request, Cantiere $cantiere): JsonResponse
+    {
+        $this->ensureVisible($cantiere, $request);
+
+        abort_unless(
+            $this->puoEliminare($cantiere, $request->user()),
+            403,
+            'Solo il proprietario del cantiere può ripristinarlo.'
+        );
+
+        $cantiere->ripristina();
+
+        return response()->json(['archiviato_il' => null]);
+    }
+
     public function destroy(Request $request, Cantiere $cantiere): JsonResponse
     {
         $this->ensureVisible($cantiere, $request);

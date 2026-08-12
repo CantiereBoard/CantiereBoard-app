@@ -39,6 +39,12 @@ class ImpresaController extends Controller
             $query->whereHas('mansioni', fn ($q) => $q->whereIn('mansioni.id', $mansioni));
         }
 
+
+        // Gli elenchi correnti mostrano solo ciò che è in uso. L'archivio si
+        // guarda dalla sua sezione, non mescolato al lavoro di tutti i giorni.
+        $query->when(! $request->boolean('archiviati'), fn ($q) => $q->attivi())
+            ->when($request->boolean('archiviati'), fn ($q) => $q->archiviati());
+
         return response()->json($query->with('mansioni:id,nome')->get());
     }
 
@@ -87,6 +93,28 @@ class ImpresaController extends Controller
     public function detachUtente(Request $request, Impresa $impresa, User $user): JsonResponse
     {
         return $this->detachUtenteFrom($impresa, $user, $request);
+    }
+
+    /**
+     * Mette da parte senza eliminare: la scheda resta apribile e i documenti
+     * al loro posto, ma sparisce dagli elenchi correnti.
+     */
+    public function archivia(Request $request, Impresa $impresa): JsonResponse
+    {
+        $this->ensureVisible($impresa, $request);
+
+        $impresa->archivia();
+
+        return response()->json(['archiviato_il' => $impresa->archiviato_il]);
+    }
+
+    public function ripristina(Request $request, Impresa $impresa): JsonResponse
+    {
+        $this->ensureVisible($impresa, $request);
+
+        $impresa->ripristina();
+
+        return response()->json(['archiviato_il' => null]);
     }
 
     public function destroy(Request $request, Impresa $impresa): JsonResponse
