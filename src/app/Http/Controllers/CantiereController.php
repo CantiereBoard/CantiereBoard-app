@@ -8,10 +8,12 @@ use App\Models\Cantiere;
 use App\Models\Impresa;
 use App\Models\User;
 use App\Services\DocumentChecklistService;
+use App\Support\Moduli;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class CantiereController extends Controller
 {
@@ -37,6 +39,15 @@ class CantiereController extends Controller
 
         if ($stato = $request->query('stato')) {
             $query->where('stato', $stato);
+        }
+
+        // Solo i cantieri su cui quel modulo è in uso: serve alla pagina di un
+        // modulo, che non deve elencare cantieri su cui poi darebbe 403.
+        // `moduli` nullo vale «tutti», quindi entra sempre.
+        if ($modulo = $request->query('modulo')) {
+            $query->where(fn ($q) => $q
+                ->whereNull('moduli')
+                ->orWhereJsonContains('moduli', $modulo));
         }
 
         return response()->json($query->get());
@@ -70,8 +81,16 @@ class CantiereController extends Controller
         // ricalcolare da sé chi è proprietario e chi amministra, e le due
         // risposte finirebbero prima o poi per divergere.
         return response()->json($cantiere->toArray() + [
+            // Quali moduli si usano su questo cantiere, incrociati con quelli
+            // che l'utente ha: le linguette non devono comparire né per un
+            // modulo spento sul cantiere né per uno che lui non ha.
+            'moduli_usati' => array_values(array_intersect(
+                $cantiere->moduliUsati(),
+                $request->user()->moduliAttivi()
+            )),
             'permessi' => [
                 'eliminare' => $this->puoEliminare($cantiere, $request->user()),
+                'configurare' => $this->puoEliminare($cantiere, $request->user()),
                 'proprietario' => $cantiere->isOwner($request->user()),
             ],
         ]);
@@ -122,9 +141,55 @@ class CantiereController extends Controller
         return response()->json(null, 204);
     }
 
+    /**
+     * Sceglie quali moduli si usano su questo cantiere.
+     *
+     * Riservato al proprietario (e a chi amministra) perché cambia cosa vedono
+     * tutti quelli con cui il cantiere è condiviso. Non è un permesso: i dati
+     * restano, semplicemente quella parte non si usa qui.
+     *
+     * L'elenco è limitato ai moduli che chi sta scegliendo ha effettivamente:
+     * nessuno può accendere su un cantiere qualcosa che lui stesso non vede.
+     */
+    public function moduli(Request $request, Cantiere $cantiere): JsonResponse
+    {
+        $this->ensureVisible($cantiere, $request);
+
+        abort_unless(
+            $this->puoEliminare($cantiere, $request->user()),
+            403,
+            'Solo il proprietario del cantiere può scegliere i moduli.'
+        );
+
+        $disponibili = array_values(array_intersect(
+            array_keys(Moduli::assegnabili()),
+            $request->user()->moduliAttivi()
+        ));
+
+        $data = $request->validate([
+            'moduli' => ['present', 'array'],
+            'moduli.*' => ['string', Rule::in($disponibili)],
+        ]);
+
+        // I moduli che l'utente non ha restano come stanno: non deve poterli
+        // spegnere per gli altri senza nemmeno vederli.
+        $altrui = array_diff($cantiere->moduliUsati(), $disponibili);
+
+        $cantiere->moduli = array_values(array_unique([...$data['moduli'], ...$altrui]));
+        $cantiere->save();
+
+        return response()->json([
+            'moduli_usati' => array_values(array_intersect(
+                $cantiere->moduliUsati(),
+                $request->user()->moduliAttivi()
+            )),
+        ]);
+    }
+
     public function checklist(Request $request, Cantiere $cantiere, DocumentChecklistService $service): JsonResponse
     {
         $this->ensureVisible($cantiere, $request);
+        $this->ensureModulo($cantiere, 'sicurezza');
 
         return response()->json($service->perCantiere($cantiere));
     }
@@ -255,6 +320,23 @@ class CantiereController extends Controller
     protected function puoEliminare(Cantiere $cantiere, User $utente): bool
     {
         return $cantiere->isOwner($utente) || $utente->amministra();
+    }
+
+    /**
+     * Il modulo dev'essere in uso su questo cantiere.
+     *
+     * Non è una barriera di sicurezza — i dati non sono segreti e chi ha il
+     * modulo li vedrebbe comunque su un altro cantiere — ma la coerenza fra
+     * quello che l'interfaccia mostra e quello che l'API accetta: senza,
+     * spegnere un modulo nasconderebbe la linguetta lasciando le rotte aperte.
+     */
+    protected function ensureModulo(Cantiere $cantiere, string $modulo): void
+    {
+        abort_unless(
+            $cantiere->usaModulo($modulo),
+            403,
+            'Questo modulo non è in uso su questo cantiere.'
+        );
     }
 
     protected function ensureVisible(Cantiere $cantiere, Request $request): void

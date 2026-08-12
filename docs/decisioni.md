@@ -521,3 +521,34 @@ Il seeder ne propone dodici come punto di partenza, non come vincolo.
 **Perché il filtro vale "almeno una".** Cercando un idraulico non si vuole
 escludere chi fa anche altro: l'intersezione avrebbe reso il filtro inutile
 proprio sulle imprese più strutturate.
+
+---
+
+## D26 — Il terzo livello dei moduli è una scelta d'uso, non una concessione
+
+**2026-08-09 · accettata**
+
+Il proprietario di un cantiere sceglie quali moduli usarci sopra
+(`cantieri.moduli`), oltre ai due livelli già esistenti di organizzazione e
+utente.
+
+**Perché non un'altra tabella pivot.** I primi due livelli dicono *chi ha
+diritto* a cosa: hanno una scadenza, servono alla vendita, e una riga con
+attributi ci sta. Questo dice *se su questo cantiere serve*, e non ha niente da
+datare né da fatturare. Una colonna JSON dice esattamente quel poco che c'è da
+dire.
+
+**Perché `null` vale «tutti».** Il valore assente deve essere quello innocuo: i
+cantieri già esistenti non vanno toccati da nessun backfill, e chi non apre mai
+quel riquadro non deve trovarsi qualcosa di spento. Se avessi seminato righe
+esplicite, un cantiere creato fuori dal percorso previsto sarebbe nato senza
+niente attivo.
+
+**Perché solo il proprietario.** Spegnere un modulo nasconde quella parte a
+tutti quelli con cui il cantiere è condiviso: è una decisione sul cantiere, non
+una preferenza personale. Stessa regola dell'eliminazione — proprietario, o chi
+amministra l'organizzazione.
+
+**Non è una barriera di sicurezza,** ed è giusto dirlo: chi ha il modulo vedrebbe
+gli stessi dati su un altro cantiere. Il controllo lato API serve a non lasciare
+aperte rotte che l'interfaccia ha smesso di mostrare.

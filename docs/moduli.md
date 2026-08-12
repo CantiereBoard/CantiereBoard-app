@@ -18,19 +18,39 @@ Campi di ogni voce:
 | `core` | Se `true` il modulo non è disattivabile: è il tronco comune |
 | `rotta` | Nome della route Vue a cui punta la voce di menu |
 
-## Abilitazione a due livelli
+## Abilitazione a tre livelli
 
-Un modulo è utilizzabile **solo se entrambi i livelli lo consentono**:
+Un modulo si usa **solo se tutti e tre i livelli lo consentono**:
 
-| Livello | Tabella | Chi decide | Significato |
-|---------|---------|-----------|-------------|
-| Organizzazione | `module_organization` | il piano commerciale | cosa il cliente ha diritto di usare |
-| Utente | `module_user` | l'amministratore | cosa la singola persona può usare, entro quel limite |
+| Livello | Dove | Chi decide | Domanda |
+|---------|------|-----------|---------|
+| Organizzazione | `module_organization` | il piano commerciale | il cliente ha diritto di usarlo? |
+| Utente | `module_user` | l'amministratore | questa persona può usarlo? |
+| Cantiere | `cantieri.moduli` | il proprietario del cantiere | su questo cantiere lo si usa? |
 
-Il motivo dei due livelli: un downgrade di piano deve chiudere l'accesso a
-tutti immediatamente, senza dover ripassare utente per utente. E, all'inverso,
-un cliente che paga per due moduli deve poter dare a un collaboratore solo uno
-dei due.
+I primi due sono **concessioni** — dicono chi ha diritto a cosa, hanno una
+scadenza, riguardano la vendita. Un downgrade di piano deve chiudere l'accesso a
+tutti immediatamente senza ripassare utente per utente; e un cliente che paga
+per due moduli deve poter dare a un collaboratore solo uno dei due.
+
+Il terzo è una **scelta d'uso**: non tutti i cantieri si seguono allo stesso
+modo, e su una piccola manutenzione può servire la documentazione senza alcun
+cronoprogramma. Per questo non ha una tabella pivot ma una colonna JSON:
+non c'è niente da datare né da fatturare.
+
+`cantieri.moduli` a `null` vale **«tutti i moduli disponibili»**. È il valore dei
+cantieri creati prima che la scelta esistesse e il predefinito dei nuovi: chi non
+apre mai quel riquadro non deve trovarsi qualcosa di spento.
+
+Spegnere un modulo su un cantiere lo nasconde **a tutti quelli con cui è
+condiviso**, non solo a chi lo spegne — per questo la scelta è riservata al
+proprietario (e a chi amministra). I dati restano: riaccendendolo tornano com'erano.
+
+Il controllo lato API non è una barriera di sicurezza — chi ha il modulo vedrebbe
+gli stessi dati su un altro cantiere — ma serve a tenere insieme quello che
+l'interfaccia mostra e quello che l'API accetta. Per il modulo gantt basta un
+punto solo, `Gantt::isVisibleTo()`, che copre diagrammi, lavorazioni, dipendenze
+e promemoria.
 
 I moduli `core` sono impliciti: non compaiono in nessuna delle due tabelle e non
 sono mai revocabili.

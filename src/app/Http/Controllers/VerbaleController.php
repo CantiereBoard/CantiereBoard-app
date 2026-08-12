@@ -153,5 +153,6 @@ class VerbaleController extends Controller
     protected function ensureVisible(Cantiere $cantiere, Request $request): void
     {
         abort_unless($cantiere->isVisibleTo($request->user()), 403, 'Cantiere non accessibile.');
+        abort_unless($cantiere->usaModulo('sicurezza'), 403, 'La sicurezza non è in uso su questo cantiere.');
     }
 }

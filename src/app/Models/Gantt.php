@@ -215,7 +215,15 @@ class Gantt extends Model
      */
     public function isVisibleTo(User $user): bool
     {
-        return $this->cantiere?->isVisibleTo($user) ?? false;
+        $cantiere = $this->cantiere;
+
+        // Anche il modulo dev'essere in uso su quel cantiere: è il punto in cui
+        // la scelta del proprietario si applica a tutte le rotte del modulo —
+        // diagrammi, lavorazioni, dipendenze, promemoria — invece di doverla
+        // ripetere su ognuna.
+        return $cantiere !== null
+            && $cantiere->isVisibleTo($user)
+            && $cantiere->usaModulo('gantt');
     }
 
     public function userCanWrite(User $user): bool

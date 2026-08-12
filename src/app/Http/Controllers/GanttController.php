@@ -22,6 +22,7 @@ class GanttController extends Controller
     public function index(Request $request, Cantiere $cantiere): JsonResponse
     {
         abort_unless($cantiere->isVisibleTo($request->user()), 403, 'Cantiere non accessibile.');
+        abort_unless($cantiere->usaModulo('gantt'), 403, 'La pianificazione non è in uso su questo cantiere.');
 
         $diagrammi = $cantiere->gantt()
             ->withCount('lavorazioni')
@@ -34,6 +35,7 @@ class GanttController extends Controller
     public function store(Request $request, Cantiere $cantiere): JsonResponse
     {
         abort_unless($cantiere->isVisibleTo($request->user()), 403, 'Cantiere non accessibile.');
+        abort_unless($cantiere->usaModulo('gantt'), 403, 'La pianificazione non è in uso su questo cantiere.');
 
         $data = $request->validate([
             'nome' => ['required', 'string', 'max:255'],
@@ -165,6 +167,7 @@ class GanttController extends Controller
     public function calendario(Request $request, Cantiere $cantiere): JsonResponse
     {
         abort_unless($cantiere->isVisibleTo($request->user()), 403, 'Cantiere non accessibile.');
+        abort_unless($cantiere->usaModulo('gantt'), 403, 'La pianificazione non è in uso su questo cantiere.');
 
         $lavorazioni = Lavorazione::query()
             ->whereHas('gantt', fn ($q) => $q

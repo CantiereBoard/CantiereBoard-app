@@ -7,7 +7,9 @@ const caricamento = ref(true);
 const filtro = ref('');
 
 onMounted(async () => {
-    cantieri.value = (await api.get('/cantieri')).data;
+    // Solo i cantieri su cui la pianificazione è in uso: elencarne altri
+    // porterebbe a una pagina che risponde 403.
+    cantieri.value = (await api.get('/cantieri', { params: { modulo: 'gantt' } })).data;
     caricamento.value = false;
 });
 
@@ -40,7 +42,7 @@ const visibili = computed(() => {
         <div v-if="caricamento" class="empty">Caricamento…</div>
 
         <div v-else-if="!cantieri.length" class="card empty">
-            Nessun cantiere. Creane uno dall'anagrafica
+            Nessun cantiere con la pianificazione attiva. Creane uno dall'anagrafica
             <router-link :to="{ name: 'cantieri' }">Cantieri</router-link>, poi torna qui
             per pianificarne le lavorazioni.
         </div>

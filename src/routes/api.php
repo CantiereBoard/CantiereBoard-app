@@ -128,6 +128,10 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
     Route::post('cantieri/{cantiere}/imprese', [CantiereController::class, 'attachImpresa']);
     Route::put('cantieri/{cantiere}/imprese/{impresa}', [CantiereController::class, 'updateImpresa']);
     Route::delete('cantieri/{cantiere}/imprese/{impresa}', [CantiereController::class, 'detachImpresa']);
+    // Quali moduli si usano su questo cantiere: scelta del proprietario, non
+    // una concessione. Sta nella base perché riguarda tutti i moduli insieme.
+    Route::put('cantieri/{cantiere}/moduli', [CantiereController::class, 'moduli']);
+
     Route::post('cantieri/{cantiere}/artigiani', [CantiereController::class, 'attachArtigiano']);
     Route::put('cantieri/{cantiere}/artigiani/{artigiano}', [CantiereController::class, 'updateArtigiano']);
     Route::delete('cantieri/{cantiere}/artigiani/{artigiano}', [CantiereController::class, 'detachArtigiano']);

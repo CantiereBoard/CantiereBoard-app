@@ -64,11 +64,63 @@ const loading = ref(true);
  * solo la pianificazione non avrebbe da nessuna parte dove associare le imprese
  * a cui assegnare le lavorazioni.
  */
+// Moduli in uso su QUESTO cantiere, già incrociati dal backend con quelli
+// dell'utente: la linguetta non compare né se il modulo è spento sul cantiere
+// né se chi guarda non ce l'ha.
+const moduliDelCantiere = computed(() => cantiere.value?.moduli_usati ?? []);
+
+function usa(modulo) {
+    return auth.hasModule(modulo) && moduliDelCantiere.value.includes(modulo);
+}
+
 const schede = computed(() => [
     { chiave: 'anagrafica', etichetta: '📁 Anagrafica', attiva: true },
-    { chiave: 'sicurezza', etichetta: '🦺 Sicurezza', attiva: auth.hasModule('sicurezza') },
-    { chiave: 'pianificazione', etichetta: '📅 Pianificazione', attiva: auth.hasModule('gantt') },
+    { chiave: 'sicurezza', etichetta: '🦺 Sicurezza', attiva: usa('sicurezza') },
+    { chiave: 'pianificazione', etichetta: '📅 Pianificazione', attiva: usa('gantt') },
 ].filter((s) => s.attiva));
+
+// --- Scelta dei moduli usati su questo cantiere ------------------------
+
+const puoConfigurare = computed(() => cantiere.value?.permessi?.configurare === true);
+const configurazione = ref(null);   // copia in modifica dell'elenco
+const salvandoModuli = ref(false);
+
+/** Solo i moduli che chi sta guardando ha davvero: non si accende l'invisibile. */
+const moduliScegliibili = computed(
+    () => auth.moduliDettaglio.filter((m) => !m.core)
+);
+
+function apriConfigurazione() {
+    configurazione.value = [...moduliDelCantiere.value];
+}
+
+function commutaModulo(chiave) {
+    configurazione.value = configurazione.value.includes(chiave)
+        ? configurazione.value.filter((m) => m !== chiave)
+        : [...configurazione.value, chiave];
+}
+
+async function salvaModuli() {
+    salvandoModuli.value = true;
+
+    try {
+        const { data } = await api.put(`/cantieri/${props.id}/moduli`, {
+            moduli: configurazione.value,
+        });
+
+        cantiere.value.moduli_usati = data.moduli_usati;
+        configurazione.value = null;
+
+        // La linguetta aperta potrebbe essere appena sparita.
+        if (!schede.value.some((s) => s.chiave === scheda.value)) {
+            scheda.value = schede.value[0]?.chiave ?? 'anagrafica';
+        }
+    } catch (e) {
+        alert(e.response?.data?.message || 'Salvataggio non riuscito.');
+    } finally {
+        salvandoModuli.value = false;
+    }
+}
 
 const scheda = ref('anagrafica');
 
@@ -154,7 +206,7 @@ onMounted(async () => {
 
     // Chi apre un cantiere di solito va a vedere i documenti: si atterra lì
     // se il modulo c'è, altrimenti sulla prima linguetta disponibile.
-    scheda.value = auth.hasModule('sicurezza')
+    scheda.value = usa('sicurezza')
         ? 'sicurezza'
         : (schede.value[0]?.chiave ?? 'anagrafica');
 });
@@ -547,6 +599,51 @@ async function eliminaVerbale(v) {
             </div>
             <p class="muted">Le anagrafiche si gestiscono nelle sezioni Imprese e Artigiani.</p>
         </div>
+
+            <!-- Moduli usati su questo cantiere: scelta del proprietario. -->
+            <div v-if="puoConfigurare && moduliScegliibili.length" class="card">
+                <div class="toolbar" style="margin-bottom:6px;">
+                    <h3 style="margin:0;">Moduli usati su questo cantiere</h3>
+                    <button v-if="!configurazione" class="btn btn-light btn-sm" @click="apriConfigurazione">
+                        Modifica
+                    </button>
+                </div>
+
+                <p class="muted" style="margin-top:0;">
+                    Non tutti i cantieri si seguono allo stesso modo: qui scegli quali
+                    parti usare. Spegnerne una nasconde la sua linguetta
+                    <strong>a tutti quelli con cui il cantiere è condiviso</strong>; i dati
+                    restano e riaccendendola tornano com'erano.
+                </p>
+
+                <template v-if="!configurazione">
+                    <span v-for="m in moduliScegliibili" :key="m.chiave" class="pill" style="margin-right:6px;">
+                        {{ m.icona }} {{ m.nome }} —
+                        {{ moduliDelCantiere.includes(m.chiave) ? 'in uso' : 'non usato' }}
+                    </span>
+                </template>
+
+                <template v-else>
+                    <label v-for="m in moduliScegliibili" :key="m.chiave" class="scelta-modulo">
+                        <input
+                            type="checkbox"
+                            :checked="configurazione.includes(m.chiave)"
+                            @change="commutaModulo(m.chiave)"
+                        />
+                        <span>
+                            <strong>{{ m.icona }} {{ m.nome }}</strong>
+                            <small class="muted">{{ m.descrizione }}</small>
+                        </span>
+                    </label>
+
+                    <div style="display:flex; gap:10px; margin-top:12px;">
+                        <button class="btn" :disabled="salvandoModuli" @click="salvaModuli">
+                            {{ salvandoModuli ? 'Salvataggio…' : 'Salva' }}
+                        </button>
+                        <button class="btn btn-light" @click="configurazione = null">Annulla</button>
+                    </div>
+                </template>
+            </div>
 
             <!-- Eliminazione: in fondo e visivamente separata, perché non è
                  un'azione da sfiorare per sbaglio mentre si fa altro. -->
@@ -1028,6 +1125,18 @@ async function eliminaVerbale(v) {
 }
 
 .pericolo h3 { color: var(--rosso); }
+
+.scelta-modulo {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    margin: 8px 0;
+    font-weight: 400;
+    cursor: pointer;
+}
+
+.scelta-modulo input { width: auto; margin-top: 3px; }
+.scelta-modulo small { display: block; font-size: 12.5px; }
 
 .elenco-perdite {
     margin: 0 0 12px;

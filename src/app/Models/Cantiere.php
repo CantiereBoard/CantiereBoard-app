@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganization;
+use App\Support\Moduli;
 use App\Models\Concerns\BelongsToUsers;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -35,12 +36,15 @@ class Cantiere extends Model
         'data_inizio',
         'data_fine_presunta',
         'stato',
+        'moduli',
         'token_pubblico',
     ];
 
     protected $casts = [
         'data_inizio' => 'date',
         'data_fine_presunta' => 'date',
+        // null = tutti i moduli disponibili; un elenco limita a quelli.
+        'moduli' => 'array',
     ];
 
     public function imprese(): BelongsToMany
@@ -55,6 +59,43 @@ class Cantiere extends Model
         return $this->belongsToMany(Artigiano::class, 'cantiere_artigiano')
             ->withPivot('descrizione')
             ->withTimestamps();
+    }
+
+    // --- Moduli usati da questo cantiere -----------------------------------
+
+    /**
+     * Quali moduli si usano su questo cantiere.
+     *
+     * Non è una concessione come quelle dell'organizzazione e dell'utente — che
+     * dicono chi *ha diritto* a cosa — ma una scelta d'uso: su questo cantiere
+     * seguo i documenti ma non la pianificazione.
+     *
+     * `null` vale «tutti»: è il valore dei cantieri creati prima che la scelta
+     * esistesse, e il predefinito dei nuovi. Chi non ha mai aperto quel riquadro
+     * non deve trovarsi qualcosa di spento.
+     *
+     * @return list<string>
+     */
+    public function moduliUsati(): array
+    {
+        $scelti = $this->moduli;
+
+        if (! is_array($scelti)) {
+            return array_keys(Moduli::assegnabili());
+        }
+
+        return array_values(array_intersect(array_keys(Moduli::assegnabili()), $scelti));
+    }
+
+    /**
+     * Se un modulo è in uso su questo cantiere.
+     *
+     * I moduli core sono sempre attivi: sono l'anagrafica, e senza di loro il
+     * cantiere non esisterebbe.
+     */
+    public function usaModulo(string $chiave): bool
+    {
+        return Moduli::isCore($chiave) || in_array($chiave, $this->moduliUsati(), true);
     }
 
     public function verbali(): HasMany
