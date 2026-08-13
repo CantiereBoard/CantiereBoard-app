@@ -3,6 +3,7 @@
 use App\Http\Controllers\ArtigianoController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\PasswordController;
+use App\Http\Controllers\CanaliNotificaController;
 use App\Http\Controllers\CantiereController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
@@ -13,7 +14,6 @@ use App\Http\Controllers\LavorazioneController;
 use App\Http\Controllers\MansioneController;
 use App\Http\Controllers\NotificheController;
 use App\Http\Controllers\OrganizationController;
-use App\Http\Controllers\ProfiloController;
 use App\Http\Controllers\PromemoriaController;
 use App\Http\Controllers\PubCantiereController;
 use App\Http\Controllers\RicercaController;
@@ -46,10 +46,14 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/logout', [AuthController::class, 'logout']);
 
-    // Impostazioni personali: il canale ntfy su cui ricevere le notifiche.
-    Route::get('profilo/ntfy', [ProfiloController::class, 'ntfy']);
-    Route::put('profilo/ntfy', [ProfiloController::class, 'salvaNtfy']);
-    Route::post('profilo/ntfy/prova', [ProfiloController::class, 'provaNtfy']);
+    // Impostazioni personali: i canali su cui ricevere le notifiche (ntfy,
+    // Telegram, …). Il parametro si chiama {canale} e non {canali_notifica}
+    // perché il binding lo cerca per nome nella firma del controller.
+    Route::get('profilo/canali', [CanaliNotificaController::class, 'index']);
+    Route::post('profilo/canali', [CanaliNotificaController::class, 'store']);
+    Route::put('profilo/canali/{canale}', [CanaliNotificaController::class, 'update']);
+    Route::delete('profilo/canali/{canale}', [CanaliNotificaController::class, 'destroy']);
+    Route::post('profilo/canali/{canale}/prova', [CanaliNotificaController::class, 'prova']);
 
     // La campanella. Fuori dai moduli di proposito: i promemoria nascono dalla
     // pianificazione, ma una notifica già recapitata deve restare leggibile

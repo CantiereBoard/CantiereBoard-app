@@ -2,8 +2,8 @@
 
 Un **promemoria** è un avviso impostato su una lavorazione: "ricordamelo il
 giorno tale". Alla scadenza diventa una o più **consegne**, una per ogni
-destinatario, che compaiono nella campanella e possono essere rilanciate per
-email e su ntfy.
+destinatario, che compaiono nella campanella e vengono rilanciate per email e
+su tutti i **canali di notifica** che il destinatario ha configurato.
 
 Promemoria e consegne sono tabelle distinte perché lo stato di lettura è
 personale: lo stesso avviso può essere già letto da uno e non dall'altro.
@@ -32,7 +32,7 @@ Riprogrammare un promemoria già spedito lo rimette in coda: senza azzerare
 Il comando `promemoria:invia` gira **ogni minuto**, che è la risoluzione con cui
 si imposta l'orario. A ogni giro prende i promemoria scaduti, scrive una
 consegna per destinatario, marca il promemoria come inviato e **solo dopo aver
-chiuso la transazione** tenta email e ntfy.
+chiuso la transazione** tenta email e canali esterni.
 
 L'ordine è deliberato: la notifica in-app viene committata per prima, così il
 fallimento di un canale esterno non può annullare un avviso che l'utente
@@ -68,25 +68,65 @@ Le notifiche arrivate compaiono nella **campanella** in fondo alla barra
 laterale, con il numero di non lette. Cliccando una notifica si apre il cantiere
 a cui appartiene e la notifica risulta letta.
 
-## Il canale ntfy
+## I canali di notifica
 
-[ntfy](https://ntfy.sh) recapita notifiche push sul telefono senza registrazioni
-né app proprietarie.
+Un **canale** è un mezzo su cui recapitare un avviso: ntfy, Telegram, e in
+futuro qualunque altro. Ogni utente ne configura quanti ne vuole da
+*Impostazioni*, anche **più d'uno insieme** e anche due dello stesso tipo — il
+topic dell'ufficio e quello personale.
 
-**Il canale è legato all'utente, non al cantiere.** Ognuno configura il proprio
-da *Impostazioni*: non è una configurazione di sistema e non sta nel `.env`. La
-ragione è che i promemoria sono personali — uno può impostarne uno "solo per me",
-e un topic condiviso per cantiere lo manderebbe a tutti.
+**I canali sono legati all'utente, non al cantiere.** Non sono una
+configurazione di sistema e non stanno nel `.env`: i promemoria sono personali,
+uno può impostarne uno "solo per me", e un topic condiviso per cantiere lo
+manderebbe a tutti.
 
-> Un topic **di cantiere** — da dare per esempio al committente perché segua
-> l'avanzamento — sarebbe un'aggiunta pulita e non fatta: una colonna su
-> `cantieri` e un destinatario in più nel dispatcher.
+> Un canale **di cantiere** — da dare per esempio al committente perché segua
+> l'avanzamento — sarebbe un'aggiunta pulita e non fatta: una riga con
+> `cantiere_id` invece di `user_id` e un destinatario in più nel dispatcher.
 
-Quando un canale è configurato, **ogni** notifica in-app viene rilanciata anche
+Quando c'è almeno un canale attivo, **ogni** notifica in-app viene rilanciata
 lì, indipendentemente dalla scelta sull'email: sono due cose diverse, una è un
 archivio e l'altra è un avviso immediato.
 
-### I tre modi supportati
+Un canale si può **sospendere** senza cancellarlo — durante le ferie, o mentre
+si capisce perché un bot non risponde: `attivo = false` lo esclude dall'invio e
+conserva la configurazione.
+
+### Perché non tre colonne su `users`
+
+La prima versione teneva la configurazione ntfy in `users.ntfy_url`,
+`ntfy_username`, `ntfy_password`. Funziona finché il canale è uno solo: al
+secondo tipo di servizio servono altre colonne, e a chi ne vuole due dello
+stesso tipo si può soltanto dire di no.
+
+Oggi c'è la tabella `canali_notifica`: `user_id`, `tipo`, `configurazione`
+(JSON cifrato), `attivo`, `provato_il`. **La forma della configurazione la
+decide la classe del canale**, non il database — che non sa cosa sia un token
+Telegram, e non deve saperlo.
+
+### Aggiungere un canale è una classe
+
+| Pezzo | Dove |
+|---|---|
+| L'interfaccia che ogni canale implementa | [`App\Notifiche\Canale`](../src/app/Notifiche/Canale.php) |
+| Le implementazioni | [`App\Notifiche\Canali`](../src/app/Notifiche/Canali/) |
+| L'elenco dei tipi attivi | [`config/notifiche.php`](../src/config/notifiche.php) |
+| Chi smista un messaggio su tutti i canali di un utente | [`App\Notifiche\Notificatore`](../src/app/Notifiche/Notificatore.php) |
+
+Un canale dichiara i **propri campi** con `campi()`: chiave, etichetta, tipo
+(`testo` | `url` | `segreto`), se è obbligatorio, l'aiuto e un esempio. L'API li
+espone e **l'interfaccia web disegna il modulo da lì**: non sa cosa sia un topic
+ntfy né un bot Telegram. Aggiungere un canale nuovo è quindi una classe e una
+riga di configurazione, senza toccare frontend né database.
+
+Il messaggio che i canali ricevono è volutamente povero — titolo, testo, un
+link. Un messaggio che sfrutta le capacità particolari di un servizio non è più
+recapitabile dagli altri.
+
+### ntfy
+
+[ntfy](https://ntfy.sh) recapita notifiche push sul telefono senza registrazioni
+né app proprietarie. Funziona con ntfy.sh e con qualunque istanza self-hosted.
 
 | Configurazione | Autenticazione | Quando si usa |
 |---|---|---|
@@ -96,53 +136,93 @@ archivio e l'altra è un avviso immediato.
 
 La distinzione fra le ultime due sta tutta nella presenza dell'username, ed è la
 convenzione di ntfy stesso: un access token si incolla da solo, senza un utente
-a cui appartenere. Nell'interfaccia si lascia semplicemente vuoto il campo
-utente e si incolla il token nel campo password.
+a cui appartenere. Nell'interfaccia si lascia vuoto il campo utente e si incolla
+il token nel campo password.
 
-L'API restituisce la modalità in uso (`nessuno`, `pubblico`, `utente-password`,
-`token`) così l'interfaccia può dire all'utente cosa sta usando **senza mai
-mostrare il segreto**.
+Difese specifiche:
 
-### Il segreto
+- solo `http` e `https`: un valore salvato non deve poter far parlare il backend
+  con un altro protocollo (`file://`, `gopher://`) né raggiungere risorse locali;
+- titolo e link viaggiano negli header, che devono essere latin-1: i caratteri
+  fuori ASCII vengono rimossi invece di rischiare un header non valido.
 
-- È **cifrato a riposo** (cast `encrypted` su `users.ntfy_password`). Non è un
-  hash: va riletto in chiaro a ogni invio per costruire l'header.
-- **Non torna mai al browser**: la colonna è in `$hidden` e l'API espone solo
-  `ha_password: true|false`.
-- Salvando, il campo password ha tre stati distinti:
+### Telegram
+
+Serve un **bot**, creato scrivendo a `@BotFather`, e l'**identificativo della
+chat** dove scrivere.
+
+Il secondo è la parte che fa sbagliare tutti: Telegram non permette a un bot di
+scrivere per primo a uno sconosciuto — è la sua difesa contro lo spam — quindi
+l'utente deve mandare `/start` al proprio bot prima che questo possa
+rispondergli. L'identificativo si legge aprendo
+`https://api.telegram.org/bot<TOKEN>/getUpdates`, oppure chiedendolo a un bot
+come `@userinfobot`. Per un gruppo è un numero negativo, e il bot va prima
+aggiunto al gruppo.
+
+I messaggi partono con `parse_mode: HTML`, che dà il titolo in grassetto e
+chiede in cambio una sola cosa: passare il testo per `htmlspecialchars`. Il
+MarkdownV2 di Telegram pretende invece l'escape di quindici caratteri diversi, e
+un nome di lavorazione con un trattino o un punto — cioè quasi tutti — farebbe
+fallire l'invio con un errore incomprensibile.
+
+Quando Telegram rifiuta un messaggio spiega sempre perché (`chat not found`,
+`bot was blocked by the user`, `Unauthorized`). Quei tre casi vengono tradotti
+in italiano e **mostrati all'utente**, perché dicono esattamente cosa fare.
+
+### Perché l'email non è un canale
+
+L'email non è nell'elenco di proposito: non è qualcosa che si configura una
+volta, è una scelta che si fa su **ogni singolo promemoria**
+(`promemoria.via_email`). Metterla anche fra i canali significherebbe due
+interruttori per la stessa cosa e, per chi ne accendesse due, messaggi doppi.
+
+### I segreti
+
+- La configurazione è **cifrata a riposo per intero** (cast `encrypted:array`),
+  non solo i campi segreti: sapere quali chiavi di un JSON cifrare vorrebbe dire
+  che il database conosce la forma della configurazione, cioè esattamente ciò
+  che questa tabella evita. Non è un hash — va riletta in chiaro a ogni invio.
+- Un campo dichiarato `segreto` **non torna mai al browser**: l'API espone solo
+  `segreti: { token: true }`, cioè se è impostato.
+- Salvando, un campo segreto ha tre stati distinti:
 
   | Campo nella richiesta | Effetto |
   |---|---|
-  | assente | lascia invariato il segreto già salvato — permette di cambiare l'URL senza reinserirlo |
-  | `null` o stringa vuota | cancella il segreto: il topic torna pubblico |
+  | assente | lascia invariato il segreto già salvato — permette di correggere un indirizzo senza reincollare un token illeggibile |
+  | stringa vuota | cancella il segreto |
   | valorizzato | sostituisce il segreto |
 
-- Cancellando l'URL vengono azzerati anche utente e segreto: senza indirizzo
-  sarebbero credenziali orfane.
-
-- Lato interfaccia, **una sola condizione** decide se mostrare il campo del
-  segreto e se spedirlo: `!ha_password || cambiaSegreto`. Tenere le due cose
-  separate è già costato un bug — il campo si vedeva alla prima configurazione
-  ma la spedizione guardava solo il pulsante "Sostituisci", che compare
-  unicamente quando un segreto esiste già. Il primo token non si poteva
-  salvare, e l'omissione veniva interpretata come "lascia com'è": nessun
-  errore, il canale restava pubblico.
+- Lato interfaccia, **una sola condizione** decide se mostrare il campo e se
+  spedirlo. Tenere le due cose separate è già costato un bug: il campo si vedeva
+  alla prima configurazione ma la spedizione guardava solo il pulsante
+  "Sostituisci", che compare unicamente quando un segreto esiste già. Il primo
+  token non si poteva salvare, e l'omissione veniva interpretata come "lascia
+  com'è" — nessun errore, il canale restava pubblico.
 
 ### La prova
 
-`POST /api/profilo/ntfy/prova` invia una notifica di test. È l'unico modo onesto
-di dire all'utente se le credenziali funzionano: un topic protetto accetta la
-configurazione e fallisce solo al primo invio reale, che senza questa prova
-arriverebbe di notte insieme a un promemoria vero.
+`POST /api/profilo/canali/{canale}/prova` invia una notifica di test su quel
+canale. È l'unico modo onesto di dire all'utente se la configurazione funziona:
+un servizio esterno accetta qualunque cosa gli si salvi addosso e fallisce solo
+al primo invio reale, che senza questa prova arriverebbe di notte insieme a un
+promemoria vero.
 
-### Difese
+L'esito riporta il **motivo** del fallimento così come lo dà il servizio, non un
+generico "non riuscito": è l'unica informazione che permetta di rimediare. Una
+prova riuscita si annota in `provato_il`, e cambiare la configurazione lo
+azzera — quello che si sapeva riguardava la configurazione di prima.
 
-- Solo `http` e `https`: un valore salvato non deve poter far parlare il backend
-  con un altro protocollo.
-- Titolo e link viaggiano negli header, che devono essere latin-1: i caratteri
-  fuori ASCII vengono rimossi invece di rischiare un header non valido.
-- L'invio **non solleva mai eccezioni** e ha un timeout di 10 secondi: un canale
-  irraggiungibile non deve rallentare né far fallire il giro dei promemoria.
+### Difese comuni
+
+- L'invio **non solleva mai eccezioni** e ha un timeout di 10 secondi: un
+  servizio irraggiungibile non deve rallentare né far fallire il giro dei
+  promemoria, né impedire agli altri canali di ricevere lo stesso messaggio.
+- Un canale è di chi l'ha creato: non c'è condivisione e non c'è controllo di
+  organizzazione, ogni utente vede e tocca soltanto i propri.
+- Le rotte `profilo/*` sono esenti dal middleware `scrittura`: configurare il
+  canale su cui ricevere le proprie notifiche non è scrivere dati
+  dell'applicazione, e negarlo a un utente in sola lettura significherebbe dargli
+  una campanella che non si spegne mai.
 
 ## Il feed iCalendar
 

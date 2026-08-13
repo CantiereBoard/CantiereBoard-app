@@ -134,8 +134,9 @@ docker compose exec app php artisan promemoria:invia
 ```
 
 Le email dei promemoria partono solo con `MAIL_MAILER=smtp` configurato in
-`src/.env`; con `log` finiscono in `storage/logs/laravel.log`. Il canale ntfy è
-invece personale e si configura dall'applicazione, non dal `.env`.
+`src/.env`; con `log` finiscono in `storage/logs/laravel.log`. I canali di
+notifica (ntfy, Telegram) sono invece personali e si configurano
+dall'applicazione, non dal `.env`.
 
 Dettagli in [promemoria-e-notifiche.md](promemoria-e-notifiche.md).
 

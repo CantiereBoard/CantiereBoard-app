@@ -474,8 +474,9 @@ async function elimina() {
                         <span>
                             Manda anche una email
                             <small class="muted">
-                                La notifica nell'applicazione arriva comunque, e se hai
-                                configurato ntfy arriva anche lì.
+                                La notifica nell'applicazione arriva comunque, e viene
+                                rilanciata su tutti i canali che hai attivato nelle
+                                impostazioni (ntfy, Telegram…).
                             </small>
                         </span>
                     </label>

@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\Artigiano;
 use App\Models\Cantiere;
 use App\Models\Impresa;
+use App\Notifiche\Registro;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
 
@@ -15,7 +16,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Uno solo per richiesta: il registro istanzia tutti i canali di
+        // notifica alla prima interrogazione, e non c'è motivo di rifarlo a
+        // ogni destinatario di un promemoria.
+        $this->app->singleton(Registro::class);
     }
 
     /**

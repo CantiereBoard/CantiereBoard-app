@@ -6,7 +6,8 @@ use App\Mail\PromemoriaLavorazione;
 use App\Models\Promemoria;
 use App\Models\PromemoriaConsegna;
 use App\Models\User;
-use App\Services\Ntfy;
+use App\Notifiche\Messaggio;
+use App\Notifiche\Notificatore;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -21,9 +22,9 @@ use Throwable;
  * ciascun destinatario, marca il promemoria come inviato e solo dopo tenta i
  * canali esterni.
  *
- * L'ordine conta: la consegna in-app viene committata **prima** di email e
- * ntfy, così il fallimento di un canale esterno non può annullare una notifica
- * che l'utente vedrebbe comunque nella campanella.
+ * L'ordine conta: la consegna in-app viene committata **prima** dell'email e
+ * dei canali esterni, così il fallimento di un servizio di terzi non può
+ * annullare una notifica che l'utente vedrebbe comunque nella campanella.
  */
 class PromemoriaInvia extends Command
 {
@@ -32,7 +33,7 @@ class PromemoriaInvia extends Command
 
     protected $description = 'Spedisce i promemoria delle lavorazioni scaduti';
 
-    public function __construct(private readonly Ntfy $ntfy)
+    public function __construct(private readonly Notificatore $notificatore)
     {
         parent::__construct();
     }
@@ -125,26 +126,22 @@ class PromemoriaInvia extends Command
             }
         }
 
-        // ntfy rilancia **ogni** notifica in-app per chi ha configurato un
-        // canale, indipendentemente dalla scelta sull'email: sono due cose
-        // diverse, una è un archivio e l'altra è un avviso immediato.
-        foreach ($destinatari as $utente) {
-            if (! Ntfy::urlValido($utente->ntfy_url)) {
-                continue;
-            }
+        // I canali personali (ntfy, Telegram, …) rilanciano **ogni** notifica
+        // in-app per chi ne ha configurato almeno uno, indipendentemente dalla
+        // scelta sull'email: sono due cose diverse, una è un archivio e
+        // l'altra è un avviso immediato.
+        $messaggio = new Messaggio(
+            titolo: $promemoria->lavorazione?->nome ?? 'Promemoria',
+            testo: $this->testo($promemoria),
+            link: $this->link($promemoria),
+        );
 
-            $this->ntfy->invia(
-                url: $utente->ntfy_url,
-                titolo: $promemoria->lavorazione?->nome ?? 'Promemoria',
-                messaggio: $this->testo($promemoria),
-                link: $this->link($promemoria),
-                username: $utente->ntfy_username,
-                password: $utente->ntfy_password,
-            );
+        foreach ($destinatari as $utente) {
+            $this->notificatore->inviaA($utente, $messaggio);
         }
     }
 
-    /** Corpo del messaggio ntfy: testo semplice, poche righe. */
+    /** Corpo del messaggio: testo semplice, poche righe. Vale per ogni canale. */
     private function testo(Promemoria $promemoria): string
     {
         $lavorazione = $promemoria->lavorazione;

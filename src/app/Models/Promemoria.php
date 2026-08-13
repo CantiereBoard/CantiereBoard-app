@@ -13,8 +13,9 @@ use Illuminate\Support\Collection;
  * Un promemoria su una lavorazione: "avvisami il giorno tale".
  *
  * Alla scadenza il dispatcher lo trasforma in una consegna per ogni
- * destinatario (la campanella in-app), e facoltativamente in una email e in un
- * messaggio ntfy.
+ * destinatario (la campanella in-app), facoltativamente in una email, e in un
+ * messaggio su ogni canale personale che il destinatario ha configurato
+ * (ntfy, Telegram, …).
  */
 class Promemoria extends Model
 {

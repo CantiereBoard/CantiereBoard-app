@@ -593,3 +593,33 @@ per primo. Il filtro sta dove serve: negli elenchi correnti.
 
 **Perché una data e non un flag.** «Quando è stato chiuso quel cantiere?» è una
 domanda che arriva, e la risposta costa la stessa colonna.
+
+
+## D29 — I canali di notifica sono righe con un blob, non colonne
+
+**2026-08-13 · accettata**
+
+La configurazione ntfy stava in tre colonne di `users`. Aggiungere Telegram
+avrebbe voluto dire altre due colonne, e la volta dopo altre ancora. Ora c'è
+`canali_notifica`: una riga per canale, con `tipo` e un JSON `configurazione`
+la cui forma la decide la classe del canale.
+
+**Cosa si guadagna.** Più canali insieme, anche due dello stesso tipo (il topic
+dell'ufficio e quello personale), e un canale nuovo che costa una classe più una
+riga in `config/notifiche.php` — senza migrazioni e senza toccare il frontend,
+perché il modulo da compilare lo disegna l'interfaccia leggendo i `campi()` che
+il canale dichiara.
+
+**Cosa si perde.** La configurazione non è più interrogabile in SQL: non si può
+chiedere al database «chi usa ntfy.sh?» perché il blob è cifrato. È un prezzo
+accettabile — è una domanda che nessuno fa, e in cambio si tiene tutto il
+segreto al riparo.
+
+**Perché cifrare l'intero blob e non i soli campi segreti.** Sapere quali chiavi
+cifrare significherebbe che il database conosce la forma della configurazione,
+cioè esattamente ciò che questa struttura evita.
+
+**Perché l'email non è un canale.** È una scelta che si fa su ogni singolo
+promemoria (`via_email`), non una configurazione permanente. Averla in tutte e
+due le forme darebbe due interruttori per la stessa cosa e messaggi doppi a chi
+ne accendesse due.

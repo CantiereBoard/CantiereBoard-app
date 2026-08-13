@@ -57,9 +57,9 @@ documenti sono già agganciati a cantieri, imprese e artigiani.
 | API: diagrammi, lavorazioni, dipendenze | ✅ fatto |
 | Scheduling delle dipendenze (port di `schedule.js`) | ✅ fatto |
 | Feed `.ics` (port di `ics.js`) | ✅ fatto |
-| Promemoria e notifiche (port di `notifier.js`, `mailer.js`, `ntfy.js`) | ✅ fatto |
+| Promemoria e notifiche (port di `notifier.js`, `mailer.js`, `ntfy.js`) | ✅ fatto, con più canali |
 | Frontend: diagramma, elenco lavorazioni, dialogo, promemoria | ✅ fatto |
-| Frontend: campanella delle notifiche e impostazioni ntfy | ✅ fatto |
+| Frontend: campanella delle notifiche e canali di notifica | ✅ fatto |
 | Vista calendario (FullCalendar nell'originale) | ✅ fatto, scritta a mano |
 | Trascinamento e ridimensionamento delle barre | ✅ fatto |
 | Scheda cantiere divisa in linguette per modulo | ✅ fatto |
@@ -107,9 +107,11 @@ Fuori dal modulo, perché devono restare raggiungibili anche a modulo spento:
 | `GET` | `/api/notifiche` | La campanella: promemoria recapitati e conteggio non lette |
 | `POST` | `/api/notifiche/{consegna}/letta` | Segna letta una notifica |
 | `POST` | `/api/notifiche/tutte-lette` | Segna lette tutte le proprie |
-| `GET` | `/api/profilo/ntfy` | Stato del canale ntfy personale |
-| `PUT` | `/api/profilo/ntfy` | Configura il canale |
-| `POST` | `/api/profilo/ntfy/prova` | Invia una notifica di prova |
+| `GET` | `/api/profilo/canali` | I canali di notifica personali e i tipi disponibili |
+| `POST` | `/api/profilo/canali` | Aggiunge un canale |
+| `PUT` | `/api/profilo/canali/{canale}` | Modifica, sospende o riattiva un canale |
+| `DELETE` | `/api/profilo/canali/{canale}` | Elimina un canale |
+| `POST` | `/api/profilo/canali/{canale}/prova` | Invia una notifica di prova su quel canale |
 | `GET` | `/calendario/{token}.ics` | **Pubblica**, senza autenticazione: il feed iCalendar |
 
 ## Lo scheduling
@@ -165,8 +167,8 @@ Dal suo README, tutto ciò che il modulo deve saper fare a port completato:
   spostando (non ridimensionando) una lavorazione, si spostano anche le sue
   sotto-lavorazioni;
 - **promemoria** per lavorazione, in-app e via email, con destinatari "solo io"
-  oppure "tutti quelli con cui è condiviso", più rilancio su un topic **ntfy**
-  per utente;
+  oppure "tutti quelli con cui è condiviso", più rilancio su tutti i **canali
+  di notifica** personali (ntfy, Telegram);
 - **feed `.ics`** per ogni gantt pubblico, a un URL non indovinabile;
 - colore per impresa/artigiano, usato per dipingere le lavorazioni assegnate.
   **Diversamente dall'originale è per cantiere**: la leggibilità di un diagramma
@@ -184,7 +186,7 @@ Dal suo README, tutto ciò che il modulo deve saper fare a port completato:
 | [`components/CalendarioLavorazioni.vue`](../src/resources/js/components/CalendarioLavorazioni.vue) | Calendario mensile con barre che attraversano i giorni |
 | [`components/LavorazioneDialog.vue`](../src/resources/js/components/LavorazioneDialog.vue) | Pannello laterale: dati, assegnatario, padre, dipendenze e promemoria |
 | [`components/CampanellaNotifiche.vue`](../src/resources/js/components/CampanellaNotifiche.vue) | La campanella nella barra laterale |
-| [`views/Impostazioni.vue`](../src/resources/js/views/Impostazioni.vue) | Canale ntfy personale, con prova di invio |
+| [`views/Impostazioni.vue`](../src/resources/js/views/Impostazioni.vue) | Canali di notifica personali, con prova di invio |
 
 ### Il diagramma è scritto a mano
 
