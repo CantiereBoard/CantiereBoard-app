@@ -209,8 +209,9 @@ docker compose exec app php artisan tinker
 # rieseguire le migrazioni da zero
 docker compose exec app php artisan migrate:fresh --seed
 
-# build di produzione del frontend
-docker compose exec node npm run build
+# build di produzione del frontend (il servizio node è dietro il profilo dev e
+# in produzione non gira: 'run' lo avvia per il tempo del comando e lo butta)
+docker compose run --rm --no-deps node sh -c "npm install && npm run build"
 ```
 
 ## Deploy in produzione (checklist)
