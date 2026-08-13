@@ -44,6 +44,11 @@ const ZOOM = [
     { etichetta: 'Mese', px: 8 },
     { etichetta: 'Settimana', px: 16 },
     { etichetta: 'Giorno', px: 30 },
+    // Il massimo ingrandimento utile. Non si scende sotto il giorno perché le
+    // lavorazioni hanno date e non orari: un asse a ore mostrerebbe una
+    // precisione che i dati non hanno. Qui il giorno è largo abbastanza da
+    // leggere i nomi dentro le barre e da afferrarne i bordi senza mirare.
+    { etichetta: 'Dettaglio', px: 64 },
 ];
 // Si parte da "Settimana": abbastanza fitto da leggere i nomi delle barre,
 // abbastanza largo da vedere un mese intero.

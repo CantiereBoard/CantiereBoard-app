@@ -221,17 +221,20 @@ class LavorazioneController extends Controller
             'assegnatario_id' => ['nullable', 'integer', 'required_with:assegnatario_type'],
         ]);
 
-        // Il database ha un CHECK sulle date appaiate, ma intercettarlo qui
-        // produce un errore di validazione leggibile invece di un 500.
-        if (array_key_exists('data_inizio', $data) || array_key_exists('data_fine', $data)) {
-            $inizio = $data['data_inizio'] ?? null;
-            $fine = $data['data_fine'] ?? null;
+        // Una fine senza inizio non colloca niente: è l'unico dei due casi
+        // spaiati che resta un errore.
+        if (($data['data_inizio'] ?? null) === null && ($data['data_fine'] ?? null) !== null) {
+            throw ValidationException::withMessages([
+                'data_fine' => ['Indica anche la data di inizio: una fine da sola non colloca la lavorazione.'],
+            ]);
+        }
 
-            if (($inizio === null) !== ($fine === null)) {
-                throw ValidationException::withMessages([
-                    'data_inizio' => ['Indica entrambe le date oppure nessuna delle due.'],
-                ]);
-            }
+        // Senza data di fine la lavorazione **dura un giorno**. È il caso più
+        // comune fra quelle brevi, e obbligare a ripetere la stessa data due
+        // volte è un attrito che non serve a niente. Le due colonne restano
+        // comunque entrambe valorizzate, come pretende il CHECK sulla tabella.
+        if (($data['data_inizio'] ?? null) !== null && ($data['data_fine'] ?? null) === null) {
+            $data['data_fine'] = $data['data_inizio'];
         }
 
         $this->validaAssegnatario($data, $gantt);

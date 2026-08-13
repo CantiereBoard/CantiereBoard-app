@@ -12,7 +12,17 @@ class DashboardController extends Controller
 {
     public function index(Request $request, DocumentChecklistService $service): JsonResponse
     {
-        $cantieri = Cantiere::visibiliA($request->user())->orderBy('nome')->get();
+        // Solo i cantieri che usano davvero la sicurezza, e che non sono in
+        // archivio: la dashboard è il riepilogo di ciò che c'è da seguire, e
+        // un cantiere senza quel modulo non ha documenti da tenere in regola.
+        // `moduli` nullo vale «tutti», quindi entra.
+        $cantieri = Cantiere::visibiliA($request->user())
+            ->attivi()
+            ->where(fn ($q) => $q
+                ->whereNull('moduli')
+                ->orWhereJsonContains('moduli', 'sicurezza'))
+            ->orderBy('nome')
+            ->get();
 
         $riepiloghi = [];
         $notifiche = [];

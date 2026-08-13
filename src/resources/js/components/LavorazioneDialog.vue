@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
+import Avviso from './Avviso.vue';
 import api from '../lib/api';
 
 const props = defineProps({
@@ -104,6 +105,12 @@ onMounted(() => {
         };
         dipendeDa.value = [...(l.dipende_da ?? [])];
 
+        if (!relativa.value && l.data_inizio && l.data_fine) {
+            durataGiorni.value = Math.round(
+                (aTempo(l.data_fine) - aTempo(l.data_inizio)) / GIORNO_MS
+            ) + 1;
+        }
+
         if (relativa.value) {
             if (l.data_inizio && props.dataZero) {
                 const dal = aTempo(l.data_inizio);
@@ -151,12 +158,45 @@ const possibiliDipendenze = computed(() => props.altre.filter((l) => l.id !== pr
 const puoAvereFiglie = computed(() => props.lavorazione === null || !props.lavorazione.parent_id
     || possibiliPadri.value.length > 0);
 
+/**
+ * Come si indica quando finisce: con la data, oppure con quanti giorni dura.
+ *
+ * Sono due modi di dire la stessa cosa, e quale sia comodo dipende da come uno
+ * ha la testa in quel momento: «finisce il 12» oppure «sono cinque giorni».
+ * Chiedere sempre e solo la data costringe a fare i conti a mente.
+ */
+const modoFine = ref('data');   // 'data' | 'durata'
+const durataGiorni = ref(1);
+
+/**
+ * Manca solo l'inizio: una data di fine senza inizio non vuol dire niente.
+ * Il contrario invece è legittimo — senza fine la lavorazione dura un giorno.
+ */
 const dateIncomplete = computed(() => {
     if (relativa.value) return false;
 
-    const i = !!form.value.data_inizio;
-    const f = !!form.value.data_fine;
-    return i !== f;
+    return !form.value.data_inizio && !!form.value.data_fine;
+});
+
+/** Somma giorni a una data restando su UTC. */
+function piuGiorni(data, quanti) {
+    const [a, m, g] = String(data).slice(0, 10).split('-').map(Number);
+
+    return new Date(Date.UTC(a, m - 1, g + quanti)).toISOString().slice(0, 10);
+}
+
+/** La fine effettiva: quella scritta, oppure quella che deriva dalla durata. */
+const fineCalcolata = computed(() => {
+    if (!form.value.data_inizio) return null;
+
+    if (modoFine.value === 'durata') {
+        return piuGiorni(form.value.data_inizio, Math.max(1, Number(durataGiorni.value) || 1) - 1);
+    }
+
+    // Senza data di fine la lavorazione dura un giorno: è il caso più comune
+    // fra quelli brevi, e obbligare a ripetere la stessa data è un attrito
+    // inutile.
+    return form.value.data_fine || form.value.data_inizio;
 });
 
 /**
@@ -169,7 +209,7 @@ const dateEffettive = computed(() => {
         // solo null supera la validazione 'nullable|date'.
         return {
             inizio: form.value.data_inizio || null,
-            fine: form.value.data_fine || null,
+            fine: fineCalcolata.value,
         };
     }
 
@@ -271,6 +311,10 @@ async function elimina() {
         diagramma. Per lo stesso motivo non c'è nessuno sfondo che intercetta i
         click: dietro si resta liberi di scorrere e cliccare.
     -->
+    <!-- L'errore sta sopra tutto: in fondo a un pannello che scorre finiva
+         fuori vista proprio quando serviva. -->
+    <Avviso v-if="errore" :testo="errore" @chiudi="errore = ''" />
+
     <aside class="pannello" role="dialog" aria-label="Lavorazione">
         <form class="pannello-form" @submit.prevent="salva">
             <header class="pannello-testata">
@@ -301,9 +345,20 @@ async function elimina() {
                     <label>Inizio</label>
                     <input v-model="form.data_inizio" type="date" />
                 </div>
+
                 <div class="form-field">
-                    <label>Fine</label>
-                    <input v-model="form.data_fine" type="date" />
+                    <!-- Data di fine o durata: due modi di dire la stessa cosa,
+                         e quale sia comodo dipende da come uno ha la testa in
+                         quel momento. -->
+                    <label class="etichetta-scelta">
+                        <button type="button" class="commuta" :class="{ attivo: modoFine === 'data' }"
+                                @click="modoFine = 'data'">Fine</button>
+                        <button type="button" class="commuta" :class="{ attivo: modoFine === 'durata' }"
+                                @click="modoFine = 'durata'">Durata</button>
+                    </label>
+
+                    <input v-if="modoFine === 'data'" v-model="form.data_fine" type="date" />
+                    <input v-else v-model.number="durataGiorni" type="number" min="1" step="1" />
                 </div>
             </div>
 
@@ -312,8 +367,19 @@ async function elimina() {
                 lavorazione nell'elenco senza collocarla ancora.
             </p>
             <p v-else-if="dateIncomplete" class="muted" style="margin-top:-6px;">
-                Servono entrambe le date, oppure nessuna: senza, la lavorazione resta
-                nell'elenco ma non compare nel diagramma.
+                Manca la data di inizio: una fine senza inizio non colloca niente.
+            </p>
+            <p v-else class="muted" style="margin-top:-6px;">
+                <template v-if="form.data_inizio && modoFine === 'durata'">
+                    Finisce il <strong>{{ fineCalcolata }}</strong>, estremi inclusi.
+                </template>
+                <template v-else-if="form.data_inizio && !form.data_fine">
+                    Senza data di fine dura <strong>un giorno solo</strong>.
+                </template>
+                <template v-else-if="!form.data_inizio">
+                    Senza date la lavorazione resta nell'elenco ma non compare nel
+                    diagramma.
+                </template>
             </p>
 
             <div class="griglia-due">
@@ -421,7 +487,6 @@ async function elimina() {
                 </template>
             </fieldset>
 
-            <p v-if="errore" class="error">{{ errore }}</p>
             </div>
 
             <!-- I comandi restano ancorati in fondo: il modulo è lungo e il
@@ -505,6 +570,27 @@ async function elimina() {
     grid-template-columns: 1fr 1fr;
     gap: 0 14px;
 }
+
+.etichetta-scelta {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 4px;
+}
+
+/* Due parole cliccabili invece di un menu: si vede subito quale delle due si
+   sta usando, e si passa all'altra con un colpo solo. */
+.commuta {
+    background: none;
+    border: 0;
+    padding: 0 2px;
+    font: inherit;
+    font-size: .85rem;
+    font-weight: 600;
+    color: #9aa5b1;
+    cursor: pointer;
+}
+
+.commuta.attivo { color: var(--primary); text-decoration: underline; }
 
 .riga-check {
     display: flex;
