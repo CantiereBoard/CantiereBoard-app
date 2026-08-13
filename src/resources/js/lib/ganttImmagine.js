@@ -158,11 +158,19 @@ export function costruisciSvg({
         const rientro = riga.livello > 0 ? 14 : 0;
         const etichetta = (riga.livello > 0 ? '└─ ' : '') + l.nome;
 
+        // Attenuato quando la lavorazione non è collocata: sul foglio stampato
+        // una riga senza barra deve dire «manca la data», non «l'ho persa».
+        const collocata = Boolean(l.data_inizio);
+
         parti.push(testo(
             MARGINE + rientro,
             y + ALTEZZA_RIGA / 2 + 4,
             esc(tronca(etichetta, LARGHEZZA_NOMI - rientro - 8, 11.5)),
-            { dimensione: 11.5, peso: riga.livello > 0 ? 400 : 600, colore: COLORE_TESTO }
+            {
+                dimensione: 11.5,
+                peso: riga.livello > 0 ? 400 : 600,
+                colore: collocata ? COLORE_TESTO : COLORE_TENUE,
+            }
         ));
 
         if (!l.data_inizio) return;

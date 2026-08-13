@@ -598,7 +598,11 @@ function anteprima(lavorazione) {
                     evidenziata: evidenziata === i,
                     'in-riordino': scartoRiordino(i) !== 0,
                     bersaglio: riordino && riordino.destinazione === i && riordino.indice !== i,
+                    'non-collocata': !riga.lavorazione.data_inizio,
                 }"
+                :title="riga.lavorazione.data_inizio
+                    ? riga.lavorazione.nome
+                    : `${riga.lavorazione.nome} — non ancora collocata nel tempo`"
                 :style="{ transform: `translateY(${scartoRiordino(i)}px)` }"
                 @mouseenter="evidenziata = i"
                 @mouseleave="evidenziata = null"
@@ -698,7 +702,11 @@ function anteprima(lavorazione) {
                         v-for="(riga, i) in righe"
                         :key="riga.lavorazione.id"
                         class="gantt-corsia"
-                        :class="{ evidenziata: evidenziata === i, 'in-riordino': scartoRiordino(i) !== 0 }"
+                        :class="{
+                            evidenziata: evidenziata === i,
+                            'in-riordino': scartoRiordino(i) !== 0,
+                            'non-collocata': !riga.lavorazione.data_inizio,
+                        }"
                         :style="{
                             top: `${i * ALTEZZA_RIGA}px`,
                             height: `${ALTEZZA_RIGA}px`,
@@ -790,6 +798,17 @@ function anteprima(lavorazione) {
 }
 
 .gantt-nome.figlia { padding-left: 20px; color: #48545f; }
+
+/* Una riga senza barra si confonde con una la cui barra è solo fuori dalla
+   finestra visibile. Il bordo tratteggiato e il testo attenuato dicono che è
+   vuota di proposito: la lavorazione esiste ma non è ancora collocata. */
+.gantt-nome.non-collocata {
+    color: #98a2ad;
+    border-left: 3px dashed var(--grigio);
+    padding-left: 9px;
+}
+
+.gantt-nome.non-collocata.figlia { padding-left: 17px; }
 .gantt-nome.evidenziata { background: #eef4fb; }
 
 .gantt-ramo { color: #b6bfc8; font-size: 11px; }
@@ -933,6 +952,18 @@ function anteprima(lavorazione) {
 }
 
 .gantt-corsia.evidenziata { background: rgba(31, 58, 95, .05); }
+
+/* Rigatura leggerissima sulla corsia: si nota scorrendo il diagramma con la
+   coda dell'occhio, senza competere con le barre vere. */
+.gantt-corsia.non-collocata {
+    background-image: repeating-linear-gradient(
+        45deg,
+        rgba(154, 163, 173, .12) 0,
+        rgba(154, 163, 173, .12) 4px,
+        transparent 4px,
+        transparent 9px
+    );
+}
 
 .gantt-barra {
     position: absolute;

@@ -208,6 +208,13 @@ Il risultato pesa **zero dipendenze aggiunte** e disegna:
 Le lavorazioni **senza date** non spariscono: finiscono in un riquadro "Da
 collocare nel tempo" sotto il diagramma, da cui si aprono per assegnare le date.
 
+La loro riga resta anche nel diagramma, e va **distinta**: senza un segno, una
+corsia vuota si legge come una barra finita fuori dalla porzione visibile, e chi
+guarda scorre invano per cercarla. Il nome è attenuato con un bordo sinistro
+tratteggiato e la corsia porta una rigatura appena percettibile — sullo schermo
+e nell'immagine esportata, dove il problema è peggiore perché non c'è nulla da
+scorrere.
+
 ### Le due scale temporali
 
 Alla creazione si sceglie su cosa si basa il tempo del diagramma. È una scelta
