@@ -6,14 +6,17 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ config('app.name', 'ERPbunt') }}</title>
 
-    {{-- PWA: installabile su Android / iOS --}}
+    {{-- PWA: installabile su Android, iOS, Windows, macOS e Linux --}}
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="theme-color" content="#16293f">
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+    {{-- Il nome con il prefisso apple- è deprecato ma ancora l'unico che iOS
+         legge; quello senza prefisso è lo standard che usano gli altri. --}}
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="Cantieri">
+    <meta name="apple-mobile-web-app-title" content="ERPbunt">
 
     @vite(['resources/js/app.js'])
 </head>

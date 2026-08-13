@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ERPbunt — non raggiungibile</title>
+    <style>
+        html, body {
+            margin: 0;
+            height: 100%;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            background: #16293f;
+            color: #dfe6ee;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .riquadro { max-width: 380px; padding: 32px; text-align: center; }
+        h1 { font-size: 1.25rem; margin: 18px 0 10px; }
+        p { line-height: 1.6; color: #aebccb; font-size: .95rem; margin: 0 0 20px; }
+        button {
+            background: #2f9e69; color: #fff; border: 0;
+            padding: 11px 22px; border-radius: 8px; font-size: .95rem; cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+<div class="riquadro">
+    <img src="/icons/icon-192.png" width="72" height="72" alt="" style="border-radius:16px;">
+    <h1>Nessuna connessione</h1>
+    <!-- Detto senza giri di parole: i dati stanno sul server, quindi offline
+         non c'è modo di mostrare cantieri o documenti. Meglio dirlo che
+         mostrare una schermata vuota che sembra un guasto. -->
+    <p>
+        ERPbunt tiene i dati sul server: senza rete non può mostrare cantieri,
+        documenti né lavorazioni. Riprova appena torni in linea.
+    </p>
+    <button onclick="location.reload()">Riprova</button>
+</div>
+</body>
+</html>

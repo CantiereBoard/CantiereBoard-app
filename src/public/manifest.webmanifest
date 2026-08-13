@@ -1,26 +1,58 @@
 {
-    "name": "Gestionale Sicurezza Cantieri",
-    "short_name": "Cantieri",
-    "description": "Gestione della documentazione di sicurezza nei cantieri.",
+    "id": "/",
+    "name": "ERPbunt",
+    "short_name": "ERPbunt",
+    "description": "Cantieri, documentazione di sicurezza e pianificazione delle lavorazioni.",
     "lang": "it",
+    "dir": "ltr",
     "start_url": "/",
     "scope": "/",
     "display": "standalone",
-    "orientation": "portrait-primary",
+    "display_override": ["standalone", "minimal-ui", "browser"],
     "background_color": "#16293f",
     "theme_color": "#16293f",
+    "categories": ["business", "productivity"],
     "icons": [
         {
             "src": "/icons/icon-192.png",
             "sizes": "192x192",
             "type": "image/png",
-            "purpose": "any maskable"
+            "purpose": "any"
         },
         {
             "src": "/icons/icon-512.png",
             "sizes": "512x512",
             "type": "image/png",
-            "purpose": "any maskable"
+            "purpose": "any"
+        },
+        {
+            "src": "/icons/icon-192-maskable.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "/icons/icon-512-maskable.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ],
+    "shortcuts": [
+        {
+            "name": "Cantieri",
+            "url": "/cantieri",
+            "description": "Elenco dei cantieri"
+        },
+        {
+            "name": "Imprese",
+            "url": "/imprese",
+            "description": "Anagrafica delle imprese"
+        },
+        {
+            "name": "Archivio",
+            "url": "/archivio",
+            "description": "Cantieri e anagrafiche messi da parte"
         }
     ]
 }
