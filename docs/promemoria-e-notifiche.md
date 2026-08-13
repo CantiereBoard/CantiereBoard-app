@@ -120,6 +120,14 @@ mostrare il segreto**.
 - Cancellando l'URL vengono azzerati anche utente e segreto: senza indirizzo
   sarebbero credenziali orfane.
 
+- Lato interfaccia, **una sola condizione** decide se mostrare il campo del
+  segreto e se spedirlo: `!ha_password || cambiaSegreto`. Tenere le due cose
+  separate è già costato un bug — il campo si vedeva alla prima configurazione
+  ma la spedizione guardava solo il pulsante "Sostituisci", che compare
+  unicamente quando un segreto esiste già. Il primo token non si poteva
+  salvare, e l'omissione veniva interpretata come "lascia com'è": nessun
+  errore, il canale restava pubblico.
+
 ### La prova
 
 `POST /api/profilo/ntfy/prova` invia una notifica di test. È l'unico modo onesto

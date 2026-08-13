@@ -23,6 +23,18 @@ const ETICHETTE_MODALITA = {
 const modalita = computed(() => ETICHETTE_MODALITA[stato.value?.modalita] ?? '');
 const configurato = computed(() => !!stato.value?.ntfy_url);
 
+/**
+ * Se il campo del segreto è in mano all'utente: quando non ce n'è uno salvato,
+ * oppure quando ha chiesto di sostituirlo.
+ *
+ * Una sola condizione per mostrare il campo e per inviarlo. Tenerle separate è
+ * già costato un bug: il campo si vedeva alla prima configurazione ma non
+ * veniva spedito, perché la spedizione guardava solo "Sostituisci" — un
+ * pulsante che compare unicamente quando un segreto esiste già. Risultato: il
+ * primo token non si poteva salvare.
+ */
+const segretoModificabile = computed(() => !stato.value?.ha_password || cambiaSegreto.value);
+
 async function carica() {
     const { data } = await api.get('/profilo/ntfy');
     stato.value = data;
@@ -46,10 +58,10 @@ async function salva() {
             ntfy_username: form.value.ntfy_username,
         };
 
-        // Il campo password si invia solo se l'utente ha scelto di cambiarlo:
+        // Il campo password si invia solo quando l'utente lo ha davanti:
         // ometterlo dice al backend di lasciare invariato il segreto salvato,
         // così si può correggere l'URL senza reinserire un token illeggibile.
-        if (cambiaSegreto.value) {
+        if (segretoModificabile.value) {
             payload.ntfy_password = form.value.ntfy_password;
         }
 
@@ -135,7 +147,7 @@ async function rimuovi() {
                     <div class="form-field">
                         <label>Password o access token</label>
 
-                        <template v-if="stato?.ha_password && !cambiaSegreto">
+                        <template v-if="!segretoModificabile">
                             <div class="segreto-salvato">
                                 <span class="badge badge-verde">Salvato</span>
                                 <button type="button" class="btn btn-light btn-sm" @click="cambiaSegreto = true">
