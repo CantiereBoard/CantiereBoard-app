@@ -140,6 +140,47 @@ dall'applicazione, non dal `.env`.
 
 Dettagli in [promemoria-e-notifiche.md](promemoria-e-notifiche.md).
 
+### Un servizio sullo stesso server va in timeout
+
+Sintomo: un canale di notifica ospitato **su questa stessa macchina** — la
+propria istanza ntfy dietro il reverse proxy, per esempio — fallisce con un
+timeout, mentre lo stesso identico `curl` dalla shell del server funziona.
+
+```bash
+# risolve, ma è l'IP pubblico del server stesso
+docker compose exec app getent hosts ntfy.tuodominio.it
+
+# il container esce su internet: 200
+docker compose exec app curl -s -m 10 -o /dev/null -w '%{http_code}\n' https://ntfy.sh
+
+# ...ma sul proprio dominio va in timeout
+docker compose exec app curl -m 10 https://ntfy.tuodominio.it/topic -d prova
+```
+
+Non è un problema dell'applicazione: il container esce verso l'IP pubblico e
+non rientra, perché il NAT non fa il giro di ritorno (*hairpin*). Dall'host
+funziona perché lì quel giro non serve.
+
+La soluzione è far risolvere quel nome all'indirizzo interno del gateway, così
+la connessione arriva al reverse proxy dall'interno. Nel `.env` alla radice:
+
+```
+DOMINIO_INTERNO=ntfy.tuodominio.it
+```
+
+```bash
+docker compose up -d app scheduler
+```
+
+Il nome nella richiesta resta lo stesso, quindi **il certificato continua a
+essere valido** e l'indirizzo salvato nelle impostazioni non cambia. Vale sia
+per `app` (il pulsante di prova) sia per `scheduler` (i promemoria veri):
+metterlo su uno solo dei due fa riuscire la prova e fallire le notifiche
+notturne.
+
+Per più di un dominio interno si aggiunge una riga a `extra_hosts` in
+`docker-compose.yml`, sempre su entrambi i servizi.
+
 ## Backup
 
 Tutti i dati persistenti stanno nella cartella `data/`, esclusa da git:

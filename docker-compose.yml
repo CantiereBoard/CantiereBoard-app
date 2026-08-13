@@ -43,6 +43,18 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # Un dominio ospitato su questo stesso server — la propria istanza ntfy
+    # dietro il reverse proxy, per dire — non è raggiungibile dai container
+    # attraverso il suo IP pubblico: il pacchetto esce e non rientra (il NAT
+    # non fa il giro di ritorno) e la connessione muore in timeout, mentre
+    # dalla shell dell'host lo stesso indirizzo funziona.
+    #
+    # Puntando quel nome al gateway dell'host si arriva al reverse proxy
+    # dall'interno: stesso nome, quindi stesso certificato e stesso URL nelle
+    # impostazioni. Imposta DOMINIO_INTERNO nel .env alla radice; lasciandolo
+    # vuoto resta un nome fittizio che non dà fastidio a nessuno.
+    extra_hosts:
+      - "${DOMINIO_INTERNO:-dominio.interno.invalid}:host-gateway"
     networks:
       - bcse
 
@@ -77,6 +89,18 @@ services:
         condition: service_healthy
       app:
         condition: service_started
+    # Un dominio ospitato su questo stesso server — la propria istanza ntfy
+    # dietro il reverse proxy, per dire — non è raggiungibile dai container
+    # attraverso il suo IP pubblico: il pacchetto esce e non rientra (il NAT
+    # non fa il giro di ritorno) e la connessione muore in timeout, mentre
+    # dalla shell dell'host lo stesso indirizzo funziona.
+    #
+    # Puntando quel nome al gateway dell'host si arriva al reverse proxy
+    # dall'interno: stesso nome, quindi stesso certificato e stesso URL nelle
+    # impostazioni. Imposta DOMINIO_INTERNO nel .env alla radice; lasciandolo
+    # vuoto resta un nome fittizio che non dà fastidio a nessuno.
+    extra_hosts:
+      - "${DOMINIO_INTERNO:-dominio.interno.invalid}:host-gateway"
     networks:
       - bcse
 

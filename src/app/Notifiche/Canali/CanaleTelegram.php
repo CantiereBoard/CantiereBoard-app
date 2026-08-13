@@ -79,7 +79,9 @@ class CanaleTelegram implements Canale
                 'tipo' => 'testo',
                 'obbligatorio' => true,
                 'aiuto' => 'Manda /start al tuo bot, poi apri https://api.telegram.org/bot<TOKEN>/getUpdates '
-                    .'e leggi message.chat.id. Per un gruppo è un numero negativo e il bot va aggiunto al gruppo.',
+                    .'e leggi message.chat.id — non message.from.id, e nemmeno il numero prima dei due punti '
+                    .'del token: quelli sono il bot, e un bot non può scrivere a sé stesso. Per un gruppo è un '
+                    .'numero negativo e il bot va prima aggiunto al gruppo.',
                 'esempio' => '123456789',
             ],
         ];
@@ -101,6 +103,17 @@ class CanaleTelegram implements Canale
         // @menzione per i canali pubblici.
         if (! preg_match('/^(-?\d+|@[\w]{5,})$/', $chat)) {
             $errori['configurazione.chat_id'] = ["L'identificativo della chat è un numero, negativo se è un gruppo, oppure @nomecanale."];
+        }
+
+        // L'errore più comune in assoluto: si copia il numero del bot — la parte
+        // prima dei due punti del token — al posto di quello della propria
+        // chat. Telegram lo rifiuta con "the bot can't send messages to the
+        // bot", ma tanto vale non farglielo nemmeno salvare.
+        if ($errori === [] && $chat === strtok($token, ':')) {
+            $errori['configurazione.chat_id'] = [
+                "Questo è l'identificativo del bot, non della tua chat con lui: un bot non può scrivere a sé stesso. "
+                .'Manda /start al bot e leggi message.chat.id da getUpdates.',
+            ];
         }
 
         if ($errori !== []) {
@@ -191,6 +204,8 @@ class CanaleTelegram implements Canale
     {
         return match (true) {
             str_contains($motivo, 'chat not found') => "Chat non trovata: manda /start al bot dall'account che deve ricevere le notifiche, poi ricontrolla l'identificativo.",
+            str_contains($motivo, 'messages to the bot'),
+            str_contains($motivo, 'messages to bots') => "L'identificativo è quello del bot stesso, e un bot non può scrivere a sé stesso: serve quello della tua chat con lui, cioè message.chat.id in getUpdates.",
             str_contains($motivo, 'Unauthorized') => 'Token del bot non valido: ricopialo da @BotFather.',
             str_contains($motivo, 'blocked by the user') => 'Il bot è stato bloccato: sbloccalo da Telegram e riprova.',
             default => $motivo,
