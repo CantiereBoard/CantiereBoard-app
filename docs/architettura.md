@@ -78,9 +78,18 @@ in cui la separazione si vede: una sola pagina con una linguetta per livello.
 
 | Linguetta | Contenuto | Quando c'è |
 |-----------|-----------|------------|
-| 🏗 **Cantiere** | Note, imprese e artigiani associati, moduli in uso, archiviazione ed eliminazione | sempre |
+| 🏗 **Cantiere** | I dati del cantiere e con chi è condiviso | sempre |
+| 👷 **Maestranze** | Imprese e artigiani associati, con il loro colore, e l'associazione di nuovi | sempre |
+| 📝 **Note** | Il taccuino della commessa | sempre |
 | 🦺 **Sicurezza** | Checklist documentale, link pubblico, verbali | con il modulo `sicurezza` |
-| 📅 **Pianificazione** | Diagrammi, lavorazioni, calendario | con il modulo `gantt` |
+| 📅 **Pianificazione** | Diagrammi, lista delle lavorazioni, calendario | con il modulo `gantt` |
+| ⚙️ **Impostazioni** | Moduli in uso, archiviazione, eliminazione | a proprietario e amministratori |
+
+Una linguetta per **cosa si sta facendo**, non per dove stanno i dati: chi apre
+un cantiere per aggiungere un'impresa non deve scorrere oltre le note, e chi
+scrive una nota non deve passare davanti al pulsante che elimina tutto. Le
+impostazioni stanno in fondo perché sono le cose che si fanno una volta ogni
+tanto, e si vedono solo a chi può davvero farle.
 
 Si apre **sempre su Cantiere**, salvo che l'indirizzo chieda un'altra linguetta
 (`?scheda=…`). È l'unica che c'è comunque, ed è il contesto da cui si decide

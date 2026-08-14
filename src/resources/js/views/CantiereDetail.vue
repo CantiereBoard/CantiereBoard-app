@@ -74,10 +74,23 @@ function usa(modulo) {
     return auth.hasModule(modulo) && moduliDelCantiere.value.includes(modulo);
 }
 
+/**
+ * Le linguette, nell'ordine in cui si usano.
+ *
+ * Una linguetta per *cosa si sta facendo*, non per dove stanno i dati: chi apre
+ * un cantiere per aggiungere un'impresa non deve scorrere oltre le note, e chi
+ * scrive una nota non deve passare davanti al pulsante che elimina tutto.
+ *
+ * Le impostazioni stanno in fondo e ci vanno solo il proprietario e chi
+ * amministra: sono le cose che si fanno una volta ogni tanto.
+ */
 const schede = computed(() => [
     { chiave: 'cantiere', etichetta: '🏗 Cantiere', attiva: true },
+    { chiave: 'maestranze', etichetta: '👷 Maestranze', attiva: true },
+    { chiave: 'note', etichetta: '📝 Note', attiva: true },
     { chiave: 'sicurezza', etichetta: '🦺 Sicurezza', attiva: usa('sicurezza') },
     { chiave: 'pianificazione', etichetta: '📅 Pianificazione', attiva: usa('gantt') },
+    { chiave: 'impostazioni', etichetta: '⚙️ Impostazioni', attiva: puoConfigurare.value || puoEliminare.value },
 ].filter((s) => s.attiva));
 
 // --- Scelta dei moduli usati su questo cantiere ------------------------
@@ -683,45 +696,71 @@ async function eliminaVerbale(v) {
         </div>
 
         <!-- ====================== CANTIERE ====================== -->
+        <!-- I dati del cantiere in chiaro: prima stavano solo dentro il modulo
+             di modifica, e per rileggere l'indirizzo o il nome del direttore
+             lavori bisognava aprire una finestra che si è lì per lì tentati di
+             salvare. -->
         <div v-show="scheda === 'cantiere'">
             <div class="card">
-                <h3 style="margin-top:0;">Note</h3>
-                <p class="muted" style="margin-top:0;">
-                    Il taccuino del cantiere: quello che succede e va ricordato. Le vede
-                    chiunque abbia accesso al cantiere. Una nota non si modifica — si
-                    elimina e se ne scrive un'altra, così la data racconta le cose come
-                    sono andate.
+                <div class="toolbar" style="margin-bottom:6px;">
+                    <h3 style="margin:0;">Dati del cantiere</h3>
+                    <button class="btn btn-light btn-sm" @click="apriModificaCantiere">Modifica</button>
+                </div>
+
+                <dl class="dati">
+                    <div v-if="cantiere.codice"><dt>Codice</dt><dd>{{ cantiere.codice }}</dd></div>
+                    <div><dt>Stato</dt><dd><span class="pill">{{ cantiere.stato }}</span></dd></div>
+                    <div v-if="cantiere.indirizzo || cantiere.comune">
+                        <dt>Indirizzo</dt>
+                        <dd>{{ [cantiere.indirizzo, cantiere.comune].filter(Boolean).join(' — ') }}</dd>
+                    </div>
+                    <div v-if="cantiere.committente">
+                        <dt>Committente</dt>
+                        <dd>
+                            {{ cantiere.committente }}
+                            <a v-if="cantiere.committente_email" :href="`mailto:${cantiere.committente_email}`"
+                               class="muted">{{ cantiere.committente_email }}</a>
+                        </dd>
+                    </div>
+                    <div v-if="cantiere.direttore_lavori_nome">
+                        <dt>Direttore lavori</dt>
+                        <dd>
+                            {{ cantiere.direttore_lavori_nome }}
+                            <a v-if="cantiere.direttore_lavori_email" :href="`mailto:${cantiere.direttore_lavori_email}`"
+                               class="muted">{{ cantiere.direttore_lavori_email }}</a>
+                        </dd>
+                    </div>
+                    <div v-if="cantiere.data_inizio || cantiere.data_fine_presunta">
+                        <dt>Durata prevista</dt>
+                        <dd>
+                            {{ cantiere.data_inizio ? fmtData(cantiere.data_inizio) : '—' }}
+                            → {{ cantiere.data_fine_presunta ? fmtData(cantiere.data_fine_presunta) : '—' }}
+                        </dd>
+                    </div>
+                    <div v-if="cantiere.descrizione" class="larga">
+                        <dt>Descrizione</dt><dd class="testo">{{ cantiere.descrizione }}</dd>
+                    </div>
+                </dl>
+            </div>
+
+            <div class="card">
+                <div class="toolbar" style="margin-bottom:6px;">
+                    <h3 style="margin:0;">Condiviso con</h3>
+                    <button class="btn btn-light btn-sm" @click="condividi = true">Gestisci</button>
+                </div>
+                <p v-if="!(cantiere.utenti || []).length" class="muted" style="margin:0;">
+                    Solo tu. Condividilo per far lavorare qualcun altro su questo cantiere.
                 </p>
-
-                <form class="nuova-nota" @submit.prevent="aggiungiNota">
-                    <textarea
-                        v-model="nuovaNota"
-                        rows="2"
-                        maxlength="5000"
-                        placeholder="Il committente ha chiesto di spostare il ponteggio…"
-                    ></textarea>
-                    <button class="btn" :disabled="!nuovaNota.trim() || salvandoNota">
-                        {{ salvandoNota ? 'Salvataggio…' : 'Aggiungi nota' }}
-                    </button>
-                </form>
-
-                <p v-if="!note.length" class="muted">Nessuna nota su questo cantiere.</p>
-
-                <ul v-else class="note">
-                    <li v-for="n in note" :key="n.id">
-                        <div class="nota-testo">{{ n.testo }}</div>
-                        <div class="nota-piede">
-                            <small class="muted">
-                                {{ n.autore ?? 'utente eliminato' }} · {{ quandoNota(n.creata_il) }}
-                            </small>
-                            <button v-if="n.eliminabile" class="btn btn-danger btn-sm" @click="eliminaNota(n)">
-                                Elimina
-                            </button>
-                        </div>
+                <ul v-else class="condivisi">
+                    <li v-for="u in cantiere.utenti" :key="u.id">
+                        {{ u.name }} <span class="muted">{{ u.email }}</span>
                     </li>
                 </ul>
             </div>
+        </div>
 
+        <!-- ===================== MAESTRANZE ===================== -->
+        <div v-show="scheda === 'maestranze'">
             <div class="card">
                 <h3 style="margin-top:0;">Imprese e artigiani del cantiere</h3>
 
@@ -819,7 +858,53 @@ async function eliminaVerbale(v) {
                 averne uno diverso altrove.
             </p>
         </div>
+        </div>
 
+        <!-- ======================== NOTE ======================== -->
+        <div v-show="scheda === 'note'">
+            <div class="card">
+                <h3 style="margin-top:0;">Note</h3>
+                <p class="muted" style="margin-top:0;">
+                    Il taccuino del cantiere: quello che succede e va ricordato. Le vede
+                    chiunque abbia accesso al cantiere. Una nota non si modifica — si
+                    elimina e se ne scrive un'altra, così la data racconta le cose come
+                    sono andate.
+                </p>
+
+                <form class="nuova-nota" @submit.prevent="aggiungiNota">
+                    <textarea
+                        v-model="nuovaNota"
+                        rows="2"
+                        maxlength="5000"
+                        placeholder="Il committente ha chiesto di spostare il ponteggio…"
+                    ></textarea>
+                    <button class="btn" :disabled="!nuovaNota.trim() || salvandoNota">
+                        {{ salvandoNota ? 'Salvataggio…' : 'Aggiungi nota' }}
+                    </button>
+                </form>
+
+                <p v-if="!note.length" class="muted">Nessuna nota su questo cantiere.</p>
+
+                <ul v-else class="note">
+                    <li v-for="n in note" :key="n.id">
+                        <div class="nota-testo">{{ n.testo }}</div>
+                        <div class="nota-piede">
+                            <small class="muted">
+                                {{ n.autore ?? 'utente eliminato' }} · {{ quandoNota(n.creata_il) }}
+                            </small>
+                            <button v-if="n.eliminabile" class="btn btn-danger btn-sm" @click="eliminaNota(n)">
+                                Elimina
+                            </button>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- ==================== IMPOSTAZIONI ==================== -->
+        <!-- Moduli, archiviazione ed eliminazione: cose che si fanno una volta
+             ogni tanto e che non devono stare fra i piedi mentre si lavora. -->
+        <div v-show="scheda === 'impostazioni'">
             <!-- Moduli usati su questo cantiere: scelta del proprietario. -->
             <div v-if="puoConfigurare && moduliScegliibili.length" class="card">
                 <div class="toolbar" style="margin-bottom:6px;">
@@ -899,7 +984,6 @@ async function eliminaVerbale(v) {
                 </button>
             </div>
         </div>
-
 
         <!-- ====================== SICUREZZA ====================== -->
         <!-- v-if e non v-show: il contenuto dereferenzia `checklist`, e v-show
@@ -1290,6 +1374,34 @@ async function eliminaVerbale(v) {
 </template>
 
 <style scoped>
+/* --- Riepilogo del cantiere --- */
+
+.dati {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px 24px;
+    margin: 0;
+}
+
+.dati > div { min-width: 0; }
+.dati > div.larga { grid-column: 1 / -1; }
+
+.dati dt {
+    font-size: .78rem;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: #6b7280;
+    margin-bottom: 2px;
+}
+
+.dati dd { margin: 0; font-size: 14px; }
+.dati dd a { margin-left: 6px; }
+.dati dd.testo { white-space: pre-line; line-height: 1.5; }
+
+.condivisi { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.condivisi li { padding: 3px 0; }
+.condivisi .muted { margin-left: 8px; }
+
 /* --- Note del cantiere --- */
 
 .nuova-nota {
