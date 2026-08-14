@@ -3,7 +3,6 @@
 namespace App\Notifiche\Canali;
 
 use App\Models\User;
-use App\Notifiche\Canale;
 use App\Notifiche\Esito;
 use App\Notifiche\Messaggio;
 use Illuminate\Support\Facades\Http;
@@ -26,7 +25,7 @@ use Throwable;
  * la convenzione di ntfy stesso, dove un access token si incolla da solo,
  * senza un utente a cui appartenere.
  */
-class CanaleNtfy implements Canale
+class CanaleNtfy extends CanaleBase
 {
     /** Oltre questo tempo si rinuncia: una push non deve rallentare il resto. */
     private const TIMEOUT_SECONDI = 10;

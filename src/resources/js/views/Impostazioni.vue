@@ -4,6 +4,7 @@ import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import CanaleNotificaForm from '../components/CanaleNotificaForm.vue';
 import Avviso from '../components/Avviso.vue';
+import { disdici } from '../lib/push';
 
 const auth = useAuthStore();
 
@@ -72,6 +73,11 @@ async function elimina(canale) {
     if (!confirm(`Eliminare il canale ${canale.nome_tipo} (${canale.descrizione})?`)) return;
 
     await api.delete(`/profilo/canali/${canale.id}`);
+
+    // Le push hanno una controparte nel browser: senza disdire, questo
+    // dispositivo resterebbe iscritto a un servizio che nessuno userà più.
+    if (canale.tipo === 'webpush') await disdici();
+
     canali.value = canali.value.filter((c) => c.id !== canale.id);
     avviso.value = { testo: 'Canale eliminato.', tipo: 'ok' };
 }

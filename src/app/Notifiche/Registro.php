@@ -57,7 +57,11 @@ class Registro
             'chiave' => $c->chiave(),
             'nome' => $c->nome(),
             'presentazione' => $c->presentazione(),
+            // 'modulo' → campi da compilare; 'dispositivo' → un pulsante che
+            // chiede l'iscrizione al browser.
+            'modo' => $c->modo(),
             'campi' => $c->campi(),
+            'dati' => $c->datiInterfaccia(),
         ], $this->tutti()));
     }
 

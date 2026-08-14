@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue';
 import api from '../lib/api';
+import { iscrivi, supportato } from '../lib/push';
 
 /**
  * Il modulo di un canale di notifica, **disegnato dallo schema** che manda il
@@ -9,6 +10,11 @@ import api from '../lib/api';
  * Questo componente non sa cosa sia un topic ntfy né un bot Telegram: riceve
  * l'elenco dei campi e li mette in pagina. È il motivo per cui aggiungere un
  * canale nuovo non richiede di toccare il frontend.
+ *
+ * L'unica eccezione è il canale che si configura **dal dispositivo** invece che
+ * da un modulo: le push del browser non hanno niente da digitare, l'iscrizione
+ * la produce il browser dopo aver chiesto il permesso. Lo schema lo dichiara
+ * (`modo: 'dispositivo'`) e qui compare un pulsante al posto dei campi.
  */
 const props = defineProps({
     // Lo schema del tipo: { chiave, nome, presentazione, campi[] }
@@ -26,6 +32,10 @@ const sostituisci = ref({});
 const errori = ref({});
 const erroreGenerale = ref('');
 const salvando = ref(false);
+
+/** Si configura chiedendo l'iscrizione al browser, non compilando campi. */
+const daDispositivo = computed(() => props.tipo.modo === 'dispositivo');
+const pushSupportato = supportato();
 
 function inizializza() {
     valori.value = {};
@@ -74,6 +84,21 @@ async function salva() {
     }
 
     try {
+        // Le push si iscrivono *adesso*, non prima: chiedere il permesso
+        // aprendo il modulo sarebbe una finestra di sistema che nessuno ha
+        // chiesto, ed è il modo migliore per farsi negare il permesso per
+        // sempre.
+        if (daDispositivo.value) {
+            Object.assign(configurazione, await iscrivi(props.tipo.dati?.chiave_pubblica));
+        }
+    } catch (e) {
+        erroreGenerale.value = e.message || 'Attivazione non riuscita.';
+        salvando.value = false;
+
+        return;
+    }
+
+    try {
         const corpo = { etichetta: etichetta.value, configurazione };
         const { data } = props.canale
             ? await api.put(`/profilo/canali/${props.canale.id}`, corpo)
@@ -100,6 +125,21 @@ async function salva() {
 <template>
     <form class="canale-form" @submit.prevent="salva">
         <p class="muted presentazione">{{ tipo.presentazione }}</p>
+
+        <template v-if="daDispositivo">
+            <p v-if="!pushSupportato" class="error">
+                Questo browser non supporta le notifiche push. Su iPhone e iPad servono
+                iOS 16.4 o successivo e l'app installata sulla schermata Home.
+            </p>
+            <p v-else-if="!tipo.dati?.chiave_pubblica" class="error">
+                Il server non ha ancora le chiavi VAPID: vanno generate una volta sola
+                con <code>php artisan webpush:chiavi</code>.
+            </p>
+            <p v-else class="muted">
+                Salvando, il browser chiederà il permesso di mostrare notifiche.
+                {{ canale ? 'Il dispositivo verrà iscritto di nuovo da qui.' : '' }}
+            </p>
+        </template>
 
         <div v-for="campo in tipo.campi" :key="campo.chiave" class="form-field">
             <label>
@@ -142,7 +182,13 @@ async function salva() {
         <p v-if="erroreGenerale" class="error">{{ erroreGenerale }}</p>
 
         <div class="azioni">
-            <button class="btn" :disabled="salvando">{{ salvando ? 'Salvataggio…' : 'Salva' }}</button>
+            <button
+                class="btn"
+                :disabled="salvando || (daDispositivo && (!pushSupportato || !tipo.dati?.chiave_pubblica))"
+            >
+                <template v-if="salvando">{{ daDispositivo ? 'Attivazione…' : 'Salvataggio…' }}</template>
+                <template v-else>{{ daDispositivo ? 'Attiva su questo dispositivo' : 'Salva' }}</template>
+            </button>
             <button type="button" class="btn btn-light" @click="emit('annulla')">Annulla</button>
         </div>
     </form>

@@ -14,6 +14,15 @@ class Esito
     private function __construct(
         public readonly bool $riuscito,
         public readonly ?string $errore = null,
+        /**
+         * Il fallimento è **definitivo**: riprovare non servirà mai.
+         *
+         * Vale per un'iscrizione push revocata dal browser o scaduta. Non è la
+         * rete che va e viene: quel destinatario non esiste più, e un canale
+         * che fallirà per sempre va sospeso invece di riprovare a ogni
+         * promemoria fino alla fine dei tempi.
+         */
+        public readonly bool $definitivo = false,
     ) {}
 
     public static function ok(): self
@@ -24,5 +33,10 @@ class Esito
     public static function errore(string $motivo): self
     {
         return new self(false, $motivo);
+    }
+
+    public static function scaduto(string $motivo): self
+    {
+        return new self(false, $motivo, true);
     }
 }

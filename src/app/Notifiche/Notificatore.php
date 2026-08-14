@@ -74,6 +74,19 @@ class Notificatore
             return Esito::errore("Il canale di tipo '{$canale->tipo}' non è più disponibile.");
         }
 
-        return $implementazione->invia($canale->configurazione ?? [], $messaggio, $canale->user);
+        $esito = $implementazione->invia($canale->configurazione ?? [], $messaggio, $canale->user);
+
+        // Un fallimento definitivo — un'iscrizione push revocata — non
+        // migliora aspettando: il canale si sospende da solo, così smette di
+        // fallire a ogni promemoria e l'utente vede *perché* nelle
+        // impostazioni, invece di non ricevere niente senza spiegazione.
+        if (! $esito->riuscito && $esito->definitivo && $canale->attivo) {
+            $canale->attivo = false;
+            $canale->save();
+
+            Log::info("[notifiche] canale {$canale->id} ({$canale->tipo}) sospeso: {$esito->errore}");
+        }
+
+        return $esito;
     }
 }

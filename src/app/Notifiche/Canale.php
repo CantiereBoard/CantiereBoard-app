@@ -27,8 +27,33 @@ use Illuminate\Validation\ValidationException;
  */
 interface Canale
 {
+    /** Si configura compilando un modulo: un indirizzo, un token. */
+    public const DA_MODULO = 'modulo';
+
+    /**
+     * Si configura chiedendolo al dispositivo che si sta usando.
+     *
+     * Le push del browser sono così: l'iscrizione la produce il browser dopo
+     * aver chiesto il permesso all'utente, e non c'è niente da digitare. Ne
+     * segue anche che un canale del genere vale **per quel dispositivo**, e
+     * averne più d'uno è normale — il telefono e il computer.
+     */
+    public const DA_DISPOSITIVO = 'dispositivo';
+
     /** Identificatore stabile: finisce nel database, non cambiarlo mai. */
     public function chiave(): string;
+
+    /** `DA_MODULO` oppure `DA_DISPOSITIVO`: decide che interfaccia disegnare. */
+    public function modo(): string;
+
+    /**
+     * Dati pubblici che servono all'interfaccia per configurare il canale —
+     * per le push, la chiave pubblica VAPID. Mai segreti: finiscono nel
+     * browser di chiunque apra le impostazioni.
+     *
+     * @return array<string, mixed>
+     */
+    public function datiInterfaccia(): array;
 
     /** Nome mostrato all'utente. */
     public function nome(): string;

@@ -3,7 +3,6 @@
 namespace App\Notifiche\Canali;
 
 use App\Models\User;
-use App\Notifiche\Canale;
 use App\Notifiche\Esito;
 use App\Notifiche\Messaggio;
 use Illuminate\Support\Facades\Http;
@@ -39,7 +38,7 @@ use Throwable;
  * lavorazione con un trattino o un punto — cioè quasi tutti — farebbe
  * fallire l'invio con un errore incomprensibile.
  */
-class CanaleTelegram implements Canale
+class CanaleTelegram extends CanaleBase
 {
     private const TIMEOUT_SECONDI = 10;
 

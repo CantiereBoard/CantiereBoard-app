@@ -4,7 +4,6 @@ namespace App\Notifiche\Canali;
 
 use App\Mail\Notifica;
 use App\Models\User;
-use App\Notifiche\Canale;
 use App\Notifiche\Esito;
 use App\Notifiche\Messaggio;
 use Illuminate\Support\Facades\Log;
@@ -42,7 +41,7 @@ use Throwable;
  * regola chi ha il canale attivo riceverebbe due messaggi per lo stesso
  * avviso.
  */
-class CanaleEmail implements Canale
+class CanaleEmail extends CanaleBase
 {
     public function chiave(): string
     {

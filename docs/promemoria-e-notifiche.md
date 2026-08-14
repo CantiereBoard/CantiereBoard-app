@@ -70,8 +70,8 @@ a cui appartiene e la notifica risulta letta.
 
 ## I canali di notifica
 
-Un **canale** è un mezzo su cui recapitare un avviso: email, ntfy, Telegram, e
-in futuro qualunque altro. Ogni utente ne configura quanti ne vuole da
+Un **canale** è un mezzo su cui recapitare un avviso: email, push del browser,
+ntfy, Telegram, e in futuro qualunque altro. Ogni utente ne configura quanti ne vuole da
 *Impostazioni*, anche **più d'uno insieme** e anche due dello stesso tipo — il
 topic dell'ufficio e quello personale.
 
@@ -119,6 +119,17 @@ espone e **l'interfaccia web disegna il modulo da lì**: non sa cosa sia un topi
 ntfy né un bot Telegram. Aggiungere un canale nuovo è quindi una classe e una
 riga di configurazione, senza toccare frontend né database.
 
+Un canale dichiara anche **come** si configura, con `modo()`:
+
+| Modo | Cosa mostra l'interfaccia | Chi lo usa |
+|---|---|---|
+| `modulo` | i campi di `campi()` | ntfy, Telegram — e l'email, che di campi non ne ha |
+| `dispositivo` | un pulsante che chiede l'iscrizione al browser | le push |
+
+I default stanno in [`CanaleBase`](../src/app/Notifiche/Canali/CanaleBase.php),
+così aggiungere un metodo all'interfaccia non costringe a riscrivere lo stesso
+corpo in ogni classe.
+
 Il messaggio che i canali ricevono è volutamente povero — titolo, testo, un
 link. Un messaggio che sfrutta le capacità particolari di un servizio non è più
 recapitabile dagli altri.
@@ -126,6 +137,70 @@ recapitabile dagli altri.
 Insieme al messaggio arriva il **destinatario**, perché per qualche canale *è*
 l'indirizzo: l'email va all'utente, non a un valore configurato. Chi ha già
 tutto nella propria configurazione lo ignora.
+
+### Push del browser (Web Push)
+
+L'unico canale che **non dipende da nessun servizio terzo**: l'applicazione è
+già una PWA installabile, e le push native arrivano su Chrome, Firefox, Edge e
+Safari senza account da aprire né costi per messaggio. Il recapito passa dai
+servizi dei browser (Google, Mozilla, Apple), ma non c'è niente da concordare
+con loro: bastano una coppia di chiavi VAPID generate una volta sola.
+
+#### Non si compila, si concede
+
+È l'unico canale con `modo: 'dispositivo'`: l'iscrizione — un endpoint e due
+chiavi — la produce il **browser** dopo che l'utente ha concesso il permesso, e
+non è roba che qualcuno digiterebbe. L'interfaccia mostra quindi un pulsante al
+posto dei campi, e lo schema porta la chiave pubblica VAPID che serve a
+iscriversi.
+
+Il permesso si chiede **al momento del salvataggio**, non aprendo il modulo: una
+finestra di sistema che compare senza che l'utente abbia chiesto niente è il
+modo migliore per farsi negare il permesso — e una volta negato, il browser non
+lo richiede più.
+
+Ne segue che un canale vale **per quel dispositivo**. Averne tre — il telefono,
+il computer dell'ufficio, quello di casa — è normale, ed è la ragione per cui
+la tabella dei canali non ha mai imposto un canale per tipo.
+
+#### Cosa serve
+
+| Requisito | Perché |
+|---|---|
+| chiavi VAPID in `src/.env` | identificano il server presso i servizi di push |
+| **HTTPS** | i browser non registrano un service worker altrove, salvo `localhost` |
+| su iPhone e iPad, **app installata sulla schermata Home** | Safari concede le push solo alle PWA installate (da iOS 16.4) |
+
+```bash
+docker compose exec app php artisan webpush:chiavi
+# copia le tre righe in src/.env, poi:
+docker compose exec app php artisan config:clear
+```
+
+Le chiavi si generano **una volta sola e non si cambiano più**: le iscrizioni
+già concesse sono firmate con la chiave di allora, e sostituirla le rende tutte
+inservibili — ogni utente dovrebbe riattivare le notifiche su ogni suo
+dispositivo. Per questo il comando si rifiuta di sovrascriverle senza `--forza`.
+
+#### Perché una libreria e non a mano
+
+Il corpo di una push va cifrato secondo RFC 8291: ECDH su P-256, HKDF,
+AES-128-GCM, padding, più un JWT ES256 per VAPID. Sono primitive che PHP ha
+tutte, ma è crittografia che o è esatta o tace — un errore non produce un
+errore, produce una notifica che non arriva. `minishlink/web-push` la implementa
+da anni.
+
+Se la libreria manca, **il canale lo dice** invece di far cadere
+l'applicazione: le sue classi si toccano solo dentro `invia()`, mai nelle
+firme.
+
+#### Le iscrizioni morte si spengono da sole
+
+Quando l'utente revoca il permesso, disinstalla la PWA o ripulisce i dati del
+browser, il servizio di push risponde 404 o 410. Quel fallimento è
+**definitivo** — `Esito::scaduto()` — e il dispatcher sospende il canale invece
+di riprovare a ogni promemoria fino alla fine dei tempi. L'utente lo trova
+sospeso nelle impostazioni, con il motivo, e lo riattiva da quel dispositivo.
 
 ### ntfy
 
