@@ -69,15 +69,19 @@ class GeneratoreIcs
     }
 
     /**
-     * Le lavorazioni non confermate sono marcate nel titolo: in un calendario
-     * esterno non c'è modo di disegnarle diversamente, e chi le legge deve
-     * sapere che sono ancora provvisorie.
+     * Il titolo porta quello che il calendario esterno non sa disegnare.
+     *
+     * Una lavorazione non confermata è ancora provvisoria e chi la legge deve
+     * saperlo; una milestone è una data che conta, e in un calendario dove
+     * tutto è un rettangolo di un giorno si distingue solo dal nome.
      */
     private function titoloEvento(Lavorazione $lavorazione): string
     {
-        return $lavorazione->confermata
-            ? $lavorazione->nome
-            : "[da confermare] {$lavorazione->nome}";
+        $nome = $lavorazione->isMilestone()
+            ? "◆ {$lavorazione->nome}"
+            : $lavorazione->nome;
+
+        return $lavorazione->confermata ? $nome : "[da confermare] {$nome}";
     }
 
     private function descrizioneEvento(Gantt $gantt, ?string $cantiere, Lavorazione $lavorazione): string

@@ -23,19 +23,37 @@ use Illuminate\Support\Facades\Log;
  * già salvata quando si arriva qui (vedi PromemoriaInvia), e un bot Telegram
  * bloccato non deve impedire a ntfy di ricevere lo stesso messaggio, né far
  * fallire il comando che spedisce i promemoria di tutti gli altri.
+ *
+ * ## Un mezzo, un messaggio
+ *
+ * `$tipiEsclusi` serve a un caso solo ma reale: un promemoria con `via_email`
+ * ha già spedito la sua email, più ricca e specifica di quella del canale. Chi
+ * ha anche il canale email attivo ne riceverebbe due per lo stesso avviso, e
+ * la seconda direbbe meno della prima.
  */
 class Notificatore
 {
     public function __construct(private readonly Registro $registro) {}
 
     /**
+     * @param  array<int, string>  $tipiEsclusi  Canali da saltare in questo giro,
+     *                                           perché quel mezzo è già stato usato
+     *                                           per lo stesso avviso.
      * @return int quanti canali hanno accettato il messaggio
      */
-    public function inviaA(User $utente, Messaggio $messaggio): int
+    public function inviaA(User $utente, Messaggio $messaggio, array $tipiEsclusi = []): int
     {
         $riusciti = 0;
 
-        foreach ($utente->canaliNotifica()->attivi()->get() as $canale) {
+        $canali = $utente->canaliNotifica()->attivi()
+            ->when($tipiEsclusi !== [], fn ($q) => $q->whereNotIn('tipo', $tipiEsclusi))
+            ->get();
+
+        foreach ($canali as $canale) {
+            // Il canale appartiene a questo utente: dirglielo evita che ogni
+            // riga rifaccia la stessa query per risalire al proprietario.
+            $canale->setRelation('user', $utente);
+
             if ($this->inviaSu($canale, $messaggio)->riuscito) {
                 $riusciti++;
             }
@@ -56,6 +74,6 @@ class Notificatore
             return Esito::errore("Il canale di tipo '{$canale->tipo}' non è più disponibile.");
         }
 
-        return $implementazione->invia($canale->configurazione ?? [], $messaggio);
+        return $implementazione->invia($canale->configurazione ?? [], $messaggio, $canale->user);
     }
 }

@@ -17,10 +17,19 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  * Le date sono facoltative e vincolate ad andare in coppia (il database rifiuta
  * una lavorazione con un solo estremo). Senza date la lavorazione esiste
  * nell'elenco ma non è ancora collocata nel tempo.
+ *
+ * Il `tipo` distingue una lavorazione da una **milestone**: una data che conta
+ * — consegna, collaudo, fine ponteggi — senza durata. Una milestone ha sempre
+ * le date, e le ha uguali fra loro.
  */
 class Lavorazione extends Model
 {
     use HasFactory;
+
+    /** Valori di `tipo`. Finiscono nel database: non vanno cambiati. */
+    public const LAVORAZIONE = 'lavorazione';
+
+    public const MILESTONE = 'milestone';
 
     protected $table = 'lavorazioni';
 
@@ -30,6 +39,7 @@ class Lavorazione extends Model
         'assegnatario_type',
         'assegnatario_id',
         'nome',
+        'tipo',
         'data_inizio',
         'data_fine',
         'avanzamento',
@@ -120,6 +130,15 @@ class Lavorazione extends Model
     public function isSottoLavorazione(): bool
     {
         return $this->parent_id !== null;
+    }
+
+    /**
+     * Una milestone è un istante, non un intervallo: `data_fine` uguale a
+     * `data_inizio`, nessuna durata da tirare, un rombo invece di una barra.
+     */
+    public function isMilestone(): bool
+    {
+        return $this->tipo === self::MILESTONE;
     }
 
     /**

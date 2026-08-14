@@ -29,6 +29,8 @@ const errore = ref('');
 
 const form = ref({
     nome: '',
+    // 'lavorazione' | 'milestone'
+    tipo: 'lavorazione',
     data_inizio: '',
     data_fine: '',
     avanzamento: 0,
@@ -54,6 +56,18 @@ const form = ref({
 const daConfermare = computed({
     get: () => !form.value.confermata,
     set: (valore) => { form.value.confermata = !valore; },
+});
+
+/**
+ * Una milestone è una data che conta — consegna, collaudo, fine ponteggi —
+ * senza durata. Non è una lavorazione corta: è un istante, e nel diagramma si
+ * legge come un rombo invece che come una barra.
+ *
+ * Da qui in avanti la fine non si chiede più: coincide sempre con l'inizio.
+ */
+const milestone = computed({
+    get: () => form.value.tipo === 'milestone',
+    set: (valore) => { form.value.tipo = valore ? 'milestone' : 'lavorazione'; },
 });
 
 const relativa = computed(() => props.scala === 'relativa');
@@ -95,6 +109,7 @@ onMounted(() => {
         const l = props.lavorazione;
         form.value = {
             nome: l.nome,
+            tipo: l.tipo ?? 'lavorazione',
             data_inizio: l.data_inizio ?? '',
             data_fine: l.data_fine ?? '',
             avanzamento: l.avanzamento ?? 0,
@@ -189,6 +204,10 @@ function piuGiorni(data, quanti) {
 const fineCalcolata = computed(() => {
     if (!form.value.data_inizio) return null;
 
+    // Una milestone finisce il giorno in cui comincia, sempre: è quello che la
+    // rende un istante invece di un intervallo.
+    if (milestone.value) return form.value.data_inizio;
+
     if (modoFine.value === 'durata') {
         return piuGiorni(form.value.data_inizio, Math.max(1, Number(durataGiorni.value) || 1) - 1);
     }
@@ -214,7 +233,7 @@ const dateEffettive = computed(() => {
     }
 
     const inizio = Number(giorni.value.inizio);
-    const durata = Math.max(1, Number(giorni.value.durata) || 1);
+    const durata = milestone.value ? 1 : Math.max(1, Number(giorni.value.durata) || 1);
 
     // Senza giorno di inizio la lavorazione resta non collocata, esattamente
     // come una senza date nella scala reale.
@@ -226,17 +245,23 @@ const dateEffettive = computed(() => {
 });
 
 function payloadLavorazione() {
-    const [tipo, id] = form.value.assegnatario ? form.value.assegnatario.split(':') : [null, null];
+    // `tipoAssegnatario` e non `tipo`: quest'ultimo è il tipo della
+    // lavorazione, e due nomi uguali per due cose diverse qui sono un bug in
+    // attesa.
+    const [tipoAssegnatario, id] = form.value.assegnatario
+        ? form.value.assegnatario.split(':')
+        : [null, null];
 
     return {
         nome: form.value.nome,
+        tipo: form.value.tipo,
         data_inizio: dateEffettive.value.inizio,
         data_fine: dateEffettive.value.fine,
         avanzamento: Number(form.value.avanzamento) || 0,
         note: form.value.note || null,
         confermata: form.value.confermata,
         parent_id: form.value.parent_id || null,
-        assegnatario_type: tipo,
+        assegnatario_type: tipoAssegnatario,
         assegnatario_id: id ? Number(id) : null,
     };
 }
@@ -244,6 +269,15 @@ function payloadLavorazione() {
 async function salva() {
     if (dateIncomplete.value) {
         errore.value = 'Indica entrambe le date oppure nessuna delle due.';
+        return;
+    }
+
+    // Una lavorazione può restare non collocata; una milestone no: senza la
+    // data non resta niente di lei.
+    if (milestone.value && !dateEffettive.value.inizio) {
+        errore.value = relativa.value
+            ? 'Una milestone è un giorno preciso: indica quale.'
+            : 'Una milestone è una data: indica quando cade.';
         return;
     }
 
@@ -328,13 +362,24 @@ async function elimina() {
                 <input v-model="form.nome" required autofocus />
             </div>
 
+            <label class="riga-check">
+                <input v-model="milestone" type="checkbox" />
+                <span>
+                    È una milestone
+                    <small class="muted">
+                        Una data che conta e non dura: consegna, collaudo, fine ponteggi.
+                        Nel diagramma è un rombo, non una barra.
+                    </small>
+                </span>
+            </label>
+
             <!-- Scala relativa: giorno di inizio e durata, non date. -->
             <div v-if="relativa" class="griglia-due">
                 <div class="form-field">
-                    <label>Comincia il giorno</label>
+                    <label>{{ milestone ? 'Cade il giorno' : 'Comincia il giorno' }}</label>
                     <input v-model.number="giorni.inizio" type="number" min="1" step="1" placeholder="1" />
                 </div>
-                <div class="form-field">
+                <div v-if="!milestone" class="form-field">
                     <label>Durata (giorni)</label>
                     <input v-model.number="giorni.durata" type="number" min="1" step="1" />
                 </div>
@@ -342,11 +387,11 @@ async function elimina() {
 
             <div v-else class="griglia-due">
                 <div class="form-field">
-                    <label>Inizio</label>
+                    <label>{{ milestone ? 'Data' : 'Inizio' }}</label>
                     <input v-model="form.data_inizio" type="date" />
                 </div>
 
-                <div class="form-field">
+                <div v-if="!milestone" class="form-field">
                     <!-- Data di fine o durata: due modi di dire la stessa cosa,
                          e quale sia comodo dipende da come uno ha la testa in
                          quel momento. -->
@@ -362,7 +407,12 @@ async function elimina() {
                 </div>
             </div>
 
-            <p v-if="relativa" class="muted" style="margin-top:-6px;">
+            <p v-if="milestone" class="muted" style="margin-top:-6px;">
+                Una milestone non ha durata: occupa il giorno in cui cade, e
+                <strong>la data è obbligatoria</strong> — senza, non resterebbe niente
+                di lei.
+            </p>
+            <p v-else-if="relativa" class="muted" style="margin-top:-6px;">
                 Il giorno 1 è l'apertura del cantiere. Lascia vuoto per tenere la
                 lavorazione nell'elenco senza collocarla ancora.
             </p>

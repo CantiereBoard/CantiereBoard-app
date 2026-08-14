@@ -2,6 +2,7 @@
 
 namespace App\Notifiche\Canali;
 
+use App\Models\User;
 use App\Notifiche\Canale;
 use App\Notifiche\Esito;
 use App\Notifiche\Messaggio;
@@ -116,7 +117,7 @@ class CanaleNtfy implements Canale
         return $username !== null ? 'utente e password' : 'access token';
     }
 
-    public function invia(array $configurazione, Messaggio $messaggio): Esito
+    public function invia(array $configurazione, Messaggio $messaggio, User $destinatario): Esito
     {
         $url = (string) ($configurazione['url'] ?? '');
 

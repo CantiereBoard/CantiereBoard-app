@@ -240,6 +240,39 @@ function geometria(lavorazione) {
     };
 }
 
+/** Il lato del rombo, prima della rotazione. */
+const LATO_MILESTONE = 14;
+const LATO_MILESTONE_FIGLIA = 11;
+
+function isMilestone(lavorazione) {
+    return lavorazione.tipo === 'milestone';
+}
+
+/**
+ * Il rombo di una milestone: centrato sul giorno, non steso su un intervallo.
+ *
+ * Una milestone dura zero, quindi una barra la disegnerebbe larga un giorno e
+ * la farebbe leggere come una lavorazione di un giorno — che è un'altra cosa.
+ * Il rombo dice «istante» senza bisogno di spiegazioni.
+ */
+function stileMilestone(riga) {
+    const { sinistra } = geometria(riga.lavorazione);
+    const lato = riga.livello > 0 ? LATO_MILESTONE_FIGLIA : LATO_MILESTONE;
+    const scarto = anteprima(riga.lavorazione);
+    const colore = riga.lavorazione.assegnatario?.colore ?? '#4a5563';
+
+    return {
+        // Il centro della casella del giorno, non il suo bordo: un rombo
+        // appoggiato al bordo sembrerebbe indicare il giorno prima.
+        left: `${sinistra + scarto.sinistra + props.pixelPerGiorno / 2 - lato / 2}px`,
+        top: `${(ALTEZZA_RIGA - lato) / 2}px`,
+        width: `${lato}px`,
+        height: `${lato}px`,
+        background: riga.lavorazione.confermata ? colore : 'transparent',
+        borderColor: colore,
+    };
+}
+
 function stileBarra(riga) {
     const { sinistra, larghezza: w } = geometria(riga.lavorazione);
     const colore = riga.lavorazione.assegnatario?.colore ?? '#7a8794';
@@ -315,6 +348,12 @@ const frecce = computed(() => {
 const evidenziata = ref(null);
 
 function etichettaPeriodo(lavorazione) {
+    if (isMilestone(lavorazione)) {
+        return relativa.value
+            ? `Giorno ${numeroGiorno(giorno(lavorazione.data_inizio))}`
+            : formatData(lavorazione.data_inizio);
+    }
+
     if (!relativa.value) {
         return `${formatData(lavorazione.data_inizio)} → ${formatData(lavorazione.data_fine)}`;
     }
@@ -715,8 +754,24 @@ function anteprima(lavorazione) {
                         @mouseenter="evidenziata = i"
                         @mouseleave="evidenziata = null"
                     >
+                        <!-- Una milestone non è una barra corta: è un
+                             istante, e si disegna come tale. -->
                         <div
-                            v-if="riga.lavorazione.data_inizio"
+                            v-if="riga.lavorazione.data_inizio && isMilestone(riga.lavorazione)"
+                            class="gantt-rombo"
+                            :class="{
+                                provvisoria: !riga.lavorazione.confermata,
+                                trascinabile: modificabile,
+                                'in-movimento': trascinamento?.id === riga.lavorazione.id,
+                            }"
+                            :style="stileMilestone(riga)"
+                            :title="`${riga.lavorazione.nome}\n${etichettaPeriodo(riga.lavorazione)}`"
+                            @pointerdown="avviaTrascinamento($event, riga, 'sposta')"
+                            @click="clicSenzaTrascinamento(riga)"
+                        ></div>
+
+                        <div
+                            v-else-if="riga.lavorazione.data_inizio"
                             class="gantt-barra"
                             :class="{
                                 figlia: riga.livello > 0,
@@ -963,6 +1018,27 @@ function anteprima(lavorazione) {
         transparent 4px,
         transparent 9px
     );
+}
+
+/* Il rombo di una milestone: un quadrato girato di 45°, che è il modo più
+   semplice di ottenerne uno senza SVG né maschere. La rotazione è sul
+   contenitore perché dentro non c'è niente da tenere dritto: il nome sta già
+   nella colonna di sinistra, e ripeterlo qui lo farebbe sbordare sul giorno
+   successivo. */
+.gantt-rombo {
+    position: absolute;
+    border: 1.5px solid;
+    border-radius: 2px;
+    transform: rotate(45deg);
+    cursor: pointer;
+}
+
+.gantt-rombo.provvisoria { border-style: dashed; }
+.gantt-rombo.trascinabile { cursor: grab; }
+
+.gantt-rombo.in-movimento {
+    opacity: .75;
+    cursor: grabbing;
 }
 
 .gantt-barra {

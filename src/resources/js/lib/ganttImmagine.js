@@ -193,6 +193,25 @@ export function costruisciSvg({
         const by = y + (ALTEZZA_RIGA - altezzaBarra) / 2;
         const colore = l.assegnatario?.colore ?? '#7a8794';
 
+        // Una milestone è un rombo centrato sul giorno: sul foglio come sullo
+        // schermo, altrimenti l'immagine racconterebbe un piano diverso da
+        // quello che l'utente ha davanti.
+        if (l.tipo === 'milestone') {
+            const lato = riga.livello > 0 ? 11 : 14;
+            const cx = bx + pixelPerGiorno / 2;
+            const cy = y + ALTEZZA_RIGA / 2;
+            const r = lato * Math.SQRT2 / 2;   // dal lato alla mezza diagonale
+
+            parti.push(
+                `<polygon points="${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}"`
+                + ` fill="${l.confermata ? colore : 'none'}" stroke="${colore}" stroke-width="1.5"`
+                + (l.confermata ? '' : ' stroke-dasharray="3 2"')
+                + '/>'
+            );
+
+            return;
+        }
+
         parti.push(
             `<rect x="${bx}" y="${by}" width="${bw}" height="${altezzaBarra}" rx="3"`
             + ` fill="${l.confermata ? colore : 'none'}" stroke="${colore}" stroke-width="1.5"`

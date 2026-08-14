@@ -185,6 +185,7 @@ class GanttController extends Controller
         return response()->json($lavorazioni->map(fn (Lavorazione $l) => [
             'id' => $l->id,
             'nome' => $l->nome,
+            'tipo' => $l->tipo,
             'data_inizio' => $l->data_inizio->toDateString(),
             'data_fine' => $l->data_fine->toDateString(),
             'confermata' => $l->confermata,

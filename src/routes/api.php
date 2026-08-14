@@ -12,6 +12,7 @@ use App\Http\Controllers\GanttController;
 use App\Http\Controllers\ImpresaController;
 use App\Http\Controllers\LavorazioneController;
 use App\Http\Controllers\MansioneController;
+use App\Http\Controllers\NotaCantiereController;
 use App\Http\Controllers\NotificheController;
 use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\PromemoriaController;
@@ -145,6 +146,12 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
     // Quali moduli si usano su questo cantiere: scelta del proprietario, non
     // una concessione. Sta nella base perché riguarda tutti i moduli insieme.
     Route::put('cantieri/{cantiere}/moduli', [CantiereController::class, 'moduli']);
+
+    // Le note libere del cantiere. Fuori dai moduli come il resto della sua
+    // scheda: chi vede il cantiere le legge, a prescindere da cosa ci fa sopra.
+    Route::get('cantieri/{cantiere}/note', [NotaCantiereController::class, 'index']);
+    Route::post('cantieri/{cantiere}/note', [NotaCantiereController::class, 'store']);
+    Route::delete('cantieri/{cantiere}/note/{nota}', [NotaCantiereController::class, 'destroy']);
 
     Route::post('cantieri/{cantiere}/artigiani', [CantiereController::class, 'attachArtigiano']);
     Route::put('cantieri/{cantiere}/artigiani/{artigiano}', [CantiereController::class, 'updateArtigiano']);

@@ -125,6 +125,16 @@ class Cantiere extends Model
         return $mappa;
     }
 
+    /**
+     * Le note libere: il taccuino della commessa, fuori da ogni modulo.
+     *
+     * Dalla più recente, perché è quella che si vuole leggere per prima.
+     */
+    public function note(): HasMany
+    {
+        return $this->hasMany(NotaCantiere::class)->latest();
+    }
+
     public function verbali(): HasMany
     {
         return $this->hasMany(Verbale::class);

@@ -182,13 +182,18 @@ const vuoto = computed(() => props.lavorazioni.length === 0);
                     v-for="tratto in settimana.tratti"
                     :key="tratto.chiave"
                     class="tratto"
-                    :class="{ provvisoria: !tratto.lavorazione.confermata, figlia: tratto.lavorazione.sotto_lavorazione }"
+                    :class="{
+                        provvisoria: !tratto.lavorazione.confermata,
+                        figlia: tratto.lavorazione.sotto_lavorazione,
+                        milestone: tratto.lavorazione.tipo === 'milestone',
+                    }"
                     :style="stileTratto(tratto)"
                     :title="`${tratto.lavorazione.nome}\n${tratto.lavorazione.gantt.nome}${tratto.lavorazione.assegnatario ? '\n' + tratto.lavorazione.assegnatario.nome : ''}`"
                     @click="emit('apri', tratto.lavorazione)"
                 >
                     <span v-if="tratto.mostraNome" class="tratto-testo">
-                        <template v-if="tratto.lavorazione.sotto_lavorazione">└─ </template>{{ tratto.lavorazione.nome }}
+                        <template v-if="tratto.lavorazione.sotto_lavorazione">└─ </template><!--
+                     --><template v-if="tratto.lavorazione.tipo === 'milestone'">◆ </template>{{ tratto.lavorazione.nome }}
                     </span>
                 </div>
             </div>
@@ -283,6 +288,11 @@ const vuoto = computed(() => props.lavorazioni.length === 0);
 }
 
 .tratto.provvisoria { border-style: dashed; }
+
+/* In una griglia di caselle di un giorno il rombo del diagramma non ci sta:
+   la milestone si riconosce dal simbolo nel nome e dal bordo più marcato, che
+   è quanto basta per non scambiarla per una lavorazione di un giorno. */
+.tratto.milestone { border-width: 2px; font-weight: 700; }
 .tratto.figlia { height: 15px; margin-top: 2px; font-size: 10.5px; }
 
 .tratto-testo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

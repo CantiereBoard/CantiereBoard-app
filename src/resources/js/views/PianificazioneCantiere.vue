@@ -247,6 +247,9 @@ async function spostaDaDiagramma({ lavorazione, giorniInizio, giorniFine }) {
     try {
         const { data } = await api.put(`/lavorazioni/${lavorazione.id}`, {
             nome: lavorazione.nome,
+            // Il tipo va rimandato indietro: una PUT che lo omette
+            // trasformerebbe una milestone trascinata in una lavorazione.
+            tipo: lavorazione.tipo ?? 'lavorazione',
             data_inizio: sposta(lavorazione.data_inizio, giorniInizio),
             data_fine: sposta(lavorazione.data_fine, giorniFine),
             avanzamento: lavorazione.avanzamento ?? 0,

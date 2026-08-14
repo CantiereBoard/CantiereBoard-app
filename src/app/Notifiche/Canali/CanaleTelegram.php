@@ -2,6 +2,7 @@
 
 namespace App\Notifiche\Canali;
 
+use App\Models\User;
 use App\Notifiche\Canale;
 use App\Notifiche\Esito;
 use App\Notifiche\Messaggio;
@@ -135,7 +136,7 @@ class CanaleTelegram implements Canale
         return "{$tipo} {$chat}".($bot ? " · bot {$bot}" : '');
     }
 
-    public function invia(array $configurazione, Messaggio $messaggio): Esito
+    public function invia(array $configurazione, Messaggio $messaggio, User $destinatario): Esito
     {
         $token = (string) ($configurazione['token'] ?? '');
         $chat = (string) ($configurazione['chat_id'] ?? '');

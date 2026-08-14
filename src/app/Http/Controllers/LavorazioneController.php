@@ -206,6 +206,7 @@ class LavorazioneController extends Controller
     {
         $data = $request->validate([
             'nome' => ['required', 'string', 'max:255'],
+            'tipo' => ['nullable', Rule::in([Lavorazione::LAVORAZIONE, Lavorazione::MILESTONE])],
             'data_inizio' => ['nullable', 'date'],
             'data_fine' => ['nullable', 'date', 'after_or_equal:data_inizio'],
             'avanzamento' => ['integer', 'between:0,100'],
@@ -220,6 +221,19 @@ class LavorazioneController extends Controller
             'assegnatario_type' => ['nullable', Rule::in(['impresa', 'artigiano'])],
             'assegnatario_id' => ['nullable', 'integer', 'required_with:assegnatario_type'],
         ]);
+
+        // Una milestone è una data sola: la fine non si chiede e non si accetta,
+        // perché un rombo con una durata non è più un rombo. Se la data manca
+        // non c'è milestone — è tutto quello che una milestone è.
+        if (($data['tipo'] ?? null) === Lavorazione::MILESTONE) {
+            if (($data['data_inizio'] ?? null) === null) {
+                throw ValidationException::withMessages([
+                    'data_inizio' => ['Una milestone è una data: indica quando cade.'],
+                ]);
+            }
+
+            $data['data_fine'] = $data['data_inizio'];
+        }
 
         // Una fine senza inizio non colloca niente: è l'unico dei due casi
         // spaiati che resta un errore.
@@ -369,6 +383,7 @@ class LavorazioneController extends Controller
             'gantt_id' => $lavorazione->gantt_id,
             'parent_id' => $lavorazione->parent_id,
             'nome' => $lavorazione->nome,
+            'tipo' => $lavorazione->tipo,
             'data_inizio' => $lavorazione->data_inizio?->toDateString(),
             'data_fine' => $lavorazione->data_fine?->toDateString(),
             'avanzamento' => $lavorazione->avanzamento,

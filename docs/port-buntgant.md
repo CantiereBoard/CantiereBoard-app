@@ -154,6 +154,8 @@ MariaDB applica i `CHECK` dalla versione 10.2; l'installazione usa la 10.11.
 Dal suo README, tutto ciò che il modulo deve saper fare a port completato:
 
 - più diagrammi di Gantt per cantiere, con `mostra_in_calendario` e `pubblico`;
+- **milestone**: lavorazioni con `tipo = 'milestone'`, una data sola e nessuna
+  durata, disegnate come un rombo centrato sul giorno;
 - lavorazioni con date **facoltative** (senza date compaiono solo nell'elenco),
   avanzamento 0-100, note e dipendenze molti-a-molti;
 - **sotto-lavorazioni**, un livello solo, che ereditano tutte le proprietà del

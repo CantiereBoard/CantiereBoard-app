@@ -51,6 +51,10 @@ falla, quindi la barriera è nel middleware o nello scope, non in un `if`.
 - **Anagrafiche condivise**: `cantieri`, `imprese`, `artigiani` e le loro
   associazioni (`cantiere_impresa`, `cantiere_artigiano`) e condivisioni
   (`cantiere_user`, `impresa_user`, `artigiano_user`).
+- **Note del cantiere** (`note_cantiere`): il taccuino della commessa, leggibile
+  a chi ha un modulo solo come a chi li ha tutti.
+- **Canali di notifica** (`canali_notifica`): dove ogni utente vuole ricevere i
+  propri avvisi.
 
 ### Cosa sta in un modulo
 
@@ -74,7 +78,7 @@ in cui la separazione si vede: una sola pagina con una linguetta per livello.
 
 | Linguetta | Contenuto | Quando c'è |
 |-----------|-----------|------------|
-| 🏗 **Cantiere** | Imprese e artigiani associati, moduli in uso, archiviazione ed eliminazione | sempre |
+| 🏗 **Cantiere** | Note, imprese e artigiani associati, moduli in uso, archiviazione ed eliminazione | sempre |
 | 🦺 **Sicurezza** | Checklist documentale, link pubblico, verbali | con il modulo `sicurezza` |
 | 📅 **Pianificazione** | Diagrammi, lavorazioni, calendario | con il modulo `gantt` |
 

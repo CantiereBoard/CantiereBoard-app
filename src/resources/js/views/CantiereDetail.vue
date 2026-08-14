@@ -289,12 +289,59 @@ async function loadAnagrafiche() {
     artigianiDisponibili.value = (await api.get('/artigiani')).data;
 }
 
+// --- Note del cantiere -------------------------------------------------
+//
+// Il taccuino della commessa: quello che succede e va ricordato. Non è la
+// `descrizione` del cantiere, che dice cos'è e si riscrive di rado — qui si
+// aggiunge in fondo, e ogni riga porta una data e un nome.
+
+const note = ref([]);
+const nuovaNota = ref('');
+const salvandoNota = ref(false);
+
+async function loadNote() {
+    note.value = (await api.get(`/cantieri/${props.id}/note`)).data;
+}
+
+async function aggiungiNota() {
+    const testo = nuovaNota.value.trim();
+    if (!testo || salvandoNota.value) return;
+
+    salvandoNota.value = true;
+
+    try {
+        const { data } = await api.post(`/cantieri/${props.id}/note`, { testo });
+        // In cima: l'elenco è dalla più recente, come lo manda il server.
+        note.value.unshift(data);
+        nuovaNota.value = '';
+    } catch (e) {
+        alert(e.response?.data?.message || 'Nota non salvata.');
+    } finally {
+        salvandoNota.value = false;
+    }
+}
+
+async function eliminaNota(nota) {
+    if (!confirm('Eliminare questa nota?')) return;
+
+    try {
+        await api.delete(`/cantieri/${props.id}/note/${nota.id}`);
+        note.value = note.value.filter((n) => n.id !== nota.id);
+    } catch (e) {
+        alert(e.response?.data?.message || 'Nota non eliminata.');
+    }
+}
+
+function quandoNota(iso) {
+    return iso ? new Date(iso).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : '';
+}
+
 onMounted(async () => {
     // Il cantiere per primo: dice quali moduli sono in uso, e senza quella
     // risposta le chiamate dei moduli partirebbero alla cieca prendendosi un
     // 403 legittimo.
     await loadCantiere();
-    await Promise.all([caricaDipendentiDaiModuli(), loadAnagrafiche()]);
+    await Promise.all([caricaDipendentiDaiModuli(), loadAnagrafiche(), loadNote()]);
 
     loading.value = false;
 
@@ -637,6 +684,44 @@ async function eliminaVerbale(v) {
 
         <!-- ====================== CANTIERE ====================== -->
         <div v-show="scheda === 'cantiere'">
+            <div class="card">
+                <h3 style="margin-top:0;">Note</h3>
+                <p class="muted" style="margin-top:0;">
+                    Il taccuino del cantiere: quello che succede e va ricordato. Le vede
+                    chiunque abbia accesso al cantiere. Una nota non si modifica — si
+                    elimina e se ne scrive un'altra, così la data racconta le cose come
+                    sono andate.
+                </p>
+
+                <form class="nuova-nota" @submit.prevent="aggiungiNota">
+                    <textarea
+                        v-model="nuovaNota"
+                        rows="2"
+                        maxlength="5000"
+                        placeholder="Il committente ha chiesto di spostare il ponteggio…"
+                    ></textarea>
+                    <button class="btn" :disabled="!nuovaNota.trim() || salvandoNota">
+                        {{ salvandoNota ? 'Salvataggio…' : 'Aggiungi nota' }}
+                    </button>
+                </form>
+
+                <p v-if="!note.length" class="muted">Nessuna nota su questo cantiere.</p>
+
+                <ul v-else class="note">
+                    <li v-for="n in note" :key="n.id">
+                        <div class="nota-testo">{{ n.testo }}</div>
+                        <div class="nota-piede">
+                            <small class="muted">
+                                {{ n.autore ?? 'utente eliminato' }} · {{ quandoNota(n.creata_il) }}
+                            </small>
+                            <button v-if="n.eliminabile" class="btn btn-danger btn-sm" @click="eliminaNota(n)">
+                                Elimina
+                            </button>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+
             <div class="card">
                 <h3 style="margin-top:0;">Imprese e artigiani del cantiere</h3>
 
@@ -1205,6 +1290,45 @@ async function eliminaVerbale(v) {
 </template>
 
 <style scoped>
+/* --- Note del cantiere --- */
+
+.nuova-nota {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    margin-bottom: 14px;
+}
+
+.nuova-nota textarea {
+    flex: 1;
+    min-width: 0;
+    resize: vertical;
+}
+
+.note {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.note li {
+    padding: 10px 0;
+    border-top: 1px solid var(--border);
+}
+
+.note li:last-child { border-bottom: 1px solid var(--border); }
+
+/* Le note si scrivono a capo: gli a capo di chi le ha scritte vanno tenuti. */
+.nota-testo { white-space: pre-line; font-size: 14px; line-height: 1.5; }
+
+.nota-piede {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 4px;
+}
+
 /* Linguette: lo stesso cantiere visto dai moduli attivi. */
 .linguette {
     display: flex;

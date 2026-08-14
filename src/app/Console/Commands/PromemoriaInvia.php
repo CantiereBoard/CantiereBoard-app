@@ -136,8 +136,13 @@ class PromemoriaInvia extends Command
             link: $this->link($promemoria),
         );
 
+        // Se l'email del promemoria è già partita, il canale email di questo
+        // giro va saltato: è lo stesso mezzo per lo stesso avviso, e il
+        // messaggio del canale direbbe meno di quello appena spedito.
+        $esclusi = $promemoria->via_email ? ['email'] : [];
+
         foreach ($destinatari as $utente) {
-            $this->notificatore->inviaA($utente, $messaggio);
+            $this->notificatore->inviaA($utente, $messaggio, $esclusi);
         }
     }
 

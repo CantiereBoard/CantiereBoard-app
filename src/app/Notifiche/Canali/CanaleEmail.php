@@ -1,0 +1,106 @@
+<?php
+
+namespace App\Notifiche\Canali;
+
+use App\Mail\Notifica;
+use App\Models\User;
+use App\Notifiche\Canale;
+use App\Notifiche\Esito;
+use App\Notifiche\Messaggio;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Throwable;
+
+/**
+ * Notifiche per posta elettronica, all'indirizzo dell'account.
+ *
+ * ## Perché non si può scegliere l'indirizzo
+ *
+ * L'email è quella con cui si accede, e questo è un requisito di sicurezza
+ * prima che una semplificazione: un campo libero permetterebbe di far arrivare
+ * le notifiche di un cantiere a un indirizzo che nessuno ha mai verificato —
+ * basterebbe un minuto davanti alla sessione aperta di un collega. Chi vuole
+ * riceverle altrove inoltra dal proprio programma di posta, che è il posto
+ * giusto per farlo.
+ *
+ * Ne segue che il canale **non ha campi da configurare**: si aggiunge e basta.
+ * Da qui la regola generale nel controller — un canale senza campi può
+ * esistere una volta sola, perché due sarebbero indistinguibili e
+ * manderebbero lo stesso messaggio due volte.
+ *
+ * ## Il rapporto con `via_email` dei promemoria
+ *
+ * Sono due cose diverse che si sovrappongono, e la sovrapposizione va gestita:
+ *
+ * - `promemoria.via_email` è una scelta **sul singolo promemoria**, fatta da
+ *   chi lo imposta, e manda un'email ricca e specifica;
+ * - questo canale è una scelta **permanente del destinatario**, che vale per
+ *   ogni notifica.
+ *
+ * Quando un promemoria ha già mandato la sua email, il dispatcher esclude
+ * questo canale per quel giro: vedi `Notificatore::inviaA()`. Senza quella
+ * regola chi ha il canale attivo riceverebbe due messaggi per lo stesso
+ * avviso.
+ */
+class CanaleEmail implements Canale
+{
+    public function chiave(): string
+    {
+        return 'email';
+    }
+
+    public function nome(): string
+    {
+        return 'Email';
+    }
+
+    public function presentazione(): string
+    {
+        return "Manda le notifiche all'indirizzo con cui accedi. Non è modificabile: "
+            ."è lo stesso dell'account, e riceverlo altrove significherebbe mandare i dati "
+            .'di un cantiere a un indirizzo mai verificato.';
+    }
+
+    /** Nessun campo: non c'è niente da chiedere. */
+    public function campi(): array
+    {
+        return [];
+    }
+
+    public function valida(array $configurazione): array
+    {
+        return [];
+    }
+
+    public function descrizione(array $configurazione): string
+    {
+        return "l'indirizzo del tuo account";
+    }
+
+    public function invia(array $configurazione, Messaggio $messaggio, User $destinatario): Esito
+    {
+        if (! filter_var((string) $destinatario->email, FILTER_VALIDATE_EMAIL)) {
+            return Esito::errore("L'account non ha un indirizzo email valido.");
+        }
+
+        try {
+            Mail::to($destinatario->email)->send(new Notifica(
+                titolo: $messaggio->titolo,
+                testo: $messaggio->testo,
+                link: $messaggio->link,
+            ));
+
+            return Esito::ok();
+        } catch (Throwable $e) {
+            Log::warning("[email] invio a {$destinatario->email} non riuscito: {$e->getMessage()}");
+
+            // Il caso di gran lunga più frequente in autoinstallazione: MAIL_*
+            // non configurato in src/.env. Vale la pena dirlo, invece di
+            // rimandare all'utente un errore SMTP crudo.
+            return Esito::errore(
+                $e->getMessage()."\nSe il messaggio parla di connessione o autenticazione, "
+                .'controlla le impostazioni MAIL_ in src/.env.'
+            );
+        }
+    }
+}

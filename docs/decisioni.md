@@ -623,3 +623,64 @@ cioè esattamente ciò che questa struttura evita.
 promemoria (`via_email`), non una configurazione permanente. Averla in tutte e
 due le forme darebbe due interruttori per la stessa cosa e messaggi doppi a chi
 ne accendesse due.
+
+
+## D30 — Una milestone è una lavorazione con un tipo, non un'altra entità
+
+**2026-08-14 · accettata**
+
+Le milestone — consegna, collaudo, fine ponteggi — sono righe di `lavorazioni`
+con `tipo = 'milestone'` e `data_fine = data_inizio`.
+
+**Perché non una tabella separata.** Una milestone sta nell'elenco insieme alle
+lavorazioni, si riordina insieme a loro, può dipendere da una lavorazione e
+avere un promemoria. Una tabella a parte avrebbe voluto dire duplicare
+ordinamento, dipendenze e promemoria per poi rifondere tutto in una sola lista a
+ogni lettura.
+
+**Perché `data_fine` valorizzata e non `NULL`.** `NULL` sembrava più onesto —
+una milestone non ha una fine — e avrebbe rotto cinque cose che oggi
+funzionano: il CHECK `lavorazioni_date_appaiate`, lo scope `datate()`,
+`haDate()`, l'UPDATE di traslazione (`DATE_ADD(NULL, …)` produce NULL e viola il
+CHECK) e il DTEND esclusivo del feed iCalendar. La durata zero, invece, tutti
+questi la trattano già correttamente. È il caso in cui il modello più elegante
+costa cinque riscritture e non compra niente.
+
+**Perché una stringa e non un booleano `milestone`.** Il giorno che servisse un
+terzo tipo — una consegna, una sospensione dei lavori — si aggiunge un valore
+invece di una colonna.
+
+**Cosa cambia nel disegno.** Un rombo centrato sul giorno invece di una barra:
+una barra larga un giorno si leggerebbe come una lavorazione di un giorno, che è
+un'altra cosa. Niente maniglie (non c'è durata da tirare), niente avanzamento,
+niente nome accanto al rombo — quello è già nella colonna di sinistra e
+sborderebbe sul giorno successivo. Nel calendario, dove la casella è già di un
+giorno, il rombo non ci sta: restano il simbolo `◆` davanti al nome e il bordo
+più marcato.
+
+## D31 — Le note del cantiere si aggiungono e si eliminano, non si modificano
+
+**2026-08-14 · accettata**
+
+Le note sono righe di `note_cantiere` con autore e data, non un campo di testo
+sul cantiere.
+
+**Perché righe e non un campo.** Il cantiere ha già `descrizione`, che dice
+*cos'è* e si riscrive di rado. Le note dicono *cosa succede*, si aggiungono in
+fondo e vanno buttate quando non servono più. Un campo unico non saprebbe dire
+chi ha scritto cosa e quando, e due persone che lo modificano insieme si
+sovrascriverebbero a vicenda.
+
+**Perché non c'è la modifica.** Una nota è un appunto datato e firmato.
+Riscriverla giorni dopo significherebbe poter far dire a qualcuno una cosa che
+non ha detto — e su un cantiere le note diventano prova di cosa si sapeva e
+quando. Chi sbaglia cancella e riscrive: la data nuova racconta quello che è
+successo davvero.
+
+**Chi cancella.** L'autore, oppure chi comanda sul cantiere. Il secondo caso non
+è un privilegio ma una necessità: le note di un collaboratore che se n'è andato,
+o di un utente eliminato, resterebbero altrimenti senza nessuno che possa
+toglierle.
+
+**Fuori dai moduli.** Una nota resta leggibile a chi ha solo la sicurezza e a
+chi ha solo il gantt, come il resto della scheda del cantiere.

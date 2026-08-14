@@ -70,8 +70,8 @@ a cui appartiene e la notifica risulta letta.
 
 ## I canali di notifica
 
-Un **canale** è un mezzo su cui recapitare un avviso: ntfy, Telegram, e in
-futuro qualunque altro. Ogni utente ne configura quanti ne vuole da
+Un **canale** è un mezzo su cui recapitare un avviso: email, ntfy, Telegram, e
+in futuro qualunque altro. Ogni utente ne configura quanti ne vuole da
 *Impostazioni*, anche **più d'uno insieme** e anche due dello stesso tipo — il
 topic dell'ufficio e quello personale.
 
@@ -123,6 +123,10 @@ Il messaggio che i canali ricevono è volutamente povero — titolo, testo, un
 link. Un messaggio che sfrutta le capacità particolari di un servizio non è più
 recapitabile dagli altri.
 
+Insieme al messaggio arriva il **destinatario**, perché per qualche canale *è*
+l'indirizzo: l'email va all'utente, non a un valore configurato. Chi ha già
+tutto nella propria configurazione lo ignora.
+
 ### ntfy
 
 [ntfy](https://ntfy.sh) recapita notifiche push sul telefono senza registrazioni
@@ -169,12 +173,39 @@ Quando Telegram rifiuta un messaggio spiega sempre perché (`chat not found`,
 `bot was blocked by the user`, `Unauthorized`). Quei tre casi vengono tradotti
 in italiano e **mostrati all'utente**, perché dicono esattamente cosa fare.
 
-### Perché l'email non è un canale
+### Email
 
-L'email non è nell'elenco di proposito: non è qualcosa che si configura una
-volta, è una scelta che si fa su **ogni singolo promemoria**
-(`promemoria.via_email`). Metterla anche fra i canali significherebbe due
-interruttori per la stessa cosa e, per chi ne accendesse due, messaggi doppi.
+Manda le notifiche **all'indirizzo con cui si accede**, e quell'indirizzo non è
+modificabile. Non è una semplificazione ma un requisito: un campo libero
+permetterebbe di dirottare le notifiche di un cantiere verso un indirizzo che
+nessuno ha mai verificato — basterebbe un minuto davanti alla sessione aperta di
+un collega. Chi le vuole altrove inoltra dal proprio programma di posta, che è
+il posto giusto per farlo.
+
+Ne segue che il canale **non ha campi da configurare**: si aggiunge e basta. Da
+lì la regola generale, che non parla di email ma vale per chiunque le somigli:
+un canale che non dichiara campi **può esistere una volta sola**, perché due
+sarebbero indistinguibili e manderebbero due copie dello stesso messaggio.
+
+#### Il doppione con `via_email`
+
+L'email compare in due posti e non è una svista:
+
+| Dove | Chi decide | Cosa manda |
+|---|---|---|
+| `promemoria.via_email` | chi **imposta** il promemoria | un'email ricca e specifica, con cantiere, diagramma, date e avanzamento |
+| il canale email | chi **riceve** | la notifica generica, come su ogni altro canale |
+
+Sono due scelte diverse fatte da due persone diverse, e vanno tenute entrambe.
+Ma chi ha il canale attivo riceverebbe **due messaggi per lo stesso avviso**, e
+il secondo direbbe meno del primo. Per questo, quando un promemoria ha già
+mandato la sua email, il dispatcher esclude il canale email per quel giro —
+`Notificatore::inviaA($utente, $messaggio, ['email'])`.
+
+Se la posta non parte, il fallimento è quasi sempre `MAIL_*` non configurato in
+`src/.env`: con `MAIL_MAILER=log` le email finiscono in
+`storage/logs/laravel.log` invece che nella casella, e la prova del canale lo
+dice esplicitamente.
 
 ### I segreti
 

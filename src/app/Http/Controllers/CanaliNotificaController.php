@@ -59,10 +59,19 @@ class CanaliNotificaController extends Controller
             'tipo' => ['required', 'string', Rule::in($this->registro->chiavi())],
             'etichetta' => ['nullable', 'string', 'max:80'],
             'attivo' => ['boolean'],
-            'configurazione' => ['required', 'array'],
+            'configurazione' => ['present', 'array'],
         ]);
 
         $canale = $this->registro->per($dati['tipo']);
+
+        // Un canale che non ha niente da configurare — l'email, che va sempre
+        // all'indirizzo dell'account — non ha nemmeno un modo di distinguersi
+        // da un altro uguale: due sarebbero due copie dello stesso messaggio.
+        if ($canale->campi() === [] && $request->user()->canaliNotifica()->where('tipo', $dati['tipo'])->exists()) {
+            throw ValidationException::withMessages([
+                'tipo' => ["Hai già un canale {$canale->nome()}: non ha niente da configurare, quindi un secondo manderebbe solo messaggi doppi."],
+            ]);
+        }
 
         $creato = $request->user()->canaliNotifica()->create([
             'tipo' => $dati['tipo'],
@@ -134,6 +143,11 @@ class CanaliNotificaController extends Controller
     public function prova(Request $request, CanaleNotifica $canale): JsonResponse
     {
         $this->suo($request, $canale);
+
+        // È il canale di chi sta chiedendo la prova (`suo()` l'ha appena
+        // verificato): dirlo al modello risparmia una query per risalire al
+        // destinatario, che serve ai canali indirizzati all'utente.
+        $canale->setRelation('user', $request->user());
 
         $esito = $this->notificatore->inviaSu($canale, new Messaggio(
             titolo: config('app.name').' — prova',

@@ -2,6 +2,7 @@
 
 namespace App\Notifiche;
 
+use App\Models\User;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -67,7 +68,11 @@ interface Canale
      * Recapita il messaggio. **Non solleva eccezioni**: il fallimento di un
      * servizio esterno non deve annullare la notifica in-app già registrata.
      *
+     * Il destinatario arriva insieme al messaggio perché per qualche canale
+     * *è* l'indirizzo: l'email va all'utente, non a un valore configurato.
+     * Chi ha già tutto nella configurazione lo ignora.
+     *
      * @param  array<string, mixed>  $configurazione
      */
-    public function invia(array $configurazione, Messaggio $messaggio): Esito;
+    public function invia(array $configurazione, Messaggio $messaggio, User $destinatario): Esito;
 }
