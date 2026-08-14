@@ -35,6 +35,18 @@ services:
       DB_DATABASE: ${DB_DATABASE:-bcse}
       DB_USERNAME: ${DB_USERNAME:-bcse}
       DB_PASSWORD: ${DB_PASSWORD:-secret}
+      # Un dominio ospitato su questo stesso server — la propria istanza ntfy
+      # dietro il reverse proxy, per dire — non è raggiungibile dai container
+      # attraverso il suo IP pubblico: il pacchetto esce e non rientra (il NAT
+      # non fa il giro di ritorno) e la connessione muore in timeout, mentre
+      # dalla shell dell'host lo stesso indirizzo funziona.
+      #
+      # All'avvio quel nome viene puntato al container del reverse proxy, che
+      # è già su questa rete: la richiesta non esce più, e il nome non cambia
+      # quindi certificato e URL salvato restano quelli. Il perché per esteso
+      # è in docker/php/rete-interna.sh; vuoto, non succede nulla.
+      DOMINIO_INTERNO: ${DOMINIO_INTERNO:-}
+      PROXY_INTERNO: ${PROXY_INTERNO:-npm}
     volumes:
       - ./src:/var/www/html
       - ./docker/php/local.ini:/usr/local/etc/php/conf.d/local.ini:ro
@@ -43,18 +55,6 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    # Un dominio ospitato su questo stesso server — la propria istanza ntfy
-    # dietro il reverse proxy, per dire — non è raggiungibile dai container
-    # attraverso il suo IP pubblico: il pacchetto esce e non rientra (il NAT
-    # non fa il giro di ritorno) e la connessione muore in timeout, mentre
-    # dalla shell dell'host lo stesso indirizzo funziona.
-    #
-    # Puntando quel nome al gateway dell'host si arriva al reverse proxy
-    # dall'interno: stesso nome, quindi stesso certificato e stesso URL nelle
-    # impostazioni. Imposta DOMINIO_INTERNO nel .env alla radice; lasciandolo
-    # vuoto resta un nome fittizio che non dà fastidio a nessuno.
-    extra_hosts:
-      - "${DOMINIO_INTERNO:-dominio.interno.invalid}:host-gateway"
     networks:
       - bcse
 
@@ -79,6 +79,11 @@ services:
       DB_DATABASE: ${DB_DATABASE:-bcse}
       DB_USERNAME: ${DB_USERNAME:-bcse}
       DB_PASSWORD: ${DB_PASSWORD:-secret}
+      # Come per `app`, e per lo stesso motivo: qui partono i promemoria veri.
+      # Metterlo su uno solo dei due container fa riuscire il pulsante di prova
+      # e fallire le notifiche notturne.
+      DOMINIO_INTERNO: ${DOMINIO_INTERNO:-}
+      PROXY_INTERNO: ${PROXY_INTERNO:-npm}
     volumes:
       - ./src:/var/www/html
       - ./docker/php/local.ini:/usr/local/etc/php/conf.d/local.ini:ro
@@ -89,18 +94,6 @@ services:
         condition: service_healthy
       app:
         condition: service_started
-    # Un dominio ospitato su questo stesso server — la propria istanza ntfy
-    # dietro il reverse proxy, per dire — non è raggiungibile dai container
-    # attraverso il suo IP pubblico: il pacchetto esce e non rientra (il NAT
-    # non fa il giro di ritorno) e la connessione muore in timeout, mentre
-    # dalla shell dell'host lo stesso indirizzo funziona.
-    #
-    # Puntando quel nome al gateway dell'host si arriva al reverse proxy
-    # dall'interno: stesso nome, quindi stesso certificato e stesso URL nelle
-    # impostazioni. Imposta DOMINIO_INTERNO nel .env alla radice; lasciandolo
-    # vuoto resta un nome fittizio che non dà fastidio a nessuno.
-    extra_hosts:
-      - "${DOMINIO_INTERNO:-dominio.interno.invalid}:host-gateway"
     networks:
       - bcse
 

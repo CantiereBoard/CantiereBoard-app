@@ -12,6 +12,11 @@ set -e
 
 cd /var/www/html
 
+# I promemoria veri partono da qui: senza questa riga le notifiche verso un
+# servizio ospitato sulla stessa macchina fallirebbero ogni notte, anche con
+# il pulsante di prova che dice di sì. Dettagli e motivi nello script.
+bash /usr/local/bin/rete-interna.sh || true
+
 echo "==> scheduler: attendo che l'applicazione sia pronta..."
 
 until [ -d vendor ] && php artisan migrate:status >/dev/null 2>&1; do

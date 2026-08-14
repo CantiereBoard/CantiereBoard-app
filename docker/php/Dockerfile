@@ -23,7 +23,10 @@ WORKDIR /var/www/html
 
 # Entrypoint that installs deps, prepares Laravel and starts php-fpm
 COPY docker/php/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
+# Raggiungibilità dei domini ospitati su questa stessa macchina: serve sia a
+# `app` sia a `scheduler`, che condividono l'immagine.
+COPY docker/php/rete-interna.sh /usr/local/bin/rete-interna.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/rete-interna.sh
 
 EXPOSE 9000
 ENTRYPOINT ["entrypoint.sh"]

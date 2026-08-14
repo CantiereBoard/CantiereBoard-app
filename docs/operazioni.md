@@ -161,15 +161,19 @@ Non è un problema dell'applicazione: il container esce verso l'IP pubblico e
 non rientra, perché il NAT non fa il giro di ritorno (*hairpin*). Dall'host
 funziona perché lì quel giro non serve.
 
-La soluzione è far risolvere quel nome all'indirizzo interno del gateway, così
-la connessione arriva al reverse proxy dall'interno. Nel `.env` alla radice:
+La soluzione è non uscire affatto. Il reverse proxy è già un container
+attaccato alla rete `buntcse` — è così che raggiunge `bcse_web` — quindi il DNS
+di Docker lo risolve dall'interno: puntando lì il dominio la richiesta resta
+nella rete. Nel `.env` alla radice:
 
 ```
 DOMINIO_INTERNO=ntfy.tuodominio.it
+# solo se il proprio reverse proxy non si chiama "npm"
+# PROXY_INTERNO=nome_del_container
 ```
 
 ```bash
-docker compose up -d app scheduler
+docker compose up -d --build app scheduler
 ```
 
 Il nome nella richiesta resta lo stesso, quindi **il certificato continua a
@@ -178,8 +182,21 @@ per `app` (il pulsante di prova) sia per `scheduler` (i promemoria veri):
 metterlo su uno solo dei due fa riuscire la prova e fallire le notifiche
 notturne.
 
-Per più di un dominio interno si aggiunge una riga a `extra_hosts` in
-`docker-compose.yml`, sempre su entrambi i servizi.
+Per più di un dominio si elencano separati da spazi nella stessa riga.
+
+Nei log di avvio si vede se ha fatto presa:
+
+```bash
+docker compose logs app scheduler | grep "rete interna"
+# ==> rete interna: ntfy.tuodominio.it -> 172.22.0.6 (container 'npm')
+```
+
+> **Perché non `extra_hosts: <dominio>:host-gateway`.** Era il primo tentativo:
+> puntare il nome al gateway dell'host. Risolve metà del problema — dai
+> container la porta 80 dell'host risponde — ma la 443 no, perché il firewall
+> la lascia passare solo dall'esterno. Le notifiche viaggiano in https, quindi
+> il timeout restava identico. Sintomo tipico se ci si ricasca:
+> `curl http://172.17.0.1/` dà 301 e `curl https://172.17.0.1/` va in timeout.
 
 ## Backup
 

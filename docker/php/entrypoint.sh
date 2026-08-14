@@ -5,6 +5,11 @@ cd /var/www/html
 
 echo "==> Gestionale Sicurezza Cantieri - avvio container app"
 
+# Un dominio ospitato su questa stessa macchina (la propria istanza ntfy) va
+# fatto puntare al container del reverse proxy: dettagli e motivi nello script.
+# Non deve mai impedire l'avvio, da qui il `|| true`.
+bash /usr/local/bin/rete-interna.sh || true
+
 # Install PHP dependencies if missing
 if [ ! -d "vendor" ]; then
     echo "==> composer install"
