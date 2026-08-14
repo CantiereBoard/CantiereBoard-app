@@ -4,6 +4,8 @@ import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import DiagrammaGantt from '../components/DiagrammaGantt.vue';
 import CalendarioLavorazioni from '../components/CalendarioLavorazioni.vue';
+import ListaLavorazioni from '../components/ListaLavorazioni.vue';
+import { formatEuro } from '../lib/format';
 import LavorazioneDialog from '../components/LavorazioneDialog.vue';
 import { costruisciSvg, costruisciSvgSpezzato, finestreTrimestrali, scaricaPng, scaricaSvg } from '../lib/ganttImmagine';
 
@@ -30,7 +32,8 @@ const caricamentoLavorazioni = ref(false);
 // trascinato con sé l'ultimo spostamento.
 const avviso = ref('');
 
-// 'diagramma' | 'calendario' — due letture dello stesso cantiere.
+// 'diagramma' | 'lista' | 'calendario' — tre letture dello stesso piano:
+// quando, cosa, in che giorno.
 const vista = ref('diagramma');
 const eventi = ref([]);
 const caricamentoCalendario = ref(false);
@@ -95,6 +98,77 @@ const righe = computed(() => {
 
 /** Le stesse lavorazioni in lista piatta: serve ai menu del dialogo. */
 const piatte = computed(() => righe.value.map((r) => r.lavorazione));
+
+/**
+ * Quanto vale il piano e quanto ne è maturato.
+ *
+ * «Valore a oggi» ha due risposte legittime e diverse, e mostrarne una sola
+ * significherebbe scegliere per l'utente senza dirglielo:
+ *
+ * - **maturato**: importo per avanzamento dichiarato. È il dato vero, ma vale
+ *   quanto vale l'aggiornamento degli avanzamenti;
+ * - **atteso**: importo per la quota di tempo trascorsa. Non guarda il
+ *   cantiere, guarda il calendario, e serve solo come termine di paragone.
+ *
+ * Il confronto fra i due è l'informazione utile: maturato molto sotto l'atteso
+ * vuol dire che si è indietro — oppure che nessuno aggiorna gli avanzamenti.
+ *
+ * Le lavorazioni **senza importo** si contano invece di valere zero: un totale
+ * che le ignora in silenzio sembra completo e non lo è.
+ */
+const economia = computed(() => {
+    const adesso = new Date();
+    const oggi = Date.UTC(adesso.getFullYear(), adesso.getMonth(), adesso.getDate());
+
+    let totale = 0;
+    let maturato = 0;
+    let atteso = 0;
+    let senzaImporto = 0;
+
+    for (const l of piatte.value) {
+        if (l.importo === null || l.importo === undefined) {
+            senzaImporto++;
+            continue;
+        }
+
+        totale += l.importo;
+        maturato += l.importo * (l.avanzamento ?? 0) / 100;
+        atteso += l.importo * quotaTrascorsa(l, oggi);
+    }
+
+    return { totale, maturato, atteso, senzaImporto };
+});
+
+const GIORNO_MS = 86_400_000;
+
+/** Data a mezzanotte UTC: evita che il fuso sposti i conti di un giorno. */
+function aTempo(data) {
+    const [a, m, g] = String(data).slice(0, 10).split('-').map(Number);
+
+    return Date.UTC(a, m - 1, g);
+}
+
+/** Quanta parte del periodo di una lavorazione è già passata: da 0 a 1. */
+function quotaTrascorsa(l, oggi) {
+    if (!l.data_inizio) return 0;
+
+    const inizio = aTempo(l.data_inizio);
+    // Una milestone non matura gradualmente: o è passata o no.
+    const fine = aTempo(l.data_fine ?? l.data_inizio);
+
+    if (oggi < inizio) return 0;
+    if (oggi >= fine) return 1;
+
+    // Estremi inclusi, come ovunque nel diagramma.
+    return (oggi - inizio + GIORNO_MS) / (fine - inizio + GIORNO_MS);
+}
+
+/**
+ * Il valore atteso ha senso solo su un calendario vero. In scala relativa le
+ * date sono un'ancora convenzionale — o non ci sono affatto — e confrontarle
+ * con oggi darebbe un numero senza significato.
+ */
+const attesoHaSenso = computed(() => attivo.value?.scala !== 'relativa');
 
 const senzaDate = computed(() => piatte.value.filter((l) => !l.data_inizio));
 
@@ -253,6 +327,9 @@ async function spostaDaDiagramma({ lavorazione, giorniInizio, giorniFine }) {
             data_inizio: sposta(lavorazione.data_inizio, giorniInizio),
             data_fine: sposta(lavorazione.data_fine, giorniFine),
             avanzamento: lavorazione.avanzamento ?? 0,
+            // Come il tipo: quello che non si rimanda indietro viene azzerato,
+            // e un trascinamento non deve cancellare l'importo.
+            importo: lavorazione.importo ?? null,
             note: lavorazione.note || null,
             confermata: !!lavorazione.confermata,
             parent_id: lavorazione.parent_id,
@@ -491,6 +568,8 @@ async function apriDalCalendario(evento) {
                     <div class="zoom">
                         <button class="btn btn-sm" :class="vista === 'diagramma' ? '' : 'btn-light'"
                                 @click="cambiaVista('diagramma')">Diagramma</button>
+                        <button class="btn btn-sm" :class="vista === 'lista' ? '' : 'btn-light'"
+                                @click="cambiaVista('lista')">Lista</button>
                         <button class="btn btn-sm" :class="vista === 'calendario' ? '' : 'btn-light'"
                                 @click="cambiaVista('calendario')">Calendario</button>
                     </div>
@@ -524,7 +603,34 @@ async function apriDalCalendario(evento) {
                 </div>
             </div>
 
-            <!-- Diagramma -->
+            <!-- Quanto vale il piano: sopra le viste, perché vale per tutte
+                 e non è un dettaglio di una di esse. -->
+            <div v-if="vista !== 'calendario' && piatte.length" class="card riepilogo-economico">
+                <div class="voce">
+                    <span class="etichetta">Valore complessivo</span>
+                    <strong>{{ formatEuro(economia.totale) }}</strong>
+                </div>
+
+                <div class="voce">
+                    <span class="etichetta">Maturato a oggi</span>
+                    <strong>{{ formatEuro(economia.maturato) }}</strong>
+                    <small class="muted">avanzamenti dichiarati</small>
+                </div>
+
+                <div v-if="attesoHaSenso" class="voce">
+                    <span class="etichetta">Atteso a oggi</span>
+                    <strong>{{ formatEuro(economia.atteso) }}</strong>
+                    <small class="muted">in base al calendario</small>
+                </div>
+
+                <p v-if="economia.senzaImporto" class="muted avvertenza">
+                    {{ economia.senzaImporto }}
+                    {{ economia.senzaImporto === 1 ? 'lavorazione non ha' : 'lavorazioni non hanno' }}
+                    un importo, quindi non {{ economia.senzaImporto === 1 ? 'è compresa' : 'sono comprese' }}
+                    in questi totali.
+                </p>
+            </div>
+
             <!-- Diagramma -->
             <template v-if="vista === 'diagramma'">
                 <div v-if="caricamentoLavorazioni" class="empty">Caricamento lavorazioni…</div>
@@ -546,6 +652,19 @@ async function apriDalCalendario(evento) {
                     allungarla o accorciarla: chi dipende da lei slitta di conseguenza.
                     Con la maniglia a sinistra del nome cambi invece l'ordine delle righe.
                 </p>
+            </template>
+
+            <!-- Lista: l'unica vista che comprende anche le lavorazioni non
+                 ancora collocate nel tempo. -->
+            <template v-else-if="vista === 'lista'">
+                <div v-if="caricamentoLavorazioni" class="empty">Caricamento lavorazioni…</div>
+                <ListaLavorazioni
+                    v-else
+                    :righe="righe"
+                    :scala="attivo.scala"
+                    :data-zero="attivo.data_zero"
+                    @apri="apriEsistente"
+                />
             </template>
 
             <!-- Calendario: attraversa tutti i diagrammi del cantiere marcati
@@ -818,6 +937,29 @@ async function apriDalCalendario(evento) {
 </template>
 
 <style scoped>
+/* --- Riepilogo economico --- */
+
+.riepilogo-economico {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 32px;
+    align-items: flex-end;
+    margin-bottom: 16px;
+}
+
+.riepilogo-economico .voce { display: flex; flex-direction: column; gap: 2px; }
+
+.riepilogo-economico .etichetta {
+    font-size: .78rem;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: #6b7280;
+}
+
+.riepilogo-economico strong { font-size: 1.15rem; }
+.riepilogo-economico small { font-size: .78rem; }
+.riepilogo-economico .avvertenza { flex-basis: 100%; margin: 0; font-size: .85rem; }
+
 .schede-diagrammi {
     display: flex;
     gap: 6px;

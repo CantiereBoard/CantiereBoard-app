@@ -684,3 +684,59 @@ toglierle.
 
 **Fuori dai moduli.** Una nota resta leggibile a chi ha solo la sicurezza e a
 chi ha solo il gantt, come il resto della scheda del cantiere.
+
+
+## D32 — «Valore a oggi» ha due risposte, e si mostrano entrambe
+
+**2026-08-14 · accettata**
+
+Ogni lavorazione può avere un `importo`. Il riepilogo della pianificazione
+mostra tre numeri: **valore complessivo**, **maturato a oggi** e **atteso a
+oggi**.
+
+**Perché due numeri per "a oggi".** La domanda è ambigua e le due risposte
+sensate divergono:
+
+| Numero | Come si calcola | Cosa dice |
+|---|---|---|
+| maturato | importo × avanzamento dichiarato | il dato vero, se gli avanzamenti sono aggiornati |
+| atteso | importo × quota di tempo trascorsa | non guarda il cantiere, guarda il calendario |
+
+Sceglierne uno solo avrebbe significato decidere per l'utente senza dirglielo.
+Mostrarli affiancati rende utile il confronto: maturato molto sotto l'atteso
+vuol dire che si è indietro — oppure che nessuno aggiorna gli avanzamenti, che è
+comunque una cosa da sapere.
+
+L'atteso **sparisce nei diagrammi a giorni relativi**: lì le date sono
+un'ancora convenzionale, e confrontarle con oggi darebbe un numero senza
+significato.
+
+**Perché `null` e non zero.** Un importo mancante è «non lo so ancora». Lo zero
+direbbe che quella lavorazione non vale niente, e sommarlo darebbe un totale
+falsamente completo. Le righe senza importo si **contano** e il riepilogo lo
+dice: così chi legge il totale sa quanto manca.
+
+**Perché `decimal(12,2)` e non un float.** `0.1 + 0.2` non fa `0.3`, e su
+qualche centinaio di righe l'errore diventa visibile proprio dove non deve
+esserlo.
+
+**Il totale somma tutte le righe**, sotto-lavorazioni comprese. Se una
+lavorazione è scomposta in figlie con un importo loro, nel padre va solo la
+parte non già ripartita: il dialogo lo dice dove serve.
+
+## D33 — La lista è la terza vista, non una tabella di servizio
+
+**2026-08-14 · accettata**
+
+Diagramma, **lista** e calendario mostrano lo stesso piano in tre modi:
+*quando*, *cosa*, *in che giorno*.
+
+La lista non è un ripiego per chi non ama i grafici: è l'unica vista in cui si
+leggono insieme nomi per esteso, assegnatari, avanzamenti e importi, ed è
+l'unica che comprende le **lavorazioni non ancora collocate nel tempo** — nel
+diagramma sono una riga vuota, nel calendario non ci sono affatto.
+
+**L'ordine è quello del diagramma**, non un ordinamento per colonna. Le viste
+devono raccontare la stessa cosa nella stessa sequenza: se cambiassero ordine,
+passare dall'una all'altra costringerebbe a ricercare ogni volta la riga che si
+stava guardando.

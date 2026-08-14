@@ -156,6 +156,9 @@ Dal suo README, tutto ciò che il modulo deve saper fare a port completato:
 - più diagrammi di Gantt per cantiere, con `mostra_in_calendario` e `pubblico`;
 - **milestone**: lavorazioni con `tipo = 'milestone'`, una data sola e nessuna
   durata, disegnate come un rombo centrato sul giorno;
+- **importo** per lavorazione, con il valore complessivo del piano e quello
+  maturato a oggi;
+- tre viste dello stesso piano: **diagramma**, **lista** e **calendario**;
 - lavorazioni con date **facoltative** (senza date compaiono solo nell'elenco),
   avanzamento 0-100, note e dipendenze molti-a-molti;
 - **sotto-lavorazioni**, un livello solo, che ereditano tutte le proprietà del

@@ -43,6 +43,7 @@ class Lavorazione extends Model
         'data_inizio',
         'data_fine',
         'avanzamento',
+        'importo',
         'note',
         'confermata',
         'ordine',
@@ -52,6 +53,9 @@ class Lavorazione extends Model
         'data_inizio' => 'date',
         'data_fine' => 'date',
         'avanzamento' => 'integer',
+        // I soldi non passano mai per un float: la somma di qualche centinaio
+        // di righe accumulerebbe un errore visibile proprio dove non deve.
+        'importo' => 'decimal:2',
         'confermata' => 'boolean',
         'ordine' => 'integer',
     ];

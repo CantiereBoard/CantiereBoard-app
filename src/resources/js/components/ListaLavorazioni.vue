@@ -1,0 +1,222 @@
+<script setup>
+import { computed } from 'vue';
+import { formatData, formatEuro } from '../lib/format';
+
+/**
+ * Le lavorazioni in tabella: la terza lettura dello stesso piano.
+ *
+ * Il diagramma mostra *quando*, il calendario mostra *in che giorno*, la lista
+ * mostra **tutto insieme** — nomi per esteso, assegnatari, avanzamenti e
+ * importi uno sotto l'altro, confrontabili a colpo d'occhio. È anche l'unica
+ * vista che comprende le lavorazioni non ancora collocate nel tempo, che nel
+ * diagramma sono una riga vuota e nel calendario non ci sono affatto.
+ *
+ * L'ordine è quello del diagramma, non un ordinamento per colonna: le due
+ * viste devono raccontare la stessa cosa nella stessa sequenza, altrimenti
+ * passare dall'una all'altra costringe a ricercare ogni volta la riga.
+ */
+const props = defineProps({
+    // Righe già appiattite: { lavorazione, livello } — livello 0 o 1.
+    righe: { type: Array, required: true },
+    // 'reale' | 'relativa'
+    scala: { type: String, default: 'reale' },
+    dataZero: { type: String, default: null },
+});
+
+const emit = defineEmits(['apri']);
+
+const GIORNO_MS = 86_400_000;
+
+function giorno(valore) {
+    const [a, m, g] = String(valore).slice(0, 10).split('-').map(Number);
+
+    return Date.UTC(a, m - 1, g);
+}
+
+const relativa = computed(() => props.scala === 'relativa');
+
+/** Il periodo come lo legge chi guarda: date vere oppure numeri di giorno. */
+function periodo(l) {
+    if (!l.data_inizio) return null;
+
+    if (!relativa.value) {
+        return l.tipo === 'milestone'
+            ? formatData(l.data_inizio)
+            : `${formatData(l.data_inizio)} → ${formatData(l.data_fine)}`;
+    }
+
+    if (!props.dataZero) return '—';
+
+    const dal = Math.round((giorno(l.data_inizio) - giorno(props.dataZero)) / GIORNO_MS) + 1;
+
+    if (l.tipo === 'milestone') return `Giorno ${dal}`;
+
+    const al = Math.round((giorno(l.data_fine) - giorno(props.dataZero)) / GIORNO_MS) + 1;
+
+    return `Giorno ${dal} → ${al}`;
+}
+
+/** Estremi inclusi: una lavorazione che comincia e finisce lo stesso giorno dura 1. */
+function durata(l) {
+    if (!l.data_inizio || l.tipo === 'milestone') return null;
+
+    return Math.round((giorno(l.data_fine) - giorno(l.data_inizio)) / GIORNO_MS) + 1;
+}
+
+function maturato(l) {
+    return l.importo === null || l.importo === undefined
+        ? null
+        : l.importo * (l.avanzamento ?? 0) / 100;
+}
+
+/**
+ * I totali della tabella.
+ *
+ * Le lavorazioni senza importo si contano invece di essere trattate come zero:
+ * un totale che le ignora in silenzio sembra completo e non lo è.
+ */
+const totali = computed(() => {
+    let importo = 0;
+    let maturati = 0;
+    let senzaImporto = 0;
+
+    for (const { lavorazione: l } of props.righe) {
+        if (l.importo === null || l.importo === undefined) {
+            senzaImporto++;
+            continue;
+        }
+
+        importo += l.importo;
+        maturati += maturato(l);
+    }
+
+    return { importo, maturati, senzaImporto };
+});
+</script>
+
+<template>
+    <div class="card lista-lavorazioni">
+        <p v-if="!righe.length" class="muted" style="margin:0;">
+            Nessuna lavorazione in questo diagramma.
+        </p>
+
+        <table v-else>
+            <thead>
+                <tr>
+                    <th>Lavorazione</th>
+                    <th>Assegnata a</th>
+                    <th>{{ relativa ? 'Giorni' : 'Periodo' }}</th>
+                    <th class="numero">Durata</th>
+                    <th class="numero">Avanz.</th>
+                    <th class="numero">Importo</th>
+                    <th class="numero">Maturato</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                <tr
+                    v-for="{ lavorazione: l, livello } in righe"
+                    :key="l.id"
+                    :class="{ figlia: livello > 0, provvisoria: !l.confermata, 'non-collocata': !l.data_inizio }"
+                    @click="emit('apri', l)"
+                >
+                    <td class="nome">
+                        <span v-if="livello > 0" class="ramo">└─</span>
+                        <span v-if="l.tipo === 'milestone'" class="rombo" title="Milestone">◆</span>
+                        {{ l.nome }}
+                        <span v-if="!l.confermata" class="pill">da confermare</span>
+                    </td>
+
+                    <td>
+                        <template v-if="l.assegnatario">
+                            <span class="pallino" :style="{ background: l.assegnatario.colore || '#7a8794' }"></span>
+                            {{ l.assegnatario.nome }}
+                        </template>
+                        <span v-else class="muted">—</span>
+                    </td>
+
+                    <td>
+                        <span v-if="periodo(l)">{{ periodo(l) }}</span>
+                        <span v-else class="muted">da collocare</span>
+                    </td>
+
+                    <td class="numero">
+                        <span v-if="durata(l)">{{ durata(l) }} g</span>
+                        <span v-else class="muted">—</span>
+                    </td>
+
+                    <td class="numero">{{ l.avanzamento ?? 0 }}%</td>
+                    <td class="numero">{{ formatEuro(l.importo) }}</td>
+                    <td class="numero">{{ formatEuro(maturato(l)) }}</td>
+                </tr>
+            </tbody>
+
+            <tfoot>
+                <tr>
+                    <td colspan="5">
+                        Totale
+                        <small v-if="totali.senzaImporto" class="muted">
+                            — {{ totali.senzaImporto }}
+                            {{ totali.senzaImporto === 1 ? 'lavorazione' : 'lavorazioni' }}
+                            senza importo, quindi non {{ totali.senzaImporto === 1 ? 'compresa' : 'comprese' }}
+                        </small>
+                    </td>
+                    <td class="numero">{{ formatEuro(totali.importo) }}</td>
+                    <td class="numero">{{ formatEuro(totali.maturati) }}</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</template>
+
+<style scoped>
+.lista-lavorazioni { overflow-x: auto; }
+
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+
+th {
+    text-align: left;
+    font-size: .78rem;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: #6b7280;
+    padding: 0 10px 8px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+}
+
+td { padding: 8px 10px; border-bottom: 1px solid #f1f4f7; }
+th.numero, td.numero { text-align: right; white-space: nowrap; }
+
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: #eef4fb; }
+
+.nome { font-weight: 600; }
+tbody tr.figlia .nome { padding-left: 26px; font-weight: 400; color: #48545f; }
+
+/* Stessa grammatica del diagramma: attenuato vuol dire "non ancora collocato",
+   tratteggiato vuol dire "ancora un'ipotesi". */
+tbody tr.non-collocata .nome { color: #98a2ad; }
+tbody tr.provvisoria .nome .pill { background: #fcefd9; color: var(--arancione); }
+
+.ramo { color: #b6bfc8; font-size: 11px; margin-right: 4px; }
+.rombo { color: #4a5563; margin-right: 3px; }
+
+.pallino {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: middle;
+}
+
+tfoot td {
+    padding-top: 10px;
+    border-top: 2px solid var(--border);
+    border-bottom: 0;
+    font-weight: 700;
+}
+
+tfoot small { font-weight: 400; }
+</style>

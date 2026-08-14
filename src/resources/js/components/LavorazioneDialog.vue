@@ -34,6 +34,7 @@ const form = ref({
     data_inizio: '',
     data_fine: '',
     avanzamento: 0,
+    importo: '',
     note: '',
     // Si inserisce quello che si è deciso di fare: l'incertezza è l'eccezione
     // da segnalare, non la regola da smentire a ogni riga.
@@ -113,6 +114,7 @@ onMounted(() => {
             data_inizio: l.data_inizio ?? '',
             data_fine: l.data_fine ?? '',
             avanzamento: l.avanzamento ?? 0,
+            importo: l.importo ?? '',
             note: l.note ?? '',
             confermata: !!l.confermata,
             parent_id: l.parent_id,
@@ -258,6 +260,10 @@ function payloadLavorazione() {
         data_inizio: dateEffettive.value.inizio,
         data_fine: dateEffettive.value.fine,
         avanzamento: Number(form.value.avanzamento) || 0,
+        // Campo vuoto = «non lo so ancora», che è diverso da zero.
+        importo: form.value.importo === '' || form.value.importo === null
+            ? null
+            : Number(form.value.importo),
         note: form.value.note || null,
         confermata: form.value.confermata,
         parent_id: form.value.parent_id || null,
@@ -450,6 +456,21 @@ async function elimina() {
                     <label>Avanzamento: {{ form.avanzamento }}%</label>
                     <input v-model.number="form.avanzamento" type="range" min="0" max="100" step="5" />
                 </div>
+            </div>
+
+            <div class="form-field">
+                <label>Importo <span class="muted">(facoltativo)</span></label>
+                <input v-model="form.importo" type="number" min="0" step="0.01" placeholder="0,00" />
+                <small class="muted">
+                    Quanto vale questa lavorazione, in euro. Lasciandolo vuoto resta
+                    <strong>non definito</strong> — che è diverso da zero: i riepiloghi
+                    contano a parte le lavorazioni senza importo, così si vede sempre
+                    quanto manca al totale.
+                    <template v-if="puoAvereFiglie">
+                        Se la scomponi in sotto-lavorazioni con un importo loro, i totali
+                        sommano tutto: metti qui solo la parte non già ripartita.
+                    </template>
+                </small>
             </div>
 
             <div v-if="puoAvereFiglie" class="form-field">

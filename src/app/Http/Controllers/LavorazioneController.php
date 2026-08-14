@@ -210,6 +210,8 @@ class LavorazioneController extends Controller
             'data_inizio' => ['nullable', 'date'],
             'data_fine' => ['nullable', 'date', 'after_or_equal:data_inizio'],
             'avanzamento' => ['integer', 'between:0,100'],
+            // Un importo mancante è "non lo so ancora", non zero: resta null.
+            'importo' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'note' => ['nullable', 'string'],
             'confermata' => ['boolean'],
             'ordine' => ['integer', 'min:0'],
@@ -387,6 +389,10 @@ class LavorazioneController extends Controller
             'data_inizio' => $lavorazione->data_inizio?->toDateString(),
             'data_fine' => $lavorazione->data_fine?->toDateString(),
             'avanzamento' => $lavorazione->avanzamento,
+            // Il cast decimal restituisce una stringa: al browser serve un
+            // numero, o `importo * avanzamento` concatenerebbe invece di
+            // moltiplicare.
+            'importo' => $lavorazione->importo === null ? null : (float) $lavorazione->importo,
             'note' => $lavorazione->note,
             'confermata' => $lavorazione->confermata,
             'ordine' => $lavorazione->ordine,
