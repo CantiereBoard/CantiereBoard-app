@@ -740,3 +740,31 @@ diagramma sono una riga vuota, nel calendario non ci sono affatto.
 devono raccontare la stessa cosa nella stessa sequenza: se cambiassero ordine,
 passare dall'una all'altra costringerebbe a ricercare ogni volta la riga che si
 stava guardando.
+
+
+## D34 — L'email non è un canale che si aggiunge: c'è
+
+**2026-08-15 · accettata** — sostituisce la scelta di D-nessuna, presa e
+corretta nel giro di un giorno.
+
+L'email dell'account è una **riga fissa** nell'elenco dei canali: nessun
+pulsante se non «Prova». Non ha una riga in `canali_notifica`, non si sospende
+e non si elimina.
+
+**Perché.** È l'unico recapito che il sistema sa di avere per certo — è quello
+con cui l'utente accede. Renderla un canale come gli altri significava
+permettere di cancellare il proprio unico recapito e restare senza notifiche
+senza accorgersene. Gli altri canali sono aggiunte a questo, non alternative, e
+l'interfaccia deve dirlo mettendola in cima e non lasciandola togliere.
+
+**Come si realizza.** Un terzo valore di `modo()`, `DA_ACCOUNT`, accanto a
+`modulo` e `dispositivo`. Il registro sa distinguerli (`impliciti()`,
+`aggiungibili()`), il controller costruisce le loro righe al volo e il
+dispatcher li aggiunge sempre in coda ai canali salvati. La prova passa da una
+rotta per tipo, `POST /profilo/canali/tipo/{tipo}/prova`, perché non c'è un id
+da indirizzare.
+
+**Cosa resta della sovrapposizione con `via_email`.** Il promemoria con «manda
+anche una email» spedisce un messaggio più ricco e specifico; quando è partito,
+il dispatcher salta il canale email per quel giro. Due interruttori sulla stessa
+cosa sarebbero stati un errore; un interruttore e un default sempre acceso no.

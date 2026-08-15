@@ -19,11 +19,16 @@ return [
     |
     | L'ordine è quello in cui i tipi compaiono nella scelta.
     |
-    | L'email compare due volte nel sistema e non è una svista: qui è una
-    | scelta permanente del destinatario, mentre `promemoria.via_email` è una
-    | scelta di chi imposta il singolo promemoria. Perché nessuno riceva due
-    | messaggi per lo stesso avviso, quando un promemoria ha già mandato la
-    | sua email il dispatcher esclude questo canale per quel giro.
+    | L'email è nell'elenco ma non è un canale che si aggiunge: dichiara
+    | `modo() === DA_ACCOUNT`, quindi c'è sempre, non ha una riga in
+    | `canali_notifica` e non si può spegnere. È il recapito su cui il sistema
+    | sa di poter trovare l'utente — quello con cui accede — e tutti gli altri
+    | canali sono aggiunte a quello, non alternative.
+    |
+    | Resta la sovrapposizione con `promemoria.via_email`, che è la scelta di
+    | chi imposta il singolo promemoria e manda un'email più ricca: quando
+    | quella è già partita, il dispatcher salta il canale per quel giro,
+    | altrimenti sarebbero due messaggi per lo stesso avviso.
     |
     */
 

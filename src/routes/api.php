@@ -56,6 +56,10 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
     Route::put('profilo/canali/{canale}', [CanaliNotificaController::class, 'update']);
     Route::delete('profilo/canali/{canale}', [CanaliNotificaController::class, 'destroy']);
     Route::post('profilo/canali/{canale}/prova', [CanaliNotificaController::class, 'prova']);
+    // I canali sempre presenti — l'email — non hanno un id da indirizzare: si
+    // provano per tipo. Nessuna ambiguità con la rotta qui sopra, che ha un
+    // segmento in meno.
+    Route::post('profilo/canali/tipo/{tipo}/prova', [CanaliNotificaController::class, 'provaTipo']);
 
     // La campanella. Fuori dai moduli di proposito: i promemoria nascono dalla
     // pianificazione, ma una notifica già recapitata deve restare leggibile

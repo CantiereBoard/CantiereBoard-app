@@ -13,6 +13,18 @@ use Throwable;
 /**
  * Notifiche per posta elettronica, all'indirizzo dell'account.
  *
+ * ## Perché è sempre acceso e non si tocca
+ *
+ * Non si aggiunge, non si sospende, non si elimina: è l'unica riga fissa
+ * dell'elenco dei canali. La ragione è che l'email dell'account è l'unico
+ * recapito che il sistema sa di avere per certo — è quello con cui si entra —
+ * e un promemoria che non arriva da nessuna parte è un promemoria inutile.
+ * Tutti gli altri canali sono aggiunte a questo, non alternative.
+ *
+ * Ne segue che **non ha una riga in `canali_notifica`**: non ci sarebbe niente
+ * da scriverci, e una riga cancellabile contraddirebbe il fatto che non si può
+ * spegnere. L'unica azione possibile è la prova.
+ *
  * ## Perché non si può scegliere l'indirizzo
  *
  * L'email è quella con cui si accede, e questo è un requisito di sicurezza
@@ -53,6 +65,11 @@ class CanaleEmail extends CanaleBase
         return 'Email';
     }
 
+    public function modo(): string
+    {
+        return self::DA_ACCOUNT;
+    }
+
     public function presentazione(): string
     {
         return "Manda le notifiche all'indirizzo con cui accedi. Non è modificabile: "
@@ -71,9 +88,13 @@ class CanaleEmail extends CanaleBase
         return [];
     }
 
+    /**
+     * L'indirizzo lo passa chi mostra la riga, che è l'unico a sapere di quale
+     * utente si tratta: il canale non ha una configurazione da cui ricavarlo.
+     */
     public function descrizione(array $configurazione): string
     {
-        return "l'indirizzo del tuo account";
+        return $configurazione['indirizzo'] ?? "l'indirizzo del tuo account";
     }
 
     public function invia(array $configurazione, Messaggio $messaggio, User $destinatario): Esito

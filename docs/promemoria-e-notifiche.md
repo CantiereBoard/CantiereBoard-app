@@ -123,8 +123,14 @@ Un canale dichiara anche **come** si configura, con `modo()`:
 
 | Modo | Cosa mostra l'interfaccia | Chi lo usa |
 |---|---|---|
-| `modulo` | i campi di `campi()` | ntfy, Telegram — e l'email, che di campi non ne ha |
+| `modulo` | i campi di `campi()` | ntfy, Telegram |
 | `dispositivo` | un pulsante che chiede l'iscrizione al browser | le push |
+| `account` | una riga fissa con il solo pulsante di prova | l'email |
+
+Un canale `account` **non ha una riga in `canali_notifica`**: non c'è niente da
+configurare, e una riga cancellabile contraddirebbe il fatto che non si può
+spegnere. Le sue righe le costruisce al volo il controller, e il dispatcher lo
+aggiunge sempre in coda ai canali salvati.
 
 I default stanno in [`CanaleBase`](../src/app/Notifiche/Canali/CanaleBase.php),
 così aggiungere un metodo all'interfaccia non costringe a riscrivere lo stesso
@@ -250,6 +256,13 @@ in italiano e **mostrati all'utente**, perché dicono esattamente cosa fare.
 
 ### Email
 
+**C'è sempre e non si tocca**: è l'unica riga fissa dell'elenco: non si
+aggiunge, non si sospende, non si elimina, e l'unica azione possibile è la
+prova. L'email dell'account è il solo recapito che il sistema sa di avere per
+certo — è quello con cui si entra — e un promemoria che non arriva da nessuna
+parte è un promemoria inutile. Tutti gli altri canali sono aggiunte a questo,
+non alternative.
+
 Manda le notifiche **all'indirizzo con cui si accede**, e quell'indirizzo non è
 modificabile. Non è una semplificazione ma un requisito: un campo libero
 permetterebbe di dirottare le notifiche di un cantiere verso un indirizzo che
@@ -257,10 +270,12 @@ nessuno ha mai verificato — basterebbe un minuto davanti alla sessione aperta 
 un collega. Chi le vuole altrove inoltra dal proprio programma di posta, che è
 il posto giusto per farlo.
 
-Ne segue che il canale **non ha campi da configurare**: si aggiunge e basta. Da
-lì la regola generale, che non parla di email ma vale per chiunque le somigli:
-un canale che non dichiara campi **può esistere una volta sola**, perché due
-sarebbero indistinguibili e manderebbero due copie dello stesso messaggio.
+Per qualche giorno l'email è stata un canale come gli altri, da aggiungere.
+Era sbagliato per due motivi: si poteva eliminare il proprio unico recapito
+certo, e la stessa cosa esisteva in due forme — una riga da aggiungere e una
+spunta sul promemoria — senza che nessuna delle due fosse *quella giusta*. La
+migrazione `2026_08_15_000001` cancella le righe salvate nel frattempo, che
+altrimenti farebbero arrivare tutto in doppia copia.
 
 #### Il doppione con `via_email`
 

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import CanaleNotificaForm from '../components/CanaleNotificaForm.vue';
@@ -9,8 +9,7 @@ import { disdici } from '../lib/push';
 const auth = useAuthStore();
 
 const tipi = ref([]);        // gli schemi dei canali disponibili
-const canali = ref([]);      // quelli configurati dall'utente
-const caricato = ref(false);
+const canali = ref([]);      // l'email sempre presente, più quelli aggiunti
 
 // Cosa si sta compilando: { tipo, canale } — canale null se è nuovo.
 const inModifica = ref(null);
@@ -23,7 +22,6 @@ async function carica() {
     const { data } = await api.get('/profilo/canali');
     tipi.value = data.tipi;
     canali.value = data.canali;
-    caricato.value = true;
 }
 onMounted(carica);
 
@@ -48,12 +46,17 @@ function salvato(canale) {
 }
 
 async function prova(canale) {
-    provando.value = canale.id;
+    provando.value = chiaveDi(canale);
     avviso.value = null;
 
     try {
-        const { data } = await api.post(`/profilo/canali/${canale.id}/prova`);
-        aggiorna(data.canale);
+        // I canali sempre presenti non hanno un id: si provano per tipo.
+        const { data } = canale.implicito
+            ? await api.post(`/profilo/canali/tipo/${canale.tipo}/prova`)
+            : await api.post(`/profilo/canali/${canale.id}/prova`);
+
+        if (data.canale) aggiorna(data.canale);
+
         avviso.value = { testo: data.messaggio, tipo: 'ok' };
     } catch (e) {
         // Il server spiega *perché* non ha funzionato — "chat non trovata",
@@ -82,6 +85,14 @@ async function elimina(canale) {
     avviso.value = { testo: 'Canale eliminato.', tipo: 'ok' };
 }
 
+/** Chiave stabile per una riga: i canali sempre presenti non hanno un id. */
+function chiaveDi(canale) {
+    return canale.implicito ? `tipo:${canale.tipo}` : canale.id;
+}
+
+/** I tipi che si possono aggiungere: quelli sempre presenti ci sono già. */
+const tipiAggiungibili = computed(() => tipi.value.filter((t) => t.modo !== 'account'));
+
 function aggiorna(canale, aggiungiSeManca = false) {
     const i = canali.value.findIndex((c) => c.id === canale.id);
 
@@ -107,40 +118,53 @@ function quando(iso) {
             <h2 style="margin-top:0;">Canali di notifica</h2>
             <p class="muted" style="margin-top:0;">
                 Ogni promemoria che ricevi nell'applicazione viene rilanciato su tutti i
-                canali attivi qui sotto. Puoi tenerne più di uno acceso insieme — per
-                esempio ntfy sul telefono e Telegram sul computer — oppure sospenderne uno
-                senza perderne la configurazione.
+                canali attivi qui sotto. L'<strong>email</strong> c'è sempre e va
+                all'indirizzo con cui accedi: è il recapito su cui il sistema sa di
+                poterti trovare. Gli altri si aggiungono a quello — puoi tenerne più
+                d'uno acceso insieme, per esempio ntfy sul telefono e Telegram sul
+                computer, o sospenderne uno senza perderne la configurazione.
             </p>
 
-            <p v-if="caricato && !canali.length" class="muted vuoto">
-                Nessun canale configurato: le notifiche restano nella campanella e, se
-                scelto sul singolo promemoria, nella posta.
-            </p>
-
-            <ul v-else class="elenco-canali">
-                <li v-for="canale in canali" :key="canale.id" :class="{ sospeso: !canale.attivo }">
+            <ul class="elenco-canali">
+                <li v-for="canale in canali" :key="chiaveDi(canale)" :class="{ sospeso: !canale.attivo }">
                     <div class="riga">
                         <div class="chi">
                             <span class="badge badge-grigio">{{ canale.nome_tipo }}</span>
                             <strong>{{ canale.descrizione }}</strong>
-                            <span v-if="!canale.attivo" class="badge badge-arancione">Sospeso</span>
+                            <span v-if="canale.implicito" class="badge badge-verde">Sempre attivo</span>
+                            <span v-else-if="!canale.attivo" class="badge badge-arancione">Sospeso</span>
                         </div>
 
                         <div class="azioni">
-                            <button class="btn btn-light btn-sm" :disabled="provando === canale.id" @click="prova(canale)">
-                                {{ provando === canale.id ? 'Invio…' : 'Prova' }}
+                            <button class="btn btn-light btn-sm" :disabled="provando === chiaveDi(canale)"
+                                    @click="prova(canale)">
+                                {{ provando === chiaveDi(canale) ? 'Invio…' : 'Prova' }}
                             </button>
-                            <button class="btn btn-light btn-sm" @click="modifica(canale)">Modifica</button>
-                            <button class="btn btn-light btn-sm" @click="commuta(canale)">
-                                {{ canale.attivo ? 'Sospendi' : 'Riattiva' }}
-                            </button>
-                            <button class="btn btn-danger btn-sm" @click="elimina(canale)">Elimina</button>
+
+                            <!-- Un canale sempre presente non si modifica, non
+                                 si sospende e non si elimina: l'unica cosa che
+                                 si può fare è provarlo. -->
+                            <template v-if="!canale.implicito">
+                                <button class="btn btn-light btn-sm" @click="modifica(canale)">Modifica</button>
+                                <button class="btn btn-light btn-sm" @click="commuta(canale)">
+                                    {{ canale.attivo ? 'Sospendi' : 'Riattiva' }}
+                                </button>
+                                <button class="btn btn-danger btn-sm" @click="elimina(canale)">Elimina</button>
+                            </template>
                         </div>
                     </div>
 
                     <small class="muted stato">
-                        <template v-if="canale.provato_il">Ultima prova riuscita il {{ quando(canale.provato_il) }}.</template>
-                        <template v-else>Mai provato: manda una notifica di prova per sapere se funziona davvero.</template>
+                        <template v-if="canale.implicito">
+                            Va all'indirizzo con cui accedi e non si spegne: è il recapito su
+                            cui il sistema sa di poterti trovare.
+                        </template>
+                        <template v-else-if="canale.provato_il">
+                            Ultima prova riuscita il {{ quando(canale.provato_il) }}.
+                        </template>
+                        <template v-else>
+                            Mai provato: manda una notifica di prova per sapere se funziona davvero.
+                        </template>
                     </small>
                 </li>
             </ul>
@@ -158,7 +182,7 @@ function quando(iso) {
                 <div v-if="scegliTipo" class="scelta-tipo">
                     <p class="muted" style="margin-top:0;">Che canale vuoi aggiungere?</p>
                     <div class="tipi">
-                        <button v-for="tipo in tipi" :key="tipo.chiave" class="btn btn-light" @click="nuovo(tipo)">
+                        <button v-for="tipo in tipiAggiungibili" :key="tipo.chiave" class="btn btn-light" @click="nuovo(tipo)">
                             {{ tipo.nome }}
                         </button>
                         <button class="btn btn-light" @click="scegliTipo = false">Annulla</button>

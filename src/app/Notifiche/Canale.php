@@ -40,10 +40,24 @@ interface Canale
      */
     public const DA_DISPOSITIVO = 'dispositivo';
 
+    /**
+     * Non si configura affatto: **c'è sempre**, e il suo indirizzo è l'account.
+     *
+     * L'email è così. Non si aggiunge, non si sospende e non si elimina: è la
+     * casella con cui si accede, e recapitare lì è il minimo che il sistema
+     * possa garantire. Un canale del genere non ha una riga in
+     * `canali_notifica` — non ci sarebbe niente da scriverci — e l'unica cosa
+     * che si può fare è provarlo.
+     */
+    public const DA_ACCOUNT = 'account';
+
     /** Identificatore stabile: finisce nel database, non cambiarlo mai. */
     public function chiave(): string;
 
-    /** `DA_MODULO` oppure `DA_DISPOSITIVO`: decide che interfaccia disegnare. */
+    /**
+     * `DA_MODULO`, `DA_DISPOSITIVO` o `DA_ACCOUNT`: decide che interfaccia
+     * disegnare e se il canale abbia una riga nel database.
+     */
     public function modo(): string;
 
     /**

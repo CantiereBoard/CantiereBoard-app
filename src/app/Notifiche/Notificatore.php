@@ -45,8 +45,13 @@ class Notificatore
     {
         $riusciti = 0;
 
+        // `whereNotIn` anche sugli impliciti: se in passato qualcuno ha salvato
+        // una riga di quel tipo, il ciclo qui sotto e quello degli impliciti
+        // manderebbero lo stesso messaggio due volte.
+        $daSaltare = array_merge($tipiEsclusi, array_keys($this->registro->impliciti()));
+
         $canali = $utente->canaliNotifica()->attivi()
-            ->when($tipiEsclusi !== [], fn ($q) => $q->whereNotIn('tipo', $tipiEsclusi))
+            ->whereNotIn('tipo', $daSaltare)
             ->get();
 
         foreach ($canali as $canale) {
@@ -59,7 +64,35 @@ class Notificatore
             }
         }
 
+        // I canali sempre presenti non hanno una riga da leggere: ci sono e
+        // basta. L'email è l'unico recapito che il sistema sa di avere per
+        // certo, ed è il motivo per cui questo ciclo non guarda nessuna
+        // preferenza — solo l'esclusione di chi ha già ricevuto per quella via.
+        foreach ($this->registro->impliciti() as $chiave => $canale) {
+            if (in_array($chiave, $tipiEsclusi, true)) {
+                continue;
+            }
+
+            if ($canale->invia([], $messaggio, $utente)->riuscito) {
+                $riusciti++;
+            }
+        }
+
         return $riusciti;
+    }
+
+    /**
+     * Prova di un canale sempre presente, che non ha una riga da passare.
+     */
+    public function inviaSuTipo(string $tipo, User $utente, Messaggio $messaggio): Esito
+    {
+        $canale = $this->registro->per($tipo);
+
+        if ($canale === null) {
+            return Esito::errore("Il canale di tipo '{$tipo}' non esiste.");
+        }
+
+        return $canale->invia([], $messaggio, $utente);
     }
 
     public function inviaSu(CanaleNotifica $canale, Messaggio $messaggio): Esito

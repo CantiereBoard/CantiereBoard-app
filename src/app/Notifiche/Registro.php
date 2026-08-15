@@ -40,6 +40,31 @@ class Registro
         return $chiave === null ? null : ($this->tutti()[$chiave] ?? null);
     }
 
+    /**
+     * I canali che ci sono sempre e non si configurano: oggi l'email.
+     *
+     * Non hanno una riga in `canali_notifica` — non ci sarebbe niente da
+     * scriverci — quindi vanno aggiunti a mano dove si elencano i canali di un
+     * utente e dove si spedisce.
+     *
+     * @return array<string, Canale>
+     */
+    public function impliciti(): array
+    {
+        return array_filter($this->tutti(), fn (Canale $c) => $c->modo() === Canale::DA_ACCOUNT);
+    }
+
+    /**
+     * Quelli che l'utente può aggiungere: tutti tranne gli impliciti, che
+     * ci sono già.
+     *
+     * @return array<int, string>
+     */
+    public function aggiungibili(): array
+    {
+        return array_values(array_diff($this->chiavi(), array_keys($this->impliciti())));
+    }
+
     /** @return array<int, string> */
     public function chiavi(): array
     {

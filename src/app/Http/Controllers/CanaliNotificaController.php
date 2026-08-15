@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\CanaleNotifica;
+use App\Models\User;
+use App\Notifiche\Canale;
 use App\Notifiche\Messaggio;
 use App\Notifiche\Notificatore;
 use App\Notifiche\Registro;
@@ -43,35 +45,68 @@ class CanaliNotificaController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        $utente = $request->user();
+
+        $salvati = $utente->canaliNotifica()
+            ->orderBy('id')
+            ->get()
+            ->map(fn (CanaleNotifica $c) => $this->mostra($c))
+            ->all();
+
         return response()->json([
             'tipi' => $this->registro->schema(),
-            'canali' => $request->user()->canaliNotifica()
-                ->orderBy('id')
-                ->get()
-                ->map(fn (CanaleNotifica $c) => $this->mostra($c))
-                ->all(),
+            // Prima i canali che ci sono sempre, poi quelli aggiunti: l'email
+            // è il recapito garantito, e leggerla in cima dice che le altre
+            // righe sono aggiunte a quella, non alternative.
+            'canali' => array_merge($this->impliciti($utente), $salvati),
         ]);
+    }
+
+    /**
+     * Le righe dei canali sempre presenti, costruite al volo.
+     *
+     * Non stanno in `canali_notifica` perché non c'è niente da configurare:
+     * non si aggiungono, non si sospendono, non si eliminano. L'interfaccia
+     * le riconosce da `implicito` e mostra il solo pulsante di prova.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function impliciti(User $utente): array
+    {
+        $righe = [];
+
+        foreach ($this->registro->impliciti() as $chiave => $canale) {
+            $righe[] = [
+                'id' => null,
+                'tipo' => $chiave,
+                'nome_tipo' => $canale->nome(),
+                'etichetta' => null,
+                // L'indirizzo lo sa solo chi conosce l'utente: il canale, che
+                // non ha configurazione, non potrebbe ricavarlo da sé.
+                'descrizione' => $canale->descrizione(['indirizzo' => $utente->email]),
+                'attivo' => true,
+                'implicito' => true,
+                'provato_il' => null,
+                'configurazione' => [],
+                'segreti' => [],
+            ];
+        }
+
+        return $righe;
     }
 
     public function store(Request $request): JsonResponse
     {
         $dati = $request->validate([
-            'tipo' => ['required', 'string', Rule::in($this->registro->chiavi())],
+            // Solo i tipi che si aggiungono: quelli sempre presenti ci sono
+            // già, e una seconda riga manderebbe tutto in doppia copia.
+            'tipo' => ['required', 'string', Rule::in($this->registro->aggiungibili())],
             'etichetta' => ['nullable', 'string', 'max:80'],
             'attivo' => ['boolean'],
             'configurazione' => ['present', 'array'],
         ]);
 
         $canale = $this->registro->per($dati['tipo']);
-
-        // Un canale che non ha niente da configurare — l'email, che va sempre
-        // all'indirizzo dell'account — non ha nemmeno un modo di distinguersi
-        // da un altro uguale: due sarebbero due copie dello stesso messaggio.
-        if ($canale->campi() === [] && $request->user()->canaliNotifica()->where('tipo', $dati['tipo'])->exists()) {
-            throw ValidationException::withMessages([
-                'tipo' => ["Hai già un canale {$canale->nome()}: non ha niente da configurare, quindi un secondo manderebbe solo messaggi doppi."],
-            ]);
-        }
 
         $creato = $request->user()->canaliNotifica()->create([
             'tipo' => $dati['tipo'],
@@ -149,11 +184,7 @@ class CanaliNotificaController extends Controller
         // destinatario, che serve ai canali indirizzati all'utente.
         $canale->setRelation('user', $request->user());
 
-        $esito = $this->notificatore->inviaSu($canale, new Messaggio(
-            titolo: config('app.name').' — prova',
-            testo: "Se leggi questo messaggio il canale funziona.\nRiceverai qui i promemoria delle lavorazioni.",
-            link: rtrim((string) config('app.url'), '/') ?: null,
-        ));
+        $esito = $this->notificatore->inviaSu($canale, $this->messaggioDiProva());
 
         if ($esito->riuscito) {
             $canale->provato_il = now();
@@ -167,6 +198,34 @@ class CanaliNotificaController extends Controller
                 : 'Invio non riuscito. '.$esito->errore,
             'canale' => $this->mostra($canale),
         ], $esito->riuscito ? 200 : 422);
+    }
+
+    /**
+     * Prova di un canale sempre presente, che non ha una riga da indirizzare.
+     */
+    public function provaTipo(Request $request, string $tipo): JsonResponse
+    {
+        $canale = $this->registro->per($tipo);
+
+        abort_if($canale === null || $canale->modo() !== Canale::DA_ACCOUNT, 404);
+
+        $esito = $this->notificatore->inviaSuTipo($tipo, $request->user(), $this->messaggioDiProva());
+
+        return response()->json([
+            'riuscito' => $esito->riuscito,
+            'messaggio' => $esito->riuscito
+                ? 'Notifica di prova inviata: controlla la tua casella.'
+                : 'Invio non riuscito. '.$esito->errore,
+        ], $esito->riuscito ? 200 : 422);
+    }
+
+    private function messaggioDiProva(): Messaggio
+    {
+        return new Messaggio(
+            titolo: config('app.name').' — prova',
+            testo: "Se leggi questo messaggio il canale funziona.\nRiceverai qui i promemoria delle lavorazioni.",
+            link: rtrim((string) config('app.url'), '/') ?: null,
+        );
     }
 
     /**
@@ -213,6 +272,7 @@ class CanaliNotificaController extends Controller
             'etichetta' => $canale->etichetta,
             'descrizione' => $canale->descrizione(),
             'attivo' => $canale->attivo,
+            'implicito' => false,
             'provato_il' => $canale->provato_il?->toIso8601String(),
             'configurazione' => $configurazione,
             // chiave => true se un segreto è già salvato. Il valore non esce mai.
