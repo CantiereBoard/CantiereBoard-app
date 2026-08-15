@@ -171,6 +171,41 @@ const possibiliPadri = computed(() => props.altre.filter(
  */
 const possibiliDipendenze = computed(() => props.altre.filter((l) => l.id !== props.lavorazione?.id));
 
+/**
+ * Le dipendenze si aggiungono da una tendina e si tolgono una per una.
+ *
+ * Prima era un `<select multiple>`: per **togliere** una dipendenza bisognava
+ * sapere che si fa con Ctrl+clic, e su un telefono non si faceva affatto. Un
+ * campo da cui non si può tornare indietro è un campo rotto, anche quando
+ * scrivere il valore giusto funziona.
+ */
+const daAggiungere = ref('');
+
+const dipendenzeScelte = computed(() => (
+    dipendeDa.value
+        .map((id) => possibiliDipendenze.value.find((l) => l.id === id))
+        .filter(Boolean)
+));
+
+/** Nella tendina restano solo quelle non ancora scelte. */
+const dipendenzeAggiungibili = computed(() => (
+    possibiliDipendenze.value.filter((l) => !dipendeDa.value.includes(l.id))
+));
+
+function aggiungiDipendenza(evento) {
+    const id = Number(evento.target.value);
+
+    if (id) dipendeDa.value = [...dipendeDa.value, id];
+
+    // La tendina torna sull'invito: è un pulsante che aggiunge, non un campo
+    // che conserva l'ultima scelta.
+    daAggiungere.value = '';
+}
+
+function togliDipendenza(id) {
+    dipendeDa.value = dipendeDa.value.filter((d) => d !== id);
+}
+
 /** Le sotto-lavorazioni non possono averne altre: niente scelta del padre. */
 const puoAvereFiglie = computed(() => props.lavorazione === null || !props.lavorazione.parent_id
     || possibiliPadri.value.length > 0);
@@ -484,9 +519,38 @@ async function elimina() {
 
             <div class="form-field">
                 <label>Dipende da <span class="muted">(inizia dopo che queste sono finite)</span></label>
-                <select v-model="dipendeDa" multiple size="4">
-                    <option v-for="d in possibiliDipendenze" :key="d.id" :value="d.id">{{ d.nome }}</option>
+
+                <ul v-if="dipendenzeScelte.length" class="dipendenze">
+                    <li v-for="d in dipendenzeScelte" :key="d.id">
+                        <span class="nome">{{ d.nome }}</span>
+                        <button type="button" class="togli" :aria-label="`Togli ${d.nome}`"
+                                @click="togliDipendenza(d.id)">×</button>
+                    </li>
+                </ul>
+                <p v-else class="muted senza-dipendenze">
+                    Nessuna dipendenza: comincia quando vuoi tu.
+                </p>
+
+                <select
+                    v-if="dipendenzeAggiungibili.length"
+                    :value="daAggiungere"
+                    @change="aggiungiDipendenza"
+                >
+                    <option value="">
+                        {{ dipendenzeScelte.length ? '+ aggiungi un\'altra dipendenza…' : '+ aggiungi una dipendenza…' }}
+                    </option>
+                    <option v-for="d in dipendenzeAggiungibili" :key="d.id" :value="d.id">{{ d.nome }}</option>
                 </select>
+
+                <button
+                    v-if="dipendenzeScelte.length"
+                    type="button"
+                    class="btn btn-light btn-sm senza"
+                    @click="dipendeDa = []"
+                >
+                    Nessuna dipendenza
+                </button>
+
                 <small class="muted">
                     Spostando la fine di una di queste, questa lavorazione slitta della
                     stessa quantità.
@@ -575,6 +639,57 @@ async function elimina() {
 </template>
 
 <style scoped>
+/* --- Dipendenze --- */
+
+.dipendenze {
+    list-style: none;
+    margin: 0 0 8px;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.dipendenze li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 4px 6px 4px 10px;
+    background: #eef4fb;
+    border: 1px solid #d4e2f2;
+    border-radius: 999px;
+    font-size: 13px;
+}
+
+.dipendenze .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.togli {
+    flex: 0 0 auto;
+    /* Bersaglio comodo anche su un telefono, senza gonfiare la pastiglia. */
+    width: 22px;
+    height: 22px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: #5d6873;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.togli:hover { background: #d4e2f2; color: var(--rosso); }
+
+.senza-dipendenze { margin: 0 0 8px; font-size: 13px; }
+.senza { margin-top: 8px; }
+
+/* Su schermo tattile la × dev'essere un bersaglio, non una decorazione: la
+   pastiglia cresce quanto basta perché il dito la prenda al primo colpo. */
+@media (max-width: 640px) {
+    .dipendenze li { padding: 6px 8px 6px 12px; font-size: 14px; }
+    .togli { width: 28px; height: 28px; font-size: 18px; }
+}
+
 .pannello {
     position: fixed;
     top: 0;
