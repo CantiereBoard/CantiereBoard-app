@@ -7,6 +7,7 @@ use App\Http\Controllers\CanaliNotificaController;
 use App\Http\Controllers\CantiereController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\EsportazioneCantiereController;
 use App\Http\Controllers\DocumentTypeController;
 use App\Http\Controllers\GanttController;
 use App\Http\Controllers\ImpresaController;
@@ -146,6 +147,10 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
     // Quali moduli si usano su questo cantiere: scelta del proprietario, non
     // una concessione. Sta nella base perché riguarda tutti i moduli insieme.
     Route::put('cantieri/{cantiere}/moduli', [CantiereController::class, 'moduli']);
+
+    // Il cantiere intero in un archivio ZIP. È una GET perché non cambia
+    // niente: la scarica anche chi ha accesso in sola lettura.
+    Route::get('cantieri/{cantiere}/esporta', EsportazioneCantiereController::class);
 
     // Le note libere del cantiere. Fuori dai moduli come il resto della sua
     // scheda: chi vede il cantiere le legge, a prescindere da cosa ci fa sopra.

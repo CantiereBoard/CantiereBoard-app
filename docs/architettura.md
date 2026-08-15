@@ -83,7 +83,7 @@ in cui la separazione si vede: una sola pagina con una linguetta per livello.
 | 📝 **Note** | Il taccuino della commessa | sempre |
 | 🦺 **Sicurezza** | Checklist documentale, link pubblico, verbali | con il modulo `sicurezza` |
 | 📅 **Pianificazione** | Diagrammi, lista delle lavorazioni, calendario | con il modulo `gantt` |
-| ⚙️ **Impostazioni** | Moduli in uso, archiviazione, eliminazione | a proprietario e amministratori |
+| ⚙️ **Impostazioni** | Moduli in uso, esportazione ZIP, archiviazione, eliminazione | a proprietario e amministratori |
 
 Una linguetta per **cosa si sta facendo**, non per dove stanno i dati: chi apre
 un cantiere per aggiungere un'impresa non deve scorrere oltre le note, e chi
@@ -158,6 +158,42 @@ scrivere, non a ogni tasto.
 La ricerca globale (`GET /api/ricerca`) rispetta gli stessi confini di tutto il
 resto — scope sul tenant, `visibiliA` per la condivisione — e mostra le
 lavorazioni solo a chi ha il modulo pianificazione.
+
+### Portarsi via un cantiere
+
+`GET /api/cantieri/{cantiere}/esporta` restituisce un ZIP con dentro tutto:
+
+```
+<cantiere>/
+  cantiere.html            la scheda: dati, imprese, lavorazioni, note
+  documenti/…              i file caricati, nelle cartelle di chi li porta
+  verbali/…                un PDF per verbale
+  pianificazione/…         un CSV per diagramma, più l'.ics dove ha senso
+```
+
+Serve a due cose che chiedono la stessa cosa: **consegnare il fascicolo** a un
+committente, e **portarsi via i propri dati** senza dipendere da questo
+software. La seconda è la ragione per cui dentro non c'è un dump del database
+ma roba che si apre da sola — è anche ciò che rende credibile la promessa
+dell'open source, dove la porta d'uscita dev'essere vera.
+
+Scelte che val la pena ricordare:
+
+- **HTML e non PDF** per la scheda: si apre ovunque con un doppio clic, si
+  stampa in PDF quando serve, e fra dieci anni sarà ancora leggibile. Foglio di
+  stile dentro il file e nessuna immagine remota — un archivio che per mostrarsi
+  ha bisogno della rete non è un archivio.
+- **CSV per le lavorazioni**, con separatore `;` e BOM UTF-8: è quello che
+  Excel in italiano si aspetta, e serve a chi deve rifare i conti su importi e
+  durate.
+- Lo scarica **chiunque veda il cantiere**, non solo il proprietario: dentro c'è
+  quello che quella persona già legge, e negarlo non proteggerebbe niente —
+  basterebbe scaricare i documenti uno a uno. A cambiare con i permessi è il
+  **contenuto**: documenti e verbali solo con il modulo sicurezza, la
+  pianificazione solo con il gantt.
+- L'archivio si costruisce **su disco**, non in memoria: un cantiere con
+  qualche decina di documenti pesanti è proprio quello che si vuole archiviare,
+  e sarebbe quello che fa saltare il limite di memoria di PHP.
 
 ### La regola per decidere dove va una cosa nuova
 

@@ -1,0 +1,468 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Cantiere;
+use App\Models\Document;
+use App\Models\Gantt;
+use App\Models\Lavorazione;
+use App\Models\User;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\View;
+use Illuminate\Support\Str;
+use RuntimeException;
+use Throwable;
+use ZipArchive;
+
+/**
+ * Tutto un cantiere dentro un archivio ZIP.
+ *
+ * Serve a due cose diverse che chiedono la stessa cosa: consegnare il fascicolo
+ * al committente o al collega, e portarsi via i propri dati senza dipendere da
+ * questo software. La seconda è la ragione per cui l'archivio non contiene
+ * JSON o dump del database: dentro c'è **roba che si apre**.
+ *
+ * ```
+ * <cantiere>/
+ *   cantiere.html            la scheda: dati, imprese, lavorazioni, note
+ *   documenti/…              i file caricati, nelle cartelle di chi li porta
+ *   verbali/…                un PDF per verbale
+ *   pianificazione/…         un CSV per diagramma, più l'.ics dove ha senso
+ * ```
+ *
+ * ## Perché HTML e non PDF per la scheda
+ *
+ * Il PDF impagina bene e si legge male su un telefono; l'HTML si apre con un
+ * doppio clic su qualunque sistema, si stampa in PDF quando serve davvero, e
+ * fra dieci anni sarà ancora leggibile. Il foglio di stile è dentro il file e
+ * non ci sono immagini remote: un archivio che per mostrarsi ha bisogno della
+ * rete non è un archivio.
+ *
+ * ## Perché CSV per le lavorazioni
+ *
+ * Il diagramma è già nella scheda in forma di tabella. Il CSV serve a chi deve
+ * **rifarci i conti** — importi, durate, avanzamenti — e si apre in Excel, che
+ * è dove quei conti si fanno. Separatore `;` e BOM UTF-8 perché è quello che
+ * Excel in italiano si aspetta: senza, gli accenti diventano geroglifici e le
+ * colonne finiscono tutte nella prima.
+ */
+class EsportazioneCantiere
+{
+    /** @var array<string, string> percorso nello zip => descrizione, per l'indice */
+    private array $allegati = [];
+
+    /** @var array<string, int> quante volte un nome è già stato usato */
+    private array $nomiUsati = [];
+
+    /**
+     * Costruisce l'archivio e restituisce il percorso assoluto del file
+     * temporaneo. **Chi lo riceve deve cancellarlo** — il controller lo fa con
+     * `deleteFileAfterSend()`.
+     */
+    public function crea(Cantiere $cantiere, User $utente): string
+    {
+        $this->allegati = [];
+        $this->nomiUsati = [];
+
+        $cantiere->load([
+            'imprese' => fn ($q) => $q->orderBy('ragione_sociale'),
+            'artigiani' => fn ($q) => $q->orderBy('cognome'),
+            'note.autore',
+        ]);
+
+        // I moduli di **chi esporta**, non quelli accesi sul cantiere: un
+        // cantiere può avere la sicurezza spenta e i documenti già caricati, e
+        // in un archivio è giusto che ci siano. Quello che non deve succedere
+        // è che l'esportazione diventi la porta di servizio per leggere i dati
+        // di un modulo che l'utente non ha.
+        $moduli = $utente->moduliAttivi();
+
+        $percorso = $this->fileTemporaneo($cantiere);
+        $zip = new ZipArchive();
+
+        if ($zip->open($percorso, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+            throw new RuntimeException("Non riesco a creare l'archivio in {$percorso}.");
+        }
+
+        $radice = $this->nomeCartella($cantiere);
+
+        // I file per primi: la scheda ha bisogno di sapere cosa c'è dentro
+        // l'archivio per elencarlo, e lo sa solo dopo averli aggiunti.
+        if (in_array('sicurezza', $moduli, true)) {
+            $this->aggiungiDocumenti($zip, $radice, $cantiere);
+            $this->aggiungiVerbali($zip, $radice, $cantiere);
+        }
+
+        $diagrammi = in_array('gantt', $moduli, true)
+            ? $this->aggiungiPianificazione($zip, $radice, $cantiere)
+            : [];
+
+        $zip->addFromString("{$radice}/cantiere.html", View::make('esportazione.cantiere', [
+            'cantiere' => $cantiere,
+            'diagrammi' => $diagrammi,
+            'note' => $cantiere->note,
+            'allegati' => $this->allegati,
+            'generato' => now(),
+        ])->render());
+
+        $zip->close();
+
+        return $percorso;
+    }
+
+    /** Il nome con cui il browser salverà l'archivio. */
+    public function nomeFile(Cantiere $cantiere): string
+    {
+        return $this->nomeCartella($cantiere).'-'.now()->format('Y-m-d').'.zip';
+    }
+
+    // --- Documenti ---------------------------------------------------------
+
+    /**
+     * I file caricati, ordinati per chi li porta.
+     *
+     * Si parte da `tuttiIDocumenti()` — tutto ciò che ha `cantiere_id` — e si
+     * aggiungono i documenti di imprese e artigiani che quel campo non ce
+     * l'hanno: sono documenti dell'anagrafica (una visura, un DURC) che valgono
+     * su ogni cantiere, e in un fascicolo di cantiere ci vogliono.
+     */
+    private function aggiungiDocumenti(ZipArchive $zip, string $radice, Cantiere $cantiere): void
+    {
+        $documenti = $cantiere->tuttiIDocumenti()->with('documentable', 'documentType')->get();
+
+        foreach ($cantiere->imprese as $impresa) {
+            $documenti = $documenti->merge($impresa->documenti()->with('documentType')->get());
+        }
+
+        foreach ($cantiere->artigiani as $artigiano) {
+            $documenti = $documenti->merge($artigiano->documenti()->with('documentType')->get());
+        }
+
+        foreach ($documenti->unique('id') as $documento) {
+            $this->aggiungiFile(
+                $zip,
+                "{$radice}/documenti/".$this->cartellaDi($documento),
+                $documento->nome_file ?: 'documento',
+                $documento->file_path,
+                $documento->titolo ?: ($documento->documentType?->nome ?? 'documento'),
+            );
+        }
+    }
+
+    /** In che cartella va un documento: quella di chi lo porta. */
+    private function cartellaDi(Document $documento): string
+    {
+        $entita = $documento->documentable;
+
+        return match ($documento->documentable_type) {
+            'impresa' => 'imprese/'.$this->pulisci($entita?->ragione_sociale ?? 'impresa'),
+            'artigiano' => 'artigiani/'.$this->pulisci($entita?->nominativo ?? 'artigiano'),
+            default => 'cantiere',
+        };
+    }
+
+    // --- Verbali -----------------------------------------------------------
+
+    /**
+     * Un PDF per verbale, con lo stesso modello che finisce nelle email: chi
+     * riceve l'archivio e chi ha ricevuto la mail devono leggere la stessa
+     * cosa.
+     *
+     * Le bozze si esportano lo stesso ma dicono di esserlo nel nome: un verbale
+     * non inviato è un appunto, e in un fascicolo consegnato a terzi la
+     * differenza conta.
+     */
+    private function aggiungiVerbali(ZipArchive $zip, string $radice, Cantiere $cantiere): void
+    {
+        $verbali = $cantiere->verbali()
+            ->with(['impresePresenti', 'artigianiPresenti', 'creatore'])
+            ->orderBy('data_verbale')
+            ->get();
+
+        foreach ($verbali as $verbale) {
+            $nome = 'verbale-'.($verbale->data_verbale?->format('Y-m-d') ?? 'senza-data')
+                .($verbale->isInviato() ? '' : '-bozza').'.pdf';
+
+            try {
+                $pdf = Pdf::loadView('pdf.verbale', ['verbale' => $verbale])->output();
+            } catch (Throwable $e) {
+                // Un verbale che non si impagina non deve far fallire tutto
+                // l'archivio: se ne prende nota e si va avanti.
+                Log::warning("[esportazione] PDF del verbale {$verbale->id} non riuscito: {$e->getMessage()}");
+
+                continue;
+            }
+
+            $percorso = $this->percorsoLibero("{$radice}/verbali", $nome);
+            $zip->addFromString($percorso, $pdf);
+            $this->allegati[$percorso] = $verbale->titolo ?: 'verbale di sopralluogo';
+        }
+    }
+
+    // --- Pianificazione ----------------------------------------------------
+
+    /**
+     * Un CSV per diagramma, l'.ics dove ha senso, e i dati che servono alla
+     * scheda.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function aggiungiPianificazione(ZipArchive $zip, string $radice, Cantiere $cantiere): array
+    {
+        $diagrammi = [];
+
+        foreach ($cantiere->gantt()->orderBy('nome')->get() as $gantt) {
+            $lavorazioni = $gantt->lavorazioni()->with('assegnatario')->get();
+            $righe = $this->righeDi($gantt, $lavorazioni);
+
+            $base = $this->pulisci($gantt->nome);
+            $percorsoCsv = $this->percorsoLibero("{$radice}/pianificazione", "{$base}.csv");
+
+            $zip->addFromString($percorsoCsv, $this->csv($righe));
+            $this->allegati[$percorsoCsv] = "lavorazioni di «{$gantt->nome}», apribile in Excel";
+
+            // Un cronoprogramma a giorni relativi non ha date vere: le sue
+            // sono un'ancora convenzionale, e spedirle in un calendario
+            // significherebbe consegnare date inventate.
+            if ($gantt->scala === Gantt::SCALA_REALE) {
+                $datate = $lavorazioni->filter(fn (Lavorazione $l) => $l->haDate());
+
+                if ($datate->isNotEmpty()) {
+                    $percorsoIcs = $this->percorsoLibero("{$radice}/pianificazione", "{$base}.ics");
+                    $zip->addFromString($percorsoIcs, app(GeneratoreIcs::class)->perGantt($gantt, $datate));
+                    $this->allegati[$percorsoIcs] = "calendario di «{$gantt->nome}», da importare in Outlook o Google Calendar";
+                }
+            }
+
+            $diagrammi[] = [
+                'gantt' => $gantt,
+                'righe' => $righe,
+                'totale' => $this->euro($this->somma($righe, 'importo_valore')),
+                'maturato' => $this->euro($this->somma($righe, 'maturato_valore')),
+                'senza_importo' => count(array_filter($righe, fn ($r) => $r['importo_valore'] === null)),
+            ];
+        }
+
+        return $diagrammi;
+    }
+
+    /**
+     * Le lavorazioni appiattite nell'ordine del diagramma, già formattate.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function righeDi(Gantt $gantt, $lavorazioni): array
+    {
+        $perPadre = $lavorazioni->groupBy('parent_id');
+        $righe = [];
+
+        foreach ($lavorazioni->whereNull('parent_id') as $lavorazione) {
+            $righe[] = $this->riga($gantt, $lavorazione, 0);
+
+            foreach ($perPadre->get($lavorazione->id, collect()) as $figlia) {
+                $righe[] = $this->riga($gantt, $figlia, 1);
+            }
+        }
+
+        return $righe;
+    }
+
+    /** @return array<string, mixed> */
+    private function riga(Gantt $gantt, Lavorazione $l, int $livello): array
+    {
+        $importo = $l->importo === null ? null : (float) $l->importo;
+        $maturato = $importo === null ? null : $importo * $l->avanzamento / 100;
+        $assegnatario = $l->assegnatario;
+
+        return [
+            'nome' => $l->nome,
+            'livello' => $livello,
+            'tipo' => $l->isMilestone() ? 'milestone' : 'lavorazione',
+            'assegnatario' => $assegnatario?->ragione_sociale ?? $assegnatario?->nominativo,
+            'periodo' => $this->periodo($gantt, $l),
+            'inizio' => $l->data_inizio?->format('d/m/Y'),
+            'fine' => $l->isMilestone() ? null : $l->data_fine?->format('d/m/Y'),
+            'durata' => $l->isMilestone() || ! $l->haDate() ? null : (int) $l->durataGiorni() + 1,
+            'avanzamento' => $l->avanzamento,
+            'confermata' => $l->confermata ? 'sì' : 'da confermare',
+            'note' => $l->note,
+            'importo' => $this->euro($importo),
+            'maturato' => $this->euro($maturato),
+            // I valori grezzi restano accanto a quelli formattati: servono ai
+            // totali, e rifarli dalle stringhe sarebbe assurdo.
+            'importo_valore' => $importo,
+            'maturato_valore' => $maturato,
+        ];
+    }
+
+    /** Date vere oppure numeri di giorno, come nell'interfaccia. */
+    private function periodo(Gantt $gantt, Lavorazione $l): string
+    {
+        if (! $l->haDate()) {
+            return 'da collocare';
+        }
+
+        if ($gantt->scala === Gantt::SCALA_RELATIVA) {
+            if ($gantt->data_zero === null) {
+                return '—';
+            }
+
+            // Carbon 3 restituisce un float da `diffInDays`: senza il cast il
+            // giorno verrebbe scritto «Giorno 5.0».
+            $zero = $gantt->data_zero;
+            $dal = (int) $zero->diffInDays($l->data_inizio) + 1;
+
+            if ($l->isMilestone()) {
+                return "Giorno {$dal}";
+            }
+
+            $al = (int) $zero->diffInDays($l->data_fine) + 1;
+
+            return "Giorno {$dal} → {$al}";
+        }
+
+        return $l->isMilestone()
+            ? $l->data_inizio->format('d/m/Y')
+            : $l->data_inizio->format('d/m/Y').' → '.$l->data_fine->format('d/m/Y');
+    }
+
+    /**
+     * CSV per Excel italiano: separatore `;` e BOM UTF-8.
+     *
+     * Senza il BOM Excel legge il file come latin-1 e gli accenti diventano
+     * geroglifici; con la virgola come separatore mette tutto nella prima
+     * colonna, perché in italiano la virgola è il separatore decimale.
+     *
+     * @param  array<int, array<string, mixed>>  $righe
+     */
+    private function csv(array $righe): string
+    {
+        $intestazioni = [
+            'Lavorazione', 'Livello', 'Tipo', 'Assegnata a', 'Periodo', 'Inizio', 'Fine',
+            'Durata (giorni)', 'Avanzamento %', 'Stato', 'Importo', 'Maturato', 'Note',
+        ];
+
+        $flusso = fopen('php://temp', 'r+');
+        fputcsv($flusso, $intestazioni, ';');
+
+        foreach ($righe as $r) {
+            fputcsv($flusso, [
+                $r['nome'],
+                $r['livello'] > 0 ? 'sotto-lavorazione' : 'principale',
+                $r['tipo'],
+                $r['assegnatario'],
+                $r['periodo'],
+                $r['inizio'],
+                $r['fine'],
+                $r['durata'],
+                $r['avanzamento'],
+                $r['confermata'],
+                // Numero grezzo con la virgola decimale: così Excel lo somma
+                // invece di trattarlo come testo.
+                $r['importo_valore'] === null ? '' : number_format($r['importo_valore'], 2, ',', ''),
+                $r['maturato_valore'] === null ? '' : number_format($r['maturato_valore'], 2, ',', ''),
+                $r['note'],
+            ], ';');
+        }
+
+        rewind($flusso);
+        $contenuto = stream_get_contents($flusso);
+        fclose($flusso);
+
+        return "\u{FEFF}".$contenuto;
+    }
+
+    // --- Utilità -----------------------------------------------------------
+
+    private function aggiungiFile(ZipArchive $zip, string $cartella, string $nome, string $percorsoDisco, string $descrizione): void
+    {
+        $disco = Storage::disk('public');
+
+        if (! $disco->exists($percorsoDisco)) {
+            // Un file sparito dal disco non deve interrompere l'esportazione:
+            // resta scritto nell'indice che manca, che è più utile di un
+            // archivio che non si scarica.
+            $this->allegati["{$cartella}/{$nome}"] = "{$descrizione} — FILE MANCANTE SUL SERVER";
+
+            return;
+        }
+
+        $percorso = $this->percorsoLibero($cartella, $this->pulisci($nome, true));
+        $zip->addFile($disco->path($percorsoDisco), $percorso);
+        $this->allegati[$percorso] = $descrizione;
+    }
+
+    /**
+     * Due documenti possono chiamarsi entrambi "DURC.pdf": il secondo
+     * diventa "DURC (2).pdf" invece di sostituire il primo in silenzio.
+     */
+    private function percorsoLibero(string $cartella, string $nome): string
+    {
+        $chiave = mb_strtolower("{$cartella}/{$nome}");
+
+        if (! isset($this->nomiUsati[$chiave])) {
+            $this->nomiUsati[$chiave] = 1;
+
+            return "{$cartella}/{$nome}";
+        }
+
+        $progressivo = ++$this->nomiUsati[$chiave];
+        $estensione = pathinfo($nome, PATHINFO_EXTENSION);
+        $base = pathinfo($nome, PATHINFO_FILENAME);
+
+        return "{$cartella}/{$base} ({$progressivo})".($estensione ? ".{$estensione}" : '');
+    }
+
+    /**
+     * Nome utilizzabile come file o cartella su qualunque sistema.
+     *
+     * Windows rifiuta `\ / : * ? " < > |`, e uno slash dentro un nome creerebbe
+     * una cartella che nessuno ha chiesto — comprese quelle che risalgono con
+     * `..`, che in un archivio scompattato da terzi è una vecchia conoscenza.
+     */
+    private function pulisci(string $testo, bool $conEstensione = false): string
+    {
+        if ($conEstensione) {
+            $estensione = pathinfo($testo, PATHINFO_EXTENSION);
+            $base = $this->pulisci(pathinfo($testo, PATHINFO_FILENAME));
+
+            return $estensione ? "{$base}.".preg_replace('/[^A-Za-z0-9]/', '', $estensione) : $base;
+        }
+
+        $pulito = preg_replace('#[\\\\/:*?"<>|]+#', '-', $testo) ?? '';
+        $pulito = trim(preg_replace('/\s+/', ' ', $pulito) ?? '', ' .');
+
+        return mb_substr($pulito, 0, 80) ?: 'senza-nome';
+    }
+
+    private function nomeCartella(Cantiere $cantiere): string
+    {
+        return Str::slug($cantiere->nome) ?: "cantiere-{$cantiere->id}";
+    }
+
+    private function fileTemporaneo(Cantiere $cantiere): string
+    {
+        $cartella = storage_path('app/esportazioni');
+
+        if (! is_dir($cartella) && ! mkdir($cartella, 0775, true) && ! is_dir($cartella)) {
+            throw new RuntimeException("Non riesco a creare {$cartella}.");
+        }
+
+        return $cartella.'/'.$this->nomeCartella($cantiere).'-'.Str::random(8).'.zip';
+    }
+
+    private function euro(?float $valore): string
+    {
+        return $valore === null ? '—' : number_format($valore, 2, ',', '.').' €';
+    }
+
+    /** @param  array<int, array<string, mixed>>  $righe */
+    private function somma(array $righe, string $chiave): ?float
+    {
+        $valori = array_filter(array_column($righe, $chiave), fn ($v) => $v !== null);
+
+        return $valori === [] ? null : array_sum($valori);
+    }
+}

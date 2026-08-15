@@ -151,6 +151,11 @@ class CanaleWebPush extends CanaleBase
                     'endpoint' => $configurazione['endpoint'] ?? '',
                     'publicKey' => $configurazione['p256dh'] ?? '',
                     'authToken' => $configurazione['auth'] ?? '',
+                    // Esplicito e non lasciato al default: `aes128gcm` è la
+                    // cifratura di RFC 8291, quella che tutti i browser
+                    // attuali si aspettano. Il vecchio `aesgcm` sopravvive
+                    // nelle librerie per compatibilità e non serve più.
+                    'contentEncoding' => 'aes128gcm',
                 ]),
                 json_encode([
                     'titolo' => $messaggio->titolo,

@@ -345,6 +345,44 @@ async function eliminaNota(nota) {
     }
 }
 
+// --- Esportazione ------------------------------------------------------
+
+const esportando = ref(false);
+
+/**
+ * Scarica il cantiere intero come ZIP.
+ *
+ * Passa da axios e non da un semplice link perché la rotta è autenticata con
+ * un token in un'intestazione: un `<a href>` partirebbe senza, e si prenderebbe
+ * un 401. Il prezzo è che l'archivio si carica in memoria prima di finire su
+ * disco, ed è il motivo per cui il pulsante dice che ci può volere un momento.
+ */
+async function esportaCantiere() {
+    esportando.value = true;
+
+    try {
+        const risposta = await api.get(`/cantieri/${props.id}/esporta`, { responseType: 'blob' });
+
+        // Il nome del file lo decide il server: è lì che si sa cosa c'è dentro.
+        const intestazione = risposta.headers['content-disposition'] ?? '';
+        const trovato = /filename[^;=\n]*=(?:UTF-8'')?"?([^";\n]*)"?/i.exec(intestazione);
+        const nome = trovato ? decodeURIComponent(trovato[1]) : 'cantiere.zip';
+
+        const url = URL.createObjectURL(risposta.data);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = nome;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    } catch (e) {
+        alert(e.response?.data?.message || 'Esportazione non riuscita.');
+    } finally {
+        esportando.value = false;
+    }
+}
+
 function quandoNota(iso) {
     return iso ? new Date(iso).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : '';
 }
@@ -950,6 +988,29 @@ async function eliminaVerbale(v) {
                 </template>
             </div>
 
+            <!-- Prima di archiviare o eliminare: portarsi via tutto. -->
+            <div class="card">
+                <h3 style="margin-top:0;">Scarica tutto il cantiere</h3>
+                <p class="muted" style="margin-top:0;">
+                    Un archivio ZIP con dentro la scheda del cantiere, le imprese e gli
+                    artigiani, le note, i documenti caricati, i verbali in PDF e la
+                    pianificazione — le lavorazioni in un foglio di calcolo e il calendario
+                    in formato <code>.ics</code>.
+                </p>
+                <p class="muted">
+                    Serve per consegnare il fascicolo al committente e per avere i propri
+                    dati fuori da qui: dentro c'è roba che si apre, non un dump del
+                    database. Contiene quello che vedi tu: se non hai un modulo, la sua
+                    parte non c'è.
+                </p>
+                <button class="btn" :disabled="esportando" @click="esportaCantiere">
+                    {{ esportando ? 'Preparazione…' : '⬇ Scarica ZIP' }}
+                </button>
+                <small v-if="esportando" class="muted" style="display:block; margin-top:6px;">
+                    Con molti documenti può volerci qualche momento.
+                </small>
+            </div>
+
             <!-- Eliminazione: in fondo e visivamente separata, perché non è
                  un'azione da sfiorare per sbaglio mentre si fa altro. -->
             <div v-if="puoEliminare" class="card">
@@ -958,7 +1019,8 @@ async function eliminaVerbale(v) {
                     A lavori conclusi, toglie il cantiere dagli elenchi correnti senza
                     perdere niente: documenti, verbali e pianificazione restano al loro
                     posto e la scheda si può ancora aprire dall'Archivio. È quasi sempre
-                    quello che serve, invece di eliminare.
+                    quello che serve, invece di eliminare — e se il fascicolo va consegnato
+                    a qualcuno, scaricalo prima con il pulsante qui sopra.
                 </p>
                 <button class="btn" @click="archiviaCantiere">📦 Archivia</button>
             </div>

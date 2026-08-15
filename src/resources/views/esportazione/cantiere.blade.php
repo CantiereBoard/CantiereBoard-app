@@ -1,0 +1,204 @@
+{{--
+    La scheda del cantiere dentro l'archivio esportato.
+
+    HTML e non PDF: si apre con un doppio clic su qualunque sistema, senza
+    dipendere da un lettore, e resta leggibile anche fra dieci anni. Nessun
+    foglio di stile esterno né immagine remota — un archivio che per mostrarsi
+    ha bisogno della rete non è un archivio.
+--}}
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ $cantiere->nome }}</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 28px 20px;
+            background: #f5f6f7;
+            font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+            color: #1f2933;
+            line-height: 1.5;
+        }
+        main { max-width: 820px; margin: 0 auto; }
+        .scheda { background: #fff; border-radius: 10px; padding: 24px; margin-bottom: 18px; }
+        h1 { margin: 0 0 4px; font-size: 1.6rem; }
+        h2 { margin: 0 0 12px; font-size: 1.1rem; }
+        .muted { color: #6b7280; }
+        dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 24px; margin: 0; }
+        dt { font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; color: #6b7280; }
+        dd { margin: 2px 0 0; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th { text-align: left; font-size: .72rem; text-transform: uppercase; color: #6b7280; padding: 0 8px 6px; border-bottom: 1px solid #e3e8ee; }
+        td { padding: 7px 8px; border-bottom: 1px solid #f1f4f7; vertical-align: top; }
+        .numero { text-align: right; white-space: nowrap; }
+        .pallino { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+        .nota { border-top: 1px solid #f1f4f7; padding: 10px 0; }
+        .nota-testo { white-space: pre-line; }
+        .piede { font-size: .8rem; color: #9aa5b1; text-align: center; }
+        ul.file { list-style: none; padding: 0; margin: 0; }
+        ul.file li { padding: 4px 0; border-bottom: 1px solid #f1f4f7; }
+        @media (max-width: 640px) {
+            body { padding: 16px 12px; }
+            .scheda { padding: 18px 14px; }
+            table, thead, tbody, tr, td, th { display: block; width: 100%; }
+            thead { display: none; }
+            tr { border: 1px solid #e3e8ee; border-radius: 8px; margin-bottom: 10px; padding: 6px; }
+            td { border: 0; padding: 4px 6px; }
+            td[data-label]::before { content: attr(data-label); display: block; font-size: .68rem; text-transform: uppercase; color: #6b7785; }
+            .numero { text-align: left; }
+        }
+    </style>
+</head>
+<body>
+<main>
+
+    <div class="scheda">
+        <h1>{{ $cantiere->nome }}</h1>
+        <p class="muted" style="margin-top:0;">
+            Stato: {{ $cantiere->stato }}@if ($cantiere->codice) · Codice {{ $cantiere->codice }}@endif
+        </p>
+
+        <dl>
+            @if ($cantiere->indirizzo || $cantiere->comune)
+                <div>
+                    <dt>Indirizzo</dt>
+                    <dd>{{ trim(($cantiere->indirizzo ?? '').' '.($cantiere->comune ?? '')) }}</dd>
+                </div>
+            @endif
+            @if ($cantiere->committente)
+                <div>
+                    <dt>Committente</dt>
+                    <dd>{{ $cantiere->committente }} <span class="muted">{{ $cantiere->committente_email }}</span></dd>
+                </div>
+            @endif
+            @if ($cantiere->direttore_lavori_nome)
+                <div>
+                    <dt>Direttore lavori</dt>
+                    <dd>{{ $cantiere->direttore_lavori_nome }} <span class="muted">{{ $cantiere->direttore_lavori_email }}</span></dd>
+                </div>
+            @endif
+            @if ($cantiere->data_inizio || $cantiere->data_fine_presunta)
+                <div>
+                    <dt>Durata prevista</dt>
+                    <dd>
+                        {{ $cantiere->data_inizio?->format('d/m/Y') ?? '—' }}
+                        → {{ $cantiere->data_fine_presunta?->format('d/m/Y') ?? '—' }}
+                    </dd>
+                </div>
+            @endif
+        </dl>
+
+        @if ($cantiere->descrizione)
+            <p style="white-space:pre-line; margin-bottom:0;">{{ $cantiere->descrizione }}</p>
+        @endif
+    </div>
+
+    @if ($cantiere->imprese->isNotEmpty() || $cantiere->artigiani->isNotEmpty())
+        <div class="scheda">
+            <h2>Imprese e artigiani</h2>
+            <table>
+                <thead><tr><th>Nome</th><th>Ruolo</th><th>Note</th></tr></thead>
+                <tbody>
+                @foreach ($cantiere->imprese as $i)
+                    <tr>
+                        <td>
+                            <span class="pallino" style="background: {{ $i->pivot->colore ?? '#7a8794' }}"></span>
+                            {{ $i->ragione_sociale }}
+                        </td>
+                        <td data-label="Ruolo">{{ $i->pivot->ruolo ?? 'impresa' }}</td>
+                        <td data-label="Note">{{ $i->pivot->descrizione }}</td>
+                    </tr>
+                @endforeach
+                @foreach ($cantiere->artigiani as $a)
+                    <tr>
+                        <td>
+                            <span class="pallino" style="background: {{ $a->pivot->colore ?? '#7a8794' }}"></span>
+                            {{ $a->nominativo }}
+                        </td>
+                        <td data-label="Ruolo">artigiano</td>
+                        <td data-label="Note">{{ $a->pivot->descrizione }}</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
+    @foreach ($diagrammi as $piano)
+        <div class="scheda">
+            <h2>{{ $piano['gantt']->nome }}</h2>
+            <p class="muted" style="margin-top:0;">
+                @if ($piano['gantt']->scala === 'relativa')
+                    Giorni relativi: il Giorno 1 è l'apertura del cantiere.
+                @else
+                    Date di calendario.
+                @endif
+            </p>
+
+            <table>
+                <thead>
+                <tr>
+                    <th>Lavorazione</th><th>Assegnata a</th><th>Periodo</th>
+                    <th class="numero">Avanz.</th><th class="numero">Importo</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach ($piano['righe'] as $riga)
+                    <tr>
+                        <td>{!! $riga['livello'] > 0 ? '&nbsp;&nbsp;&nbsp;└─ ' : '' !!}{{ $riga['nome'] }}</td>
+                        <td data-label="Assegnata a">{{ $riga['assegnatario'] ?? '—' }}</td>
+                        <td data-label="Periodo">{{ $riga['periodo'] }}</td>
+                        <td class="numero" data-label="Avanzamento">{{ $riga['avanzamento'] }}%</td>
+                        <td class="numero" data-label="Importo">{{ $riga['importo'] }}</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+
+            <p style="margin-bottom:0;">
+                <strong>Valore complessivo: {{ $piano['totale'] }}</strong>
+                · maturato a oggi: {{ $piano['maturato'] }}
+                @if ($piano['senza_importo'])
+                    <span class="muted">
+                        ({{ $piano['senza_importo'] }} lavorazioni senza importo, non comprese)
+                    </span>
+                @endif
+            </p>
+        </div>
+    @endforeach
+
+    @if ($note->isNotEmpty())
+        <div class="scheda">
+            <h2>Note</h2>
+            @foreach ($note as $nota)
+                <div class="nota">
+                    <div class="nota-testo">{{ $nota->testo }}</div>
+                    <small class="muted">
+                        {{ $nota->autore?->name ?? 'utente eliminato' }}
+                        · {{ $nota->created_at?->format('d/m/Y H:i') }}
+                    </small>
+                </div>
+            @endforeach
+        </div>
+    @endif
+
+    @if (count($allegati))
+        <div class="scheda">
+            <h2>File inclusi nell'archivio</h2>
+            <ul class="file">
+                @foreach ($allegati as $percorso => $descrizione)
+                    <li><code>{{ $percorso }}</code> <span class="muted">— {{ $descrizione }}</span></li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
+    <p class="piede">
+        Esportato da {{ config('app.name') }} il {{ $generato->format('d/m/Y \a\l\l\e H:i') }}.
+    </p>
+
+</main>
+</body>
+</html>
