@@ -995,7 +995,11 @@ async function apriDalCalendario(evento) {
 }
 
 .gruppo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.zoom { display: flex; gap: 4px; }
+/* Le sei scale più i tre pulsanti di vista non stanno su una riga di
+   telefono: senza `wrap` la barra sfonderebbe la scheda e allargherebbe la
+   pagina, che è esattamente ciò che il diagramma evita con cura poche righe
+   più sotto. */
+.zoom { display: flex; gap: 4px; flex-wrap: wrap; }
 
 /* Larghezza del pannello (420px) più il suo respiro. */
 .con-pannello { padding-right: 440px; }
