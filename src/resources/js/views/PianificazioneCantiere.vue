@@ -5,6 +5,7 @@ import { useAuthStore } from '../stores/auth';
 import DiagrammaGantt from '../components/DiagrammaGantt.vue';
 import CalendarioLavorazioni from '../components/CalendarioLavorazioni.vue';
 import ListaLavorazioni from '../components/ListaLavorazioni.vue';
+import ImportaComputo from '../components/ImportaComputo.vue';
 import { formatEuro } from '../lib/format';
 import LavorazioneDialog from '../components/LavorazioneDialog.vue';
 import { costruisciSvg, costruisciSvgSpezzato, finestreTrimestrali, scaricaPng, scaricaSvg } from '../lib/ganttImmagine';
@@ -504,6 +505,40 @@ async function caricaCalendario() {
     }
 }
 
+// --- Computo metrico ---------------------------------------------------
+
+const importazione = ref(false);
+
+/**
+ * Scarica il computo del diagramma attivo.
+ *
+ * Passa da axios e non da un link perché la rotta è autenticata con un token
+ * in un'intestazione: un `<a href>` partirebbe senza e prenderebbe un 401.
+ */
+async function esportaComputo() {
+    try {
+        const risposta = await api.get(`/gantt/${attivoId.value}/computo`, { responseType: 'blob' });
+
+        const intestazione = risposta.headers['content-disposition'] ?? '';
+        const trovato = /filename[^;=\n]*=(?:UTF-8'')?"?([^";\n]*)"?/i.exec(intestazione);
+
+        const url = URL.createObjectURL(risposta.data);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = trovato ? decodeURIComponent(trovato[1]) : 'computo.csv';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    } catch (e) {
+        avviso.value = e.response?.data?.message || 'Esportazione non riuscita.';
+    }
+}
+
+async function computoImportato() {
+    await caricaLavorazioni();
+}
+
 function cambiaVista(nuova) {
     vista.value = nuova;
     if (nuova === 'calendario') caricaCalendario();
@@ -592,6 +627,12 @@ async function apriDalCalendario(evento) {
                     <button v-if="vista === 'diagramma'" class="btn btn-light btn-sm"
                             title="Esporta il diagramma come immagine"
                             @click="apriEsportazione">🖼 Esporta immagine</button>
+                    <button class="btn btn-light btn-sm"
+                            title="Scarica le lavorazioni come computo CSV"
+                            @click="esportaComputo">📄 Esporta computo</button>
+                    <button v-if="auth.canWrite" class="btn btn-light btn-sm"
+                            title="Aggiungi lavorazioni da un computo CSV"
+                            @click="importazione = true">📥 Importa computo</button>
                 </div>
 
                 <div class="gruppo" v-if="auth.canWrite">
@@ -677,6 +718,13 @@ async function apriDalCalendario(evento) {
                     calendario. Per escluderne uno, togli la spunta da <em>Rinomina</em>.
                 </p>
             </template>
+
+            <ImportaComputo
+                v-if="importazione"
+                :gantt-id="attivoId"
+                @chiudi="importazione = false"
+                @importato="computoImportato"
+            />
 
             <!-- Lavorazioni senza date: non stanno nel diagramma, ma esistono -->
             <div v-if="senzaDate.length" class="card" style="margin-top:16px;">

@@ -768,3 +768,50 @@ da indirizzare.
 anche una email» spedisce un messaggio più ricco e specifico; quando è partito,
 il dispatcher salta il canale email per quel giro. Due interruttori sulla stessa
 cosa sarebbero stati un errore; un interruttore e un default sempre acceso no.
+
+
+## D35 — Il computo esportato è il computo importabile
+
+**2026-08-15 · accettata**
+
+Un solo formato CSV nelle due direzioni, sei colonne: *Lavorazione,
+Descrizione, Inizio, Fine, Costo, Impresa o artigiano*.
+
+**Perché una sola forma.** «Che formato devo usare?» è la prima domanda di
+chiunque debba importare qualcosa, e l'unica risposta pratica è: esporta un
+computo qualsiasi, guarda le colonne, riempile. Una documentazione del formato
+si scrive una volta e invecchia; un file di esempio che il sistema genera da sé
+no.
+
+**Tollerante in lettura, rigido in scrittura.** Un computo arriva da Excel, da
+PriMus, dal foglio di un collega: intestazioni con dieci nomi diversi,
+separatore `;` o `,` o tabulazione, accenti in latin-1, importi con il simbolo
+dell'euro. Rifiutare per questo significa dire di no a chi il computo ce l'ha
+già pronto. In uscita invece si sceglie una forma sola — `;`, BOM UTF-8, date
+`gg/mm/aaaa` — quella che Excel in italiano apre senza fare domande.
+
+**Il caso che merita attenzione: `1.234`.** In un computo italiano vale
+milleduecentotrentaquattro, non uno e ventitré. La regola: se c'è un solo
+separatore e ha **tre** cifre dopo di sé è un separatore di migliaia — chi
+intende uno e mezzo scrive `1,5`, non `1,500`. Con entrambi i separatori vince
+il più a destra come decimale. Le regole sono state provate su venticinque
+casi presi da file veri prima di essere scritte.
+
+**L'abbinamento dei nomi lo decide una persona.** «Rossi srl» nel file e
+«Rossi S.r.l.» in anagrafica sono con ogni probabilità la stessa impresa, ma
+«probabilmente» non basta per legarci sopra cento lavorazioni: l'errore si
+scoprirebbe settimane dopo. Il sistema **propone** l'abbinamento più somigliante
+(sopra il 70%, altrimenti tace) e l'importazione non parte finché ogni nome non
+ha una risposta — anche «non assegnare a nessuno», ma esplicita.
+
+**Perché il file si manda due volte.** L'importazione ha due passi: prima si
+guarda, poi si scrive. Il file viaggia in entrambi. Costa una rilettura e compra
+che il server resti l'unico a interpretarlo: rimandare indietro le righe già
+lette e riprenderle per buone significherebbe accettare che qualcuno le cambi
+per strada.
+
+**Le anagrafiche create durante l'importazione** vengono associate al cantiere
+e intestate a chi importa, esattamente come quando si creano dal loro modulo:
+altrove l'applicazione rifiuta un assegnatario che non lavora al cantiere, e
+l'importazione non può essere l'eccezione che genera dati che il resto del
+sistema considera sbagliati.

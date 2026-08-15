@@ -158,6 +158,8 @@ Dal suo README, tutto ciò che il modulo deve saper fare a port completato:
   durata, disegnate come un rombo centrato sul giorno;
 - **importo** per lavorazione, con il valore complessivo del piano e quello
   maturato a oggi;
+- **computo metrico** in CSV, nelle due direzioni: si importa un computo
+  esistente e si esporta quello che nasce dalle lavorazioni dell'ERP;
 - tre viste dello stesso piano: **diagramma**, **lista** e **calendario**;
 - lavorazioni con date **facoltative** (senza date compaiono solo nell'elenco),
   avanzamento 0-100, note e dipendenze molti-a-molti;

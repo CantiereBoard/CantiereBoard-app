@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\CanaliNotificaController;
 use App\Http\Controllers\CantiereController;
+use App\Http\Controllers\ComputoController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\EsportazioneCantiereController;
@@ -225,6 +226,13 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
         // Pubblicazione: genera o revoca il token del feed .ics
         Route::post('gantt/{gantt}/pubblica', [GanttController::class, 'pubblica']);
         Route::delete('gantt/{gantt}/pubblica', [GanttController::class, 'revocaPubblicazione']);
+
+        // Computo metrico: lo stesso formato CSV nelle due direzioni.
+        // L'importazione è in due passi — prima si guarda, poi si scrive —
+        // perché in mezzo c'è da abbinare i nomi delle imprese all'anagrafica.
+        Route::get('gantt/{gantt}/computo', [ComputoController::class, 'esporta']);
+        Route::post('gantt/{gantt}/computo/anteprima', [ComputoController::class, 'anteprima']);
+        Route::post('gantt/{gantt}/computo', [ComputoController::class, 'importa']);
 
         // Lavorazioni
         Route::get('gantt/{gantt}/lavorazioni', [LavorazioneController::class, 'index']);
