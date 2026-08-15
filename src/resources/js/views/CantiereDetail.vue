@@ -1417,6 +1417,18 @@ async function eliminaVerbale(v) {
     resize: vertical;
 }
 
+/* Su telefono il pulsante accanto al campo lo strozzerebbe: va sotto, largo
+   quanto la scheda. */
+@media (max-width: 640px) {
+    .nuova-nota { flex-direction: column; align-items: stretch; }
+}
+
+/* Sei linguette su uno schermo stretto vanno a capo comunque: rimpicciolirle
+   evita che occupino tre righe prima ancora del contenuto. */
+@media (max-width: 640px) {
+    .linguetta { padding: 8px 10px; font-size: .85rem; }
+}
+
 .note {
     list-style: none;
     margin: 0;

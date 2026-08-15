@@ -127,7 +127,7 @@ const totali = computed(() => {
                         <span v-if="!l.confermata" class="pill">da confermare</span>
                     </td>
 
-                    <td>
+                    <td data-label="Assegnata a">
                         <template v-if="l.assegnatario">
                             <span class="pallino" :style="{ background: l.assegnatario.colore || '#7a8794' }"></span>
                             {{ l.assegnatario.nome }}
@@ -135,19 +135,19 @@ const totali = computed(() => {
                         <span v-else class="muted">—</span>
                     </td>
 
-                    <td>
+                    <td :data-label="relativa ? 'Giorni' : 'Periodo'">
                         <span v-if="periodo(l)">{{ periodo(l) }}</span>
                         <span v-else class="muted">da collocare</span>
                     </td>
 
-                    <td class="numero">
+                    <td class="numero" data-label="Durata">
                         <span v-if="durata(l)">{{ durata(l) }} g</span>
                         <span v-else class="muted">—</span>
                     </td>
 
-                    <td class="numero">{{ l.avanzamento ?? 0 }}%</td>
-                    <td class="numero">{{ formatEuro(l.importo) }}</td>
-                    <td class="numero">{{ formatEuro(maturato(l)) }}</td>
+                    <td class="numero" data-label="Avanzamento">{{ l.avanzamento ?? 0 }}%</td>
+                    <td class="numero" data-label="Importo">{{ formatEuro(l.importo) }}</td>
+                    <td class="numero" data-label="Maturato">{{ formatEuro(maturato(l)) }}</td>
                 </tr>
             </tbody>
 
@@ -161,8 +161,8 @@ const totali = computed(() => {
                             senza importo, quindi non {{ totali.senzaImporto === 1 ? 'compresa' : 'comprese' }}
                         </small>
                     </td>
-                    <td class="numero">{{ formatEuro(totali.importo) }}</td>
-                    <td class="numero">{{ formatEuro(totali.maturati) }}</td>
+                    <td class="numero" data-label="Totale importo">{{ formatEuro(totali.importo) }}</td>
+                    <td class="numero" data-label="Totale maturato">{{ formatEuro(totali.maturati) }}</td>
                 </tr>
             </tfoot>
         </table>
@@ -199,6 +199,12 @@ tbody tr.figlia .nome { padding-left: 26px; font-weight: 400; color: #48545f; }
 tbody tr.non-collocata .nome { color: #98a2ad; }
 tbody tr.provvisoria .nome .pill { background: #fcefd9; color: var(--arancione); }
 
+/* Su mobile la prima cella fa da titolo della scheda, come nelle altre
+   tabelle del progetto: niente etichetta sopra, ma un po' più di corpo. */
+@media (max-width: 768px) {
+    .nome { font-size: 15px; }
+}
+
 .ramo { color: #b6bfc8; font-size: 11px; margin-right: 4px; }
 .rombo { color: #4a5563; margin-right: 3px; }
 
@@ -219,4 +225,23 @@ tfoot td {
 }
 
 tfoot small { font-weight: 400; }
+
+/* Sotto i 768px il foglio di stile globale impila le tabelle in schede, una
+   riga per lavorazione, con l'intestazione di colonna presa da data-label. Qui
+   resta da rimediare a ciò che quella trasformazione non può sapere: i numeri
+   allineati a destra in una scheda vanno a sinistra come tutto il resto, e la
+   riga dei totali va distinta dalle altre, che ormai le somigliano. */
+@media (max-width: 768px) {
+    td.numero { text-align: left; }
+
+    tfoot td {
+        border-top: 0;
+        padding-top: 6px;
+    }
+
+    tfoot tr {
+        border-color: var(--primary-dark);
+        border-width: 2px;
+    }
+}
 </style>
