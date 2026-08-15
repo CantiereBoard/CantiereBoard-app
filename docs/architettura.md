@@ -71,6 +71,29 @@ con una relazione polimorfa sugli alias già registrati in
 [`AppServiceProvider`](../src/app/Providers/AppServiceProvider.php). Il modulo
 dipende dall'anagrafica, mai il contrario.
 
+### Il menu laterale
+
+Diviso per **quanto spesso si usa una cosa**, non per quale modulo la possiede:
+
+| Gruppo | Voci | Chi le vede |
+|---|---|---|
+| 🏗 **Lavoro** | Cantieri · Scadenze documenti · Archivio | le scadenze solo con il modulo `sicurezza` |
+| 📇 **Anagrafiche** | Imprese · Artigiani | tutti |
+| ⚙️ **Configurazione** | Tipi documento · Mansioni · Moduli · Utenti · Organizzazioni | permessi diversi voce per voce; il gruppo sparisce se resta vuoto |
+| 👤 **Account** | Impostazioni | tutti |
+
+Prima "Moduli" era la voce in cima — una pagina che si apre due volte l'anno —
+e "Cantieri", l'unica che si apre ogni giorno, stava sotto un'intestazione che
+diceva "Anagrafiche": parola che in cantiere non significa niente, e che
+comunque un cantiere non è.
+
+"Dashboard" si chiama **Scadenze documenti** perché con più moduli non direbbe
+di quale, ed è il riepilogo delle scadenze documentali del modulo sicurezza.
+
+La barra **scorre** (`overflow-y: auto`): con tutti i moduli attivi e i
+permessi di amministratore il menu supera l'altezza di un telefono, e senza
+quello il nome utente e il pulsante di uscita finirebbero sotto il bordo.
+
 ### La scheda del cantiere
 
 [`CantiereDetail.vue`](../src/resources/js/views/CantiereDetail.vue) è il punto

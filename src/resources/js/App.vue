@@ -13,11 +13,21 @@ const loggedIn = computed(() => auth.isAuthenticated);
 const showLayout = computed(() => loggedIn.value && !route.meta.public);
 const isAdmin = computed(() => auth.isAdmin);
 
-// Il menu mostra solo i moduli attivi. Con un modulo solo, la voce di raccordo
-// "Moduli" e le intestazioni di sezione sarebbero rumore: compaiono da due in su.
-// La base non conta, è sempre presente.
+// La voce di raccordo "Moduli" ha senso solo per chi ne ha più d'uno: con uno
+// solo direbbe una cosa che si sa già. La base non conta, è sempre presente.
 const moduliConPagina = computed(() => auth.moduliDettaglio.filter((m) => m.rotta && !m.core));
 const piuModuli = computed(() => moduliConPagina.value.length > 1);
+
+/**
+ * Il gruppo "Configurazione" compare solo se contiene qualcosa.
+ *
+ * Le sue voci hanno permessi diversi fra loro — i tipi documento li vede chi ha
+ * la sicurezza, le mansioni solo gli amministratori — e un'intestazione sopra
+ * il vuoto è peggio di nessuna intestazione.
+ */
+const mostraConfigurazione = computed(() => (
+    auth.hasModule('sicurezza') || isAdmin.value || auth.isSuperadmin || piuModuli.value
+));
 
 // Drawer del menu su mobile: chiuso di default, si chiude a ogni navigazione.
 const menuOpen = ref(false);
@@ -48,29 +58,49 @@ async function logout() {
             <!-- Sopra il menu: si cerca prima di sapere in che pagina andare. -->
             <RicercaGlobale />
 
-            <nav @click="menuOpen = false">
-                <router-link v-if="piuModuli" :to="{ name: 'moduli' }">Moduli</router-link>
+            <!--
+                Il menu è diviso per **quanto spesso si usa una cosa**, non per
+                quale modulo la possiede.
 
-                <!-- Anagrafiche condivise: lo stesso cantiere serve a tutti i
-                     moduli, quindi sta sopra e fuori da ognuno di essi. -->
-                <div v-if="piuModuli" class="nav-sezione">📁 Anagrafiche</div>
+                Prima il lavoro di ogni giorno, che comincia sempre da un
+                cantiere; poi le anagrafiche, che si aprono quando se ne
+                aggiunge una; in fondo la configurazione, che si tocca due volte
+                l'anno e solo se si può. Prima "Moduli" era la voce in cima —
+                una pagina che si apre di rado — e "Cantieri" stava annegata
+                sotto un'intestazione che dice "Anagrafiche", parola che in
+                cantiere non significa niente.
+            -->
+            <nav @click="menuOpen = false">
+                <div class="nav-sezione">🏗 Lavoro</div>
                 <router-link :to="{ name: 'cantieri' }">Cantieri</router-link>
-                <router-link :to="{ name: 'imprese' }">Imprese</router-link>
-                <router-link :to="{ name: 'artigiani' }">Artigiani</router-link>
-                <router-link v-if="isAdmin" :to="{ name: 'mansioni' }">Mansioni</router-link>
+                <!-- "Dashboard" non direbbe di quale: è il riepilogo delle
+                     scadenze documentali, ed è del modulo sicurezza. -->
+                <router-link v-if="auth.hasModule('sicurezza')" :to="{ name: 'dashboard' }">
+                    Scadenze documenti
+                </router-link>
                 <router-link :to="{ name: 'archivio' }">Archivio</router-link>
 
-                <!-- Modulo sicurezza cantieri -->
-                <template v-if="auth.hasModule('sicurezza')">
-                    <div v-if="piuModuli" class="nav-sezione">🦺 Sicurezza</div>
-                    <router-link :to="{ name: 'dashboard' }">Dashboard</router-link>
-                    <router-link :to="{ name: 'tipi-documento' }">Tipi documento</router-link>
+                <!-- Condivise fra tutti i moduli: lo stesso artigiano porta i
+                     documenti alla sicurezza e le lavorazioni al gantt. -->
+                <div class="nav-sezione">📇 Anagrafiche</div>
+                <router-link :to="{ name: 'imprese' }">Imprese</router-link>
+                <router-link :to="{ name: 'artigiani' }">Artigiani</router-link>
+
+                <template v-if="mostraConfigurazione">
+                    <div class="nav-sezione">⚙️ Configurazione</div>
+                    <router-link v-if="auth.hasModule('sicurezza')" :to="{ name: 'tipi-documento' }">
+                        Tipi documento
+                    </router-link>
+                    <router-link v-if="isAdmin" :to="{ name: 'mansioni' }">Mansioni</router-link>
+                    <router-link v-if="piuModuli" :to="{ name: 'moduli' }">Moduli</router-link>
+                    <router-link v-if="isAdmin" :to="{ name: 'utenti' }">Utenti</router-link>
+                    <router-link v-if="auth.isSuperadmin" :to="{ name: 'organizzazioni' }">
+                        Organizzazioni
+                    </router-link>
                 </template>
 
-                <div v-if="piuModuli" class="nav-sezione">👤 Account</div>
+                <div class="nav-sezione">👤 Account</div>
                 <router-link :to="{ name: 'impostazioni' }">Impostazioni</router-link>
-                <router-link v-if="isAdmin" :to="{ name: 'utenti' }">Utenti</router-link>
-                <router-link v-if="auth.isSuperadmin" :to="{ name: 'organizzazioni' }">Organizzazioni</router-link>
             </nav>
             <div v-if="auth.user" class="user-box">
                 <CampanellaNotifiche />
@@ -89,8 +119,7 @@ async function logout() {
 </template>
 
 <style scoped>
-/* Intestazione di gruppo nel menu: separa le voci di un modulo dalle altre
-   quando i moduli attivi sono più di uno. */
+/* Intestazione di gruppo nel menu: dice a che serve il blocco che segue. */
 .nav-sezione {
     margin: 14px 0 4px;
     padding: 0 12px;
@@ -100,6 +129,9 @@ async function logout() {
     text-transform: uppercase;
     opacity: .55;
 }
+
+/* Il primo gruppo è attaccato alla ricerca: sopra non ha niente da separare. */
+.nav-sezione:first-child { margin-top: 4px; }
 
 /* La campanella sta accanto al nome, in fondo alla barra: è l'unico punto
    sempre visibile in ogni pagina. */

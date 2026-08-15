@@ -33,6 +33,10 @@ a { color: var(--primary); text-decoration: none; }
     position: sticky;
     top: 0;
     height: 100vh;
+    /* Con tutti i moduli attivi e i permessi di amministratore il menu supera
+       l'altezza di un telefono: senza questo, il nome utente e il pulsante di
+       uscita finirebbero sotto il bordo, irraggiungibili. */
+    overflow-y: auto;
 }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.05rem; margin-bottom: 24px; }
 .brand-icon { font-size: 1.4rem; }
