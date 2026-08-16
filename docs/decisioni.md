@@ -860,3 +860,56 @@ un dispositivo tattile due pulsanti, uno con `capture` che apre la fotocamera e
 uno senza che apre il rullino; su un computer un pulsante solo, perché
 entrambi aprirebbero lo stesso selettore e la distinzione sarebbe una promessa
 non mantenuta.
+
+
+## D37 — Due liste di cose da fare, perché non si guardano insieme
+
+**2026-08-16 · accettata**
+
+`cose_da_fare.ambito` vale `cantiere` o `studio`, e l'interfaccia mostra due
+elenchi separati invece di uno con un'etichetta.
+
+**Perché.** «Controllare il parapetto al secondo piano» si legge sul posto, col
+telefono in mano; «mandare il POS al committente» alla scrivania. Sono due
+momenti diversi della giornata, e un elenco solo costringerebbe a filtrare ogni
+volta per vedere quello che serve adesso. Una stringa e non un booleano
+`in_cantiere`: il giorno che servisse un terzo elenco si aggiunge un valore.
+
+**I commenti sono righe, non un campo.** Una cosa da fare in cantiere si segue
+nel tempo: un sopralluogo scopre il problema, quello dopo dice a che punto è. Un
+campo «dettaglio» unico si sovrascriverebbe a ogni visita e perderebbe proprio
+la storia che serve ricostruire.
+
+**Ogni commento ha la sua foto**, e non è un duplicato di quella della voce: il
+parapetto com'era al primo sopralluogo e com'è al secondo sono due
+informazioni, e tenerne una sola vorrebbe dire scegliere quale buttare.
+
+## D38 — La pagina iniziale è di una persona, non di un modulo
+
+**2026-08-16 · accettata**
+
+`/` è «La mia giornata»: documenti in scadenza, cose da fare in studio,
+promemoria in arrivo, lavorazioni in ritardo — attraverso tutti i cantieri che
+l'utente vede.
+
+**Perché serve.** Tutte le altre pagine sono organizzate per oggetto — questo
+cantiere, questa impresa, questo diagramma — e vanno benissimo quando si sa già
+dove andare. Questa serve per il momento in cui non lo si sa, che è quasi
+sempre il primo della giornata. Prima al suo posto c'era la dashboard della
+sicurezza, che per chi ha solo il gantt non esisteva nemmeno: chi non aveva quel
+modulo veniva spedito su una pagina di raccordo.
+
+**Cosa ci finisce.** Solo roba con una **scadenza addosso**. Niente «hai 12
+cantieri» e niente grafici: un numero che non chiede un'azione occupa spazio e
+insegna a non guardare la pagina. Ogni riquadro sparisce quando è vuoto.
+
+**Cosa resta fuori, e perché.** Le cose da fare *in cantiere* si contano ma non
+si elencano: si leggono sul posto, e ripeterle qui allungherebbe una pagina che
+si guarda in piedi con il caffè in mano. I diagrammi a giorni relativi non
+entrano nelle lavorazioni in ritardo: le loro date sono un'ancora convenzionale,
+e confrontarle con oggi direbbe che tutto il piano è in ritardo dal 2000.
+
+**La query dei promemoria è la traduzione in SQL della regola del dispatcher**
+(`Promemoria::risolviDestinatari()`): chi l'ha scritto lo riceve sempre, e se è
+rivolto al cantiere lo ricevono tutti quelli con cui è condiviso. Le due vanno
+cambiate insieme, o la pagina prometterà notifiche che non arrivano.

@@ -188,11 +188,12 @@
         <div class="scheda">
             <h2>Da fare</h2>
             <table>
-                <thead><tr><th>Voce</th><th>Stato</th></tr></thead>
+                <thead><tr><th>Voce</th><th>Dove</th><th>Stato</th></tr></thead>
                 <tbody>
                 @foreach ($coseDaFare as $cosa)
                     <tr>
                         <td>{{ $cosa->testo }}</td>
+                        <td data-label="Dove">{{ $cosa->ambito === 'studio' ? 'in studio' : 'in cantiere' }}</td>
                         <td data-label="Stato">
                             @if ($cosa->fatto_il)
                                 fatta da {{ $cosa->esecutore?->name ?? 'utente eliminato' }}

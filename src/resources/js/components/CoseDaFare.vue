@@ -1,59 +1,64 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import api from '../lib/api';
+import { daTelefono } from '../lib/foto';
+import VoceDaFare from './VoceDaFare.vue';
 
 /**
- * Le cose da fare di un cantiere: la lista con la spunta.
+ * Le cose da fare di un cantiere, divise in due elenchi.
  *
- * Non sono le note — quelle raccontano cos'è successo — e non sono i promemoria
- * delle lavorazioni, che scattano a una data. Qui c'è il lavoro aperto:
- * «chiedere il DURC a Rossi», «rimettere il parapetto al secondo piano». Si
- * chiude spuntandolo, e le voci chiuse scendono in fondo invece di sparire:
- * quello che è stato fatto ieri è la risposta a metà delle domande di oggi.
+ * «Controllare il parapetto al secondo piano» e «mandare il POS al committente»
+ * non si guardano nello stesso momento: la prima sul posto, col telefono in
+ * mano; la seconda alla scrivania. Un elenco solo con un'etichetta
+ * costringerebbe a filtrare ogni volta per vedere quello che serve adesso.
+ *
+ * Le fatte scendono in una scheda a parte invece di sparire: su un cantiere
+ * «l'ha già fatto qualcuno?» è una domanda frequente quanto «cosa manca».
  */
 const props = defineProps({
     cantiereId: { type: [Number, String], required: true },
 });
 
+const AMBITI = [
+    {
+        chiave: 'cantiere',
+        titolo: '🏗 Da fare o controllare in cantiere',
+        spiegazione: 'Quello che si guarda sul posto. Ogni voce si può commentare '
+            + 'sopralluogo per sopralluogo, con la foto di quel giorno.',
+        invito: 'Controllare il parapetto al secondo piano…',
+    },
+    {
+        chiave: 'studio',
+        titolo: '🗂 Da fare in studio',
+        spiegazione: 'Quello che si fa dalla scrivania. Compare anche nella tua '
+            + 'pagina iniziale, insieme a quello degli altri cantieri.',
+        invito: 'Mandare il POS aggiornato al committente…',
+    },
+];
+
 const voci = ref([]);
-const nuovoTesto = ref('');
+const nuovo = ref({ cantiere: '', studio: '' });
 const nuovaFoto = ref(null);
-const anteprima = ref('');       // object URL della foto scelta, prima di salvare
-const salvando = ref(false);
+const anteprima = ref('');
+const ambitoConFoto = ref(null);   // a quale dei due moduli appartiene la foto scelta
+const salvando = ref(null);
 const errore = ref('');
 
-// Le foto già salvate, caricate su richiesta: id => object URL.
-const foto = ref({});
-const caricandoFoto = ref(null);
+const telefono = daTelefono();
 
-const daFare = computed(() => voci.value.filter((v) => !v.fatta));
+const aperte = (ambito) => voci.value.filter((v) => !v.fatta && v.ambito === ambito);
 const fatte = computed(() => voci.value.filter((v) => v.fatta));
-
-/**
- * Su un telefono la scelta fra fotocamera e galleria è una scelta vera, e la
- * fa l'utente: due pulsanti, uno con `capture` che apre direttamente la
- * fotocamera e uno senza che apre il rullino. Su un computer quella distinzione
- * non esiste — entrambi aprirebbero lo stesso selettore di file — quindi si
- * mostra un pulsante solo, che non promette qualcosa che non succederà.
- */
-const daTelefono = typeof window !== 'undefined'
-    && window.matchMedia?.('(pointer: coarse)').matches;
-
-const fotocamera = ref(null);
-const galleria = ref(null);
 
 async function carica() {
     voci.value = (await api.get(`/cantieri/${props.cantiereId}/cose-da-fare`)).data;
 }
 onMounted(carica);
 
-// Gli object URL vanno revocati a mano: il browser non li libera da solo.
 onBeforeUnmount(() => {
     if (anteprima.value) URL.revokeObjectURL(anteprima.value);
-    for (const url of Object.values(foto.value)) URL.revokeObjectURL(url);
 });
 
-function scegliFoto(evento) {
+function scegliFoto(evento, ambito) {
     const file = evento.target.files?.[0];
     if (!file) return;
 
@@ -61,6 +66,7 @@ function scegliFoto(evento) {
 
     nuovaFoto.value = file;
     anteprima.value = URL.createObjectURL(file);
+    ambitoConFoto.value = ambito;
 }
 
 function togliFoto() {
@@ -68,31 +74,43 @@ function togliFoto() {
 
     nuovaFoto.value = null;
     anteprima.value = '';
-    if (fotocamera.value) fotocamera.value.value = '';
-    if (galleria.value) galleria.value.value = '';
+    ambitoConFoto.value = null;
+
+    // Gli input file conservano la scelta: senza azzerarli, riscegliere lo
+    // stesso file non farebbe scattare `change` e la foto non tornerebbe.
+    for (const input of document.querySelectorAll('.nuova input[type="file"]')) {
+        input.value = '';
+    }
 }
 
-async function aggiungi() {
-    const testo = nuovoTesto.value.trim();
+async function aggiungi(ambito) {
+    const testo = nuovo.value[ambito].trim();
     if (!testo || salvando.value) return;
 
-    salvando.value = true;
+    salvando.value = ambito;
     errore.value = '';
 
     try {
         const modulo = new FormData();
         modulo.append('testo', testo);
-        if (nuovaFoto.value) modulo.append('foto', nuovaFoto.value);
+        modulo.append('ambito', ambito);
+
+        // La foto vale per il modulo in cui è stata scelta: sceglierne una
+        // sotto «cantiere» e vedersela finire su una voce di studio sarebbe
+        // una sorpresa.
+        if (nuovaFoto.value && ambitoConFoto.value === ambito) {
+            modulo.append('foto', nuovaFoto.value);
+        }
 
         const { data } = await api.post(`/cantieri/${props.cantiereId}/cose-da-fare`, modulo);
 
         voci.value.unshift(data);
-        nuovoTesto.value = '';
-        togliFoto();
+        nuovo.value[ambito] = '';
+        if (ambitoConFoto.value === ambito) togliFoto();
     } catch (e) {
         errore.value = messaggioDi(e);
     } finally {
-        salvando.value = false;
+        salvando.value = null;
     }
 }
 
@@ -103,89 +121,26 @@ async function commuta(voce) {
             { fatto: !voce.fatta },
         );
 
-        sostituisci(data);
+        // La risposta non porta i commenti già caricati: tenerli evita che la
+        // discussione sparisca spuntando la voce.
+        aggiorna({ ...data, commenti: voce.commenti });
     } catch (e) {
         errore.value = messaggioDi(e);
     }
 }
 
 async function elimina(voce) {
-    if (!confirm('Eliminare questa voce?')) return;
+    if (!confirm('Eliminare questa voce e i suoi commenti?')) return;
 
     try {
         await api.delete(`/cantieri/${props.cantiereId}/cose-da-fare/${voce.id}`);
-
-        if (foto.value[voce.id]) {
-            URL.revokeObjectURL(foto.value[voce.id]);
-            delete foto.value[voce.id];
-        }
-
         voci.value = voci.value.filter((v) => v.id !== voce.id);
     } catch (e) {
         errore.value = messaggioDi(e);
     }
 }
 
-/**
- * La foto si carica quando la si chiede, non insieme all'elenco.
- *
- * Sono scatti da telefono da qualche megabyte l'uno: scaricarli tutti per
- * mostrarne uno significherebbe far pagare a chi è in cantiere, con la rete che
- * ha, una comodità che non ha chiesto.
- */
-async function mostraFoto(voce) {
-    if (foto.value[voce.id]) {
-        URL.revokeObjectURL(foto.value[voce.id]);
-        delete foto.value[voce.id];
-
-        return;
-    }
-
-    caricandoFoto.value = voce.id;
-
-    try {
-        const risposta = await api.get(
-            `/cantieri/${props.cantiereId}/cose-da-fare/${voce.id}/foto`,
-            { responseType: 'blob' },
-        );
-
-        foto.value = { ...foto.value, [voce.id]: URL.createObjectURL(risposta.data) };
-    } catch (e) {
-        errore.value = 'Non riesco a caricare la foto.';
-    } finally {
-        caricandoFoto.value = null;
-    }
-}
-
-/** Aggiunge una foto a una voce già scritta. */
-async function aggiungiFotoA(voce, evento) {
-    const file = evento.target.files?.[0];
-    if (!file) return;
-
-    try {
-        const modulo = new FormData();
-        modulo.append('foto', file);
-
-        const { data } = await api.post(
-            `/cantieri/${props.cantiereId}/cose-da-fare/${voce.id}/foto`,
-            modulo,
-        );
-
-        // La foto vecchia non vale più: la prossima richiesta prende quella nuova.
-        if (foto.value[voce.id]) {
-            URL.revokeObjectURL(foto.value[voce.id]);
-            delete foto.value[voce.id];
-        }
-
-        sostituisci(data);
-    } catch (e) {
-        errore.value = messaggioDi(e);
-    } finally {
-        evento.target.value = '';
-    }
-}
-
-function sostituisci(voce) {
+function aggiorna(voce) {
     const i = voci.value.findIndex((v) => v.id === voce.id);
     if (i >= 0) voci.value[i] = voce;
 }
@@ -197,131 +152,77 @@ function messaggioDi(e) {
         ? Object.values(errori).flat().join(' ')
         : (e.response?.data?.message || 'Operazione non riuscita.');
 }
-
-function quando(iso) {
-    return iso ? new Date(iso).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : '';
-}
 </script>
 
 <template>
     <div>
-        <div class="card">
-            <h3 style="margin-top:0;">Da fare</h3>
-            <p class="muted" style="margin-top:0;">
-                Il lavoro aperto su questo cantiere. Le vede e le spunta chiunque abbia
-                accesso: se l'ha già fatto un collega, deve poterlo dire lui.
-            </p>
+        <p v-if="errore" class="error">{{ errore }}</p>
 
-            <form class="nuova" @submit.prevent="aggiungi">
-                <input
-                    v-model="nuovoTesto"
-                    maxlength="500"
-                    placeholder="Chiedere il DURC aggiornato a Rossi…"
-                />
+        <div v-for="ambito in AMBITI" :key="ambito.chiave" class="card">
+            <h3 style="margin-top:0;">{{ ambito.titolo }}</h3>
+            <p class="muted" style="margin-top:0;">{{ ambito.spiegazione }}</p>
 
-                <div class="foto-scelta">
-                    <!-- `capture` apre direttamente la fotocamera; senza, il
-                         browser mostra il rullino. Due input separati per due
-                         gesti diversi. -->
-                    <template v-if="daTelefono">
-                        <input ref="fotocamera" type="file" accept="image/*" capture="environment"
-                               class="nascosto" @change="scegliFoto" />
-                        <input ref="galleria" type="file" accept="image/*"
-                               class="nascosto" @change="scegliFoto" />
-                        <button type="button" class="btn btn-light btn-sm" @click="fotocamera.click()">
-                            📷 Scatta
-                        </button>
-                        <button type="button" class="btn btn-light btn-sm" @click="galleria.click()">
-                            🖼 Galleria
-                        </button>
+            <form class="nuova" @submit.prevent="aggiungi(ambito.chiave)">
+                <input v-model="nuovo[ambito.chiave]" maxlength="500" :placeholder="ambito.invito" />
+
+                <div class="strumenti">
+                    <template v-if="telefono">
+                        <input type="file" accept="image/*" capture="environment"
+                               class="nascosto" :id="`scatta-${ambito.chiave}`"
+                               @change="scegliFoto($event, ambito.chiave)" />
+                        <input type="file" accept="image/*" class="nascosto" :id="`galleria-${ambito.chiave}`"
+                               @change="scegliFoto($event, ambito.chiave)" />
+                        <label class="btn btn-light btn-sm come-pulsante" :for="`scatta-${ambito.chiave}`">📷 Scatta</label>
+                        <label class="btn btn-light btn-sm come-pulsante" :for="`galleria-${ambito.chiave}`">🖼 Galleria</label>
                     </template>
                     <template v-else>
-                        <input ref="galleria" type="file" accept="image/*"
-                               class="nascosto" @change="scegliFoto" />
-                        <button type="button" class="btn btn-light btn-sm" @click="galleria.click()">
-                            📷 Aggiungi foto
-                        </button>
+                        <input type="file" accept="image/*" class="nascosto" :id="`galleria-${ambito.chiave}`"
+                               @change="scegliFoto($event, ambito.chiave)" />
+                        <label class="btn btn-light btn-sm come-pulsante" :for="`galleria-${ambito.chiave}`">📷 Foto</label>
                     </template>
 
-                    <button class="btn" :disabled="!nuovoTesto.trim() || salvando">
-                        {{ salvando ? 'Salvataggio…' : 'Aggiungi' }}
+                    <button class="btn" :disabled="!nuovo[ambito.chiave].trim() || salvando === ambito.chiave">
+                        {{ salvando === ambito.chiave ? 'Salvataggio…' : 'Aggiungi' }}
                     </button>
+                </div>
+
+                <div v-if="anteprima && ambitoConFoto === ambito.chiave" class="anteprima">
+                    <img :src="anteprima" alt="Foto scelta" />
+                    <button type="button" class="btn btn-light btn-sm" @click="togliFoto">Togli la foto</button>
                 </div>
             </form>
 
-            <div v-if="anteprima" class="anteprima">
-                <img :src="anteprima" alt="Foto scelta" />
-                <button type="button" class="btn btn-light btn-sm" @click="togliFoto">Togli la foto</button>
-            </div>
-
-            <p v-if="errore" class="error">{{ errore }}</p>
-
-            <p v-if="!daFare.length" class="muted vuoto">
-                Niente da fare al momento.
+            <p v-if="!aperte(ambito.chiave).length" class="muted vuoto">
+                Niente da fare {{ ambito.chiave === 'cantiere' ? 'in cantiere' : 'in studio' }} al momento.
             </p>
 
             <ul v-else class="voci">
-                <li v-for="v in daFare" :key="v.id">
-                    <label class="riga">
-                        <input type="checkbox" :checked="v.fatta" @change="commuta(v)" />
-                        <span class="testo">{{ v.testo }}</span>
-                    </label>
-
-                    <div class="piede">
-                        <small class="muted">
-                            {{ v.autore ?? 'utente eliminato' }} · {{ quando(v.creata_il) }}
-                        </small>
-
-                        <div class="azioni">
-                            <button v-if="v.ha_foto" class="btn btn-light btn-sm"
-                                    :disabled="caricandoFoto === v.id" @click="mostraFoto(v)">
-                                {{ caricandoFoto === v.id ? '…' : (foto[v.id] ? 'Nascondi foto' : '📷 Vedi foto') }}
-                            </button>
-                            <label v-else class="btn btn-light btn-sm come-pulsante">
-                                📷 Foto
-                                <input type="file" accept="image/*" class="nascosto"
-                                       @change="aggiungiFotoA(v, $event)" />
-                            </label>
-                            <button v-if="v.eliminabile" class="btn btn-danger btn-sm" @click="elimina(v)">
-                                Elimina
-                            </button>
-                        </div>
-                    </div>
-
-                    <img v-if="foto[v.id]" :src="foto[v.id]" class="foto" alt="Foto della voce" />
-                </li>
+                <VoceDaFare
+                    v-for="v in aperte(ambito.chiave)"
+                    :key="v.id"
+                    :voce="v"
+                    :cantiere-id="cantiereId"
+                    @commuta="commuta"
+                    @elimina="elimina"
+                    @aggiornata="aggiorna"
+                />
             </ul>
         </div>
 
-        <!-- Le fatte in una scheda a parte: chiuse, ma non sparite. -->
+        <!-- Le fatte insieme, dei due ambiti: chiuse, ma non sparite. -->
         <div v-if="fatte.length" class="card">
             <h3 style="margin-top:0;">Fatte</h3>
 
             <ul class="voci fatte">
-                <li v-for="v in fatte" :key="v.id">
-                    <label class="riga">
-                        <input type="checkbox" :checked="v.fatta" @change="commuta(v)" />
-                        <span class="testo">{{ v.testo }}</span>
-                    </label>
-
-                    <div class="piede">
-                        <small class="muted">
-                            Fatta da {{ v.fatto_da ?? 'utente eliminato' }} il {{ quando(v.fatto_il) }}
-                        </small>
-
-                        <div class="azioni">
-                            <button v-if="v.ha_foto" class="btn btn-light btn-sm"
-                                    :disabled="caricandoFoto === v.id" @click="mostraFoto(v)">
-                                {{ caricandoFoto === v.id ? '…' : (foto[v.id] ? 'Nascondi foto' : '📷 Vedi foto') }}
-                            </button>
-                            <button v-if="v.eliminabile" class="btn btn-danger btn-sm" @click="elimina(v)">
-                                Elimina
-                            </button>
-                        </div>
-                    </div>
-
-                    <img v-if="foto[v.id]" :src="foto[v.id]" class="foto" alt="Foto della voce" />
-                </li>
+                <VoceDaFare
+                    v-for="v in fatte"
+                    :key="v.id"
+                    :voce="v"
+                    :cantiere-id="cantiereId"
+                    @commuta="commuta"
+                    @elimina="elimina"
+                    @aggiornata="aggiorna"
+                />
             </ul>
         </div>
     </div>
@@ -329,17 +230,12 @@ function quando(iso) {
 
 <style scoped>
 .nuova { margin-bottom: 14px; }
-.nuova input[type="text"], .nuova > input { width: 100%; }
+.nuova > input { width: 100%; }
 
-.foto-scelta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 8px;
-}
+.strumenti { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 
-/* Il pulsante vero è il <button>: l'input file resta nascosto ma raggiungibile
-   da tastiera attraverso la propria etichetta. */
+/* L'input vero resta nascosto ma raggiungibile: il pulsante è la sua <label>,
+   che funziona anche da tastiera senza JavaScript di mezzo. */
 .nascosto {
     position: absolute;
     width: 1px;
@@ -350,12 +246,7 @@ function quando(iso) {
 
 .come-pulsante { cursor: pointer; display: inline-flex; align-items: center; }
 
-.anteprima {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    margin-bottom: 14px;
-}
+.anteprima { display: flex; align-items: flex-start; gap: 10px; margin-top: 10px; }
 
 .anteprima img {
     width: 96px;
@@ -366,51 +257,6 @@ function quando(iso) {
 }
 
 .voci { list-style: none; margin: 0; padding: 0; }
-
-.voci li {
-    padding: 10px 0;
-    border-top: 1px solid var(--border);
-}
-
-.voci li:last-child { border-bottom: 1px solid var(--border); }
-
-.riga {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    cursor: pointer;
-}
-
-/* Bersaglio comodo: la casella si spunta col dito, spesso con i guanti. */
-.riga input[type="checkbox"] { width: 20px; height: 20px; margin-top: 1px; flex: 0 0 auto; }
-
-.testo { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.fatte .testo { text-decoration: line-through; color: #8b95a1; }
-
-.piede {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 6px;
-    padding-left: 30px;
-}
-
-.azioni { display: flex; gap: 6px; flex-wrap: wrap; }
-
-.foto {
-    display: block;
-    margin: 10px 0 0 30px;
-    max-width: min(100%, 420px);
-    border-radius: 8px;
-    border: 1px solid var(--border);
-}
-
+.fatte :deep(.testo) { text-decoration: line-through; color: #8b95a1; }
 .vuoto { padding: 10px 0; }
-
-@media (max-width: 640px) {
-    .piede { padding-left: 0; }
-    .foto { margin-left: 0; }
-}
 </style>

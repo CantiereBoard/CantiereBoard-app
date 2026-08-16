@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Una cosa da fare su un cantiere.
@@ -24,7 +25,18 @@ class CosaDaFare extends Model
      */
     protected $table = 'cose_da_fare';
 
-    protected $fillable = ['cantiere_id', 'user_id', 'testo', 'fatto_il', 'fatto_da', 'foto_path', 'foto_nome'];
+    /**
+     * Dove si fa una cosa. Finiscono nel database: non vanno cambiati.
+     *
+     * Sono due elenchi e non un'etichetta su uno solo perché non si guardano
+     * nello stesso momento: quello di cantiere col telefono in mano sul posto,
+     * quello di studio alla scrivania.
+     */
+    public const CANTIERE = 'cantiere';
+
+    public const STUDIO = 'studio';
+
+    protected $fillable = ['cantiere_id', 'ambito', 'user_id', 'testo', 'fatto_il', 'fatto_da', 'foto_path', 'foto_nome'];
 
     protected $casts = ['fatto_il' => 'datetime'];
 
@@ -43,6 +55,15 @@ class CosaDaFare extends Model
     public function esecutore(): BelongsTo
     {
         return $this->belongsTo(User::class, 'fatto_da');
+    }
+
+    /**
+     * I commenti, dal più vecchio: una cosa da fare si segue nel tempo, e la
+     * storia si legge nell'ordine in cui è successa.
+     */
+    public function commenti(): HasMany
+    {
+        return $this->hasMany(CommentoCosaDaFare::class)->orderBy('created_at')->orderBy('id');
     }
 
     public function scopeDaFare(Builder $query): Builder

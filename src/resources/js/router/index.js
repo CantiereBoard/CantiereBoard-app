@@ -7,6 +7,7 @@ import ImpostaPassword from '../views/ImpostaPassword.vue';
 import Organizzazioni from '../views/Organizzazioni.vue';
 import MansioniView from '../views/Mansioni.vue';
 import Archivio from '../views/Archivio.vue';
+import MiaDashboard from '../views/MiaDashboard.vue';
 import Moduli from '../views/Moduli.vue';
 import Impostazioni from '../views/Impostazioni.vue';
 import Dashboard from '../views/Dashboard.vue';
@@ -27,6 +28,9 @@ const routes = [
     { path: '/imposta-password', name: 'imposta-password', component: ImpostaPassword, meta: { public: true } },
     { path: '/pub/:token', name: 'pub-cantiere', component: PubCantiere, meta: { public: true } },
 
+    // La pagina iniziale è personale e non appartiene a nessun modulo: esiste
+    // per chiunque, anche per chi ha solo il gantt.
+    { path: '/', name: 'home', component: MiaDashboard },
     { path: '/moduli', name: 'moduli', component: Moduli },
     { path: '/impostazioni', name: 'impostazioni', component: Impostazioni },
     { path: '/utenti', name: 'utenti', component: Users, meta: { admin: true } },
@@ -47,7 +51,9 @@ const routes = [
     { path: '/archivio', name: 'archivio', component: Archivio },
 
     // Modulo sicurezza cantieri
-    { path: '/', name: 'dashboard', component: Dashboard, meta: { module: 'sicurezza' } },
+    // Era la pagina iniziale; adesso la home è personale e questa ha un
+    // indirizzo suo, che dice anche cosa contiene.
+    { path: '/scadenze', name: 'dashboard', component: Dashboard, meta: { module: 'sicurezza' } },
     { path: '/tipi-documento', name: 'tipi-documento', component: DocumentTypes, meta: { module: 'sicurezza' } },
 ];
 
@@ -63,14 +69,16 @@ const router = createRouter({
  * ce l'ha finirebbe in un rimbalzo infinito. L'elenco cantieri è della base,
  * quindi è sempre raggiungibile e fa da ripiego naturale.
  */
-function rottaIniziale(auth) {
-    if (auth.hasModule('sicurezza')) {
-        return { name: 'dashboard' };
-    }
-
-    const primo = auth.moduliDettaglio.find((m) => m.rotta && !m.core);
-
-    return primo ? { name: primo.rotta } : { name: 'cantieri' };
+/**
+ * Dove si finisce quando non si sa dove andare.
+ *
+ * Sempre la pagina personale: non dipende da nessun modulo, e risponde alla
+ * domanda che uno si fa aprendo l'applicazione. Prima si atterrava sulla
+ * dashboard della sicurezza, che per chi ha solo il gantt non esisteva
+ * nemmeno.
+ */
+function rottaIniziale() {
+    return { name: 'home' };
 }
 
 router.beforeEach(async (to) => {
@@ -85,17 +93,17 @@ router.beforeEach(async (to) => {
     }
 
     if (to.name === 'login' && auth.isAuthenticated) {
-        return rottaIniziale(auth);
+        return rottaIniziale();
     }
 
     // Rotte riservate agli amministratori
     if (to.meta.admin && !auth.isAdmin) {
-        return rottaIniziale(auth);
+        return rottaIniziale();
     }
 
     // Rotte che amministrano l'installazione, non un tenant.
     if (to.meta.superadmin && !auth.isSuperadmin) {
-        return rottaIniziale(auth);
+        return rottaIniziale();
     }
 
     // Rotte di un modulo non attivo per questo utente. Il controllo qui è solo

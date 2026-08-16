@@ -15,6 +15,7 @@ use App\Http\Controllers\GanttController;
 use App\Http\Controllers\ImpresaController;
 use App\Http\Controllers\LavorazioneController;
 use App\Http\Controllers\MansioneController;
+use App\Http\Controllers\MiaDashboardController;
 use App\Http\Controllers\NotaCantiereController;
 use App\Http\Controllers\NotificheController;
 use App\Http\Controllers\OrganizationController;
@@ -48,6 +49,11 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
     // =====================================================================
 
     Route::get('/me', [AuthController::class, 'me']);
+
+    // «Cosa devo fare adesso»: il riepilogo di una persona attraverso tutti i
+    // cantieri che vede. Fuori dai moduli — ogni riquadro dentro sa se il suo
+    // modulo c'è — perché la pagina esiste comunque.
+    Route::get('mia-dashboard', MiaDashboardController::class);
     Route::post('/logout', [AuthController::class, 'logout']);
 
     // Impostazioni personali: i canali su cui ricevere le notifiche (ntfy,
@@ -172,6 +178,12 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
     Route::post('cantieri/{cantiere}/cose-da-fare/{cosa}/foto', [CosaDaFareController::class, 'foto']);
     Route::get('cantieri/{cantiere}/cose-da-fare/{cosa}/foto', [CosaDaFareController::class, 'scaricaFoto']);
     Route::delete('cantieri/{cantiere}/cose-da-fare/{cosa}', [CosaDaFareController::class, 'destroy']);
+
+    // Commenti: una cosa da fare in cantiere si segue nel tempo, e ogni
+    // sopralluogo aggiunge la sua riga con la sua foto.
+    Route::post('cantieri/{cantiere}/cose-da-fare/{cosa}/commenti', [CosaDaFareController::class, 'commenta']);
+    Route::get('cantieri/{cantiere}/cose-da-fare/{cosa}/commenti/{commento}/foto', [CosaDaFareController::class, 'scaricaFotoCommento']);
+    Route::delete('cantieri/{cantiere}/cose-da-fare/{cosa}/commenti/{commento}', [CosaDaFareController::class, 'eliminaCommento']);
 
     Route::post('cantieri/{cantiere}/artigiani', [CantiereController::class, 'attachArtigiano']);
     Route::put('cantieri/{cantiere}/artigiani/{artigiano}', [CantiereController::class, 'updateArtigiano']);

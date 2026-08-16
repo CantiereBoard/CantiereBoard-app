@@ -53,8 +53,9 @@ falla, quindi la barriera è nel middleware o nello scope, non in un `if`.
   (`cantiere_user`, `impresa_user`, `artigiano_user`).
 - **Note del cantiere** (`note_cantiere`): il taccuino della commessa, leggibile
   a chi ha un modulo solo come a chi li ha tutti.
-- **Cose da fare** (`cose_da_fare`): la lista con la spunta, con una foto
-  facoltativa per voce.
+- **Cose da fare** (`cose_da_fare`): due liste con la spunta — in cantiere e in
+  studio — con i loro commenti (`commenti_cosa_da_fare`) e una foto facoltativa
+  per voce e per commento.
 - **Canali di notifica** (`canali_notifica`): dove ogni utente vuole ricevere i
   propri avvisi.
 
@@ -73,13 +74,34 @@ con una relazione polimorfa sugli alias già registrati in
 [`AppServiceProvider`](../src/app/Providers/AppServiceProvider.php). Il modulo
 dipende dall'anagrafica, mai il contrario.
 
+### La pagina iniziale è personale
+
+`/` è **La mia giornata** ([`MiaDashboard.vue`](../src/resources/js/views/MiaDashboard.vue)),
+alimentata da `GET /api/mia-dashboard`. Non è il riepilogo di un cantiere né di
+un modulo: è quello di **una persona**, attraverso tutti i cantieri che vede.
+
+| Riquadro | Cosa contiene | Modulo |
+|---|---|---|
+| Documenti | scaduti e in scadenza entro 30 giorni, di cantieri e anagrafiche | `sicurezza` |
+| Da fare in studio | le voci aperte, più il conteggio di quelle di cantiere | nessuno |
+| Prossime notifiche | i promemoria non ancora spediti di cui si è destinatari | nessuno |
+| Lavorazioni | in ritardo e in partenza entro 7 giorni | `gantt` |
+
+Ci finisce solo roba **con una scadenza addosso**: niente conteggi generali e
+niente grafici, perché un numero che non chiede un'azione occupa spazio e
+insegna a non guardare la pagina. Ogni riquadro sparisce quando è vuoto, e se
+sono vuoti tutti la pagina lo dice.
+
+Prima si atterrava sulla dashboard della sicurezza, che per chi ha solo il
+gantt non esisteva nemmeno; quella è ancora lì, a `/scadenze`.
+
 ### Il menu laterale
 
 Diviso per **quanto spesso si usa una cosa**, non per quale modulo la possiede:
 
 | Gruppo | Voci | Chi le vede |
 |---|---|---|
-| 🏗 **Lavoro** | Cantieri · Scadenze documenti · Archivio | le scadenze solo con il modulo `sicurezza` |
+| 🏗 **Lavoro** | La mia giornata · Cantieri · Scadenze documenti · Archivio | le scadenze solo con il modulo `sicurezza` |
 | 📇 **Anagrafiche** | Imprese · Artigiani | tutti |
 | ⚙️ **Configurazione** | Tipi documento · Mansioni · Moduli · Utenti · Organizzazioni | permessi diversi voce per voce; il gruppo sparisce se resta vuoto |
 | 👤 **Account** | Impostazioni | tutti |
@@ -106,7 +128,7 @@ in cui la separazione si vede: una sola pagina con una linguetta per livello.
 | 🏗 **Cantiere** | I dati del cantiere e con chi è condiviso | sempre |
 | 👷 **Maestranze** | Imprese e artigiani associati, con il loro colore, e l'associazione di nuovi | sempre |
 | 📝 **Note** | Il taccuino della commessa | sempre |
-| ✅ **Da fare** | Il lavoro aperto, con la spunta e la foto | sempre |
+| ✅ **Da fare** | Il lavoro aperto in cantiere e in studio, con spunta, commenti e foto | sempre |
 | 🦺 **Sicurezza** | Checklist documentale, link pubblico, verbali | con il modulo `sicurezza` |
 | 📅 **Pianificazione** | Diagrammi, lista delle lavorazioni, calendario | con il modulo `gantt` |
 | ⚙️ **Impostazioni** | Moduli in uso, esportazione ZIP, archiviazione, eliminazione | a proprietario e amministratori |
