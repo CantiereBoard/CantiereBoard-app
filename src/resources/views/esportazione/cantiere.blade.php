@@ -184,6 +184,37 @@
         </div>
     @endif
 
+    @if ($coseDaFare->isNotEmpty())
+        <div class="scheda">
+            <h2>Da fare</h2>
+            <table>
+                <thead><tr><th>Voce</th><th>Stato</th></tr></thead>
+                <tbody>
+                @foreach ($coseDaFare as $cosa)
+                    <tr>
+                        <td>{{ $cosa->testo }}</td>
+                        <td data-label="Stato">
+                            @if ($cosa->fatto_il)
+                                fatta da {{ $cosa->esecutore?->name ?? 'utente eliminato' }}
+                                il {{ $cosa->fatto_il->format('d/m/Y') }}
+                            @else
+                                <strong>da fare</strong>
+                                <span class="muted">
+                                    — {{ $cosa->autore?->name ?? 'utente eliminato' }},
+                                    {{ $cosa->created_at?->format('d/m/Y') }}
+                                </span>
+                            @endif
+                        </td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+            <p class="muted" style="margin-bottom:0;">
+                Le foto delle voci sono nella cartella <code>da-fare/</code>.
+            </p>
+        </div>
+    @endif
+
     @if (count($allegati))
         <div class="scheda">
             <h2>File inclusi nell'archivio</h2>

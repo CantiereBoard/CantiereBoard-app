@@ -135,6 +135,20 @@ class Cantiere extends Model
         return $this->hasMany(NotaCantiere::class)->latest();
     }
 
+    /**
+     * Le cose da fare: il promemoria pratico del cantiere, con la spunta.
+     *
+     * Prima quelle aperte, poi le chiuse dalla più recente — è l'ordine in cui
+     * si guarda una lista del genere: cosa manca, e cosa è stato fatto ultimamente.
+     */
+    public function coseDaFare(): HasMany
+    {
+        return $this->hasMany(CosaDaFare::class)
+            ->orderByRaw('fatto_il is null desc')
+            ->orderByDesc('fatto_il')
+            ->orderBy('id');
+    }
+
     public function verbali(): HasMany
     {
         return $this->hasMany(Verbale::class);

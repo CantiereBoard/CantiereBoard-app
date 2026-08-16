@@ -53,6 +53,8 @@ falla, quindi la barriera è nel middleware o nello scope, non in un `if`.
   (`cantiere_user`, `impresa_user`, `artigiano_user`).
 - **Note del cantiere** (`note_cantiere`): il taccuino della commessa, leggibile
   a chi ha un modulo solo come a chi li ha tutti.
+- **Cose da fare** (`cose_da_fare`): la lista con la spunta, con una foto
+  facoltativa per voce.
 - **Canali di notifica** (`canali_notifica`): dove ogni utente vuole ricevere i
   propri avvisi.
 
@@ -104,6 +106,7 @@ in cui la separazione si vede: una sola pagina con una linguetta per livello.
 | 🏗 **Cantiere** | I dati del cantiere e con chi è condiviso | sempre |
 | 👷 **Maestranze** | Imprese e artigiani associati, con il loro colore, e l'associazione di nuovi | sempre |
 | 📝 **Note** | Il taccuino della commessa | sempre |
+| ✅ **Da fare** | Il lavoro aperto, con la spunta e la foto | sempre |
 | 🦺 **Sicurezza** | Checklist documentale, link pubblico, verbali | con il modulo `sicurezza` |
 | 📅 **Pianificazione** | Diagrammi, lista delle lavorazioni, calendario | con il modulo `gantt` |
 | ⚙️ **Impostazioni** | Moduli in uso, esportazione ZIP, archiviazione, eliminazione | a proprietario e amministratori |
@@ -190,6 +193,7 @@ lavorazioni solo a chi ha il modulo pianificazione.
 <cantiere>/
   cantiere.html            la scheda: dati, imprese, lavorazioni, note
   documenti/…              i file caricati, nelle cartelle di chi li porta
+  da-fare/…                le foto attaccate alle cose da fare
   verbali/…                un PDF per verbale
   pianificazione/…         un CSV per diagramma, più l'.ics dove ha senso
 ```

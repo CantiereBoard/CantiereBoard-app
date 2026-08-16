@@ -26,7 +26,7 @@ use ZipArchive;
  *
  * ```
  * <cantiere>/
- *   cantiere.html            la scheda: dati, imprese, lavorazioni, note
+ *   cantiere.html            la scheda: dati, imprese, lavorazioni, note, da fare
  *   documenti/…              i file caricati, nelle cartelle di chi li porta
  *   verbali/…                un PDF per verbale
  *   pianificazione/…         un CSV per diagramma, più l'.ics dove ha senso
@@ -70,6 +70,8 @@ class EsportazioneCantiere
             'imprese' => fn ($q) => $q->orderBy('ragione_sociale'),
             'artigiani' => fn ($q) => $q->orderBy('cognome'),
             'note.autore',
+            'coseDaFare.autore',
+            'coseDaFare.esecutore',
         ]);
 
         // I moduli di **chi esporta**, non quelli accesi sul cantiere: un
@@ -95,6 +97,8 @@ class EsportazioneCantiere
             $this->aggiungiVerbali($zip, $radice, $cantiere);
         }
 
+        $this->aggiungiFotoDaFare($zip, $radice, $cantiere);
+
         $diagrammi = in_array('gantt', $moduli, true)
             ? $this->aggiungiPianificazione($zip, $radice, $cantiere)
             : [];
@@ -103,6 +107,7 @@ class EsportazioneCantiere
             'cantiere' => $cantiere,
             'diagrammi' => $diagrammi,
             'note' => $cantiere->note,
+            'coseDaFare' => $cantiere->coseDaFare,
             'allegati' => $this->allegati,
             'generato' => now(),
         ])->render());
@@ -147,6 +152,30 @@ class EsportazioneCantiere
                 $documento->nome_file ?: 'documento',
                 $documento->file_path,
                 $documento->titolo ?: ($documento->documentType?->nome ?? 'documento'),
+            );
+        }
+    }
+
+    /**
+     * Le foto attaccate alle cose da fare.
+     *
+     * Fuori dai moduli come le voci a cui appartengono: «rimettere il parapetto»
+     * con la foto del parapetto mancante riguarda il cantiere, non un modo di
+     * seguirlo.
+     */
+    private function aggiungiFotoDaFare(ZipArchive $zip, string $radice, Cantiere $cantiere): void
+    {
+        foreach ($cantiere->coseDaFare as $cosa) {
+            if ($cosa->foto_path === null) {
+                continue;
+            }
+
+            $this->aggiungiFile(
+                $zip,
+                "{$radice}/da-fare",
+                $cosa->foto_nome ?: "foto-{$cosa->id}.jpg",
+                $cosa->foto_path,
+                mb_substr($cosa->testo, 0, 80),
             );
         }
     }

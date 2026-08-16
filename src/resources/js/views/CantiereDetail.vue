@@ -8,6 +8,7 @@ import ShareModal from '../components/ShareModal.vue';
 import { useAuthStore } from '../stores/auth';
 import { useRoute, useRouter } from 'vue-router';
 import PianificazioneCantiere from './PianificazioneCantiere.vue';
+import CoseDaFare from '../components/CoseDaFare.vue';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -88,6 +89,7 @@ const schede = computed(() => [
     { chiave: 'cantiere', etichetta: '🏗 Cantiere', attiva: true },
     { chiave: 'maestranze', etichetta: '👷 Maestranze', attiva: true },
     { chiave: 'note', etichetta: '📝 Note', attiva: true },
+    { chiave: 'da-fare', etichetta: '✅ Da fare', attiva: true },
     { chiave: 'sicurezza', etichetta: '🦺 Sicurezza', attiva: usa('sicurezza') },
     { chiave: 'pianificazione', etichetta: '📅 Pianificazione', attiva: usa('gantt') },
     { chiave: 'impostazioni', etichetta: '⚙️ Impostazioni', attiva: puoConfigurare.value || puoEliminare.value },
@@ -938,6 +940,12 @@ async function eliminaVerbale(v) {
                 </ul>
             </div>
         </div>
+
+        <!-- ====================== DA FARE ======================= -->
+        <!-- v-if e non v-show: il componente carica le proprie voci quando
+             viene montato, e con v-show le chiederebbe aprendo la scheda anche
+             a chi va dritto in Pianificazione. -->
+        <CoseDaFare v-if="scheda === 'da-fare'" :cantiere-id="props.id" />
 
         <!-- ==================== IMPOSTAZIONI ==================== -->
         <!-- Moduli, archiviazione ed eliminazione: cose che si fanno una volta

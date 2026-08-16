@@ -6,6 +6,7 @@ use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\CanaliNotificaController;
 use App\Http\Controllers\CantiereController;
 use App\Http\Controllers\ComputoController;
+use App\Http\Controllers\CosaDaFareController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\EsportazioneCantiereController;
@@ -162,6 +163,15 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
     Route::get('cantieri/{cantiere}/note', [NotaCantiereController::class, 'index']);
     Route::post('cantieri/{cantiere}/note', [NotaCantiereController::class, 'store']);
     Route::delete('cantieri/{cantiere}/note/{nota}', [NotaCantiereController::class, 'destroy']);
+
+    // Cose da fare: la lista con la spunta. Come le note, fuori dai moduli —
+    // «chiedere il DURC a Rossi» riguarda il cantiere, non un modo di seguirlo.
+    Route::get('cantieri/{cantiere}/cose-da-fare', [CosaDaFareController::class, 'index']);
+    Route::post('cantieri/{cantiere}/cose-da-fare', [CosaDaFareController::class, 'store']);
+    Route::put('cantieri/{cantiere}/cose-da-fare/{cosa}/fatto', [CosaDaFareController::class, 'fatto']);
+    Route::post('cantieri/{cantiere}/cose-da-fare/{cosa}/foto', [CosaDaFareController::class, 'foto']);
+    Route::get('cantieri/{cantiere}/cose-da-fare/{cosa}/foto', [CosaDaFareController::class, 'scaricaFoto']);
+    Route::delete('cantieri/{cantiere}/cose-da-fare/{cosa}', [CosaDaFareController::class, 'destroy']);
 
     Route::post('cantieri/{cantiere}/artigiani', [CantiereController::class, 'attachArtigiano']);
     Route::put('cantieri/{cantiere}/artigiani/{artigiano}', [CantiereController::class, 'updateArtigiano']);

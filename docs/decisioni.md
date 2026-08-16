@@ -815,3 +815,48 @@ e intestate a chi importa, esattamente come quando si creano dal loro modulo:
 altrove l'applicazione rifiuta un assegnatario che non lavora al cantiere, e
 l'importazione non può essere l'eccezione che genera dati che il resto del
 sistema considera sbagliati.
+
+
+## D36 — Note, promemoria e cose da fare sono tre cose diverse
+
+**2026-08-15 · accettata**
+
+Sul cantiere convivono tre elenchi che a prima vista si somigliano, e tenerli
+distinti è una scelta, non una dimenticanza:
+
+| | Cos'è | Come finisce |
+|---|---|---|
+| **Nota** | il racconto di cos'è successo | non finisce: resta |
+| **Promemoria** | un avviso legato a una lavorazione | scatta a una data e viene recapitato |
+| **Cosa da fare** | lavoro aperto: «chiedere il DURC a Rossi» | si chiude spuntandola |
+
+Fonderle avrebbe voluto dire un solo elenco in cui ogni riga ha campi che per
+lei non significano niente — una nota con la spunta, una cosa da fare con l'ora
+della notifica — e nessuna delle tre sarebbe stata comoda.
+
+**Le fatte scendono, non spariscono.** Vanno in una scheda a parte, con chi le
+ha chiuse e quando: su un cantiere «l'ha già fatto qualcuno?» è una domanda
+frequente quanto «cosa manca».
+
+**Le spunta chiunque veda il cantiere**, non solo chi le ha scritte: una lista
+condivisa dove solo l'autore può chiudere una voce è inutile proprio nel caso
+per cui esiste. **Eliminare** invece resta all'autore o a chi comanda sul
+cantiere: una voce cancellata non lascia traccia, e cancellare il promemoria di
+un collega è un modo silenzioso di far sparire un problema.
+
+**Una foto per voce, non una galleria.** La foto qui serve a mostrare *quella*
+cosa — il parapetto mancante, il documento da ritirare. Chi ha bisogno di un
+archivio di immagini carica i documenti.
+
+**La foto non è pubblica.** Sta sul disco `public` come i documenti, ma si
+scarica solo passando dal controller, dopo il controllo di accesso: una foto di
+cantiere può ritrarre persone e stati dei luoghi, e non è roba da lasciare a un
+indirizzo che chiunque può provare. Nell'elenco si carica **su richiesta** e non
+insieme alle voci: sono scatti da qualche megabyte, e chi è in cantiere con la
+rete che ha non deve pagarli tutti per vederne uno.
+
+**Fotocamera o galleria lo decide l'utente**, ma solo dove la scelta esiste: su
+un dispositivo tattile due pulsanti, uno con `capture` che apre la fotocamera e
+uno senza che apre il rullino; su un computer un pulsante solo, perché
+entrambi aprirebbero lo stesso selettore e la distinzione sarebbe una promessa
+non mantenuta.
