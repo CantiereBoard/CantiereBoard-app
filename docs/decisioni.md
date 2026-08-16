@@ -913,3 +913,34 @@ e confrontarle con oggi direbbe che tutto il piano è in ritardo dal 2000.
 (`Promemoria::risolviDestinatari()`): chi l'ha scritto lo riceve sempre, e se è
 rivolto al cantiere lo ricevono tutti quelli con cui è condiviso. Le due vanno
 cambiate insieme, o la pagina prometterà notifiche che non arrivano.
+
+
+## D39 — Le preferenze personali stanno in un JSON, e le chiavi le sa il codice
+
+**2026-08-16 · accettata**
+
+`users.preferenze` è una colonna JSON. La prima chiave che ci finisce è
+`mostra_lavorazioni_in_ritardo`, che decide se la dashboard elenca le
+lavorazioni già scadute e non ancora finite.
+
+**Perché un JSON.** Sono scelte di *come si guarda* l'applicazione: nascono una
+alla volta e non si interrogano mai in SQL — nessuno chiederà «quanti utenti
+nascondono le lavorazioni in ritardo». Una colonna per ogni casella di spunta
+vorrebbe dire una migrazione per ogni casella di spunta.
+
+**Perché le chiavi valide stanno nel codice.** Una colonna JSON che accetta
+quello che arriva diventa in fretta un deposito di roba che nessuno sa più se
+serva, e un posto dove un client può scrivere quanto vuole.
+`PreferenzeController::AMMESSE` le elenca con la loro validazione, e il
+salvataggio fa merge invece di sostituire: chi cambia una casella non deve
+azzerare le altre solo perché il suo client non le conosceva.
+
+**Il default sta nel modello, non nel database.** Una colonna nuova nasce nulla
+per tutti gli utenti già esistenti; riempirla con una migrazione vorrebbe dire
+scrivere la stessa scelta in due posti che poi divergono.
+`User::preferenza($chiave, $predefinito)` è l'unico punto che decide.
+
+**La preferenza spegne la query, non solo la vista.** Il server, quando
+l'opzione è off, non cerca nemmeno quelle righe: nascondere lato client
+significherebbe far scaricare a chi è in cantiere dei dati che ha chiesto di
+non vedere.

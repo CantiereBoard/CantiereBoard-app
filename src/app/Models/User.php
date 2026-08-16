@@ -37,6 +37,7 @@ class User extends Authenticatable
         'email_verified_at' => 'datetime',
         'password' => 'hashed',
         'role' => Ruolo::class,
+        'preferenze' => 'array',
     ];
 
     /**
@@ -44,6 +45,18 @@ class User extends Authenticatable
      * condivisione ragionano ancora in termini di "è un amministratore?".
      */
     protected $appends = ['is_admin'];
+
+    /**
+     * Una preferenza personale, con il suo valore predefinito.
+     *
+     * Il default sta **qui e non nel database**: una colonna JSON nuova nasce
+     * nulla per tutti gli utenti già esistenti, e chiedere a una migrazione di
+     * riempirla vorrebbe dire scrivere la stessa scelta in due posti.
+     */
+    public function preferenza(string $chiave, mixed $predefinito = null): mixed
+    {
+        return ($this->preferenze ?? [])[$chiave] ?? $predefinito;
+    }
 
     // --- Relazioni ---------------------------------------------------------
 

@@ -76,7 +76,7 @@ dipende dall'anagrafica, mai il contrario.
 
 ### La pagina iniziale è personale
 
-`/` è **La mia giornata** ([`MiaDashboard.vue`](../src/resources/js/views/MiaDashboard.vue)),
+`/` è la **Dashboard** ([`MiaDashboard.vue`](../src/resources/js/views/MiaDashboard.vue)),
 alimentata da `GET /api/mia-dashboard`. Non è il riepilogo di un cantiere né di
 un modulo: è quello di **una persona**, attraverso tutti i cantieri che vede.
 
@@ -93,7 +93,17 @@ insegna a non guardare la pagina. Ogni riquadro sparisce quando è vuoto, e se
 sono vuoti tutti la pagina lo dice.
 
 Prima si atterrava sulla dashboard della sicurezza, che per chi ha solo il
-gantt non esisteva nemmeno; quella è ancora lì, a `/scadenze`.
+gantt non esisteva nemmeno; quella è ancora lì, a `/scadenze`, e nel menu si
+chiama «Scadenze documenti» — nome che dice cosa contiene, ora che «Dashboard»
+è la pagina personale.
+
+**Preferenze personali.** Le lavorazioni passate e non terminate si possono
+spegnere dalla pagina stessa: la scelta sta in `users.preferenze` (JSON) e vale
+su ogni dispositivo. Un JSON e non una colonna per opzione — sono scelte di
+come si guarda l'applicazione, nascono una alla volta e nessuno le interrogherà
+mai in SQL. Le chiavi ammesse sono elencate in
+[`PreferenzeController`](../src/app/Http/Controllers/PreferenzeController.php):
+una colonna che accetta qualunque cosa diventa in fretta un deposito.
 
 ### Il menu laterale
 
@@ -101,7 +111,7 @@ Diviso per **quanto spesso si usa una cosa**, non per quale modulo la possiede:
 
 | Gruppo | Voci | Chi le vede |
 |---|---|---|
-| 🏗 **Lavoro** | La mia giornata · Cantieri · Scadenze documenti · Archivio | le scadenze solo con il modulo `sicurezza` |
+| 🏗 **Lavoro** | Dashboard · Cantieri · Scadenze documenti · Archivio | le scadenze solo con il modulo `sicurezza` |
 | 📇 **Anagrafiche** | Imprese · Artigiani | tutti |
 | ⚙️ **Configurazione** | Tipi documento · Mansioni · Moduli · Utenti · Organizzazioni | permessi diversi voce per voce; il gruppo sparisce se resta vuoto |
 | 👤 **Account** | Impostazioni | tutti |

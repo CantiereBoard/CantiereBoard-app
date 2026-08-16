@@ -20,13 +20,32 @@ const auth = useAuthStore();
 const dati = ref(null);
 const caricando = ref(true);
 
+async function carica() {
+    dati.value = (await api.get('/mia-dashboard')).data;
+}
+
 onMounted(async () => {
     try {
-        dati.value = (await api.get('/mia-dashboard')).data;
+        await carica();
     } finally {
         caricando.value = false;
     }
 });
+
+const mostraRitardi = computed(() => dati.value?.preferenze?.mostra_lavorazioni_in_ritardo !== false);
+
+/**
+ * La preferenza si salva sull'utente e vale su ogni dispositivo.
+ *
+ * Ricarica invece di nascondere lato client: spegnendola il server non fa
+ * nemmeno la query, e riaccendendola le righe devono esserci davvero.
+ */
+async function commutaRitardi(evento) {
+    const valore = evento.target.checked;
+
+    await api.put('/profilo/preferenze', { mostra_lavorazioni_in_ritardo: valore });
+    await carica();
+}
 
 const saluto = computed(() => {
     const ora = new Date().getHours();
@@ -64,10 +83,25 @@ const tuttoAPosto = computed(() => {
 
 <template>
     <div>
-        <h1>{{ saluto }}, {{ auth.user?.name }}</h1>
+        <h1>Dashboard</h1>
         <p class="subtitle" style="margin-top:0;">
-            Quello che riguarda te, su tutti i cantieri che segui.
+            {{ saluto }}, {{ auth.user?.name }}. Quello che riguarda te, su tutti i
+            cantieri che segui.
         </p>
+
+        <!-- L'interruttore sta qui e non nelle impostazioni: si decide guardando
+             la pagina, ed è lì che ci si accorge che quelle righe sono di troppo
+             (o che mancano). La scelta resta salvata sull'utente. -->
+        <label v-if="dati && dati.lavorazioni" class="opzione">
+            <input type="checkbox" :checked="mostraRitardi" @change="commutaRitardi" />
+            <span>
+                Mostra le lavorazioni passate e non terminate
+                <small class="muted">
+                    Su piani lunghi diventano una coda che si conosce a memoria e
+                    copre quello che sta per succedere.
+                </small>
+            </span>
+        </label>
 
         <div v-if="caricando" class="empty">Caricamento…</div>
 
@@ -228,6 +262,20 @@ const tuttoAPosto = computed(() => {
 </template>
 
 <style scoped>
+/* L'interruttore in cima: una riga sola, che non rubi spazio ai riquadri. */
+.opzione {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 0 0 16px;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+.opzione input { width: 18px; height: 18px; margin-top: 2px; flex: 0 0 auto; }
+.opzione span { display: flex; flex-direction: column; gap: 1px; }
+.opzione small { font-size: 12.5px; }
+
 /* Due colonne dove c'è spazio, una sola dove non ce n'è: i riquadri sono
    indipendenti fra loro e non hanno un ordine di lettura obbligato. */
 .riquadri {

@@ -58,8 +58,14 @@ class MiaDashboardController extends Controller
             'da_fare' => $this->daFare($utente, $idCantieri, $cantieri),
             'promemoria' => $this->promemoria($utente, $idCantieri),
             'lavorazioni' => in_array('gantt', $moduli, true)
-                ? $this->lavorazioni($idCantieri)
+                ? $this->lavorazioni($idCantieri, $utente)
                 : null,
+            // Le scelte che l'utente ha fatto su questa pagina viaggiano con i
+            // dati: l'interruttore dev'essere già nella posizione giusta al
+            // primo disegno, non spostarcisi dopo una seconda richiesta.
+            'preferenze' => [
+                'mostra_lavorazioni_in_ritardo' => $this->mostraRitardi($utente),
+            ],
         ]);
     }
 
@@ -217,21 +223,27 @@ class MiaDashboardController extends Controller
      * @param  array<int, int>  $idCantieri
      * @return array<string, mixed>
      */
-    private function lavorazioni(array $idCantieri): array
+    private function lavorazioni(array $idCantieri, User $utente): array
     {
         $suoi = fn ($q) => $q->whereIn('cantiere_id', $idCantieri)->where('scala', Gantt::SCALA_REALE);
         $oggi = now()->startOfDay()->toDateString();
 
-        $inRitardo = Lavorazione::query()
-            ->whereHas('gantt', $suoi)
-            ->datate()
-            ->where('confermata', true)
-            ->where('data_fine', '<', $oggi)
-            ->where('avanzamento', '<', 100)
-            ->with('gantt.cantiere:id,nome')
-            ->orderBy('data_fine')
-            ->limit(self::PER_RIQUADRO)
-            ->get();
+        // Chi lavora su piani lunghi si ritrova una coda di lavorazioni scadute
+        // che conosce a memoria, e che copre quello che sta per succedere: può
+        // spegnerle. La query non parte nemmeno, invece di scaricare righe da
+        // buttare.
+        $inRitardo = $this->mostraRitardi($utente)
+            ? Lavorazione::query()
+                ->whereHas('gantt', $suoi)
+                ->datate()
+                ->where('confermata', true)
+                ->where('data_fine', '<', $oggi)
+                ->where('avanzamento', '<', 100)
+                ->with('gantt.cantiere:id,nome')
+                ->orderBy('data_fine')
+                ->limit(self::PER_RIQUADRO)
+                ->get()
+            : collect();
 
         $inArrivo = Lavorazione::query()
             ->whereHas('gantt', $suoi)
@@ -246,6 +258,16 @@ class MiaDashboardController extends Controller
             'in_ritardo' => $inRitardo->map(fn (Lavorazione $l) => $this->lavorazione($l, $l->data_fine))->all(),
             'in_arrivo' => $inArrivo->map(fn (Lavorazione $l) => $this->lavorazione($l, $l->data_inizio))->all(),
         ];
+    }
+
+    /**
+     * Le lavorazioni passate e non finite si vedono per impostazione
+     * predefinita: nasconderle di default vorrebbe dire decidere per l'utente
+     * che il ritardo non è un problema.
+     */
+    private function mostraRitardi(User $utente): bool
+    {
+        return (bool) $utente->preferenza('mostra_lavorazioni_in_ritardo', true);
     }
 
     /** @return array<string, mixed> */

@@ -74,7 +74,7 @@ async function logout() {
                 <div class="nav-sezione">🏗 Lavoro</div>
                 <!-- Prima voce e pagina iniziale: risponde a «cosa devo fare
                      adesso», che è la domanda con cui si apre il gestionale. -->
-                <router-link :to="{ name: 'home' }">La mia giornata</router-link>
+                <router-link :to="{ name: 'home' }">Dashboard</router-link>
                 <router-link :to="{ name: 'cantieri' }">Cantieri</router-link>
                 <!-- "Dashboard" non direbbe di quale: è il riepilogo delle
                      scadenze documentali, ed è del modulo sicurezza. -->

@@ -19,6 +19,7 @@ use App\Http\Controllers\MiaDashboardController;
 use App\Http\Controllers\NotaCantiereController;
 use App\Http\Controllers\NotificheController;
 use App\Http\Controllers\OrganizationController;
+use App\Http\Controllers\PreferenzeController;
 use App\Http\Controllers\PromemoriaController;
 use App\Http\Controllers\PubCantiereController;
 use App\Http\Controllers\RicercaController;
@@ -59,6 +60,10 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
     // Impostazioni personali: i canali su cui ricevere le notifiche (ntfy,
     // Telegram, …). Il parametro si chiama {canale} e non {canali_notifica}
     // perché il binding lo cerca per nome nella firma del controller.
+    // Come questo utente vuole vedere l'applicazione.
+    Route::get('profilo/preferenze', [PreferenzeController::class, 'index']);
+    Route::put('profilo/preferenze', [PreferenzeController::class, 'update']);
+
     Route::get('profilo/canali', [CanaliNotificaController::class, 'index']);
     Route::post('profilo/canali', [CanaliNotificaController::class, 'store']);
     Route::put('profilo/canali/{canale}', [CanaliNotificaController::class, 'update']);
