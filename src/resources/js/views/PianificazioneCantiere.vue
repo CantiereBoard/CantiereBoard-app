@@ -171,6 +171,14 @@ function quotaTrascorsa(l, oggi) {
  */
 const attesoHaSenso = computed(() => attivo.value?.scala !== 'relativa');
 
+/**
+ * Almeno una lavorazione ha un importo.
+ *
+ * Senza nemmeno uno, tre cifre a zero occupano mezza pagina per non dire
+ * niente: il riquadro si riduce a una riga che spiega come farle comparire.
+ */
+const conImporti = computed(() => piatte.value.some((l) => l.importo !== null && l.importo !== undefined));
+
 const senzaDate = computed(() => piatte.value.filter((l) => !l.data_inizio));
 
 const urlFeed = computed(() => (
@@ -598,8 +606,52 @@ async function apriDalCalendario(evento) {
                 </button>
             </div>
 
+            <!-- Quanto valgono i lavori, sopra la barra: è un dato del piano,
+                 non un comando. Quando nessuna lavorazione ha un importo si
+                 riduce a una riga: la funzione deve restare visibile, ma non
+                 occupare mezza pagina per dire tre volte «0,00 €». -->
+            <template v-if="attivo && piatte.length">
+                <div v-if="conImporti" class="card riepilogo-economico">
+                    <div class="voce">
+                        <span class="etichetta">Valore complessivo</span>
+                        <strong>{{ formatEuro(economia.totale) }}</strong>
+                    </div>
+
+                    <div class="voce">
+                        <span class="etichetta">Maturato a oggi</span>
+                        <strong>{{ formatEuro(economia.maturato) }}</strong>
+                        <small class="muted">avanzamenti dichiarati</small>
+                    </div>
+
+                    <div v-if="attesoHaSenso" class="voce">
+                        <span class="etichetta">Atteso a oggi</span>
+                        <strong>{{ formatEuro(economia.atteso) }}</strong>
+                        <small class="muted">in base al calendario</small>
+                    </div>
+
+                    <p v-if="economia.senzaImporto" class="muted avvertenza">
+                        {{ economia.senzaImporto }}
+                        {{ economia.senzaImporto === 1 ? 'lavorazione non ha' : 'lavorazioni non hanno' }}
+                        un importo, quindi non {{ economia.senzaImporto === 1 ? 'è compresa' : 'sono comprese' }}
+                        in questi totali.
+                    </p>
+                </div>
+
+                <p v-else class="muted senza-importi">
+                    💰 Nessuna lavorazione ha un importo. Indicandolo — aprendo una
+                    lavorazione, o importando un computo — qui compaiono il valore
+                    complessivo e quello maturato a oggi.
+                </p>
+            </template>
+
+            <!-- La barra, divisa per ambito: come si guarda, cosa si aggiunge,
+                 cosa si porta fuori, cosa si fa al diagramma. Prima era tutto su
+                 una riga, e «Elimina» stava a un centimetro da «Rinomina» e a due
+                 da «Esporta»: azioni che non hanno niente in comune se non
+                 essere pulsanti. -->
             <div v-if="attivo" class="card barra-strumenti">
-                <div class="gruppo">
+                <div class="ambito">
+                    <span class="titolo-ambito">Vista</span>
                     <div class="zoom">
                         <button class="btn btn-sm" :class="vista === 'diagramma' ? '' : 'btn-light'"
                                 @click="cambiaVista('diagramma')">Diagramma</button>
@@ -608,68 +660,53 @@ async function apriDalCalendario(evento) {
                         <button class="btn btn-sm" :class="vista === 'calendario' ? '' : 'btn-light'"
                                 @click="cambiaVista('calendario')">Calendario</button>
                     </div>
-
-                    <template v-if="vista === 'diagramma'">
-                        <label class="muted">Scala</label>
-                        <div class="zoom">
-                            <button
-                                v-for="(z, i) in ZOOM"
-                                :key="z.etichetta"
-                                class="btn btn-sm"
-                                :class="i === zoom ? '' : 'btn-light'"
-                                @click="zoom = i"
-                            >{{ z.etichetta }}</button>
-                        </div>
-                    </template>
                 </div>
 
-                <div class="gruppo">
-                    <button v-if="vista === 'diagramma'" class="btn btn-light btn-sm"
-                            title="Esporta il diagramma come immagine"
-                            @click="apriEsportazione">🖼 Esporta immagine</button>
-                    <button class="btn btn-light btn-sm"
-                            title="Scarica le lavorazioni come computo CSV"
-                            @click="esportaComputo">📄 Esporta computo</button>
-                    <button v-if="auth.canWrite" class="btn btn-light btn-sm"
-                            title="Aggiungi lavorazioni da un computo CSV"
-                            @click="importazione = true">📥 Importa computo</button>
+                <div v-if="vista === 'diagramma'" class="ambito">
+                    <span class="titolo-ambito">Scala</span>
+                    <div class="zoom">
+                        <button
+                            v-for="(z, i) in ZOOM"
+                            :key="z.etichetta"
+                            class="btn btn-sm"
+                            :class="i === zoom ? '' : 'btn-light'"
+                            @click="zoom = i"
+                        >{{ z.etichetta }}</button>
+                    </div>
                 </div>
 
-                <div class="gruppo" v-if="auth.canWrite">
-                    <button class="btn btn-sm" @click="apriNuova()">+ Lavorazione</button>
-                    <button class="btn btn-light btn-sm" @click="rinomina = attivo; nuovoNome = attivo.nome">
-                        Rinomina
-                    </button>
-                    <button class="btn btn-danger btn-sm" @click="eliminaDiagramma(attivo)">Elimina</button>
-                </div>
-            </div>
-
-            <!-- Quanto vale il piano: sopra le viste, perché vale per tutte
-                 e non è un dettaglio di una di esse. -->
-            <div v-if="vista !== 'calendario' && piatte.length" class="card riepilogo-economico">
-                <div class="voce">
-                    <span class="etichetta">Valore complessivo</span>
-                    <strong>{{ formatEuro(economia.totale) }}</strong>
+                <div v-if="auth.canWrite" class="ambito">
+                    <span class="titolo-ambito">Lavorazioni</span>
+                    <div class="zoom">
+                        <button class="btn btn-sm" @click="apriNuova()">+ Lavorazione</button>
+                        <button class="btn btn-light btn-sm"
+                                title="Aggiungi lavorazioni da un computo CSV"
+                                @click="importazione = true">📥 Importa computo</button>
+                    </div>
                 </div>
 
-                <div class="voce">
-                    <span class="etichetta">Maturato a oggi</span>
-                    <strong>{{ formatEuro(economia.maturato) }}</strong>
-                    <small class="muted">avanzamenti dichiarati</small>
+                <div class="ambito">
+                    <span class="titolo-ambito">Esporta</span>
+                    <div class="zoom">
+                        <button v-if="vista === 'diagramma'" class="btn btn-light btn-sm"
+                                title="Esporta il diagramma come immagine"
+                                @click="apriEsportazione">🖼 Immagine</button>
+                        <button class="btn btn-light btn-sm"
+                                title="Scarica le lavorazioni come computo CSV"
+                                @click="esportaComputo">📄 Computo</button>
+                    </div>
                 </div>
 
-                <div v-if="attesoHaSenso" class="voce">
-                    <span class="etichetta">Atteso a oggi</span>
-                    <strong>{{ formatEuro(economia.atteso) }}</strong>
-                    <small class="muted">in base al calendario</small>
+                <!-- In fondo e staccato: «Elimina» non deve stare accanto a
+                     qualcosa che si preme spesso. -->
+                <div v-if="auth.canWrite" class="ambito in-fondo">
+                    <span class="titolo-ambito">Questo diagramma</span>
+                    <div class="zoom">
+                        <button class="btn btn-light btn-sm"
+                                @click="rinomina = attivo; nuovoNome = attivo.nome">Rinomina</button>
+                        <button class="btn btn-danger btn-sm" @click="eliminaDiagramma(attivo)">Elimina</button>
+                    </div>
                 </div>
-
-                <p v-if="economia.senzaImporto" class="muted avvertenza">
-                    {{ economia.senzaImporto }}
-                    {{ economia.senzaImporto === 1 ? 'lavorazione non ha' : 'lavorazioni non hanno' }}
-                    un importo, quindi non {{ economia.senzaImporto === 1 ? 'è compresa' : 'sono comprese' }}
-                    in questi totali.
-                </p>
             </div>
 
             <!-- Diagramma -->
@@ -1009,6 +1046,12 @@ async function apriDalCalendario(evento) {
 .riepilogo-economico small { font-size: .78rem; }
 .riepilogo-economico .avvertenza { flex-basis: 100%; margin: 0; font-size: .85rem; }
 
+/* La versione ridotta: si vede che la funzione esiste, non pretende attenzione. */
+.senza-importi {
+    margin: 0 0 14px;
+    font-size: 13px;
+}
+
 .schede-diagrammi {
     display: flex;
     gap: 6px;
@@ -1033,17 +1076,38 @@ async function apriDalCalendario(evento) {
     border-bottom-color: #fff;
 }
 
+/* Gruppi affiancati dove c'è spazio, a capo dove non ce n'è: ognuno resta
+   intero con la sua etichetta, invece di spezzarsi a metà come faceva la fila
+   unica di pulsanti. */
 .barra-strumenti {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px;
+    align-items: flex-end;
+    gap: 10px 22px;
     flex-wrap: wrap;
     margin-bottom: 14px;
     padding: 12px 16px;
 }
 
-.gruppo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ambito { display: flex; flex-direction: column; gap: 4px; }
+
+/* Spinge l'ambito distruttivo a destra quando la riga ha spazio: «Elimina» non
+   deve trovarsi sotto il dito di chi cercava «Importa». */
+.ambito.in-fondo { margin-left: auto; }
+
+.titolo-ambito {
+    font-size: .7rem;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: #6b7280;
+    font-weight: 700;
+}
+
+@media (max-width: 900px) {
+    /* Sotto questa larghezza i gruppi vanno a capo comunque: allineare a destra
+       l'ultimo lo staccherebbe dagli altri senza motivo. */
+    .ambito.in-fondo { margin-left: 0; }
+}
+
 /* Le sei scale più i tre pulsanti di vista non stanno su una riga di
    telefono: senza `wrap` la barra sfonderebbe la scheda e allargherebbe la
    pagina, che è esattamente ciò che il diagramma evita con cura poche righe
