@@ -48,8 +48,10 @@ a { color: var(--primary); text-decoration: none; }
 /* Il marchio: un'immagine, non testo. Il logo porta già nome e payoff, e
    ricomporli con font di sistema darebbe un marchio diverso da quello vero. */
 .brand { margin-bottom: 24px; }
+.brand a { display: block; }
 .brand img { display: block; width: 100%; max-width: 200px; height: auto; }
 
+.topbar-logo-link { display: block; }
 .topbar-logo { height: 32px; width: auto; display: block; }
 
 /* Nelle schermate di accesso il logo è il titolo della pagina: l'h1 resta per

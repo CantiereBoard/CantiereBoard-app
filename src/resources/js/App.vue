@@ -45,9 +45,13 @@ async function logout() {
         <header class="topbar">
             <button class="hamburger" @click="menuOpen = true" aria-label="Apri menu">☰</button>
             <!-- Il logo vero, nella variante chiara: la barra è scura, e la
-                 scritta del marchio nella sua versione normale è quasi nera. -->
-            <img class="topbar-logo" src="/brand/logo-full-chiaro.svg"
-                 alt="CantiereBoard — L'ERP per i tuoi cantieri" />
+                 scritta del marchio nella sua versione normale è quasi nera.
+                 Cliccarlo riporta alla pagina iniziale: è la convenzione che
+                 tutti si aspettano da un marchio in cima. -->
+            <router-link :to="{ name: 'home' }" class="topbar-logo-link">
+                <img class="topbar-logo" src="/brand/logo-full-chiaro.svg"
+                     alt="CantiereBoard — L'ERP per i tuoi cantieri" />
+            </router-link>
         </header>
 
         <!-- Sfondo cliccabile quando il drawer è aperto -->
@@ -55,8 +59,10 @@ async function logout() {
 
         <aside class="sidebar">
             <div class="brand">
-                <img src="/brand/logo-full-chiaro.svg"
-                     alt="CantiereBoard — L'ERP per i tuoi cantieri" />
+                <router-link :to="{ name: 'home' }">
+                    <img src="/brand/logo-full-chiaro.svg"
+                         alt="CantiereBoard — L'ERP per i tuoi cantieri" />
+                </router-link>
             </div>
             <!-- Sopra il menu: si cerca prima di sapere in che pagina andare. -->
             <RicercaGlobale />
