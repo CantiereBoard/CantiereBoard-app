@@ -974,3 +974,25 @@ che cercava.
 
 Il `PRODID` del feed è l'eccezione che conferma la regola: dice solo *chi ha
 prodotto il file*, nessuno lo usa per riconoscere qualcosa, e quindi si aggiorna.
+
+
+## D41 — Il colore scuro viene dal logo; l'arancione del logo non diventa il colore delle azioni
+
+**2026-08-17 · accettata**
+
+`--primary-dark` è **`#0F2231`**, preso dalla scritta «Cantiere» del logo. Prima
+era `#16293f`, scelto prima che il logo esistesse. Ora barra laterale, icone
+della PWA, `theme_color` e schermata di avvio combaciano **per costruzione**, non
+per somiglianza.
+
+**Perché l'arancione `#F49800` non diventa `--primary`.** Sarebbe la scelta
+ovvia — è il colore che salta all'occhio nel marchio — e sarebbe un errore: in
+questa applicazione l'arancione **vuol già dire attenzione**. Documenti in
+scadenza, lavorazioni da confermare, canali sospesi: sono tutti arancioni. Usarlo
+anche per i pulsanti renderebbe un avviso indistinguibile da un comando, e la
+prima volta che qualcuno ignora un documento scaduto perché «è arancione come
+tutto il resto» il danno è concreto. Il blu resta il colore delle azioni;
+l'arancione resta quello delle cose da guardare — e del logo, che è un posto suo.
+
+Il valore è comunque disponibile come `--arancio-marchio` per quando servirà
+davvero il colore del marchio.

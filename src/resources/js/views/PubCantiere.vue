@@ -162,7 +162,7 @@ function downloadUrl(docId) {
 }
 
 .pub-header {
-    background: #16293f;
+    background: #0F2231;
     color: #dfe6ee;
     padding: 14px 20px;
     display: flex;

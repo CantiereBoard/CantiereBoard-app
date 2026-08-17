@@ -5,8 +5,15 @@
     --rosso: #d6342c;
     --arancione: #e8870b;
     --grigio: #9aa3ad;
+    /* L'arancione del logo (#F49800) non diventa il colore delle azioni: in
+       questa applicazione l'arancione vuol già dire «attenzione» — documenti in
+       scadenza, lavorazioni da confermare — e usarlo anche per i pulsanti
+       renderebbe indistinguibile un avviso da un comando. */
     --primary: #1f3a5f;
-    --primary-dark: #16293f;
+    /* Preso dalla scritta «Cantiere» del logo: barra laterale, icone e colore
+       della finestra combaciano per costruzione, non per somiglianza. */
+    --primary-dark: #0F2231;
+    --arancio-marchio: #F49800;
     --bg: #f4f6f9;
     --border: #e2e6ec;
 }
@@ -38,8 +45,17 @@ a { color: var(--primary); text-decoration: none; }
        uscita finirebbero sotto il bordo, irraggiungibili. */
     overflow-y: auto;
 }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.05rem; margin-bottom: 24px; }
-.brand-icon { font-size: 1.4rem; }
+/* Il marchio: un'immagine, non testo. Il logo porta già nome e payoff, e
+   ricomporli con font di sistema darebbe un marchio diverso da quello vero. */
+.brand { margin-bottom: 24px; }
+.brand img { display: block; width: 100%; max-width: 200px; height: auto; }
+
+.topbar-logo { height: 32px; width: auto; display: block; }
+
+/* Nelle schermate di accesso il logo è il titolo della pagina: l'h1 resta per
+   la struttura del documento, il testo lo dà l'alt dell'immagine. */
+.marchio { margin: 0 0 18px; text-align: center; }
+.marchio img { width: 100%; max-width: 300px; height: auto; }
 .sidebar nav { display: flex; flex-direction: column; gap: 4px; flex: 1; }
 .sidebar nav a {
     color: #c4cfdb;

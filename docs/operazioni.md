@@ -198,6 +198,64 @@ docker compose logs app scheduler | grep "rete interna"
 > il timeout restava identico. Sintomo tipico se ci si ricasca:
 > `curl http://172.17.0.1/` dà 301 e `curl https://172.17.0.1/` va in timeout.
 
+## Marchio e icone
+
+I file originali del logo stanno in **`src/resources/brand/`** — sono i sorgenti,
+non vengono serviti:
+
+| File | Cos'è |
+|---|---|
+| `logo.svg` / `logo.png` | il simbolo: il morsetto che forma una C |
+| `logo_chiaro.png` | lo stesso, per fondi scuri |
+| `cantiereboard-logo-full.svg` | logo, nome e payoff |
+| `genera-icone.py`, `genera-favicon.py` | ricostruiscono tutte le icone |
+
+Quello che il browser scarica sta in `src/public/`: `brand/logo-full.svg` e la
+sua variante `-chiaro` per la barra laterale, `icons/` con le icone della PWA,
+`favicon.svg` e `favicon.ico`.
+
+### Perché il testo del logo è in tracciati
+
+Il file originale scrive il nome con un `<text>` in **Inter**. Un carattere che
+non c'è sulla macchina di chi guarda viene sostituito, e il marchio cambia
+faccia. La versione servita (`public/brand/logo-full.svg`) ha il testo
+convertito in tracciati: si disegna identica ovunque, senza scaricare un
+carattere solo per il logo.
+
+Per rifarla dopo una modifica al logo serve Inter installata:
+
+```bash
+inkscape --actions="select-all;object-to-path;export-filename:src/public/brand/logo-full.svg;export-plain-svg;export-do" \
+  src/resources/brand/cantiereboard-logo-full.svg
+```
+
+Le varianti chiare si ottengono scambiando tre colori: `#0F2231` → `#FFFFFF`
+(la scritta), `#46494C` → `#E6EAED` (i muri), `#9FA6AA` → `#7C8994` (le linee
+di quota).
+
+### Rigenerare le icone
+
+```bash
+python3 src/resources/brand/genera-icone.py      # scrive gli SVG in /tmp/icone
+python3 src/resources/brand/genera-favicon.py
+cd /tmp/icone && for f in icon-192 icon-512 icon-192-maskable icon-512-maskable apple-touch-icon; do
+  lato=$(grep -o 'width="[0-9]*"' $f.svg | head -1 | grep -o '[0-9]*')
+  inkscape "$f.svg" -w "$lato" -h "$lato" -o "$f.png"
+done
+inkscape favicon.svg -w 32 -h 32 -o favicon-32.png && inkscape favicon.svg -w 16 -h 16 -o favicon-16.png
+convert favicon-16.png favicon-32.png favicon.ico
+```
+
+Due cose che nelle icone non sono estetica:
+
+- le **maskable** contengono il disegno nel **55%** del lato. Android le ritaglia
+  a cerchio, e in un cerchio inscritto nell'80% del quadrato ci sta un quadrato
+  di lato 0,566: oltre quello gli angoli vengono tagliati. Meglio un filo più
+  piccola che decapitata;
+- il **favicon è semplificato** alla sola C. A 16 pixel muri e linee di quota
+  diventano tre pixel grigi indistinguibili, e quello che deve restare
+  riconoscibile in una fila di schede è la C arancione.
+
 ## Backup
 
 Tutti i dati persistenti stanno nella cartella `data/`, esclusa da git:

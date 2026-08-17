@@ -44,7 +44,10 @@ async function logout() {
         <!-- Barra superiore solo mobile -->
         <header class="topbar">
             <button class="hamburger" @click="menuOpen = true" aria-label="Apri menu">☰</button>
-            <span class="topbar-brand"><span class="brand-icon">🧱</span> CantiereBoard</span>
+            <!-- Il logo vero, nella variante chiara: la barra è scura, e la
+                 scritta del marchio nella sua versione normale è quasi nera. -->
+            <img class="topbar-logo" src="/brand/logo-full-chiaro.svg"
+                 alt="CantiereBoard — L'ERP per i tuoi cantieri" />
         </header>
 
         <!-- Sfondo cliccabile quando il drawer è aperto -->
@@ -52,8 +55,8 @@ async function logout() {
 
         <aside class="sidebar">
             <div class="brand">
-                <span class="brand-icon">🧱</span>
-                <span>CantiereBoard</span>
+                <img src="/brand/logo-full-chiaro.svg"
+                     alt="CantiereBoard — L'ERP per i tuoi cantieri" />
             </div>
             <!-- Sopra il menu: si cerca prima di sapere in che pagina andare. -->
             <RicercaGlobale />

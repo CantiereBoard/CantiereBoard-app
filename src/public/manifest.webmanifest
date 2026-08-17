@@ -9,8 +9,8 @@
     "scope": "/",
     "display": "standalone",
     "display_override": ["standalone", "minimal-ui", "browser"],
-    "background_color": "#16293f",
-    "theme_color": "#16293f",
+    "background_color": "#0F2231",
+    "theme_color": "#0F2231",
     "categories": ["business", "productivity"],
     "icons": [
         {

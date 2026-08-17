@@ -28,10 +28,12 @@ async function submit() {
 <template>
     <div class="login-wrap">
         <form class="login-card" @submit.prevent="submit">
-            <h1>🧱 CantiereBoard</h1>
-            <p class="muted" style="text-align:center; margin-top:-6px;">
-                L'ERP per i tuoi cantieri
-            </p>
+            <!-- Il logo porta già nome e payoff: ripeterli in testo sarebbe
+                 leggerli due volte. Resta un h1 perché la pagina deve avere un
+                 titolo, e l'alt lo fornisce a chi non vede l'immagine. -->
+            <h1 class="marchio">
+                <img src="/brand/logo-full.svg" alt="CantiereBoard — L'ERP per i tuoi cantieri" />
+            </h1>
             <div class="form-field">
                 <label>Email</label>
                 <input v-model="email" type="email" required autofocus />
