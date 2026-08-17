@@ -29,7 +29,7 @@ const props = defineProps({
     dataZero: { type: String, default: null },
 });
 
-const emit = defineEmits(['apri', 'sposta', 'riordina']);
+const emit = defineEmits(['apri', 'sposta', 'riordina', 'nuova']);
 
 const ALTEZZA_RIGA = 34;
 const GIORNO_MS = 86_400_000;
@@ -666,6 +666,16 @@ function anteprima(lavorazione) {
                     :title="riga.lavorazione.assegnatario.nome"
                 ></span>
             </div>
+
+            <!-- In fondo all'elenco, dove finisce di leggere chi guarda il
+                 piano: è lì che viene in mente la lavorazione che manca, e
+                 cercare il pulsante in cima alla pagina è un viaggio. -->
+            <button
+                v-if="modificabile"
+                type="button"
+                class="gantt-aggiungi"
+                @click="emit('nuova')"
+            >+ Nuova lavorazione</button>
         </div>
 
         <!-- Area temporale, scorrevole -->
@@ -867,6 +877,24 @@ function anteprima(lavorazione) {
 .gantt-nome.evidenziata { background: #eef4fb; }
 
 .gantt-ramo { color: #b6bfc8; font-size: 11px; }
+
+/* Il pulsante non ha l'altezza di una riga: non è una riga, e somigliare a una
+   lavorazione che non esiste confonderebbe il conteggio a occhio. */
+.gantt-aggiungi {
+    display: block;
+    width: 100%;
+    padding: 9px 12px;
+    border: 0;
+    border-top: 1px solid #f1f4f7;
+    background: transparent;
+    color: var(--primary);
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.gantt-aggiungi:hover { background: #eef4fb; }
 
 /* Maniglia del riordino: discreta finché non serve, così non compete con il
    nome della lavorazione per l'attenzione. */
@@ -1105,5 +1133,9 @@ function anteprima(lavorazione) {
 
 @media (max-width: 720px) {
     .gantt-nomi { flex-basis: 148px; min-width: 148px; }
+
+    /* In 148px l'etichetta intera andrebbe a capo: un filo più piccola ci sta
+       su una riga. */
+    .gantt-aggiungi { padding: 8px 10px; font-size: 12px; }
 }
 </style>

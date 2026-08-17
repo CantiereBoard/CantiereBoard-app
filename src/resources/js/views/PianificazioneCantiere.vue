@@ -685,6 +685,7 @@ async function apriDalCalendario(evento) {
                     @apri="apriEsistente"
                     @sposta="spostaDaDiagramma"
                     @riordina="riordina"
+                    @nuova="apriNuova()"
                 />
 
                 <p v-if="avviso" class="avviso">{{ avviso }}</p>
