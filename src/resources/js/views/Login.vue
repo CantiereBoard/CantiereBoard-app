@@ -16,7 +16,11 @@ async function submit() {
     loading.value = true;
     try {
         await auth.login(email.value, password.value);
-        router.push({ name: 'dashboard' });
+        // La `home` è la dashboard personale, che non appartiene a nessun
+        // modulo. La rotta `dashboard` è quella delle scadenze, del modulo
+        // sicurezza: chi non ce l'ha veniva rimbalzato dalla guardia su
+        // `moduli`, e chi ce l'aveva atterrava comunque sulla pagina sbagliata.
+        router.push({ name: 'home' });
     } catch (e) {
         error.value = e.response?.data?.message || 'Accesso non riuscito.';
     } finally {
