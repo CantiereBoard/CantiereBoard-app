@@ -1,6 +1,7 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { formatData } from '../lib/format';
+import { famigliaDi, larghezzaTesto, stileEtichetta } from '../lib/testo';
 
 /**
  * Diagramma di Gantt disegnato a mano, senza librerie esterne.
@@ -32,6 +33,62 @@ const props = defineProps({
 const emit = defineEmits(['apri', 'sposta', 'riordina', 'nuova']);
 
 const ALTEZZA_RIGA = 34;
+
+// --- Nomi che non ci stanno ---------------------------------------------
+//
+// Un nome troncato con i puntini nasconde un'informazione, e nella colonna di
+// sinistra è l'unica cosa che identifica la riga. Quando non ci sta: se manca
+// poco si rimpicciolisce, se manca tanto va su due righe. La misura la fa un
+// canvas, perché il CSS da solo sa solo troncare.
+
+const colonnaNomi = ref(null);
+const larghezzaColonna = ref(232);
+const famigliaNomi = ref('sans-serif');
+
+let osservatore = null;
+
+onMounted(() => {
+    if (colonnaNomi.value === null) return;
+
+    famigliaNomi.value = famigliaDi(colonnaNomi.value);
+
+    // La colonna cambia larghezza sotto i 720px, e la pagina può stringersi
+    // quando si apre il pannello di una lavorazione: una misura presa una volta
+    // sola sarebbe sbagliata metà del tempo.
+    osservatore = new ResizeObserver(([voce]) => {
+        larghezzaColonna.value = voce.contentRect.width;
+    });
+
+    osservatore.observe(colonnaNomi.value);
+});
+
+onBeforeUnmount(() => osservatore?.disconnect());
+
+/**
+ * Lo spazio che resta al nome, tolto tutto quello che gli sta accanto:
+ * la maniglia del riordino, il ramo delle sotto-lavorazioni, il pallino
+ * dell'assegnatario.
+ */
+function spazioPerNome(riga) {
+    let spazio = larghezzaColonna.value - 24;      // il padding orizzontale
+
+    if (props.modificabile) spazio -= 20;          // ⠿
+    if (riga.livello > 0) spazio -= 22;            // └─
+    if (riga.lavorazione.assegnatario) spazio -= 15; // il pallino
+
+    return spazio;
+}
+
+function stileNome(riga) {
+    return stileEtichetta(riga.lavorazione.nome, spazioPerNome(riga), {
+        corpo: riga.livello > 0 ? 12.5 : 13,
+        famiglia: famigliaNomi.value,
+        peso: riga.livello > 0 ? 400 : 500,
+    });
+}
+
+// --- Geometria del tempo -------------------------------------------------
+
 const GIORNO_MS = 86_400_000;
 
 /** Giorno a mezzanotte UTC: evita che il fuso sposti le barre di un giorno. */
@@ -271,6 +328,29 @@ function stileMilestone(riga) {
         background: riga.lavorazione.confermata ? colore : 'transparent',
         borderColor: colore,
     };
+}
+
+/** Il colore della lavorazione: quello dell'assegnatario, o il grigio di serie. */
+function coloreDi(lavorazione) {
+    return lavorazione.assegnatario?.colore ?? '#7a8794';
+}
+
+/**
+ * Il nome sta dentro la barra?
+ *
+ * Se no va scritto **fuori**, a destra, come fa qualunque strumento di
+ * pianificazione: una barra di due giorni non può contenere «Rasatura pareti e
+ * guaina liquida», e troncarla a «Rasat…» significa che per sapere cos'è quella
+ * barra bisogna cercarla nell'elenco a sinistra.
+ */
+function nomeFuori(riga) {
+    if (! intervallo.value) return false;
+
+    const { larghezza } = geometria(riga.lavorazione);
+    const corpo = riga.livello > 0 ? 10.5 : 11.5;
+
+    // 16px: i due padding della barra più un margine di sicurezza.
+    return larghezzaTesto(riga.lavorazione.nome, corpo, famigliaNomi.value, 600) > larghezza - 16;
 }
 
 function stileBarra(riga) {
@@ -626,7 +706,7 @@ function anteprima(lavorazione) {
 
     <div v-else class="gantt">
         <!-- Colonna dei nomi, fissa -->
-        <div class="gantt-nomi">
+        <div ref="colonnaNomi" class="gantt-nomi">
             <div class="gantt-testata-nomi" :style="{ height: `${altezzaTestata}px` }">Lavorazione</div>
             <div
                 v-for="(riga, i) in righe"
@@ -658,7 +738,7 @@ function anteprima(lavorazione) {
                     @click.stop
                 >⠿</span>
                 <span v-if="riga.livello > 0" class="gantt-ramo">└─</span>
-                <span class="gantt-etichetta">{{ riga.lavorazione.nome }}</span>
+                <span class="gantt-etichetta" :style="stileNome(riga)">{{ riga.lavorazione.nome }}</span>
                 <span
                     v-if="riga.lavorazione.assegnatario"
                     class="gantt-pallino"
@@ -799,7 +879,15 @@ function anteprima(lavorazione) {
                                 class="gantt-avanzamento"
                                 :style="{ width: `${riga.lavorazione.avanzamento}%` }"
                             ></span>
-                            <span class="gantt-testo">{{ riga.lavorazione.nome }}</span>
+                            <!-- Fuori dalla barra quando dentro non ci sta: e in
+                                 quel caso col colore della lavorazione, perché il
+                                 bianco che si legge sul pieno è invisibile sul
+                                 fondo della pagina. -->
+                            <span
+                                class="gantt-testo"
+                                :class="{ fuori: nomeFuori(riga) }"
+                                :style="nomeFuori(riga) ? { color: coloreDi(riga.lavorazione) } : null"
+                            >{{ riga.lavorazione.nome }}</span>
 
                             <!-- Maniglie: trascinando un estremo si cambia solo
                                  quella data, trascinando la barra si trasla. -->
@@ -1081,7 +1169,10 @@ function anteprima(lavorazione) {
     font-size: 11.5px;
     font-weight: 600;
     cursor: pointer;
-    overflow: hidden;
+    /* Visibile e non `hidden`: il nome che non ci sta esce a destra invece di
+       essere troncato. Quello che prima veniva tagliato dal riquadro — la barra
+       di avanzamento — ora si arrotonda da sé. */
+    overflow: visible;
 }
 
 /* Le sotto-lavorazioni sono più sottili: si distinguono dal padre anche
@@ -1122,6 +1213,9 @@ function anteprima(lavorazione) {
     top: 0;
     bottom: 0;
     background: rgba(0, 0, 0, .22);
+    /* Segue l'angolo sinistro della barra: senza il taglio del contenitore, uno
+       spigolo vivo sporgerebbe da un bordo arrotondato. */
+    border-radius: 3.5px 0 0 3.5px;
 }
 
 .gantt-testo {
@@ -1129,6 +1223,17 @@ function anteprima(lavorazione) {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* Scritto a destra della barra, con il colore della lavorazione.
+   `pointer-events: none` perché è un'etichetta, non un bersaglio: sopra una
+   barra vicina non deve rubarle il clic. */
+.gantt-testo.fuori {
+    position: absolute;
+    left: 100%;
+    margin-left: 7px;
+    overflow: visible;
+    pointer-events: none;
 }
 
 @media (max-width: 720px) {

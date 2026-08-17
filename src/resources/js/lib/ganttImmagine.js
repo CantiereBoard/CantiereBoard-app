@@ -57,6 +57,18 @@ function tronca(testo, larghezza, dimensione) {
 }
 
 /**
+ * Quanto occuperà una scritta, all'incirca.
+ *
+ * Lo stesso fattore che usa `tronca` qui sopra: 0.58 volte il corpo per
+ * carattere. Non è la misura vera — quella la darebbe il canvas — ma le due
+ * funzioni devono stimare **allo stesso modo**, o una troncherebbe ciò che
+ * l'altra ha deciso che ci stava.
+ */
+function larghezzaStimata(testo, dimensione) {
+    return (testo ?? '').length * dimensione * 0.58;
+}
+
+/**
  * Costruisce l'SVG del diagramma.
  *
  * @param {object} opzioni
@@ -223,10 +235,21 @@ export function costruisciSvg({
             parti.push(`<rect x="${bx}" y="${by}" width="${bw * l.avanzamento / 100}" height="${altezzaBarra}" rx="3" fill="rgba(0,0,0,.22)"/>`);
         }
 
-        // Il nome nella barra solo se ci sta davvero: mezza parola tagliata è
-        // peggio di niente, e nell'elenco a sinistra c'è già per intero.
+        // Il nome: dentro la barra se ci sta, altrimenti **a destra**, come
+        // sullo schermo. Fuori si scrive col colore della lavorazione: il bianco
+        // che si legge sul pieno sarebbe invisibile sul foglio.
         const dimensione = riga.livello > 0 ? 9 : 10.5;
-        if (bw > 46) {
+        const servono = larghezzaStimata(l.nome, dimensione);
+
+        if (servono <= bw - 10) {
+            parti.push(testo(bx + 5, by + altezzaBarra / 2 + 3.5, esc(l.nome),
+                { dimensione, peso: 600, colore: l.confermata ? '#ffffff' : colore }));
+        } else if (bx + bw + 6 + servono <= x0 + larghezzaTempo) {
+            // Fuori solo se c'è posto fino al bordo del foglio: una scritta
+            // tagliata dal margine è peggio di una troncata con criterio.
+            parti.push(testo(bx + bw + 6, by + altezzaBarra / 2 + 3.5, esc(l.nome),
+                { dimensione, peso: 600, colore }));
+        } else if (bw > 46) {
             parti.push(testo(bx + 5, by + altezzaBarra / 2 + 3.5,
                 esc(tronca(l.nome, bw - 10, dimensione)),
                 { dimensione, peso: 600, colore: l.confermata ? '#ffffff' : colore }));
