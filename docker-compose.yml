@@ -1,3 +1,16 @@
+# Il nome del progetto è scritto qui e non dedotto dalla cartella.
+#
+# Compose lo ricava dal nome della directory quando non lo trova: rinominare la
+# cartella creava un progetto nuovo, che poi non riusciva a partire perché i
+# container si chiamano `bcse_*` e quelli del progetto vecchio esistevano
+# ancora. Fissarlo rende il nome della cartella irrilevante.
+#
+# Resta `buntcse` — il nome vecchio — perché è anche il nome della rete a cui è
+# agganciato Nginx Proxy Manager: è un'etichetta interna a Docker, non un nome
+# che si legge da nessuna parte, e cambiarla costerebbe un riaggancio del proxy
+# in cambio di niente.
+name: buntcse
+
 services:
   db:
     image: mariadb:10.11
