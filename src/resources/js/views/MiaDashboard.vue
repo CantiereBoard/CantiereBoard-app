@@ -64,6 +64,22 @@ function fraQuanto(giorni) {
     return giorni > 0 ? `fra ${giorni} giorni` : `${Math.abs(giorni)} giorni fa`;
 }
 
+/** «lun», «mar»… con l'iniziale maiuscola. */
+function nomeGiorno(iso) {
+    const nome = new Date(`${iso}T00:00:00`).toLocaleDateString('it-IT', { weekday: 'short' });
+
+    return nome.charAt(0).toUpperCase() + nome.slice(1).replace('.', '');
+}
+
+/** Il numero del giorno, col mese solo quando cambia mese a metà settimana. */
+function numeroGiorno(iso) {
+    const data = new Date(`${iso}T00:00:00`);
+
+    return data.getDate() === 1
+        ? data.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })
+        : String(data.getDate());
+}
+
 function quando(iso) {
     return iso ? new Date(iso).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : '';
 }
@@ -77,7 +93,7 @@ const tuttoAPosto = computed(() => {
         && !d.da_fare.studio.length
         && !d.da_fare.cantiere_totale
         && !d.promemoria.length
-        && !(d.lavorazioni?.in_ritardo.length || d.lavorazioni?.in_arrivo.length);
+        && !d.lavorazioni?.in_ritardo.length;
 });
 </script>
 
@@ -218,8 +234,7 @@ const tuttoAPosto = computed(() => {
                 </section>
 
                 <!-- Lavorazioni: in ritardo e in partenza -->
-                <section v-if="dati.lavorazioni && (dati.lavorazioni.in_ritardo.length || dati.lavorazioni.in_arrivo.length)"
-                         class="card">
+                <section v-if="dati.lavorazioni && dati.lavorazioni.in_ritardo.length" class="card">
                     <h2>
                         Lavorazioni
                         <span v-if="dati.lavorazioni.in_ritardo.length" class="badge badge-rosso">
@@ -243,20 +258,68 @@ const tuttoAPosto = computed(() => {
                             </router-link>
                         </li>
 
-                        <li v-for="l in dati.lavorazioni.in_arrivo" :key="`a${l.id}`">
-                            <span class="pallino verde"></span>
-                            <div class="corpo">
-                                <strong>{{ l.milestone ? '◆ ' : '' }}{{ l.nome }}</strong>
-                                <small class="muted">{{ l.cantiere }} · comincia {{ fraQuanto(l.giorni) }}</small>
-                            </div>
-                            <router-link class="btn btn-light btn-sm"
-                                         :to="{ name: 'cantiere', params: { id: l.cantiere_id }, query: { scheda: 'pianificazione' } }">
-                                Apri
-                            </router-link>
-                        </li>
                     </ul>
                 </section>
             </div>
+
+            <!-- La settimana, a tutta larghezza e sotto i riquadri: è l'unica
+                 cosa qui che non segnala un problema ma fa vedere un periodo, e
+                 vuole spazio orizzontale per farlo. -->
+            <section v-if="dati.settimana" class="card settimana">
+                <h2>
+                    Prossimi 7 giorni
+                    <span v-if="dati.settimana.totale" class="badge badge-grigio">
+                        {{ dati.settimana.totale }}
+                        {{ dati.settimana.totale === 1 ? 'lavorazione' : 'lavorazioni' }}
+                    </span>
+                </h2>
+
+                <p class="muted" style="margin:-6px 0 12px;">
+                    Tutte le lavorazioni in corso sui tuoi cantieri. Una lavorazione
+                    compare in ogni giorno che occupa, non solo il primo.
+                </p>
+
+                <div class="giorni">
+                    <div
+                        v-for="g in dati.settimana.giorni"
+                        :key="g.data"
+                        class="giorno"
+                        :class="{ oggi: g.oggi, festivo: g.festivo }"
+                    >
+                        <div class="intestazione">
+                            <strong>{{ nomeGiorno(g.data) }}</strong>
+                            <span class="muted">{{ numeroGiorno(g.data) }}</span>
+                            <span v-if="g.oggi" class="badge badge-verde">oggi</span>
+                        </div>
+
+                        <p v-if="!g.lavorazioni.length" class="muted niente">—</p>
+
+                        <ul v-else>
+                            <li
+                                v-for="l in g.lavorazioni"
+                                :key="l.id"
+                                :class="{ provvisoria: !l.confermata }"
+                                :title="`${l.nome}\n${l.cantiere}${l.assegnatario ? '\n' + l.assegnatario : ''}`"
+                            >
+                                <router-link
+                                    :to="{ name: 'cantiere', params: { id: l.cantiere_id }, query: { scheda: 'pianificazione' } }"
+                                >
+                                    <span class="tacca" :style="{ background: l.colore || '#7a8794' }"></span>
+                                    <span class="nome">
+                                        <!-- Inizio e fine sono i due momenti in cui
+                                             bisogna esserci: si vedono a colpo d'occhio. -->
+                                        <template v-if="l.milestone">◆ </template>
+                                        <template v-else-if="l.comincia">▶ </template>
+                                        <template v-else-if="l.finisce">■ </template>
+                                        {{ l.nome }}
+                                    </span>
+                                    <small class="muted">{{ l.cantiere }}</small>
+                                </router-link>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </section>
         </template>
     </div>
 </template>
@@ -327,6 +390,93 @@ h2 {
 .in-cantiere { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--border); font-size: 13.5px; }
 
 .tutto-a-posto { font-size: 15px; }
+
+/* --- I prossimi sette giorni --- */
+
+.settimana { margin-top: 16px; }
+
+/* Sette colonne dove c'è spazio; sotto, `auto-fit` le riduce da sé fino a una
+   sola. Non c'è uno scorrimento orizzontale di proposito: su un telefono un
+   calendario che si scorre di lato si guarda una volta e mai più. */
+.giorni {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+    gap: 10px;
+}
+
+.giorno {
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 9px 9px;
+    background: #fff;
+}
+
+/* Il fine settimana si distingue: una lavorazione prevista di domenica è quasi
+   sempre una data da correggere. */
+.giorno.festivo { background: #fafbfc; }
+
+.giorno.oggi {
+    border-color: var(--primary);
+    box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.intestazione {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid #f1f4f7;
+    font-size: 13px;
+}
+
+.intestazione .badge { font-size: .64rem; padding: 1px 6px; }
+
+.giorno ul { list-style: none; margin: 0; padding: 0; }
+.giorno li { padding: 3px 0; }
+
+.giorno a {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    color: inherit;
+}
+
+.giorno a:hover .nome { text-decoration: underline; }
+
+/* La tacca del colore dell'impresa: la stessa che si vede nel Gantt del
+   cantiere, così una barra riconosciuta là si riconosce anche qui. */
+.tacca {
+    flex: 0 0 auto;
+    width: 4px;
+    align-self: stretch;
+    min-height: 26px;
+    border-radius: 2px;
+}
+
+.giorno .nome {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.giorno small { display: block; font-size: 11.5px; }
+
+/* Tratteggiata come nel diagramma: è ancora un'ipotesi. */
+.giorno li.provvisoria .tacca {
+    background-image: repeating-linear-gradient(
+        180deg, rgba(255, 255, 255, .65) 0, rgba(255, 255, 255, .65) 3px,
+        transparent 3px, transparent 6px
+    );
+}
+
+.giorno li.provvisoria .nome { font-weight: 500; }
+
+.niente { margin: 2px 0 0; text-align: center; }
 
 @media (max-width: 640px) {
     /* Il pulsante «Apri» sotto il testo invece che a fianco: su schermo stretto

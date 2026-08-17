@@ -85,12 +85,19 @@ un modulo: è quello di **una persona**, attraverso tutti i cantieri che vede.
 | Documenti | scaduti e in scadenza entro 30 giorni, di cantieri e anagrafiche | `sicurezza` |
 | Da fare in studio | le voci aperte, più il conteggio di quelle di cantiere | nessuno |
 | Prossime notifiche | i promemoria non ancora spediti di cui si è destinatari | nessuno |
-| Lavorazioni | in ritardo e in partenza entro 7 giorni | `gantt` |
+| Lavorazioni | in ritardo | `gantt` |
+| Prossimi 7 giorni | un calendario con tutte le lavorazioni in corso, su tutti i cantieri | `gantt` |
 
 Ci finisce solo roba **con una scadenza addosso**: niente conteggi generali e
 niente grafici, perché un numero che non chiede un'azione occupa spazio e
 insegna a non guardare la pagina. Ogni riquadro sparisce quando è vuoto, e se
 sono vuoti tutti la pagina lo dice.
+
+L'unica eccezione è il **calendario dei sette giorni**, che non segnala niente:
+fa vedere cosa si muove questa settimana. Resta in pagina anche vuoto — una
+vista che scompare quando non ha contenuto si fa cercare, e chi la cerca pensa
+che sia rotta. Una lavorazione compare in **ogni giorno che occupa**, non solo
+il primo: un intonaco di cinque giorni accade mercoledì tanto quanto lunedì.
 
 Prima si atterrava sulla dashboard della sicurezza, che per chi ha solo il
 gantt non esisteva nemmeno; quella è ancora lì, a `/scadenze`, e nel menu si

@@ -996,3 +996,37 @@ l'arancione resta quello delle cose da guardare — e del logo, che è un posto 
 
 Il valore è comunque disponibile come `--arancio-marchio` per quando servirà
 davvero il colore del marchio.
+
+
+## D42 — Il calendario della settimana sostituisce l'elenco «in arrivo»
+
+**2026-08-17 · accettata**
+
+La dashboard mostra i **prossimi sette giorni** con tutte le lavorazioni in
+corso su tutti i cantieri dell'utente. Con esso è sparito il riquadro «in
+partenza entro 7 giorni»: diceva la stessa cosa in modo peggiore — «fra tre
+giorni» invece di *quale* giorno — e tenerli entrambi allungava la pagina senza
+aggiungere niente.
+
+**Una lavorazione compare in ogni giorno che occupa.** Un intonaco che dura
+cinque giorni accade mercoledì tanto quanto lunedì; elencarlo solo al suo inizio
+farebbe sembrare vuoti i giorni pieni. Chi comincia e chi finisce quel giorno si
+riconosce da un segno (▶ e ■), perché sono i due momenti in cui bisogna esserci.
+
+**Resta in pagina anche vuoto**, a differenza degli altri riquadri. È una
+*vista*, non un avviso: una vista che scompare quando non ha contenuto si fa
+cercare, e chi la cerca pensa che sia rotta.
+
+**Niente scorrimento orizzontale.** Sette colonne dove c'è spazio, e sotto una
+certa larghezza `auto-fit` le riduce fino a una sola, impilando i giorni. Un
+calendario che su un telefono si scorre di lato si guarda una volta e mai più.
+
+**I colori sono quelli del cantiere, non dell'anagrafica.** La stessa impresa può
+avere un colore diverso su due cantieri, e una barra riconosciuta nel Gantt deve
+restare riconoscibile qui. `Cantiere::coloriAssegnatari()` fa questo lavoro per
+un cantiere alla volta; qui i cantieri sono tutti, quindi la mappa si costruisce
+con **due query** invece di due per cantiere.
+
+**Solo diagrammi a date reali.** In uno a giorni relativi le date sono un'ancora
+convenzionale: finirebbero in un calendario che dice quando, mentre loro non lo
+sanno.

@@ -13,6 +13,7 @@ use App\Models\Promemoria;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * La pagina che risponde a «cosa devo fare adesso».
@@ -29,6 +30,11 @@ use Illuminate\Http\Request;
  * fare, promemoria che stanno per arrivare, lavorazioni in ritardo. Niente
  * conteggi generali e niente grafici: un numero che non chiede un'azione
  * occupa spazio e insegna a non guardare la pagina.
+ *
+ * L'unica eccezione è il **calendario dei sette giorni**, che non segnala
+ * niente: fa vedere cosa si muove questa settimana su tutti i cantieri. Non è
+ * un numero, è la settimana — e risponde a una domanda che dalla scheda di un
+ * cantiere alla volta non si può fare.
  *
  * Ogni riquadro dipende dal modulo che lo alimenta: chi non ha la sicurezza non
  * vede i documenti, chi non ha il gantt non vede le lavorazioni. Le cose da
@@ -59,6 +65,9 @@ class MiaDashboardController extends Controller
             'promemoria' => $this->promemoria($utente, $idCantieri),
             'lavorazioni' => in_array('gantt', $moduli, true)
                 ? $this->lavorazioni($idCantieri, $utente)
+                : null,
+            'settimana' => in_array('gantt', $moduli, true)
+                ? $this->settimana($idCantieri, $cantieri)
                 : null,
             // Le scelte che l'utente ha fatto su questa pagina viaggiano con i
             // dati: l'interruttore dev'essere già nella posizione giusta al
@@ -245,19 +254,138 @@ class MiaDashboardController extends Controller
                 ->get()
             : collect();
 
-        $inArrivo = Lavorazione::query()
-            ->whereHas('gantt', $suoi)
-            ->datate()
-            ->whereBetween('data_inizio', [$oggi, now()->addDays(self::GIORNI_AVANTI)->toDateString()])
-            ->with('gantt.cantiere:id,nome')
-            ->orderBy('data_inizio')
-            ->limit(self::PER_RIQUADRO)
-            ->get();
-
+        // Le lavorazioni che stanno per cominciare non sono più qui: le mostra il
+        // calendario dei sette giorni, che dice anche *quando* invece di «fra
+        // tre giorni». Elencarle due volte allungava la pagina senza aggiungere
+        // niente.
         return [
             'in_ritardo' => $inRitardo->map(fn (Lavorazione $l) => $this->lavorazione($l, $l->data_fine))->all(),
-            'in_arrivo' => $inArrivo->map(fn (Lavorazione $l) => $this->lavorazione($l, $l->data_inizio))->all(),
         ];
+    }
+
+    /**
+     * I prossimi sette giorni, un elenco per giorno.
+     *
+     * Non è il calendario di un cantiere: è quello di **una persona**, e mette
+     * insieme tutte le lavorazioni in corso sui cantieri che vede. È la
+     * risposta a «questa settimana cosa si muove», che dalla scheda di un
+     * cantiere alla volta non si ottiene.
+     *
+     * Una lavorazione compare in **ogni giorno che occupa**, non solo il primo:
+     * un intonaco che dura cinque giorni è qualcosa che accade mercoledì tanto
+     * quanto lunedì.
+     *
+     * @param  array<int, int>  $idCantieri
+     * @return array<string, mixed>
+     */
+    private function settimana(array $idCantieri, $nomiCantieri): array
+    {
+        $dal = now()->startOfDay();
+        $al = $dal->copy()->addDays(self::GIORNI_AVANTI - 1);
+
+        $lavorazioni = Lavorazione::query()
+            ->whereHas('gantt', fn ($q) => $q
+                ->whereIn('cantiere_id', $idCantieri)
+                ->where('scala', Gantt::SCALA_REALE))
+            ->datate()
+            // Si sovrappone alla settimana: comincia prima della fine e finisce
+            // dopo l'inizio. Prendere solo quelle che *cominciano* nel periodo
+            // perderebbe tutto ciò che è già in corso.
+            ->where('data_inizio', '<=', $al->toDateString())
+            ->where('data_fine', '>=', $dal->toDateString())
+            ->with('gantt.cantiere:id,nome', 'assegnatario')
+            ->orderBy('data_inizio')
+            ->get();
+
+        $colori = $this->coloriPerCantiere($lavorazioni->pluck('gantt.cantiere_id')->unique()->filter()->all());
+
+        $giorni = [];
+
+        for ($i = 0; $i < self::GIORNI_AVANTI; $i++) {
+            $giorno = $dal->copy()->addDays($i);
+
+            $delGiorno = $lavorazioni->filter(fn (Lavorazione $l) => (
+                $l->data_inizio->lte($giorno) && $l->data_fine->gte($giorno)
+            ));
+
+            $giorni[] = [
+                'data' => $giorno->toDateString(),
+                'oggi' => $i === 0,
+                // Sabato e domenica si distinguono: una lavorazione prevista di
+                // domenica è quasi sempre una data da correggere.
+                'festivo' => in_array($giorno->dayOfWeek, [0, 6], true),
+                'lavorazioni' => $delGiorno->map(fn (Lavorazione $l) => $this->voceSettimana($l, $giorno, $colori, $nomiCantieri))
+                    ->values()
+                    ->all(),
+            ];
+        }
+
+        return ['giorni' => $giorni, 'totale' => $lavorazioni->count()];
+    }
+
+    /** @return array<string, mixed> */
+    private function voceSettimana(Lavorazione $l, $giorno, array $colori, $nomiCantieri): array
+    {
+        $cantiereId = $l->gantt?->cantiere_id;
+        $chiave = "{$l->assegnatario_type}:{$l->assegnatario_id}";
+
+        return [
+            'id' => $l->id,
+            'nome' => $l->nome,
+            'milestone' => $l->isMilestone(),
+            'confermata' => (bool) $l->confermata,
+            'cantiere' => $nomiCantieri[$cantiereId] ?? null,
+            'cantiere_id' => $cantiereId,
+            'colore' => $colori[$cantiereId][$chiave] ?? $l->assegnatario?->colore,
+            'assegnatario' => $l->assegnatario?->ragione_sociale ?? $l->assegnatario?->nominativo,
+            // Comincia o finisce proprio in questo giorno: sono i due momenti in
+            // cui bisogna esserci.
+            'comincia' => $l->data_inizio->isSameDay($giorno),
+            'finisce' => $l->data_fine->isSameDay($giorno),
+        ];
+    }
+
+    /**
+     * I colori degli assegnatari, per cantiere.
+     *
+     * `Cantiere::coloriAssegnatari()` fa lo stesso lavoro ma per un cantiere
+     * alla volta, e qui i cantieri sono tutti quelli dell'utente: due query
+     * invece di due per cantiere. Il colore del pivot vince su quello
+     * dell'anagrafica — è la stessa regola, perché la stessa impresa può avere
+     * un colore diverso su due cantieri.
+     *
+     * @param  array<int, int>  $idCantieri
+     * @return array<int, array<string, string|null>>
+     */
+    private function coloriPerCantiere(array $idCantieri): array
+    {
+        if ($idCantieri === []) {
+            return [];
+        }
+
+        $mappa = [];
+
+        $imprese = DB::table('cantiere_impresa')
+            ->join('imprese', 'imprese.id', '=', 'cantiere_impresa.impresa_id')
+            ->whereIn('cantiere_impresa.cantiere_id', $idCantieri)
+            ->get(['cantiere_impresa.cantiere_id', 'cantiere_impresa.impresa_id',
+                'cantiere_impresa.colore as colore_pivot', 'imprese.colore']);
+
+        foreach ($imprese as $riga) {
+            $mappa[$riga->cantiere_id]["impresa:{$riga->impresa_id}"] = $riga->colore_pivot ?: $riga->colore;
+        }
+
+        $artigiani = DB::table('cantiere_artigiano')
+            ->join('artigiani', 'artigiani.id', '=', 'cantiere_artigiano.artigiano_id')
+            ->whereIn('cantiere_artigiano.cantiere_id', $idCantieri)
+            ->get(['cantiere_artigiano.cantiere_id', 'cantiere_artigiano.artigiano_id',
+                'cantiere_artigiano.colore as colore_pivot', 'artigiani.colore']);
+
+        foreach ($artigiani as $riga) {
+            $mappa[$riga->cantiere_id]["artigiano:{$riga->artigiano_id}"] = $riga->colore_pivot ?: $riga->colore;
+        }
+
+        return $mappa;
     }
 
     /**
