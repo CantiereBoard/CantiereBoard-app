@@ -82,7 +82,7 @@
     <div class="contenuto">{{ $verbale->contenuto ?: '—' }}</div>
 
     <div class="footer">
-        Verbale generato il {{ $verbale->inviato_at?->format('d/m/Y H:i') ?? now()->format('d/m/Y H:i') }} · BuntCSE — Sicurezza Cantieri
+        Verbale generato il {{ $verbale->inviato_at?->format('d/m/Y H:i') ?? now()->format('d/m/Y H:i') }} · CantiereBoard
     </div>
 </body>
 </html>

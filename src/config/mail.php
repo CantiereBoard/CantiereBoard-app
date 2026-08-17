@@ -28,8 +28,8 @@ return [
     ],
 
     'from' => [
-        'address' => env('MAIL_FROM_ADDRESS', 'no-reply@bcse.local'),
-        'name' => env('MAIL_FROM_NAME', 'Gestionale Sicurezza Cantieri'),
+        'address' => env('MAIL_FROM_ADDRESS', 'no-reply@cantiereboard.local'),
+        'name' => env('MAIL_FROM_NAME', 'CantiereBoard'),
     ],
 
 ];

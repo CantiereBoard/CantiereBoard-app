@@ -10,7 +10,7 @@
 // bundle con hash significa rischiare di servire una versione vecchia dopo un
 // rilascio, che è il modo più fastidioso di rompere un aggiornamento.
 
-const CACHE = 'erpbunt-shell-v3';
+const CACHE = 'cantiereboard-shell-v1';
 const OFFLINE = '/offline.html';
 
 self.addEventListener('install', (event) => {
@@ -63,7 +63,7 @@ self.addEventListener('push', (event) => {
         dati = { testo: event.data ? event.data.text() : '' };
     }
 
-    const titolo = dati.titolo || 'ERPbunt';
+    const titolo = dati.titolo || 'CantiereBoard';
 
     event.waitUntil(self.registration.showNotification(titolo, {
         body: dati.testo || '',

@@ -1,8 +1,8 @@
 {
     "id": "/",
-    "name": "ERPbunt",
-    "short_name": "ERPbunt",
-    "description": "Cantieri, documentazione di sicurezza e pianificazione delle lavorazioni.",
+    "name": "CantiereBoard",
+    "short_name": "CantiereBoard",
+    "description": "L'ERP per i tuoi cantieri. Cantieri, documentazione di sicurezza e pianificazione delle lavorazioni.",
     "lang": "it",
     "dir": "ltr",
     "start_url": "/",

@@ -29,7 +29,7 @@ async function invia() {
 <template>
     <div class="login-wrap">
         <form class="login-card" @submit.prevent="invia">
-            <h1>🧱 ERPbunt</h1>
+            <h1>🧱 CantiereBoard</h1>
             <p class="muted" style="text-align:center; margin-top:-6px;">Recupero password</p>
 
             <!-- A messaggio ricevuto il modulo sparisce: rimandare la stessa

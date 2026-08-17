@@ -2,7 +2,7 @@
 
 return [
 
-    'name' => env('APP_NAME', 'Gestionale Sicurezza Cantieri'),
+    'name' => env('APP_NAME', 'CantiereBoard'),
 
     'env' => env('APP_ENV', 'production'),
 

@@ -2,7 +2,7 @@
 
 Ogni riga di questo file è l'accettazione integrale di [CLA.md](../CLA.md) da
 parte della persona indicata, per tutti i suoi contributi presenti e futuri a
-ERPbunt.
+CantiereBoard.
 
 Per firmare, apri una pull request che aggiunge la tua riga in fondo all'elenco,
 nel formato:

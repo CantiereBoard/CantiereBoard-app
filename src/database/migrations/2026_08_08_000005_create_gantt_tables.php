@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Schema;
  * aggiungerebbe solo occasioni di disallineamento.
  *
  * Il diagramma si aggancia al cantiere, non a un "progetto" suo: il cantiere di
- * ERPbunt è lo stesso oggetto che BuntGant chiamava progetto (vedi
+ * CantiereBoard è lo stesso oggetto che BuntGant chiamava progetto (vedi
  * docs/decisioni.md, D2). Le lavorazioni si assegnano alle imprese e agli
  * artigiani già anagrafati, tramite relazione polimorfa.
  */

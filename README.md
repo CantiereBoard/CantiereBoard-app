@@ -1,4 +1,6 @@
-# ERPbunt
+# CantiereBoard
+
+**L'ERP per i tuoi cantieri.**
 
 Piattaforma gestionale **modulare** e **multi-organizzazione**: un solo portale,
 un solo accesso, e per ogni utente si decide quali moduli sono attivi.
@@ -173,7 +175,7 @@ docker compose exec app php artisan org:moduli studio-rossi --disattiva=gantt
 
 ## Licenza e contributi
 
-ERPbunt è software libero sotto [AGPL-3.0](LICENSE), con licenza commerciale
+CantiereBoard è software libero sotto [AGPL-3.0](LICENSE), con licenza commerciale
 disponibile in parallelo: il modello e le sue ragioni sono spiegati in
 [LICENSING.md](LICENSING.md).
 
@@ -257,7 +259,14 @@ docker compose exec web rm -f /var/www/html/public/hot
 
 ### 3. Collega NPM alla rete Docker condivisa
 
-La rete Docker di BuntCSE si chiama `buntcse` (nome fisso, indipendente dalla
+La rete Docker di CantiereBoard si chiama ancora `buntcse` — e i container
+`bcse_app`, `bcse_web`, `bcse_db` conservano il vecchio prefisso. **Non è una
+dimenticanza**: sono identificatori, non nomi commerciali. Il reverse proxy li
+ha scritti nella propria configurazione, e rinominarli vorrebbe dire riscrivere
+quella di ogni installazione già in esercizio per guadagnare zero. Vedi
+[decisioni.md](docs/decisioni.md).
+
+La rete si chiama `buntcse` (nome fisso, indipendente dalla
 cartella). La porta `8080` è legata solo a `127.0.0.1`, quindi non è
 raggiungibile dall'esterno: tutto il traffico pubblico deve passare da NPM.
 
@@ -275,7 +284,7 @@ services:
 networks:
   default: {}
   buntcse:
-    external: true   # creata da BuntCSE al primo avvio
+    external: true   # creata da CantiereBoard al primo avvio
 ```
 
 Ricrea il container NPM per applicare la rete:
@@ -305,7 +314,7 @@ Poi in NPM crea un **Proxy Host**:
 >    docker exec npm getent hosts bcse_web   # deve restituire un IP
 >    ```
 > 3. Se la risoluzione funziona ma il 502 resta, l'nginx interno di NPM ha in
->    cache un esito DNS fallito (tipico dopo aver ricreato i container BuntCSE
+>    cache un esito DNS fallito (tipico dopo aver ricreato i container CantiereBoard
 >    o agganciato NPM alla rete): forzane la rilettura con
 >    ```bash
 >    docker exec npm nginx -s reload

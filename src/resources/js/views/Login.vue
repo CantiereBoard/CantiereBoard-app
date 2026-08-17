@@ -28,8 +28,10 @@ async function submit() {
 <template>
     <div class="login-wrap">
         <form class="login-card" @submit.prevent="submit">
-            <h1>🧱 ERPbunt</h1>
-            <p class="muted" style="text-align:center; margin-top:-6px;">Area riservata</p>
+            <h1>🧱 CantiereBoard</h1>
+            <p class="muted" style="text-align:center; margin-top:-6px;">
+                L'ERP per i tuoi cantieri
+            </p>
             <div class="form-field">
                 <label>Email</label>
                 <input v-model="email" type="email" required autofocus />

@@ -37,7 +37,7 @@ function downloadUrl(docId) {
         <!-- Intestazione -->
         <header class="pub-header">
             <span class="pub-header__logo">🦺</span>
-            <span class="pub-header__title">BuntCSE — Sicurezza Cantieri</span>
+            <span class="pub-header__title">CantiereBoard — L'ERP per i tuoi cantieri</span>
         </header>
 
         <div class="pub-container">
@@ -147,7 +147,7 @@ function downloadUrl(docId) {
                     </div>
                 </div>
 
-                <p class="pub-footer">Pagina pubblica di sola lettura · BuntCSE</p>
+                <p class="pub-footer">Pagina pubblica di sola lettura · CantiereBoard</p>
             </div>
         </div>
     </div>

@@ -1,12 +1,12 @@
 # Port di BuntGant nel modulo pianificazione
 
 BuntGant era un'applicazione autonoma (Node 20 + Fastify + PostgreSQL + Vue 3)
-per progetti, diagrammi di Gantt e feed `.ics`. Viene assorbita in ERPbunt come
+per progetti, diagrammi di Gantt e feed `.ics`. Viene assorbita in CantiereBoard come
 modulo `gantt`.
 
 ## L'intuizione che guida il port
 
-**Il `project` di BuntGant è il `cantiere` di ERPbunt.** Non sono due entità
+**Il `project` di BuntGant è il `cantiere` di CantiereBoard.** Non sono due entità
 simili da tenere allineate: sono la stessa cosa vista da due lati.
 
 Ne discende tutto il resto. Il modulo gantt **non porta con sé** né i progetti né
@@ -17,7 +17,7 @@ lavorazioni.
 
 ## Mappatura delle entità
 
-| BuntGant (PostgreSQL) | ERPbunt (MariaDB) | Nota |
+| BuntGant (PostgreSQL) | CantiereBoard (MariaDB) | Nota |
 |---|---|---|
 | `projects` | `cantieri` | **già esistente**, anagrafica condivisa. Non si crea niente. |
 | `project_members` | `cantiere_user` | **già esistente**, con `role` owner/member e `capabilities` |
@@ -30,15 +30,15 @@ lavorazioni.
 | `notification_deliveries` | `promemoria_consegne` | nuovo |
 
 Su `companies` → `imprese` + `artigiani`: BuntGant aveva una sola tabella,
-ERPbunt ne ha due. L'assegnazione di una lavorazione usa quindi una relazione
+CantiereBoard ne ha due. L'assegnazione di una lavorazione usa quindi una relazione
 **polimorfa** (`assegnatario_type` / `assegnatario_id`), coerente con come i
 documenti sono già agganciati a cantieri, imprese e artigiani.
 
 ## Differenze tecniche da colmare
 
-| Aspetto | BuntGant | ERPbunt | Come si risolve |
+| Aspetto | BuntGant | CantiereBoard | Come si risolve |
 |---|---|---|---|
-| Chiavi primarie | `UUID` con `gen_random_uuid()` | `bigint` auto-increment | Le nuove tabelle seguono la convenzione di ERPbunt |
+| Chiavi primarie | `UUID` con `gen_random_uuid()` | `bigint` auto-increment | Le nuove tabelle seguono la convenzione di CantiereBoard |
 | Date | `TIMESTAMPTZ` | `timestamp` UTC | Comportamento predefinito di Laravel |
 | `RETURNING` (16 usi) | SQL diretto | Eloquent | Sparisce: si salva il modello e lo si rilegge |
 | `ON CONFLICT` (3 usi) | SQL diretto | `upsert()` | Equivalente diretto |
@@ -397,9 +397,9 @@ modulo è lungo e il pulsante Salva non deve mai finire fuori vista.
 
 ## Cosa non viene portato
 
-- **L'i18n inglese/italiano** di BuntGant: ERPbunt è monolingua italiano. Se
+- **L'i18n inglese/italiano** di BuntGant: CantiereBoard è monolingua italiano. Se
   servirà, andrà fatto sull'intera piattaforma, non su un modulo solo.
-- **La vista pubblica con password** dei gantt: ERPbunt ha già un meccanismo di
+- **La vista pubblica con password** dei gantt: CantiereBoard ha già un meccanismo di
   pagina pubblica a token per i cantieri, da riusare invece di affiancarne un
   secondo.
 - **Il seeding di dati demo** (`backend/src/seed.js`).
@@ -411,7 +411,7 @@ modulo è lungo e il pulsante Salva non deve mai finire fuori vista.
 storico del codice Node/Fastify/PostgreSQL originale.
 
 Il suo stack Docker va tenuto spento: fra l'altro occupava la porta 5173, che
-serve al dev server di ERPbunt.
+serve al dev server di CantiereBoard.
 
 ```bash
 cd /home/fosco/FoscoDocker/BuntGant && docker compose down

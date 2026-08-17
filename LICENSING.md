@@ -1,6 +1,6 @@
-# Licenze di ERPbunt
+# Licenze di CantiereBoard
 
-ERPbunt adotta un modello **a doppia licenza**: lo stesso codice è disponibile
+CantiereBoard adotta un modello **a doppia licenza**: lo stesso codice è disponibile
 sotto AGPL-3.0 per tutti, e sotto licenza commerciale per chi ha bisogno di
 condizioni diverse. È il modello usato, tra gli altri, da GitLab e Grafana.
 
@@ -15,28 +15,28 @@ Il codice in questo repository è rilasciato sotto **GNU Affero General Public
 License v3.0** (file [LICENSE](LICENSE)). Chiunque può usarlo, studiarlo,
 modificarlo e ridistribuirlo gratuitamente, a una condizione centrale:
 
-> **Sezione 13 dell'AGPL** — se modifichi ERPbunt e lo rendi accessibile ad
+> **Sezione 13 dell'AGPL** — se modifichi CantiereBoard e lo rendi accessibile ad
 > altri attraverso una rete (cioè se lo offri come SaaS), devi mettere a
 > disposizione degli utenti il codice sorgente completo della tua versione
 > modificata, sotto la stessa licenza.
 
 È questa clausola a proteggere il tuo SaaS. Un concorrente che voglia offrire
-ERPbunt come servizio ha solo due strade: pubblicare tutte le proprie modifiche
+CantiereBoard come servizio ha solo due strade: pubblicare tutte le proprie modifiche
 sotto AGPL (perdendo ogni vantaggio proprietario e restituendo il lavoro al
 progetto), oppure comprare da te una licenza commerciale. Nessuna delle due gli
 permette di fare quello che fai tu senza darti qualcosa in cambio.
 
-L'AGPL **non limita** l'uso interno: un'azienda può installare ERPbunt sui
+L'AGPL **non limita** l'uso interno: un'azienda può installare CantiereBoard sui
 propri server, modificarlo e usarlo per sé senza pubblicare nulla e senza
 pagare. Questo è deliberato — è ciò che rende il progetto adottabile e ciò che
 alimenta il bacino di potenziali clienti del SaaS.
 
 ## 2. Licenza commerciale
 
-Il titolare del copyright (vedi [NOTICE](NOTICE)) può concedere ERPbunt sotto
+Il titolare del copyright (vedi [NOTICE](NOTICE)) può concedere CantiereBoard sotto
 termini proprietari, negoziati caso per caso. Tipicamente serve a chi vuole:
 
-- offrire ERPbunt come servizio senza pubblicare le proprie modifiche;
+- offrire CantiereBoard come servizio senza pubblicare le proprie modifiche;
 - integrarlo in un prodotto proprietario chiuso;
 - ottenere garanzie contrattuali, SLA o supporto che l'AGPL esclude
   esplicitamente.

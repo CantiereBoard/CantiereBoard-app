@@ -27,7 +27,7 @@ class GeneratoreIcs
         $righe = [
             'BEGIN:VCALENDAR',
             'VERSION:2.0',
-            'PRODID:-//ERPbunt//Pianificazione//IT',
+            'PRODID:-//CantiereBoard//Pianificazione//IT',
             'CALSCALE:GREGORIAN',
             'METHOD:PUBLISH',
             'X-WR-CALNAME:'.$this->esc($this->titoloCalendario($gantt)),
@@ -42,6 +42,12 @@ class GeneratoreIcs
 
             $righe = array_merge($righe, [
                 'BEGIN:VEVENT',
+                // Il dominio dell'UID resta quello del vecchio nome, e non è
+                // una dimenticanza: l'UID è l'identità dell'evento per il
+                // calendario che lo ha già sottoscritto. Cambiarlo farebbe
+                // sparire ogni evento e ricomparire un suo gemello, con notifiche
+                // e doppioni in tutte le agende già sincronizzate. Un nome
+                // commerciale cambia, un identificatore no.
                 'UID:lavorazione-'.$lavorazione->id.'@erpbunt',
                 'DTSTAMP:'.$this->timestampUtc($adesso),
                 'DTSTART;VALUE=DATE:'.$lavorazione->data_inizio->format('Ymd'),

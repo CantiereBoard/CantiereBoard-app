@@ -201,7 +201,7 @@ class CanaleNtfy extends CanaleBase
     {
         $pulito = trim(preg_replace('/[^\x20-\x7E]/', '', $testo) ?? '');
 
-        return $pulito !== '' ? $pulito : 'ERPbunt';
+        return $pulito !== '' ? $pulito : 'CantiereBoard';
     }
 
     private static function vuotoComeNull(mixed $valore): ?string

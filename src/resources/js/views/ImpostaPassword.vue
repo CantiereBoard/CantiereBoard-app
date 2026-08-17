@@ -52,7 +52,7 @@ async function salva() {
 <template>
     <div class="login-wrap">
         <form class="login-card" @submit.prevent="salva">
-            <h1>🧱 ERPbunt</h1>
+            <h1>🧱 CantiereBoard</h1>
             <p class="muted" style="text-align:center; margin-top:-6px;">
                 {{ invito ? 'Scegli la tua password' : 'Nuova password' }}
             </p>

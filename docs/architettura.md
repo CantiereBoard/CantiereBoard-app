@@ -305,7 +305,7 @@ costruire il menu senza ulteriori chiamate:
   "is_admin": true,
   "is_superadmin": true,
   "can_write": true,
-  "organization": { "id": 1, "nome": "ERPbunt", "slug": "default" },
+  "organization": { "id": 1, "nome": "CantiereBoard", "slug": "default" },
   "moduli": ["core", "sicurezza"],
   "moduli_dettaglio": [
     { "chiave": "core", "nome": "Base", "icona": "⚙️", "rotta": "cantieri", "core": true },

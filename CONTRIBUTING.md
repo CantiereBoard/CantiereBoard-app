@@ -1,10 +1,10 @@
-# Contribuire a ERPbunt
+# Contribuire a CantiereBoard
 
 Grazie per l'interesse. Poche regole, tutte con una ragione pratica dietro.
 
 ## Prima di tutto: il CLA
 
-ERPbunt è distribuito sotto AGPL-3.0 e, in parallelo, sotto licenza commerciale
+CantiereBoard è distribuito sotto AGPL-3.0 e, in parallelo, sotto licenza commerciale
 (vedi [LICENSING.md](LICENSING.md)). Perché questo doppio regime possa reggere,
 ogni contributo esterno deve essere accompagnato dalla firma del
 [Contributor License Agreement](CLA.md) — una riga da aggiungere a
@@ -37,7 +37,7 @@ ricompilare il bundle, altrimenti l'app continua a servire gli asset vecchi.
 
 ## Struttura a moduli
 
-ERPbunt è organizzato in moduli attivabili per singolo utente. Il registro è in
+CantiereBoard è organizzato in moduli attivabili per singolo utente. Il registro è in
 [`src/config/modules.php`](src/config/modules.php): per aggiungerne uno, dichiaralo
 lì e proteggi le sue rotte con il middleware `module:<chiave>`. La convenzione
 completa è documentata nel commento in testa a quel file.

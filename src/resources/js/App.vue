@@ -44,7 +44,7 @@ async function logout() {
         <!-- Barra superiore solo mobile -->
         <header class="topbar">
             <button class="hamburger" @click="menuOpen = true" aria-label="Apri menu">☰</button>
-            <span class="topbar-brand"><span class="brand-icon">🧱</span> ERPbunt</span>
+            <span class="topbar-brand"><span class="brand-icon">🧱</span> CantiereBoard</span>
         </header>
 
         <!-- Sfondo cliccabile quando il drawer è aperto -->
@@ -53,7 +53,7 @@ async function logout() {
         <aside class="sidebar">
             <div class="brand">
                 <span class="brand-icon">🧱</span>
-                <span>ERPbunt</span>
+                <span>CantiereBoard</span>
             </div>
             <!-- Sopra il menu: si cerca prima di sapere in che pagina andare. -->
             <RicercaGlobale />

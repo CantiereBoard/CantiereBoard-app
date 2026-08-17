@@ -127,7 +127,7 @@ concentra i diritti sul titolare.
 
 **Perché.** La sezione 13 dell'AGPL obbliga chi offre il software attraverso una
 rete a pubblicare le proprie modifiche: un concorrente che volesse rivendere
-ERPbunt come SaaS dovrebbe restituire tutto al progetto, oppure comprare una
+CantiereBoard come SaaS dovrebbe restituire tutto al progetto, oppure comprare una
 licenza commerciale. Il CLA è la condizione perché quella licenza commerciale sia
 vendibile: senza, la patch di un contributore esterno resterebbe vincolata
 all'AGPL e basterebbe un contributore irreperibile per bloccare una vendita.
@@ -164,7 +164,7 @@ scelta dell'organizzazione al login.
 Una lavorazione punta a un'impresa *o* a un artigiano tramite
 `assegnatario_type` / `assegnatario_id`, non con due colonne nullable.
 
-**Perché.** BuntGant aveva un'unica tabella `companies`; ERPbunt ne ha due,
+**Perché.** BuntGant aveva un'unica tabella `companies`; CantiereBoard ne ha due,
 distinte per ragioni di dominio che precedono il modulo. Due FK nullable
 avrebbero richiesto un vincolo "esattamente una delle due valorizzate" e un
 `if` in ogni punto di lettura. Il morph è già il meccanismo con cui i documenti
@@ -944,3 +944,33 @@ scrivere la stessa scelta in due posti che poi divergono.
 l'opzione è off, non cerca nemmeno quelle righe: nascondere lato client
 significherebbe far scaricare a chi è in cantiere dei dati che ha chiesto di
 non vedere.
+
+
+## D40 — Il progetto si chiama CantiereBoard, gli identificatori restano quelli
+
+**2026-08-17 · accettata**
+
+Il nome è **CantiereBoard**, con il payoff «L'ERP per i tuoi cantieri». Si è
+chiamato Gestionale Sicurezza Cantieri, poi BuntCSE, poi ERPbunt.
+
+Rinominato: documentazione, licenze, `APP_NAME`, il titolo della pagina, il
+manifest della PWA, la schermata di accesso, la pagina pubblica, le email e i
+PDF dei verbali, il `PRODID` del feed iCalendar.
+
+**Non rinominato, e non per pigrizia:**
+
+| Cosa | Perché resta |
+|---|---|
+| rete Docker `buntcse`, container `bcse_*` | il reverse proxy li ha scritti nella propria configurazione: rinominarli vorrebbe dire riscrivere quella di ogni installazione in esercizio |
+| database e utente `bcse` | cambiarli è una migrazione di dati, con un fermo, per guadagnare un nome che nessuno legge |
+| `bcse_token` in `localStorage` | rinominarlo disconnette tutti gli utenti al primo aggiornamento |
+| `name` in `composer.json` | entra nel content-hash di `composer.lock`: cambiarlo fa fallire `composer install` finché il lock non viene rigenerato, per un nome che nessuno legge |
+| `UID:…@erpbunt` nel feed `.ics` | **il più importante**: l'UID è l'identità dell'evento per i calendari che lo hanno già sottoscritto. Cambiarlo farebbe sparire ogni evento e ricomparire un suo gemello, con notifiche e doppioni in tutte le agende sincronizzate |
+
+La regola generale: **un nome commerciale cambia, un identificatore no.** Il
+primo lo legge una persona e va tenuto aggiornato; il secondo lo legge un altro
+sistema, che non sa niente di rebranding e si limita a non trovare più quello
+che cercava.
+
+Il `PRODID` del feed è l'eccezione che conferma la regola: dice solo *chi ha
+prodotto il file*, nessuno lo usa per riconoscere qualcosa, e quindi si aggiorna.

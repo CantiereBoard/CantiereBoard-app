@@ -1,6 +1,8 @@
-# Documentazione di ERPbunt
+# Documentazione di CantiereBoard
 
-ERPbunt è una piattaforma gestionale **modulare** e **multi-organizzazione**:
+**L'ERP per i tuoi cantieri.**
+
+CantiereBoard è una piattaforma gestionale **modulare** e **multi-organizzazione**:
 un solo portale, un solo accesso, e per ogni utente si decide quali moduli sono
 attivi.
 

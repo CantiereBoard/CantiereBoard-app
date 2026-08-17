@@ -2,7 +2,7 @@
 
 /*
 |--------------------------------------------------------------------------
-| Registro dei moduli di ERPbunt
+| Registro dei moduli di CantiereBoard
 |--------------------------------------------------------------------------
 |
 | Questo file è la sola fonte di verità su quali moduli esistono: l'elenco

@@ -42,7 +42,7 @@ return new class extends Migration
         });
 
         $organizationId = DB::table('organizations')->insertGetId([
-            'nome' => config('app.name', 'ERPbunt'),
+            'nome' => config('app.name', 'CantiereBoard'),
             'slug' => 'default',
             'attiva' => true,
             'created_at' => now(),

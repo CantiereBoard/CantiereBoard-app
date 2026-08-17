@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Schema;
  * Serve al modulo gantt per dipingere le lavorazioni assegnate: in un diagramma
  * con decine di barre il colore è il modo più rapido per capire a colpo d'occhio
  * chi sta facendo cosa. È l'unica cosa che le `companies` di BuntGant avevano e
- * che le anagrafiche di ERPbunt non avevano già.
+ * che le anagrafiche di CantiereBoard non avevano già.
  *
  * Sta sulle anagrafiche condivise e non nel modulo perché è una proprietà
  * dell'impresa, non della pianificazione: resta sensata anche a modulo spento.

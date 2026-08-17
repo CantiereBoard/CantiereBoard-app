@@ -14,7 +14,7 @@ soltanto le parole — perché per chi le riceve sono due cose molto diverse.
 | | Invito | Recupero |
 |---|---|---|
 | Chi lo avvia | un amministratore, creando l'utente | l'utente stesso, da *Password dimenticata?* |
-| Oggetto | "Il tuo accesso a ERPbunt" | "Reimposta la password" |
+| Oggetto | "Il tuo accesso a CantiereBoard" | "Reimposta la password" |
 | Rotta di conferma | `POST /api/password/imposta` | la stessa |
 
 ## Il principio: nessuno sceglie la password di un altro

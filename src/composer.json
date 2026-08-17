@@ -1,8 +1,8 @@
 {
     "name": "bcse/buntcse",
     "type": "project",
-    "description": "Gestionale documentazione coordinamento sicurezza in cantiere.",
-    "keywords": ["laravel", "sicurezza", "cantieri", "cse"],
+    "description": "CantiereBoard — L'ERP per i tuoi cantieri.",
+    "keywords": ["laravel", "cantieri", "erp", "sicurezza", "gantt"],
     "license": "MIT",
     "require": {
         "php": "^8.2",
