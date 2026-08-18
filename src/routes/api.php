@@ -78,6 +78,9 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
     // pianificazione, ma una notifica già recapitata deve restare leggibile
     // anche se quel modulo viene spento.
     Route::get('notifiche', [NotificheController::class, 'index']);
+    // L'archivio, per la pagina dedicata: scorre all'indietro senza il tetto
+    // di 50 della campanella.
+    Route::get('notifiche/archivio', [NotificheController::class, 'archivio']);
     Route::post('notifiche/{consegna}/letta', [NotificheController::class, 'segnaLetta']);
     Route::post('notifiche/tutte-lette', [NotificheController::class, 'segnaTutteLette']);
 

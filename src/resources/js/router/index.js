@@ -8,6 +8,7 @@ import Organizzazioni from '../views/Organizzazioni.vue';
 import MansioniView from '../views/Mansioni.vue';
 import Archivio from '../views/Archivio.vue';
 import MiaDashboard from '../views/MiaDashboard.vue';
+import Notifiche from '../views/Notifiche.vue';
 import Moduli from '../views/Moduli.vue';
 import Impostazioni from '../views/Impostazioni.vue';
 import Dashboard from '../views/Dashboard.vue';
@@ -32,6 +33,10 @@ const routes = [
     // per chiunque, anche per chi ha solo il gantt.
     { path: '/', name: 'home', component: MiaDashboard },
     { path: '/moduli', name: 'moduli', component: Moduli },
+    // Le notifiche non appartengono a un modulo: nascono dalla pianificazione,
+    // ma una già recapitata deve restare leggibile anche se quel modulo viene
+    // spento — la stessa ragione per cui l'API sta fuori dai moduli.
+    { path: '/notifiche', name: 'notifiche', component: Notifiche },
     { path: '/impostazioni', name: 'impostazioni', component: Impostazioni },
     { path: '/utenti', name: 'utenti', component: Users, meta: { admin: true } },
     { path: '/organizzazioni', name: 'organizzazioni', component: Organizzazioni, meta: { superadmin: true } },
