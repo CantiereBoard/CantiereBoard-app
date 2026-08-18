@@ -21,6 +21,11 @@ const props = defineProps({
     // 'reale' | 'relativa'
     scala: { type: String, default: 'reale' },
     dataZero: { type: String, default: null },
+    // Gli importi si tolgono dove il piano si mostra a chi non è di casa: sono
+    // il valore del contratto, e non c'entrano con quando si fanno le cose.
+    // Il backend della pagina pubblica non li manda nemmeno; questa è la
+    // colonna che altrimenti resterebbe lì vuota a chiedersi perché.
+    conImporti: { type: Boolean, default: true },
 });
 
 const emit = defineEmits(['apri']);
@@ -108,8 +113,10 @@ const totali = computed(() => {
                     <th>{{ relativa ? 'Giorni' : 'Periodo' }}</th>
                     <th class="numero">Durata</th>
                     <th class="numero">Avanz.</th>
-                    <th class="numero">Importo</th>
-                    <th class="numero">Maturato</th>
+                    <template v-if="conImporti">
+                        <th class="numero">Importo</th>
+                        <th class="numero">Maturato</th>
+                    </template>
                 </tr>
             </thead>
 
@@ -146,12 +153,14 @@ const totali = computed(() => {
                     </td>
 
                     <td class="numero" data-label="Avanzamento">{{ l.avanzamento ?? 0 }}%</td>
-                    <td class="numero" data-label="Importo">{{ formatEuro(l.importo) }}</td>
-                    <td class="numero" data-label="Maturato">{{ formatEuro(maturato(l)) }}</td>
+                    <template v-if="conImporti">
+                        <td class="numero" data-label="Importo">{{ formatEuro(l.importo) }}</td>
+                        <td class="numero" data-label="Maturato">{{ formatEuro(maturato(l)) }}</td>
+                    </template>
                 </tr>
             </tbody>
 
-            <tfoot>
+            <tfoot v-if="conImporti">
                 <tr>
                     <td colspan="5">
                         Totale

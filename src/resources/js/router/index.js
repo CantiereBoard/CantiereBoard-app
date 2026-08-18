@@ -19,6 +19,7 @@ import ArtigianiList from '../views/ArtigianiList.vue';
 import DocumentTypes from '../views/DocumentTypes.vue';
 import Users from '../views/Users.vue';
 import PubCantiere from '../views/PubCantiere.vue';
+import PubGantt from '../views/PubGantt.vue';
 
 // meta.module = chiave del modulo che deve essere attivo per l'utente.
 // Le rotte senza module appartengono alla base e sono sempre raggiungibili.
@@ -28,6 +29,10 @@ const routes = [
     { path: '/password-dimenticata', name: 'password-dimenticata', component: PasswordDimenticata, meta: { public: true } },
     { path: '/imposta-password', name: 'imposta-password', component: ImpostaPassword, meta: { public: true } },
     { path: '/pub/:token', name: 'pub-cantiere', component: PubCantiere, meta: { public: true } },
+    // Il programma dei lavori di un diagramma pubblicato. Sta sotto /pub come
+    // la pagina del cantiere, ma con un segmento suo: i due token sono diversi
+    // e si revocano separatamente.
+    { path: '/pub/gantt/:token', name: 'pub-gantt', component: PubGantt, meta: { public: true } },
 
     // La pagina iniziale è personale e non appartiene a nessun modulo: esiste
     // per chiunque, anche per chi ha solo il gantt.

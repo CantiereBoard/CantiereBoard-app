@@ -22,6 +22,7 @@ use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\PreferenzeController;
 use App\Http\Controllers\PromemoriaController;
 use App\Http\Controllers\PubCantiereController;
+use App\Http\Controllers\PubGanttController;
 use App\Http\Controllers\RicercaController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VerbaleController;
@@ -38,6 +39,9 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('throttle:30,1')->group(function () {
     Route::get('/pub/cantieri/{token}', [PubCantiereController::class, 'show']);
     Route::get('/pub/cantieri/{token}/documenti/{document}', [PubCantiereController::class, 'downloadDocumento']);
+    // Lo stesso token del feed .ics: pubblicare accende la pagina e il
+    // calendario insieme, revocare li spegne insieme.
+    Route::get('/pub/gantt/{token}', [PubGanttController::class, 'show']);
 });
 
 // --- Autenticazione ---
