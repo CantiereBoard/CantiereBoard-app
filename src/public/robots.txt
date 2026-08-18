@@ -1,0 +1,12 @@
+# CantiereBoard non ha niente da far indicizzare.
+#
+# Tutto sta dietro l'autenticazione tranne il link pubblico di un cantiere e il
+# feed .ics di un diagramma: due indirizzi che si condividono a mano con chi
+# deve vederli, non pagine che qualcuno debba trovare cercando.
+#
+# Questo file da solo non basta, ed e' voluto che ci sia anche altro: un
+# crawler che lo ignora lo ignora e basta, e uno che lo rispetta non legge
+# nemmeno l'intestazione X-Robots-Tag che mandiamo sulle stesse pagine. Le due
+# misure coprono comportamenti diversi, non la stessa cosa due volte.
+User-agent: *
+Disallow: /

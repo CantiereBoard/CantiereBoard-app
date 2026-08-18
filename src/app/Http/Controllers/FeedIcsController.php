@@ -50,6 +50,11 @@ class FeedIcsController extends Controller
             // Il calendario cambia spesso: nessuna cache intermedia deve
             // servire una versione vecchia a chi si è appena sottoscritto.
             'Cache-Control' => 'no-cache, must-revalidate',
+            // Il feed è raggiungibile senza autenticazione e contiene i nomi
+            // delle lavorazioni di un cantiere: non è roba da motori di
+            // ricerca. Qui serve l'intestazione perché un .ics non ha un
+            // <head> in cui mettere un meta tag.
+            'X-Robots-Tag' => 'noindex, nofollow',
         ]);
     }
 

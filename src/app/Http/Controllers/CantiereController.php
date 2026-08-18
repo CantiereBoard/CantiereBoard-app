@@ -339,7 +339,16 @@ class CantiereController extends Controller
     {
         $this->ensureVisible($cantiere, $request);
 
-        // Token corto (10 caratteri) e univoco per il link pubblico.
+        // Il token *è* la password del link: chi ce l'ha entra, e non c'è
+        // nient'altro a fermarlo. Dieci caratteri restano comunque abbondanti —
+        // `Str::random` attinge al generatore crittografico, e sessanta bit di
+        // entropia rendono il tentativo alla cieca senza speranza anche a
+        // milioni di richieste al secondo, figurarsi con il limite di frequenza
+        // che protegge le rotte pubbliche.
+        //
+        // Il rischio vero non è indovinarlo, è farselo scappare: un motore di
+        // ricerca che lo indicizza, un Referer verso l'esterno, uno screenshot.
+        // È lì che vanno le contromisure, non nella lunghezza.
         do {
             $token = Str::random(10);
         } while (Cantiere::where('token_pubblico', $token)->exists());

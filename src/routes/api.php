@@ -28,8 +28,17 @@ use App\Http\Controllers\VerbaleController;
 use Illuminate\Support\Facades\Route;
 
 // --- Pagine pubbliche (nessuna autenticazione richiesta) ---
-Route::get('/pub/cantieri/{token}', [PubCantiereController::class, 'show']);
-Route::get('/pub/cantieri/{token}/documenti/{document}', [PubCantiereController::class, 'downloadDocumento']);
+//
+// Il token nell'indirizzo è l'unica cosa che separa un estraneo dai documenti
+// di un cantiere, e qui non c'è una sessione da bloccare né una password da
+// sbagliare: senza un limite di frequenza, provare indirizzi a caso è gratis e
+// silenzioso. Trenta al minuto per IP non danno fastidio a nessuno che il link
+// ce l'abbia — si apre una pagina, non trenta — e tolgono ogni senso al
+// tentativo di trovarne uno per tentativi.
+Route::middleware('throttle:30,1')->group(function () {
+    Route::get('/pub/cantieri/{token}', [PubCantiereController::class, 'show']);
+    Route::get('/pub/cantieri/{token}/documenti/{document}', [PubCantiereController::class, 'downloadDocumento']);
+});
 
 // --- Autenticazione ---
 Route::post('/login', [AuthController::class, 'login']);

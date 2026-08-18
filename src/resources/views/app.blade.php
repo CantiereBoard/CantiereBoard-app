@@ -6,6 +6,19 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ config('app.name', 'CantiereBoard') }}</title>
 
+    {{-- Niente di qui dentro va nei motori di ricerca. Vale per tutta
+         l'applicazione, non solo per le pagine pubbliche: l'unica cosa che un
+         motore potrebbe indicizzare del resto e' la schermata di accesso, e
+         nemmeno quella serve a nessuno. `nofollow` conta soprattutto sul link
+         pubblico di un cantiere, che rimanda ai suoi documenti. --}}
+    <meta name="robots" content="noindex, nofollow">
+
+    {{-- Il token del link pubblico sta nell'indirizzo, e l'indirizzo finisce
+         nell'intestazione Referer di ogni richiesta verso l'esterno. I browser
+         moderni gia' mandano solo l'origine fuori dal sito, ma qui non serve
+         mandare nemmeno quella. --}}
+    <meta name="referrer" content="no-referrer">
+
     {{-- PWA: installabile su Android, iOS, Windows, macOS e Linux --}}
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="theme-color" content="#0F2231">

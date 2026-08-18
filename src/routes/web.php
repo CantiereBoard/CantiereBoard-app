@@ -22,5 +22,11 @@ Route::get('/calendario/{token}.ics', [FeedIcsController::class, 'gantt'])
 | sia un'API o un file statico restituisce la pagina che monta l'applicazione.
 */
 Route::get('/{any?}', function () {
-    return view('app');
+    // L'intestazione oltre al meta tag nella pagina: un crawler che non esegue
+    // JavaScript la legge comunque, e alcuni la rispettano anche quando
+    // ignorano il contenuto della pagina. Sta qui e non solo sulla rotta
+    // pubblica perche' questa rotta le serve tutte, /pub compreso.
+    return response()
+        ->view('app')
+        ->header('X-Robots-Tag', 'noindex, nofollow');
 })->where('any', '^(?!api).*$')->name('spa');
