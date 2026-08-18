@@ -792,8 +792,12 @@ async function eliminaVerbale(v) {
                     Solo tu. Condividilo per far lavorare qualcun altro su questo cantiere.
                 </p>
                 <ul v-else class="condivisi">
+                    <!-- Chi legge un elenco di persone ci cerca prima sé stesso,
+                         e su un cantiere condiviso con omonimi o con indirizzi
+                         di servizio il proprio nome non basta a riconoscersi. -->
                     <li v-for="u in cantiere.utenti" :key="u.id">
                         {{ u.name }} <span class="muted">{{ u.email }}</span>
+                        <span v-if="u.id === auth.user?.id" class="badge badge-grigio">me stesso</span>
                     </li>
                 </ul>
             </div>
@@ -1471,6 +1475,7 @@ async function eliminaVerbale(v) {
 .condivisi { list-style: none; margin: 0; padding: 0; font-size: 14px; }
 .condivisi li { padding: 3px 0; }
 .condivisi .muted { margin-left: 8px; }
+.condivisi .badge { margin-left: 8px; }
 
 /* --- Note del cantiere --- */
 
