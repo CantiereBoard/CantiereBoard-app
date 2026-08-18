@@ -64,6 +64,7 @@ const nuovoNome = ref('');
 const nuovo = ref(null);         // form del nuovo diagramma
 const fissaggio = ref(false);    // modale "fissa la data di inizio"
 const dataInizioScelta = ref('');
+const condivisione = ref(false); // modale "condividi questo diagramma"
 
 const attivo = computed(() => diagrammi.value.find((g) => g.id === attivoId.value) ?? null);
 
@@ -181,9 +182,22 @@ const conImporti = computed(() => piatte.value.some((l) => l.importo !== null &&
 
 const senzaDate = computed(() => piatte.value.filter((l) => !l.data_inizio));
 
+/**
+ * I due indirizzi che nascono dalla stessa pubblicazione.
+ *
+ * Un token solo, due modi di leggerlo: la pagina si apre nel browser, il feed
+ * si incolla in un calendario. Tenerli separati vorrebbe dire due interruttori
+ * per la stessa informazione, e uno dei due resterebbe acceso per sbaglio.
+ */
 const urlFeed = computed(() => (
     attivo.value?.token_pubblico
         ? `${window.location.origin}/calendario/${attivo.value.token_pubblico}.ics`
+        : null
+));
+
+const urlPagina = computed(() => (
+    attivo.value?.token_pubblico
+        ? `${window.location.origin}/pub/gantt/${attivo.value.token_pubblico}`
         : null
 ));
 
@@ -298,14 +312,19 @@ async function pubblica() {
 }
 
 async function revoca() {
-    if (!confirm('Revocare la pubblicazione? Chi ha già sottoscritto il calendario smetterà di ricevere aggiornamenti.')) return;
+    if (!confirm('Revocare la pubblicazione? La pagina pubblica smette di funzionare e chi ha sottoscritto il calendario non riceve più aggiornamenti.')) return;
 
     const { data } = await api.delete(`/gantt/${attivo.value.id}/pubblica`);
     Object.assign(attivo.value, data, { token_pubblico: null });
 }
 
-function copiaFeed() {
-    navigator.clipboard?.writeText(urlFeed.value);
+/** Copiato negli appunti, con la conferma accanto al pulsante che si è premuto. */
+const copiato = ref('');
+
+function copia(quale, testo) {
+    navigator.clipboard?.writeText(testo);
+    copiato.value = quale;
+    setTimeout(() => { if (copiato.value === quale) copiato.value = ''; }, 2000);
 }
 
 /** Somma giorni a una data "YYYY-MM-DD" restando su UTC. */
@@ -675,18 +694,21 @@ async function apriDalCalendario(evento) {
                     </div>
                 </div>
 
+                <!-- Da solo: è l'unica cosa qui che si preme ogni giorno, e
+                     accanto a un pulsante che si preme di rado si finisce per
+                     cercarla fra le altre invece di vederla. -->
                 <div v-if="auth.canWrite" class="ambito">
                     <span class="titolo-ambito">Lavorazioni</span>
                     <div class="zoom">
                         <button class="btn btn-sm" @click="apriNuova()">+ Lavorazione</button>
-                        <button class="btn btn-light btn-sm"
-                                title="Aggiungi lavorazioni da un computo CSV"
-                                @click="importazione = true">📥 Importa computo</button>
                     </div>
                 </div>
 
+                <!-- Dentro e fuori nello stesso posto: sono lo stesso formato
+                     nelle due direzioni, e chi ha appena esportato un computo
+                     per correggerlo lo reimporta da qui. -->
                 <div class="ambito">
-                    <span class="titolo-ambito">Esporta</span>
+                    <span class="titolo-ambito">Esporta e importa</span>
                     <div class="zoom">
                         <button v-if="vista === 'diagramma'" class="btn btn-light btn-sm"
                                 title="Esporta il diagramma come immagine"
@@ -694,16 +716,26 @@ async function apriDalCalendario(evento) {
                         <button class="btn btn-light btn-sm"
                                 title="Scarica le lavorazioni come computo CSV"
                                 @click="esportaComputo">📄 Computo</button>
+                        <button v-if="auth.canWrite" class="btn btn-light btn-sm"
+                                title="Aggiungi lavorazioni da un computo CSV"
+                                @click="importazione = true">📥 Importa computo</button>
                     </div>
                 </div>
 
                 <!-- In fondo e staccato: «Elimina» non deve stare accanto a
-                     qualcosa che si preme spesso. -->
+                     qualcosa che si preme spesso. Con lui le altre due cose che
+                     si fanno al diagramma nel suo insieme — come si chiama e a
+                     chi lo si fa vedere — invece che alle lavorazioni dentro. -->
                 <div v-if="auth.canWrite" class="ambito in-fondo">
                     <span class="titolo-ambito">Questo diagramma</span>
                     <div class="zoom">
                         <button class="btn btn-light btn-sm"
                                 @click="rinomina = attivo; nuovoNome = attivo.nome">Rinomina</button>
+                        <button v-if="attivo.scala !== 'relativa'" class="btn btn-light btn-sm"
+                                @click="condivisione = true">
+                            🔗 Condividi
+                            <span v-if="attivo.pubblico" class="pill">attivo</span>
+                        </button>
                         <button class="btn btn-danger btn-sm" @click="eliminaDiagramma(attivo)">Elimina</button>
                     </div>
                 </div>
@@ -804,35 +836,10 @@ async function apriDalCalendario(evento) {
                 <button class="btn" @click="fissaggio = true">Fissa la data di inizio</button>
             </div>
 
-            <!-- Pubblicazione del calendario -->
+            <!-- Tornare a giorni relativi non è condivisione: è un cambio di
+                 scala del piano, e resta una scelta a sé. -->
             <div v-if="attivo && auth.canWrite && attivo.scala !== 'relativa'" class="card" style="margin-top:16px;">
-                <h2 style="margin-top:0;">Calendario pubblico</h2>
-
-                <template v-if="!attivo.pubblico">
-                    <p class="muted" style="margin-top:0;">
-                        Pubblicando il diagramma ottieni un indirizzo <code>.ics</code> da
-                        incollare in Nextcloud, iOS, Android, Outlook o Thunderbird: le
-                        lavorazioni compariranno nel calendario e si aggiorneranno da sole.
-                        L'indirizzo non è indovinabile, ma chi lo riceve può vederlo senza
-                        autenticarsi.
-                    </p>
-                    <button class="btn" @click="pubblica">Pubblica il calendario</button>
-                </template>
-
-                <template v-else>
-                    <p class="muted" style="margin-top:0;">Indirizzo da incollare nel tuo calendario:</p>
-                    <div class="feed">
-                        <code>{{ urlFeed }}</code>
-                        <button class="btn btn-light btn-sm" @click="copiaFeed">Copia</button>
-                    </div>
-                    <p class="muted" style="font-size:.85rem;">
-                        Revocando la pubblicazione l'indirizzo viene azzerato: chi lo aveva
-                        non rientra nemmeno ripubblicando.
-                    </p>
-                    <button class="btn btn-danger btn-sm" @click="revoca">Revoca</button>
-                </template>
-
-                <p class="muted" style="margin:18px 0 8px; border-top:1px solid var(--border); padding-top:14px;">
+                <p class="muted" style="margin-top:0;">
                     Se la data di apertura salta, o se vuoi riusare questo programma come
                     modello per un altro cantiere, puoi togliere le date e tornare a
                     contare i giorni dal primo. Le lavorazioni non si spostano.
@@ -842,6 +849,68 @@ async function apriDalCalendario(evento) {
                 </button>
             </div>
         </template>
+
+        <!-- Condivisione: una pubblicazione sola, due indirizzi -->
+        <div v-if="condivisione && attivo" class="modal-backdrop" @click.self="condivisione = false">
+            <div class="modal">
+                <h3>Condividi «{{ attivo.nome }}»</h3>
+
+                <template v-if="!attivo.pubblico">
+                    <p class="muted" style="margin-top:0;">
+                        Pubblicando il diagramma ottieni due indirizzi che portano allo
+                        stesso programma: una <strong>pagina da aprire</strong> e un
+                        <strong>calendario da sottoscrivere</strong>. Chi li riceve non deve
+                        autenticarsi, e vede solo cosa si fa e quando — non gli importi, non
+                        le note, non i promemoria.
+                    </p>
+                    <p class="muted" style="font-size:.85rem;">
+                        Gli indirizzi non sono indovinabili e i motori di ricerca non li
+                        indicizzano, ma chiunque li riceva può girarli a qualcun altro.
+                    </p>
+                    <div class="modal-actions">
+                        <button class="btn btn-light" @click="condivisione = false">Chiudi</button>
+                        <button class="btn" @click="pubblica">Pubblica</button>
+                    </div>
+                </template>
+
+                <template v-else>
+                    <p class="etichetta-link">Pagina da aprire nel browser</p>
+                    <div class="feed">
+                        <code>{{ urlPagina }}</code>
+                        <button class="btn btn-light btn-sm" @click="copia('pagina', urlPagina)">
+                            {{ copiato === 'pagina' ? 'Copiato' : 'Copia' }}
+                        </button>
+                    </div>
+                    <p class="muted nota-link">
+                        Il programma in sola lettura, diagramma o lista. È quello che si manda
+                        a un'impresa o al committente.
+                    </p>
+
+                    <p class="etichetta-link">Calendario da sottoscrivere</p>
+                    <div class="feed">
+                        <code>{{ urlFeed }}</code>
+                        <button class="btn btn-light btn-sm" @click="copia('feed', urlFeed)">
+                            {{ copiato === 'feed' ? 'Copiato' : 'Copia' }}
+                        </button>
+                    </div>
+                    <p class="muted nota-link">
+                        Da incollare in Nextcloud, iOS, Android, Outlook o Thunderbird: le
+                        lavorazioni entrano nel calendario e si aggiornano da sole.
+                    </p>
+
+                    <p class="muted" style="font-size:.85rem; border-top:1px solid var(--border); padding-top:12px;">
+                        La revoca azzera il token e spegne <strong>tutti e due</strong> gli
+                        indirizzi. Chi li aveva non rientra nemmeno ripubblicando: il token
+                        nuovo è un altro.
+                    </p>
+
+                    <div class="modal-actions">
+                        <button class="btn btn-danger btn-sm" @click="revoca">Revoca</button>
+                        <button class="btn btn-light" @click="condivisione = false">Chiudi</button>
+                    </div>
+                </template>
+            </div>
+        </div>
 
         <!-- Esportazione come immagine -->
         <div v-if="esportazione" class="modal-backdrop" @click.self="esportazione = null">
@@ -1167,6 +1236,16 @@ async function apriDalCalendario(evento) {
 }
 
 .feed code { font-size: 12.5px; word-break: break-all; }
+
+.etichetta-link {
+    margin: 16px 0 6px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.etichetta-link:first-of-type { margin-top: 0; }
+
+.nota-link { font-size: .85rem; margin: 6px 0 0; }
 
 .riga-check {
     display: flex;
