@@ -35,16 +35,39 @@ class TabellaLayerDxf
     protected const CODICE_FLAG = '70';
     protected const CODICE_COLORE = '62';
 
+    /**
+     * `$INSUNITS` dice in che unità vanno letti i numeri del disegno.
+     *
+     * Ci sono solo quelle che si incontrano davvero in edilizia. Le altre — mils,
+     * micropollici, anni luce (il DXF li prevede) — valgono null come il codice
+     * 0 «senza unità»: meglio dire «unità di disegno» che scrivere una sigla che
+     * non significa niente per chi la legge.
+     */
+    protected const UNITA = [
+        1 => 'in',
+        2 => 'ft',
+        4 => 'mm',
+        5 => 'cm',
+        6 => 'm',
+        7 => 'km',
+        10 => 'yd',
+    ];
+
     /** Bit di `70`: congelato, congelato nelle nuove finestre, bloccato. */
     protected const FLAG_CONGELATO = 1;
     protected const FLAG_CONGELATO_NUOVE_FINESTRE = 2;
     protected const FLAG_BLOCCATO = 4;
 
     /**
-     * Copia un DXF accendendo e scongelando tutti i livelli, e restituisce lo
-     * stato che avevano prima.
+     * Copia un DXF accendendo e scongelando tutti i livelli, e restituisce
+     * quello che c'era da sapere sul file: lo stato dei livelli e l'unità di
+     * misura.
      *
-     * @return list<array{nome: string, colore: int, acceso: bool, congelato: bool, bloccato: bool}>
+     * Le due cose si leggono nella stessa passata perché il file si attraversa
+     * comunque tutto, e riaprirlo per un solo numero dell'intestazione sarebbe
+     * lavoro doppio su decine di megabyte.
+     *
+     * @return array{livelli: list<array{nome: string, colore: int, acceso: bool, congelato: bool, bloccato: bool}>, unita: ?string}
      *
      * @throws RuntimeException se il file non è un DXF testuale leggibile
      */
@@ -86,6 +109,8 @@ class TabellaLayerDxf
     {
         $livelli = [];
 
+        $unita = null;          // l'unità dichiarata da $INSUNITS
+        $attesaUnita = false;   // la prossima coppia porta il suo valore
         $sezione = null;        // la SECTION in cui ci troviamo
         $tabella = null;        // la TABLE in cui ci troviamo
         $attesa = null;         // 'sezione' o 'tabella': cosa dirà il prossimo codice 2
@@ -108,6 +133,15 @@ class TabellaLayerDxf
             // alle parole chiave della struttura e ai numeri, dove non contano.
             $valore = rtrim($rigaValore, "\r\n");
             $valoreSecco = trim($valore);
+
+            // Le variabili dell'intestazione arrivano in due coppie: prima il
+            // nome con codice 9, poi il valore con il codice che gli compete.
+            if ($attesaUnita) {
+                $unita = self::UNITA[(int) $valoreSecco] ?? null;
+                $attesaUnita = false;
+            } elseif ($codice === '9' && $valoreSecco === '$INSUNITS') {
+                $attesaUnita = true;
+            }
 
             if ($codice === '0') {
                 // Qualunque record nuovo chiude quello aperto.
@@ -199,9 +233,12 @@ class TabellaLayerDxf
             $livelli[] = $corrente;
         }
 
-        // I livelli senza nome non esistono in un DXF valido; se ne salta fuori
-        // uno è un record monco, e non c'è niente che si possa accendere.
-        return array_values(array_filter($livelli, fn (array $l) => $l['nome'] !== ''));
+        return [
+            // I livelli senza nome non esistono in un DXF valido; se ne salta
+            // fuori uno è un record monco, e non c'è niente da accendere.
+            'livelli' => array_values(array_filter($livelli, fn (array $l) => $l['nome'] !== '')),
+            'unita' => $unita,
+        ];
     }
 
     /**

@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, defineAsyncComponent } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
-import { formatData, formatDimensione } from '../lib/format';
+import { formatDataOra, formatDimensione } from '../lib/format';
 import Avviso from '../components/Avviso.vue';
 
 /**
@@ -253,7 +253,7 @@ async function scaricaOriginale(disegno) {
                     <tr>
                         <th>Disegno</th>
                         <th>Formato</th>
-                        <th>Caricato</th>
+                        <th>Caricato da</th>
                         <th></th>
                     </tr>
                 </thead>
@@ -271,7 +271,10 @@ async function scaricaOriginale(disegno) {
                             </template>
                         </td>
                         <td><span class="pill">{{ d.formato.toUpperCase() }}</span></td>
-                        <td class="muted">{{ formatData(d.created_at) }}</td>
+                        <td class="muted">
+                            <div>{{ d.caricato_da ?? 'utente eliminato' }}</div>
+                            <div class="piccolo">{{ formatDataOra(d.created_at) }}</div>
+                        </td>
                         <td class="azioni-riga">
                             <button class="btn btn-light btn-sm" @click="apri(d)">Apri</button>
                             <button class="btn btn-light btn-sm" @click="scaricaOriginale(d)">Scarica</button>
@@ -291,7 +294,11 @@ async function scaricaOriginale(disegno) {
             <div class="toolbar" style="margin-bottom:8px;">
                 <div>
                     <h3 style="margin:0;">{{ aperto.nome }}</h3>
-                    <span v-if="aperto.descrizione" class="muted piccolo">{{ aperto.descrizione }}</span>
+                    <div v-if="aperto.descrizione" class="muted piccolo">{{ aperto.descrizione }}</div>
+                    <div class="muted piccolo">
+                        Caricato da {{ aperto.caricato_da ?? 'utente eliminato' }}
+                        il {{ formatDataOra(aperto.created_at) }}
+                    </div>
                 </div>
                 <button class="btn btn-light btn-sm" @click="aperto = null">Chiudi</button>
             </div>

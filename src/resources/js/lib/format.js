@@ -44,3 +44,16 @@ export function formatDimensione(byte) {
     // Un decimale da MB in su: sotto sarebbe una precisione finta.
     return `${valore.toFixed(i >= 2 ? 1 : 0).replace('.', ',')} ${unita[i]}`;
 }
+
+/**
+ * Data e ora in italiano: 24/08/2026, 16:31.
+ *
+ * Su ciò che qualcuno ha caricato o scritto la sola data non basta: in una
+ * giornata di cantiere due revisioni della stessa tavola si susseguono nel giro
+ * di ore, e senza l'ora non si sa quale sia l'ultima.
+ */
+export function formatDataOra(iso) {
+    if (!iso) return '';
+
+    return new Date(iso).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' });
+}

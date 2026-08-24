@@ -31,6 +31,7 @@ class Disegno extends Model
 
     protected $fillable = [
         'cantiere_id',
+        'user_id',
         'nome',
         'descrizione',
         'formato',
@@ -39,12 +40,21 @@ class Disegno extends Model
         'dimensione',
         'dxf_path',
         'layers',
+        'unita',
     ];
 
     protected $casts = [
         'layers' => 'array',
         'dimensione' => 'integer',
     ];
+
+    /**
+     * Il nome di chi ha caricato, non l'oggetto utente intero.
+     *
+     * È l'unica cosa che serve a chi guarda l'elenco, e mandare l'utente
+     * completo vorrebbe dire spedire email e ruolo di un collega a ogni riga.
+     */
+    protected $appends = ['caricato_da'];
 
     /**
      * I percorsi dei file non escono mai dall'API.
@@ -59,6 +69,22 @@ class Disegno extends Model
     public function cantiere(): BelongsTo
     {
         return $this->belongsTo(Cantiere::class);
+    }
+
+    /** Chi l'ha caricato. Null se quell'utente è stato eliminato. */
+    public function utente(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
+    /**
+     * La relazione si chiama `utente` e non `caricatoDa` di proposito: Eloquent
+     * cerca il mutatore studlyzzando la chiave, e `caricatoDa` finirebbe su
+     * questo stesso accessore chiamandolo all'infinito.
+     */
+    public function getCaricatoDaAttribute(): ?string
+    {
+        return $this->utente?->name;
     }
 
     /**

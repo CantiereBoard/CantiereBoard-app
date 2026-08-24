@@ -57,6 +57,18 @@ con i DXF, che si esportano da qualunque CAD (AutoCAD, BricsCAD, LibreCAD,
 QCAD); l'interfaccia se ne accorge da sola — l'elenco dei disegni risponde con
 `converte_dwg: false` — e propone solo il DXF spiegando come ottenerlo.
 
+## La firma di chi carica
+
+Ogni disegno porta il nome di chi l'ha caricato e l'ora, non solo la data. Su un
+cantiere le tavole arrivano da più mani — il progettista, il direttore lavori,
+l'impresa che manda il particolare — e davanti a due revisioni della stessa
+pianta la prima domanda è «questa chi l'ha messa?». L'ora conta quanto il nome:
+in una giornata di lavoro due versioni della stessa tavola si susseguono nel
+giro di ore, e senza si perde qual è l'ultima.
+
+Se l'utente viene eliminato il disegno resta, senza firma: sparirebbe un pezzo
+del fascicolo del cantiere.
+
 ## I due file di ogni disegno
 
 | Colonna | Cos'è |

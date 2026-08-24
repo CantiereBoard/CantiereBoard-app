@@ -34,6 +34,26 @@ let urlDisegno = null;
 
 const spenti = computed(() => livelli.value.filter((l) => !l.acceso || l.congelato).length);
 
+// --- Metro -------------------------------------------------------------
+
+const misurando = ref(false);
+/** { a, b } in coordinate del disegno; `b` nullo finché il secondo punto non è posato. */
+const misura = ref(null);
+/** Il vertice a cui il puntatore si aggancerebbe, se ce n'è uno abbastanza vicino. */
+const aggancio = ref(null);
+/** Dove sta il puntatore, per il tratto che segue il dito prima del secondo clic. */
+const cursore = ref(null);
+/** Cambia a ogni spostamento della vista: è quello che fa ricalcolare le proiezioni. */
+const inquadratura = ref(0);
+
+/** L'indice dei vertici agganciabili: costruito alla bisogna, non a ogni clic. */
+let punti = null;
+let celle = null;
+let latoCella = 0;
+let indiceDaRifare = true;
+/** Da dove è cominciato il gesto: serve a distinguere un clic da un trascinamento. */
+let inizioGesto = null;
+
 /**
  * Il colore di sfondo è bianco, come un foglio.
  *
@@ -68,17 +88,33 @@ onMounted(async () => {
         return;
     }
 
+    // Il metro ascolta la tela: i punti si posano al rilascio del dito, il
+    // tratto segue il puntatore, e ogni spostamento della vista rimanda a
+    // schermo il segmento nel posto giusto del disegno.
+    vista.Subscribe('pointerdown', iniziaGesto);
+    vista.Subscribe('pointerup', chiudiGesto);
+    vista.Subscribe('viewChanged', segnaInquadratura);
+    vista.GetCanvas().addEventListener('pointermove', seguiPuntatore);
+    window.addEventListener('keydown', tastiera);
+
     await carica();
 });
 
 onBeforeUnmount(() => {
+    window.removeEventListener('keydown', tastiera);
+
     if (vista) {
+        vista.GetCanvas()?.removeEventListener('pointermove', seguiPuntatore);
         vista.Destroy();
         vista = null;
     }
 
     liberaUrl();
 });
+
+function segnaInquadratura() {
+    inquadratura.value++;
+}
 
 watch(() => props.disegno.id, carica);
 
@@ -95,6 +131,8 @@ async function carica() {
     caricamento.value = true;
     errore.value = '';
     livelli.value = [];
+    azzeraMisura();
+    indiceDaRifare = true;
 
     try {
         const risposta = await api.get(`/disegni/${props.disegno.id}/dxf`, { responseType: 'blob' });
@@ -182,6 +220,10 @@ function coloreCss(numero) {
 function applica(livello) {
     if (!vista) return;
 
+    // Cambia l'insieme dei vertici agganciabili: il metro non deve agganciarsi
+    // a uno spigolo appena spento, né ignorarne uno appena riacceso.
+    indiceDaRifare = true;
+
     fuoriDallaScena(livello);
     vista.ShowLayer(livello.nome, livello.acceso && !livello.congelato);
 }
@@ -244,6 +286,255 @@ function isola(scelto) {
     vista.Render();
 }
 
+// --- Metro: conversioni, aggancio, misura ------------------------------
+
+/**
+ * Da pixel della tela a coordinate del disegno, e ritorno.
+ *
+ * Passano dalla camera invece che da un conto fatto a mano perché la rotellina
+ * cambia `zoom` senza toccare i bordi della camera: un conto basato solo su
+ * quelli sbaglierebbe tutto appena si ingrandisce.
+ */
+function versoDisegno(px, py) {
+    const t = vista.GetCanvas();
+    const v = new three.Vector3(
+        (px / t.clientWidth) * 2 - 1,
+        -(py / t.clientHeight) * 2 + 1,
+        1,
+    ).unproject(vista.GetCamera());
+
+    return { x: v.x, y: v.y };
+}
+
+function versoSchermo(punto) {
+    const t = vista.GetCanvas();
+    const v = new three.Vector3(punto.x, punto.y, 0).project(vista.GetCamera());
+
+    return {
+        x: ((v.x + 1) / 2) * t.clientWidth,
+        y: ((1 - v.y) / 2) * t.clientHeight,
+    };
+}
+
+/**
+ * L'indice dei vertici a cui il metro si aggancia.
+ *
+ * Le coordinate si prendono dalla geometria già caricata nella scena, non dal
+ * DXF: quello, dopo la lettura, il visualizzatore lo butta via — e tenerlo
+ * vorrebbe dire il doppio della memoria per un disegno grande.
+ *
+ * Restano fuori i blocchi ripetuti (porte, sanitari, arredi): la loro geometria
+ * è in coordinate locali e va composta con la trasformazione di ogni copia. Su
+ * una pianta l'ossatura — muri, spigoli, polilinee — è quasi sempre geometria
+ * piena, e quella si aggancia.
+ *
+ * Una griglia e non un semplice elenco perché l'aggancio si calcola anche
+ * mentre il dito si muove: su una tavola da duecentomila vertici scorrerli
+ * tutti a ogni movimento farebbe scattare il puntatore.
+ */
+function costruisciIndice() {
+    const coordinate = [];
+
+    for (const strato of vista.layers.values()) {
+        for (const oggetto of strato.objects) {
+            // Spento o congelato: agganciarsi a uno spigolo che non si vede
+            // sarebbe un misura presa alla cieca.
+            if (!oggetto.visible || !oggetto.parent) continue;
+
+            const attributi = oggetto.geometry?.attributes;
+            const posizione = attributi?.position;
+
+            if (!posizione || posizione.itemSize !== 2) continue;
+            if (attributi.instanceTransform || attributi.instanceTransform0) continue;
+
+            const a = posizione.array;
+            for (let i = 0; i + 1 < a.length; i += 2) coordinate.push(a[i], a[i + 1]);
+        }
+    }
+
+    punti = Float64Array.from(coordinate);
+    celle = new Map();
+
+    const limiti = vista.GetBounds();
+    const diagonale = limiti
+        ? Math.hypot(limiti.maxX - limiti.minX, limiti.maxY - limiti.minY)
+        : 1;
+
+    latoCella = Math.max(diagonale / 256, Number.MIN_VALUE);
+
+    for (let i = 0; i < punti.length; i += 2) {
+        const chiave = `${Math.floor(punti[i] / latoCella)},${Math.floor(punti[i + 1] / latoCella)}`;
+        const dentro = celle.get(chiave);
+
+        if (dentro) dentro.push(i);
+        else celle.set(chiave, [i]);
+    }
+
+    indiceDaRifare = false;
+}
+
+/** Il vertice più vicino entro il raggio, oppure null: si misura anche a mano libera. */
+function agganciaVicino(punto, raggio) {
+    if (indiceDaRifare) costruisciIndice();
+    if (!celle || celle.size === 0) return null;
+
+    const passo = Math.max(1, Math.ceil(raggio / latoCella));
+    const cx = Math.floor(punto.x / latoCella);
+    const cy = Math.floor(punto.y / latoCella);
+
+    let migliore = null;
+    let minima = raggio * raggio;
+
+    for (let dx = -passo; dx <= passo; dx++) {
+        for (let dy = -passo; dy <= passo; dy++) {
+            const dentro = celle.get(`${cx + dx},${cy + dy}`);
+            if (!dentro) continue;
+
+            for (const i of dentro) {
+                const sx = punti[i] - punto.x;
+                const sy = punti[i + 1] - punto.y;
+                const d = sx * sx + sy * sy;
+
+                if (d <= minima) {
+                    minima = d;
+                    migliore = { x: punti[i], y: punti[i + 1] };
+                }
+            }
+        }
+    }
+
+    return migliore;
+}
+
+/** Quanto vale, in unità del disegno, un pixel dello schermo alla vista corrente. */
+function unitaPerPixel() {
+    const camera = vista.GetCamera();
+
+    return (camera.right - camera.left) / camera.zoom / vista.GetCanvas().clientWidth;
+}
+
+function commutaMetro() {
+    misurando.value = !misurando.value;
+
+    // Il metro si prende e si posa: chiudendolo si porta via anche la misura,
+    // altrimenti resterebbe disegnata sopra la tavola senza più un modo di
+    // toglierla che non sia riaprirlo.
+    if (!misurando.value) azzeraMisura();
+    else indiceDaRifare = true;
+}
+
+function azzeraMisura() {
+    misura.value = null;
+    aggancio.value = null;
+    cursore.value = null;
+}
+
+function seguiPuntatore(e) {
+    if (!misurando.value || !vista) return;
+
+    const t = vista.GetCanvas();
+    const rettangolo = t.getBoundingClientRect();
+    const punto = versoDisegno(e.clientX - rettangolo.left, e.clientY - rettangolo.top);
+
+    cursore.value = punto;
+    aggancio.value = agganciaVicino(punto, unitaPerPixel() * 12);
+}
+
+function iniziaGesto(e) {
+    if (!misurando.value) return;
+    inizioGesto = { x: e.detail.domEvent.clientX, y: e.detail.domEvent.clientY };
+}
+
+/**
+ * Il punto si posa al rilascio e solo se il dito non si è spostato: con il
+ * tasto sinistro si trascina anche il disegno, e posare un vertice a ogni
+ * spostamento renderebbe impossibile inquadrare mentre si misura.
+ */
+function chiudiGesto(e) {
+    if (!misurando.value || !inizioGesto) return;
+
+    const spostamento = Math.hypot(
+        e.detail.domEvent.clientX - inizioGesto.x,
+        e.detail.domEvent.clientY - inizioGesto.y,
+    );
+
+    inizioGesto = null;
+
+    if (spostamento > 4) return;
+
+    const punto = aggancio.value ?? e.detail.position;
+
+    if (!misura.value || misura.value.b) misura.value = { a: punto, b: null };
+    else misura.value = { a: misura.value.a, b: punto };
+}
+
+function tastiera(e) {
+    if (e.key === 'Escape' && misurando.value) commutaMetro();
+}
+
+/** Il segmento da disegnare sopra la tavola, in pixel. */
+const segmento = computed(() => {
+    inquadratura.value;
+
+    if (!misura.value || !vista?.HasRenderer()) return null;
+
+    const fine = misura.value.b ?? aggancio.value ?? cursore.value;
+
+    if (!fine) return null;
+
+    const a = versoSchermo(misura.value.a);
+    const b = versoSchermo(fine);
+
+    return { a, b, meta: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+});
+
+const segnoAggancio = computed(() => {
+    inquadratura.value;
+
+    return misurando.value && aggancio.value && vista?.HasRenderer()
+        ? versoSchermo(aggancio.value)
+        : null;
+});
+
+const distanza = computed(() => {
+    if (!misura.value) return null;
+
+    const fine = misura.value.b ?? aggancio.value ?? cursore.value;
+
+    if (!fine) return null;
+
+    return Math.hypot(fine.x - misura.value.a.x, fine.y - misura.value.a.y);
+});
+
+/**
+ * La misura scritta come la direbbe una persona.
+ *
+ * Un disegno in millimetri misura 4500, ma in cantiere quella distanza è
+ * «4,50 m»: sotto il metro restano i millimetri, sopra si passa ai metri.
+ * Senza `$INSUNITS` nel file non si può fare nessuna di queste scelte, e dirlo
+ * è più onesto che scegliere un'unità a caso.
+ */
+const misuraScritta = computed(() => {
+    const valore = distanza.value;
+
+    if (valore === null) return '';
+
+    const unita = props.disegno.unita;
+
+    if (!unita) return `${numero(valore, 2)} unità di disegno`;
+    if (unita === 'mm' && valore >= 1000) return `${numero(valore / 1000, 2)} m`;
+    if (unita === 'cm' && valore >= 100) return `${numero(valore / 100, 2)} m`;
+
+    return `${numero(valore, unita === 'mm' ? 0 : 2)} ${unita}`;
+});
+
+function numero(valore, decimali) {
+    return new Intl.NumberFormat('it-IT', {
+        minimumFractionDigits: decimali,
+        maximumFractionDigits: decimali,
+    }).format(valore);
+}
+
 // --- Inquadratura ------------------------------------------------------
 
 function zoomEstensioni() {
@@ -283,7 +574,23 @@ function zoom(fattore) {
             <button class="btn btn-light btn-sm" @click="zoom(1 / 1.4)" title="Ingrandisci">+</button>
             <button class="btn btn-light btn-sm" @click="zoom(1.4)" title="Rimpicciolisci">−</button>
 
-            <span class="muted separatore">Trascina per spostarti, rotella o due dita per ingrandire.</span>
+            <button
+                class="btn btn-sm"
+                :class="misurando ? 'btn-attivo' : 'btn-light'"
+                title="Misura una distanza fra due punti"
+                @click="commutaMetro"
+            >📏 Misura</button>
+
+            <span v-if="misurando && distanza !== null" class="lettura">
+                {{ misuraScritta }}
+                <button class="azzera" title="Ricomincia" @click="azzeraMisura">×</button>
+            </span>
+
+            <span v-else-if="misurando" class="muted separatore">
+                Tocca due punti. Vicino a uno spigolo il metro ci si aggancia da sé.
+            </span>
+
+            <span v-else class="muted separatore">Trascina per spostarti, rotella o due dita per ingrandire.</span>
 
             <button class="btn btn-light btn-sm" @click="pannello = !pannello">
                 {{ pannello ? 'Nascondi livelli' : 'Livelli' }}
@@ -291,8 +598,31 @@ function zoom(fattore) {
             </button>
         </div>
 
-        <div class="area">
+        <div class="area" :class="{ 'in-misura': misurando }">
             <div class="tela" ref="tela"></div>
+
+            <!-- Il metro si disegna sopra la tela, non dentro la scena: in WebGL
+                 una linea è spessa un pixel e basta, mentre qui il tratto ha lo
+                 spessore che serve e il numero resta leggibile a ogni
+                 ingrandimento. -->
+            <svg v-if="segmento || segnoAggancio" class="metro">
+                <template v-if="segmento">
+                    <line :x1="segmento.a.x" :y1="segmento.a.y" :x2="segmento.b.x" :y2="segmento.b.y"
+                          class="tratto-sotto" />
+                    <line :x1="segmento.a.x" :y1="segmento.a.y" :x2="segmento.b.x" :y2="segmento.b.y"
+                          class="tratto" />
+                    <circle :cx="segmento.a.x" :cy="segmento.a.y" r="4" class="estremo" />
+                    <circle :cx="segmento.b.x" :cy="segmento.b.y" r="4" class="estremo" />
+                </template>
+
+                <rect v-if="segnoAggancio" :x="segnoAggancio.x - 5" :y="segnoAggancio.y - 5"
+                      width="10" height="10" class="aggancio" />
+            </svg>
+
+            <div v-if="segmento && distanza !== null" class="etichetta-misura"
+                 :style="{ left: `${segmento.meta.x}px`, top: `${segmento.meta.y}px` }">
+                {{ misuraScritta }}
+            </div>
 
             <div v-if="caricamento || errore" class="velo">
                 <span v-if="errore" class="errore">{{ errore }}</span>
@@ -362,6 +692,64 @@ function zoom(fattore) {
 }
 
 .tela { flex: 1; min-width: 0; }
+
+/* Il mirino dice che si sta misurando: senza, il primo clic sembra non fare
+   niente finché non se ne fa un secondo. */
+.area.in-misura .tela { cursor: crosshair; }
+
+.metro {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    /* Non deve rubare il puntatore: sotto ci si sposta e si ingrandisce. */
+    pointer-events: none;
+}
+
+/* Due tratti sovrapposti: uno bianco più largo sotto, così la misura si legge
+   anche sopra un disegno fitto di linee nere. */
+.tratto-sotto { stroke: #fff; stroke-width: 5; stroke-linecap: round; opacity: .85; }
+.tratto { stroke: var(--rosso); stroke-width: 1.6; stroke-linecap: round; }
+.estremo { fill: var(--rosso); stroke: #fff; stroke-width: 1.5; }
+.aggancio { fill: none; stroke: var(--rosso); stroke-width: 2; }
+
+.etichetta-misura {
+    position: absolute;
+    transform: translate(-50%, -140%);
+    background: var(--rosso);
+    color: #fff;
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-size: .82rem;
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.lettura {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    font-weight: 600;
+    color: var(--rosso);
+}
+
+.azzera {
+    border: 0;
+    background: none;
+    cursor: pointer;
+    color: var(--rosso);
+    font-size: 1.05rem;
+    line-height: 1;
+}
+
+/* Il pulsante del metro quando è preso in mano. */
+.btn-attivo {
+    background: var(--rosso);
+    border-color: var(--rosso);
+    color: #fff;
+}
 
 .velo {
     position: absolute;

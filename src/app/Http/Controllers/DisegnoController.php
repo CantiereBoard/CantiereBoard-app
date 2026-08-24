@@ -36,7 +36,9 @@ class DisegnoController extends Controller
     {
         $this->assicuraCantiere($cantiere, $request);
 
-        $disegni = $cantiere->disegni()->get()->makeHidden('layers');
+        // `caricato_da` legge la relazione: senza il with() sarebbe una query
+        // per ogni riga dell'elenco.
+        $disegni = $cantiere->disegni()->with('utente:id,name')->get()->makeHidden('layers');
 
         return response()->json([
             'disegni' => $disegni,
@@ -57,7 +59,7 @@ class DisegnoController extends Controller
     {
         abort_unless($disegno->isVisibleTo($request->user()), 403, 'Disegno non accessibile.');
 
-        return response()->json($disegno);
+        return response()->json($disegno->load('utente:id,name'));
     }
 
     public function store(Request $request, Cantiere $cantiere): JsonResponse
@@ -78,7 +80,7 @@ class DisegnoController extends Controller
         $percorsoOriginale = $file->store(self::CARTELLA_ORIGINALI, 'public');
 
         try {
-            [$percorsoVista, $layers] = $this->preparaVista($percorsoOriginale, $formato);
+            [$percorsoVista, $lettura] = $this->preparaVista($percorsoOriginale, $formato);
         } catch (RuntimeException $e) {
             // Niente disegno, niente file avanzati sul disco: un caricamento
             // fallito non deve lasciare tracce da ripulire a mano.
@@ -90,6 +92,7 @@ class DisegnoController extends Controller
         $nomeFile = $file->getClientOriginalName();
 
         $disegno = $cantiere->disegni()->create([
+            'user_id' => $request->user()->id,
             // Il taglio a 255 vale per il ripiego, non per quello che si scrive:
             // quello lo limita già la validazione. Un nome di file lunghissimo
             // esiste, ed è meglio troncarlo che rifiutare il caricamento.
@@ -100,10 +103,11 @@ class DisegnoController extends Controller
             'nome_file' => mb_substr($nomeFile, 0, 255),
             'dimensione' => $file->getSize(),
             'dxf_path' => $percorsoVista,
-            'layers' => $layers,
+            'layers' => $lettura['livelli'],
+            'unita' => $lettura['unita'],
         ]);
 
-        return response()->json($disegno, 201);
+        return response()->json($disegno->load('utente:id,name'), 201);
     }
 
     /**
@@ -125,7 +129,7 @@ class DisegnoController extends Controller
 
         $disegno->fill($data)->save();
 
-        return response()->json($disegno->makeHidden('layers'));
+        return response()->json($disegno->load('utente:id,name')->makeHidden('layers'));
     }
 
     /**
@@ -212,13 +216,14 @@ class DisegnoController extends Controller
     }
 
     /**
-     * Prepara il file che il browser leggerà, e restituisce lo stato dei livelli.
+     * Prepara il file che il browser leggerà, e restituisce quello che si è
+     * letto strada facendo: lo stato dei livelli e l'unità di misura.
      *
      * Il DXF caricato direttamente non salta questo passaggio: anche lui va
      * normalizzato, altrimenti i suoi livelli congelati non arriverebbero mai
      * al visualizzatore. La differenza fra i due formati è solo il primo passo.
      *
-     * @return array{0: string, 1: list<array<string, mixed>>}
+     * @return array{0: string, 1: array{livelli: list<array<string, mixed>>, unita: ?string}}
      */
     protected function preparaVista(string $percorsoOriginale, string $formato): array
     {
@@ -242,7 +247,7 @@ class DisegnoController extends Controller
                 $origineAssoluta = $temporaneo;
             }
 
-            $layers = app(TabellaLayerDxf::class)->normalizza($origineAssoluta, $vistaAssoluta);
+            $lettura = app(TabellaLayerDxf::class)->normalizza($origineAssoluta, $vistaAssoluta);
         } catch (RuntimeException $e) {
             $disco->delete($percorsoVista);
 
@@ -253,6 +258,6 @@ class DisegnoController extends Controller
             }
         }
 
-        return [$percorsoVista, $layers];
+        return [$percorsoVista, $lettura];
     }
 }
