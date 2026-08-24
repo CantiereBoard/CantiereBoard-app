@@ -10,6 +10,7 @@ import Archivio from '../views/Archivio.vue';
 import MiaDashboard from '../views/MiaDashboard.vue';
 import Notifiche from '../views/Notifiche.vue';
 import Moduli from '../views/Moduli.vue';
+import Audit from '../views/Audit.vue';
 import Impostazioni from '../views/Impostazioni.vue';
 import Dashboard from '../views/Dashboard.vue';
 import CantieriList from '../views/CantieriList.vue';
@@ -44,6 +45,11 @@ const routes = [
     { path: '/notifiche', name: 'notifiche', component: Notifiche },
     { path: '/impostazioni', name: 'impostazioni', component: Impostazioni },
     { path: '/utenti', name: 'utenti', component: Users, meta: { admin: true } },
+    // Il registro delle attività: modulo `audit` e soli amministratori, le
+    // stesse due condizioni dell'API. Qui il controllo è di comodità — evita di
+    // mostrare una pagina che poi si rifiuta di caricare — mentre la barriera
+    // vera resta il middleware lato server.
+    { path: '/audit', name: 'audit', component: Audit, meta: { module: 'audit', admin: true } },
     { path: '/organizzazioni', name: 'organizzazioni', component: Organizzazioni, meta: { superadmin: true } },
 
     // Anagrafiche condivise: appartengono alla base, non a un modulo.

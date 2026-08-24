@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ArtigianoController;
+use App\Http\Controllers\AuditController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\CanaliNotificaController;
@@ -109,6 +110,17 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
         Route::put('users/{user}', [UserController::class, 'update']);
         Route::post('users/{user}/reinvita', [UserController::class, 'reinvita']);
         Route::delete('users/{user}', [UserController::class, 'destroy']);
+    });
+
+    // Il registro delle attività: modulo `audit`, e per soli amministratori.
+    //
+    // I due middleware dicono due cose diverse e servono entrambi. `module`
+    // risponde a "l'organizzazione ha comprato questa funzione"; `admin` a
+    // "questa persona può guardare il lavoro degli altri". Un editor a cui
+    // venisse concesso il modulo per sbaglio resterebbe comunque fuori.
+    Route::middleware(['module:audit', 'admin'])->group(function () {
+        Route::get('audit/eventi', [AuditController::class, 'index']);
+        Route::get('audit/utenti', [AuditController::class, 'utenti']);
     });
 
     // Organizzazioni: il provisioning del SaaS, riservato al superadmin perché

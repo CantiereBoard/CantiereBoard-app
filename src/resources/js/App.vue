@@ -106,6 +106,12 @@ async function logout() {
                     <router-link v-if="isAdmin" :to="{ name: 'mansioni' }">Mansioni</router-link>
                     <router-link v-if="piuModuli" :to="{ name: 'moduli' }">Moduli</router-link>
                     <router-link v-if="isAdmin" :to="{ name: 'utenti' }">Utenti</router-link>
+                    <!-- Il registro chiede due condizioni invece di una: il
+                         modulo dice che l'organizzazione lo usa, il ruolo che
+                         questa persona può guardare il lavoro degli altri. -->
+                    <router-link v-if="isAdmin && auth.hasModule('audit')" :to="{ name: 'audit' }">
+                        Registro attività
+                    </router-link>
                     <router-link v-if="auth.isSuperadmin" :to="{ name: 'organizzazioni' }">
                         Organizzazioni
                     </router-link>

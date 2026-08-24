@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditEvento;
 use App\Models\User;
 use App\Support\Moduli;
 use Illuminate\Http\JsonResponse;
@@ -36,6 +37,26 @@ class AuthController extends Controller
         }
 
         $token = $user->createToken('spa')->plainTextToken;
+
+        // L'accesso va a registro da qui e non dal middleware: quando la
+        // richiesta di login passa di lì non c'è ancora nessun utente
+        // autenticato da attribuirle, e un registro delle attività senza gli
+        // accessi mancherebbe proprio della riga che si va a cercare per prima.
+        if ($user->organization?->haModulo('audit')) {
+            AuditEvento::create([
+                'organization_id' => $user->organization_id,
+                'user_id' => $user->getKey(),
+                'utente_nome' => $user->name,
+                'utente_email' => $user->email,
+                'azione' => 'accesso',
+                'risorsa' => 'login',
+                'metodo' => $request->method(),
+                'percorso' => $request->path(),
+                'esito' => 200,
+                'ip' => $request->ip(),
+                'user_agent' => mb_substr((string) $request->userAgent(), 0, 255),
+            ]);
+        }
 
         return response()->json([
             'token' => $token,

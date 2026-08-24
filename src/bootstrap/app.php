@@ -19,6 +19,14 @@ return Application::configure(basePath: dirname(__DIR__))
         // Abilita l'autenticazione SPA stateful di Sanctum sul gruppo api.
         $middleware->statefulApi();
 
+        // Il registro delle attività e il "visto l'ultima volta". Su tutto il
+        // gruppo api e non sulle rotte del modulo audit: deve osservare quello
+        // che fanno gli altri, quindi sta dove passa tutto. Il lavoro vero è in
+        // terminate(), dopo che la risposta è partita.
+        $middleware->api(append: [
+            \App\Http\Middleware\RegistraAttivita::class,
+        ]);
+
         $middleware->alias([
             'admin' => \App\Http\Middleware\EnsureUserIsAdmin::class,
             // Ruolo minimo richiesto, es. 'ruolo:admin' (passa anche superadmin).

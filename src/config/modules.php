@@ -87,4 +87,29 @@ return [
         'rotta' => 'cantieri',
     ],
 
+    /*
+    | Il registro di quello che succede nell'organizzazione: chi ha creato,
+    | modificato o eliminato cosa, e quando ciascuno si e' fatto vivo l'ultima
+    | volta.
+    |
+    | E' un modulo e non una funzione sempre presente perche' non tutti lo
+    | vogliono: un registro di chi fa cosa e' utile a uno studio con dieci
+    | collaboratori e sgradevole in uno studio di due persone, dove diventa
+    | solo un modo di guardarsi le spalle a vicenda. Chi non lo accende non
+    | accumula nemmeno le righe: il middleware guarda il piano
+    | dell'organizzazione prima di scrivere.
+    |
+    | Lo vedono i soli amministratori — la voce di menu e le rotte lo
+    | impongono a parte — perche' guardare l'attivita' altrui e' un atto di
+    | governo dell'organizzazione, non un modo di lavorare.
+    */
+    'audit' => [
+        'nome' => 'Registro attivita',
+        'descrizione' => "Chi ha fatto cosa nell'organizzazione e quando ciascuno e' stato attivo l'ultima volta. Riservato agli amministratori.",
+        'icona' => '🕵️',
+        'edition' => 'community',
+        'core' => false,
+        'rotta' => 'audit',
+    ],
+
 ];

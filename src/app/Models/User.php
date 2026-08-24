@@ -38,6 +38,9 @@ class User extends Authenticatable
         'password' => 'hashed',
         'role' => Ruolo::class,
         'preferenze' => 'array',
+        // L'ultima volta che si è fatto vivo, non l'ultimo accesso: lo aggiorna
+        // il middleware RegistraAttivita a ogni richiesta, letture comprese.
+        'ultima_attivita_il' => 'datetime',
     ];
 
     /**
