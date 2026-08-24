@@ -389,12 +389,118 @@ function quandoNota(iso) {
     return iso ? new Date(iso).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : '';
 }
 
+// --- Pratiche edilizie ---------------------------------------------------
+//
+// Il fascicolo amministrativo del cantiere: i titoli con cui i lavori sono
+// autorizzati. Sta nella scheda generale e non in un modulo perché riguarda il
+// cantiere in quanto tale, come le note.
+
+const pratiche = ref([]);
+const pratica = ref(null);          // quella aperta nel modulo, nuova o esistente
+const salvandoPratica = ref(false);
+
+/**
+ * I titoli che ricorrono, come suggerimenti e non come vincolo.
+ *
+ * È una `datalist`: chi scrive «CILA» la trova al primo tasto, chi ha bisogno
+ * di una sigla che qui non c'è la scrive comunque. Un menu chiuso avrebbe
+ * costretto a una modifica del codice a ogni variante locale, e le
+ * denominazioni cambiano da regione a regione.
+ */
+const TIPI_PRATICA = [
+    'CILA',
+    'CILAS',
+    'SCIA',
+    'SCIA alternativa al permesso di costruire',
+    'Permesso di costruire',
+    'Permesso di costruire in deroga',
+    'CIL',
+    'Comunicazione di inizio lavori',
+    'Comunicazione di fine lavori',
+    'Variante',
+    'Autorizzazione paesaggistica',
+    'Autorizzazione sismica',
+    'Deposito sismico',
+    'Denuncia opere in cemento armato',
+    'Segnalazione certificata di agibilità',
+    'Aggiornamento catastale',
+];
+
+async function loadPratiche() {
+    pratiche.value = (await api.get(`/cantieri/${props.id}/pratiche`)).data;
+}
+
+/** L'ordine del server, da rifare in locale quando si cambia una data. */
+function ordinaPratiche() {
+    pratiche.value.sort((a, b) => (a.data === b.data ? a.id - b.id : a.data < b.data ? -1 : 1));
+}
+
+function apriNuovaPratica() {
+    pratica.value = {
+        tipo: '',
+        // Oggi come primo tentativo: la pratica si registra quasi sempre il
+        // giorno in cui la si deposita, e correggere una data è più veloce che
+        // sceglierla da zero.
+        data: new Date().toISOString().slice(0, 10),
+        protocollo_comune: '',
+        protocollo_suap: '',
+        descrizione: '',
+    };
+}
+
+function apriPratica(p) {
+    // Copia e non riferimento: annullando il modulo, le modifiche a metà non
+    // devono restare nella riga dell'elenco.
+    pratica.value = { ...p };
+}
+
+const praticaValida = computed(
+    () => !!pratica.value?.tipo?.trim() && !!pratica.value?.data
+);
+
+async function salvaPratica() {
+    if (!praticaValida.value || salvandoPratica.value) return;
+
+    salvandoPratica.value = true;
+
+    try {
+        const corpo = {
+            tipo: pratica.value.tipo,
+            data: pratica.value.data,
+            protocollo_comune: pratica.value.protocollo_comune || null,
+            protocollo_suap: pratica.value.protocollo_suap || null,
+            descrizione: pratica.value.descrizione || null,
+        };
+
+        if (pratica.value.id) {
+            const { data } = await api.put(`/cantieri/${props.id}/pratiche/${pratica.value.id}`, corpo);
+            const i = pratiche.value.findIndex((x) => x.id === data.id);
+            if (i !== -1) pratiche.value[i] = data;
+        } else {
+            const { data } = await api.post(`/cantieri/${props.id}/pratiche`, corpo);
+            pratiche.value.push(data);
+        }
+
+        ordinaPratiche();
+        pratica.value = null;
+    } finally {
+        salvandoPratica.value = false;
+    }
+}
+
+async function eliminaPratica(p) {
+    if (!confirm(`Eliminare la pratica «${p.tipo}» del ${fmtData(p.data)}?`)) return;
+
+    await api.delete(`/cantieri/${props.id}/pratiche/${p.id}`);
+    pratiche.value = pratiche.value.filter((x) => x.id !== p.id);
+}
+
 onMounted(async () => {
     // Il cantiere per primo: dice quali moduli sono in uso, e senza quella
     // risposta le chiamate dei moduli partirebbero alla cieca prendendosi un
     // 403 legittimo.
     await loadCantiere();
-    await Promise.all([caricaDipendentiDaiModuli(), loadAnagrafiche(), loadNote()]);
+    await Promise.all([caricaDipendentiDaiModuli(), loadAnagrafiche(), loadNote(), loadPratiche()]);
 
     loading.value = false;
 
@@ -781,6 +887,62 @@ async function eliminaVerbale(v) {
                         <dt>Descrizione</dt><dd class="testo">{{ cantiere.descrizione }}</dd>
                     </div>
                 </dl>
+            </div>
+
+            <!-- Il fascicolo amministrativo. In ordine di data crescente: le
+                 pratiche sono una catena — la variante si appoggia al titolo
+                 iniziale, la fine lavori a quella che l'ha preceduta — e si
+                 leggono nell'ordine in cui sono successe. -->
+            <div class="card">
+                <div class="toolbar" style="margin-bottom:6px;">
+                    <h3 style="margin:0;">Pratiche edilizie</h3>
+                    <button v-if="auth.canWrite" class="btn btn-light btn-sm" @click="apriNuovaPratica">
+                        + Pratica
+                    </button>
+                </div>
+
+                <p v-if="!pratiche.length" class="muted" style="margin:0;">
+                    Nessuna pratica registrata. Qui vanno i titoli con cui i lavori sono
+                    autorizzati — CILA, SCIA, permesso di costruire, varianti, fine lavori —
+                    con la loro data e i numeri di protocollo.
+                </p>
+
+                <div v-else class="pratiche-tabella">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Data</th>
+                                <th>Tipo</th>
+                                <th>Prot. Comune</th>
+                                <th>Prot. SUAP</th>
+                                <th>Descrizione</th>
+                                <th v-if="auth.canWrite"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="p in pratiche" :key="p.id">
+                                <td data-label="Data" class="nowrap">{{ fmtData(p.data) }}</td>
+                                <td data-label="Tipo"><strong>{{ p.tipo }}</strong></td>
+                                <td data-label="Prot. Comune">
+                                    <span v-if="p.protocollo_comune">{{ p.protocollo_comune }}</span>
+                                    <span v-else class="muted">—</span>
+                                </td>
+                                <td data-label="Prot. SUAP">
+                                    <span v-if="p.protocollo_suap">{{ p.protocollo_suap }}</span>
+                                    <span v-else class="muted">—</span>
+                                </td>
+                                <td data-label="Descrizione" class="testo">
+                                    <span v-if="p.descrizione">{{ p.descrizione }}</span>
+                                    <span v-else class="muted">—</span>
+                                </td>
+                                <td v-if="auth.canWrite" class="azioni-riga">
+                                    <button class="btn btn-light btn-sm" @click="apriPratica(p)">Modifica</button>
+                                    <button class="btn btn-light btn-sm" @click="eliminaPratica(p)">Elimina</button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
 
             <div class="card">
@@ -1422,6 +1584,53 @@ async function eliminaVerbale(v) {
         </div>
 
         <!-- Conferma dell'eliminazione -->
+        <!-- Pratica edilizia: stesso modulo per la nuova e per la modifica.
+             A differenza di una nota, una pratica si modifica: il numero di
+             protocollo torna dall'ufficio giorni dopo il deposito, e va
+             aggiunto alla riga che c'è già invece di rifarla. -->
+        <div v-if="pratica" class="modal-backdrop" @click.self="pratica = null">
+            <form class="modal" @submit.prevent="salvaPratica">
+                <h3>{{ pratica.id ? 'Modifica pratica' : 'Nuova pratica edilizia' }}</h3>
+
+                <div class="form-row">
+                    <div>
+                        <label>Tipo di pratica</label>
+                        <input v-model="pratica.tipo" list="tipi-pratica" required
+                               placeholder="CILA, SCIA, permesso di costruire…" />
+                        <datalist id="tipi-pratica">
+                            <option v-for="t in TIPI_PRATICA" :key="t" :value="t"></option>
+                        </datalist>
+                    </div>
+                    <div>
+                        <label>Data</label>
+                        <input v-model="pratica.data" type="date" required />
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div>
+                        <label>Protocollo Comune</label>
+                        <input v-model="pratica.protocollo_comune" placeholder="lasciare vuoto se non ancora assegnato" />
+                    </div>
+                    <div>
+                        <label>Protocollo SUAP</label>
+                        <input v-model="pratica.protocollo_suap" placeholder="solo se passa dallo sportello unico" />
+                    </div>
+                </div>
+
+                <label>Descrizione</label>
+                <textarea v-model="pratica.descrizione" rows="3"
+                          placeholder="Oggetto della pratica, tecnico incaricato, note"></textarea>
+
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-light" @click="pratica = null">Annulla</button>
+                    <button class="btn" :disabled="!praticaValida || salvandoPratica">
+                        {{ salvandoPratica ? 'Salvataggio…' : 'Salva' }}
+                    </button>
+                </div>
+            </form>
+        </div>
+
         <div v-if="eliminazione" class="modal-backdrop" @click.self="eliminazione = false">
             <form class="modal" @submit.prevent="eliminaCantiere">
                 <h3>Eliminare «{{ cantiere.nome }}»?</h3>
@@ -1503,6 +1712,22 @@ async function eliminaVerbale(v) {
 @media (max-width: 640px) {
     .linguetta { padding: 8px 10px; font-size: .85rem; }
 }
+
+/* --- Pratiche edilizie --- */
+
+/* La tabella ha sei colonne e i numeri di protocollo non si accorciano: su
+   schermo stretto scorre dentro la scheda invece di allargare la pagina. */
+.pratiche-tabella { overflow-x: auto; }
+.pratiche-tabella table { font-size: 14px; }
+.pratiche-tabella .nowrap { white-space: nowrap; }
+.pratiche-tabella .testo { white-space: pre-line; }
+
+.azioni-riga {
+    white-space: nowrap;
+    text-align: right;
+}
+
+.azioni-riga .btn + .btn { margin-left: 6px; }
 
 .note {
     list-style: none;

@@ -136,6 +136,20 @@ class Cantiere extends Model
     }
 
     /**
+     * Il fascicolo amministrativo: le pratiche edilizie del cantiere.
+     *
+     * In ordine di data crescente, al contrario delle note. Le pratiche sono
+     * una catena — la variante si appoggia al titolo iniziale, la fine lavori a
+     * quello che l'ha preceduta — e si leggono nell'ordine in cui sono
+     * successe, come il fascicolo che si consegna in Comune. Sono anche poche:
+     * mettere in cima la più recente non farebbe risparmiare nessuno scorrimento.
+     */
+    public function praticheEdilizie(): HasMany
+    {
+        return $this->hasMany(PraticaEdilizia::class)->orderBy('data')->orderBy('id');
+    }
+
+    /**
      * Le cose da fare: il promemoria pratico del cantiere, con la spunta.
      *
      * Prima quelle aperte, poi le chiuse dalla più recente — è l'ordine in cui

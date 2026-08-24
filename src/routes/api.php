@@ -20,6 +20,7 @@ use App\Http\Controllers\NotaCantiereController;
 use App\Http\Controllers\NotificheController;
 use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\PreferenzeController;
+use App\Http\Controllers\PraticaEdiliziaController;
 use App\Http\Controllers\PromemoriaController;
 use App\Http\Controllers\PubCantiereController;
 use App\Http\Controllers\PubGanttController;
@@ -190,6 +191,15 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
     Route::get('cantieri/{cantiere}/note', [NotaCantiereController::class, 'index']);
     Route::post('cantieri/{cantiere}/note', [NotaCantiereController::class, 'store']);
     Route::delete('cantieri/{cantiere}/note/{nota}', [NotaCantiereController::class, 'destroy']);
+
+    // Le pratiche edilizie: il fascicolo amministrativo del cantiere. Fuori dai
+    // moduli come le note — riguardano il cantiere in quanto tale. A differenza
+    // delle note hanno la modifica: il numero di protocollo torna dall'ufficio
+    // giorni dopo il deposito, e la pratica va completata, non riscritta.
+    Route::get('cantieri/{cantiere}/pratiche', [PraticaEdiliziaController::class, 'index']);
+    Route::post('cantieri/{cantiere}/pratiche', [PraticaEdiliziaController::class, 'store']);
+    Route::put('cantieri/{cantiere}/pratiche/{pratica}', [PraticaEdiliziaController::class, 'update']);
+    Route::delete('cantieri/{cantiere}/pratiche/{pratica}', [PraticaEdiliziaController::class, 'destroy']);
 
     // Cose da fare: la lista con la spunta. Come le note, fuori dai moduli —
     // «chiedere il DURC a Rossi» riguarda il cantiere, non un modo di seguirlo.
