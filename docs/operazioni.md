@@ -15,6 +15,38 @@ generazione dell'`APP_KEY` e `php artisan migrate --seed`.
 
 L'app risponde su <http://localhost:8080>.
 
+### Il nome del progetto Compose
+
+Il `docker-compose.yml` dichiara `name: cantiereboard`. Non è un dettaglio
+estetico: Compose usa quel nome per riconoscere i *propri* container e per
+battezzare le immagini che costruisce (`cantiereboard-app`).
+
+Se uno stack è stato creato quando il nome era diverso — il vecchio `buntcse`,
+o quello dedotto dalla cartella — il primo `docker compose up -d` dopo
+l'allineamento si ferma con un conflitto: i container `bcse_*` esistono già ma
+appartengono a un altro progetto. Si migra così, **senza perdere dati** (il
+database sta nel bind mount `./data/db`, non dentro il container):
+
+```bash
+docker compose -p <nome-vecchio> down    # ferma e rimuove i container di quel progetto
+docker compose up -d                     # li ricrea sotto `cantiereboard`
+```
+
+Il nome vecchio si legge da `docker inspect -f '{{index .Config.Labels
+"com.docker.compose.project"}}' bcse_db`.
+
+> **Attenzione all'immagine.** `docker compose build app` produce
+> `<progetto>-app`. Se si costruisce con un nome di progetto e si avvia con un
+> altro, Compose trova l'immagine vecchia già esistente e riparte con quella —
+> senza dire niente, e senza le modifiche appena compilate.
+
+Dopo la migrazione, controlla che la rete condivisa sia ancora in piedi e che il
+reverse proxy ci sia attaccato, perché `down` prova a rimuoverla:
+
+```bash
+docker network inspect buntcse --format '{{range .Containers}}{{.Name}} {{end}}'
+```
+
 ## Build del frontend
 
 **Necessaria dopo ogni modifica a file `.vue`, `.js` o `.css`.** Senza, l'app

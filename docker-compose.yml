@@ -5,11 +5,19 @@
 # container si chiamano `bcse_*` e quelli del progetto vecchio esistevano
 # ancora. Fissarlo rende il nome della cartella irrilevante.
 #
-# Resta `buntcse` — il nome vecchio — perché è anche il nome della rete a cui è
-# agganciato Nginx Proxy Manager: è un'etichetta interna a Docker, non un nome
-# che si legge da nessuna parte, e cambiarla costerebbe un riaggancio del proxy
-# in cambio di niente.
-name: buntcse
+# È `cantiereboard`, come il prodotto e come la cartella in cui l'applicazione
+# gira di solito. A differenza della rete e dei container, il nome del progetto
+# non lo legge nessun altro sistema: serve a Compose per raggruppare i propri
+# container e per dare un nome alle immagini che costruisce (`cantiereboard-app`).
+# Restare sul nome vecchio significava soltanto che, dove lo stack era stato
+# creato dalla cartella `CantiereBoard`, il primo `docker compose up -d` si
+# schiantava su un conflitto di nomi con i container già in esercizio.
+#
+# Rete e container restano invece `buntcse` e `bcse_*`, ed è deliberato: quelli
+# il reverse proxy li ha scritti nella propria configurazione, e rinominarli
+# vorrebbe dire riscrivere quella di ogni installazione in esercizio. Vedi la
+# decisione D40 in docs/decisioni.md.
+name: cantiereboard
 
 services:
   db:

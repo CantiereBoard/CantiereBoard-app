@@ -1073,3 +1073,39 @@ congelato li toglie dalla scena, come un CAD che smette di rigenerare il
 livello, e su una tavola pesante il disegno che resta si muove più fluido.
 Nessuno dei due si salva: chi guarda i disegni ha spesso il ruolo di sola
 lettura, e ogni scrittura verso l'API gli sarebbe negata in blocco.
+
+---
+
+## D44 — Il progetto Compose si chiama `cantiereboard`; rete e container no
+
+**2026-08-24 · accettata**
+
+Il `docker-compose.yml` dichiara `name: cantiereboard`. Prima diceva `buntcse`,
+il nome vecchio, per coerenza con la rete e con i container — che invece
+restano `buntcse` e `bcse_*` come stabilito in [D40](#d40--il-progetto-si-chiama-cantiereboard-gli-identificatori-restano-quelli).
+
+**Perché questo sì e quelli no.** D40 distingue i nomi commerciali, che si
+aggiornano, dagli identificatori letti da un altro sistema, che non si toccano.
+La rete e i container sono identificatori veri: il reverse proxy li ha scritti
+nella propria configurazione. Il nome del progetto Compose non lo legge invece
+nessuno fuori da Compose stesso — serve a raggruppare i container e a battezzare
+le immagini che costruisce.
+
+**Il guaio che ha causato lasciandolo com'era.** L'installazione in esercizio
+era stata creata quando il progetto si chiamava `cantiereboard` (dedotto dalla
+cartella). Da allora nessuno aveva più lanciato `up -d`; al primo rilascio
+successivo Compose ha provato a creare il progetto `buntcse`, ha trovato i
+container `bcse_*` già occupati da un altro progetto e si è fermato — lasciando
+l'applicazione giù, con il database sano e nessun modo ovvio di capire perché.
+
+**La trappola dentro la trappola.** Il nome del progetto entra nel nome
+dell'immagine (`<progetto>-app`). Costruire con un nome e avviare con un altro
+non dà errore: Compose trova l'immagine vecchia, la usa, e il rilascio sembra
+riuscito mentre gira ancora il codice di prima. È il motivo per cui non basta
+passare `-p` al momento dell'avvio: il disallineamento va tolto alla radice.
+
+**Regola derivata.** Un nome che *deriva* altri nomi — immagini, volumi,
+container — va tenuto uguale ovunque, anche quando sembra un'etichetta interna.
+Il costo di cambiarlo è una migrazione documentata una volta
+([operazioni.md](operazioni.md)); il costo di tenerlo disallineato si paga a
+ogni rilascio, e si paga con un fermo.
