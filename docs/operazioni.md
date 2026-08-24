@@ -301,9 +301,60 @@ Per un backup completo copia `data/` a stack fermo (`docker compose down`).
 
 ## Deploy in produzione
 
+Un rilascio ordinario, dopo un `git pull`:
+
+```bash
+# 1. il bundle, se sono cambiati file .vue/.js/.css
+docker compose run --rm --no-deps node sh -c "npm install && npm run build"
+
+# 2. i container, se sono cambiati Dockerfile o docker-compose.yml
+docker compose up -d
+
+# 3. le migrazioni — SEMPRE, e vedi sotto perché
+docker compose exec app php artisan migrate --force
+```
+
+> **Il passo 3 non è ridondante.** Le migrazioni girano nell'entrypoint, cioè
+> **all'avvio del container**, e `docker compose up -d` fa ripartire un container
+> solo se ne è cambiata la definizione o l'immagine. Il codice PHP arriva dal
+> bind mount `./src`, quindi un `git pull` che aggiunge una migrazione non fa
+> ripartire niente: `up -d` risponde «Running» e la migrazione resta lì.
+>
+> È già successo, e il sintomo è sgradevole perché arriva a rilascio
+> apparentemente riuscito: le pagine che usano la tabella nuova rispondono 500.
+> Il controllo che toglie il dubbio:
+>
+> ```bash
+> docker compose exec app php artisan migrate:status | grep -i pending
+> ```
+
+Altre due cose che si dimenticano:
+
 - **Non** avviare il container `node`: in produzione si servono gli asset
   compilati, non il dev server. È il motivo per cui `node` sta sotto il profilo
   `dev` e non parte da solo.
-- Ricompila il bundle a ogni rilascio che tocchi il frontend.
 - Dietro Nginx Proxy Manager, commenta la porta host di `web` in
   `docker-compose.yml`: NPM raggiunge `bcse_web:80` sulla rete `buntcse`.
+
+### «a network with name buntcse exists but was not created for project»
+
+L'avviso compare a ogni comando ed è innocuo: la rete `buntcse` esiste ed è
+quella giusta — ci è attaccato il reverse proxy — ma è stata creata quando il
+progetto Compose si chiamava diversamente, e quindi non porta l'etichetta che
+Compose si aspetta di trovare sulle proprie.
+
+Non va rimossa per farla ricreare: mentre non c'è, il reverse proxy non
+raggiunge più niente. Se dà fastidio si dichiara **esterna** nel
+`docker-compose.yml`:
+
+```yaml
+networks:
+  bcse:
+    name: buntcse
+    external: true
+```
+
+È anche più corretto: la rete è condivisa con NPM, e `external: true` impedisce a
+`docker compose down` di provare a cancellarla. In cambio, su un'installazione
+nuova va creata prima a mano — `docker network create buntcse` — altrimenti
+`up -d` si ferma dicendo che non la trova.
