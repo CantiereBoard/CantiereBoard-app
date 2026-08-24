@@ -453,7 +453,11 @@ async function scaricaOriginale(disegno) {
                         </td>
                         <td><span class="pill">{{ d.formato.toUpperCase() }}</span></td>
                         <td class="muted">
-                            <div>{{ d.caricato_da ?? 'utente eliminato' }}</div>
+                            <!-- Senza firma per due ragioni diverse — chi ha
+                                 caricato è stato eliminato, oppure il disegno è
+                                 di prima che il nome si registrasse — e non
+                                 sapendo quale delle due è meglio non inventare. -->
+                            <div>{{ d.caricato_da ?? 'non indicato' }}</div>
                             <div class="piccolo">{{ formatDataOra(d.created_at) }}</div>
                         </td>
                         <td class="azioni-riga">
@@ -477,8 +481,9 @@ async function scaricaOriginale(disegno) {
                     <h3 style="margin:0;">{{ aperto.nome }}</h3>
                     <div v-if="aperto.descrizione" class="muted piccolo">{{ aperto.descrizione }}</div>
                     <div class="muted piccolo">
-                        Caricato da {{ aperto.caricato_da ?? 'utente eliminato' }}
-                        il {{ formatDataOra(aperto.created_at) }}
+                        <template v-if="aperto.caricato_da">Caricato da {{ aperto.caricato_da }} il</template>
+                        <template v-else>Caricato il</template>
+                        {{ formatDataOra(aperto.created_at) }}
                     </div>
                 </div>
                 <div style="display:flex; gap:6px;">
