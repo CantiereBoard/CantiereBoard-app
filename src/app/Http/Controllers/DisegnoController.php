@@ -4,12 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Models\Cantiere;
 use App\Models\Disegno;
+use App\Models\GruppoLivelli;
+use App\Models\Inquadratura;
 use App\Services\ConversioneDwg;
 use App\Services\TabellaLayerDxf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Unique;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -38,7 +42,13 @@ class DisegnoController extends Controller
 
         // `caricato_da` legge la relazione: senza il with() sarebbe una query
         // per ogni riga dell'elenco.
-        $disegni = $cantiere->disegni()->with('utente:id,name')->get()->makeHidden('layers');
+        // Gruppi e inquadrature arrivano con l'elenco: sono poche righe di
+        // nomi, servono al pannello appena si apre una tavola, e soprattutto
+        // servono *tutte* per scegliere da quale altra tavola ereditarle.
+        $disegni = $cantiere->disegni()
+            ->with(['utente:id,name', 'gruppi', 'inquadrature'])
+            ->get()
+            ->makeHidden('layers');
 
         return response()->json([
             'disegni' => $disegni,
@@ -59,7 +69,7 @@ class DisegnoController extends Controller
     {
         abort_unless($disegno->isVisibleTo($request->user()), 403, 'Disegno non accessibile.');
 
-        return response()->json($disegno->load('utente:id,name'));
+        return response()->json($disegno->load(['utente:id,name', 'gruppi', 'inquadrature']));
     }
 
     public function store(Request $request, Cantiere $cantiere): JsonResponse
@@ -107,7 +117,7 @@ class DisegnoController extends Controller
             'unita' => $lettura['unita'],
         ]);
 
-        return response()->json($disegno->load('utente:id,name'), 201);
+        return response()->json($disegno->load(['utente:id,name', 'gruppi', 'inquadrature']), 201);
     }
 
     /**
@@ -176,6 +186,152 @@ class DisegnoController extends Controller
         $disegno->delete();
 
         return response()->json(null, 204);
+    }
+
+    // --- Gruppi di livelli e inquadrature -----------------------------------
+
+    /**
+     * Crea un gruppo con i livelli che si stanno guardando adesso.
+     *
+     * Nasce così e non da un elenco da spuntare perché è il gesto naturale: si
+     * sistema il disegno finché mostra quello che serve, e a quel punto gli si
+     * dà un nome. Comporre a mente l'elenco dei livelli, senza vedere il
+     * risultato, è il modo migliore per sbagliarlo.
+     */
+    public function creaGruppo(Request $request, Disegno $disegno): JsonResponse
+    {
+        abort_unless($disegno->isVisibleTo($request->user()), 403, 'Disegno non accessibile.');
+
+        $gruppo = $disegno->gruppi()->create($this->validaGruppo($request, $disegno));
+
+        return response()->json($gruppo, 201);
+    }
+
+    /** Serve soprattutto a rifare l'elenco dei livelli tenendo il nome. */
+    public function aggiornaGruppo(Request $request, GruppoLivelli $gruppo): JsonResponse
+    {
+        abort_unless($gruppo->isVisibleTo($request->user()), 403, 'Gruppo non accessibile.');
+
+        $gruppo->update($this->validaGruppo($request, $gruppo->disegno, $gruppo->id));
+
+        return response()->json($gruppo);
+    }
+
+    public function eliminaGruppo(Request $request, GruppoLivelli $gruppo): JsonResponse
+    {
+        abort_unless($gruppo->isVisibleTo($request->user()), 403, 'Gruppo non accessibile.');
+
+        $gruppo->delete();
+
+        return response()->json(null, 204);
+    }
+
+    public function creaInquadratura(Request $request, Disegno $disegno): JsonResponse
+    {
+        abort_unless($disegno->isVisibleTo($request->user()), 403, 'Disegno non accessibile.');
+
+        $inquadratura = $disegno->inquadrature()->create($this->validaInquadratura($request, $disegno));
+
+        return response()->json($inquadratura, 201);
+    }
+
+    public function aggiornaInquadratura(Request $request, Inquadratura $inquadratura): JsonResponse
+    {
+        abort_unless($inquadratura->isVisibleTo($request->user()), 403, 'Inquadratura non accessibile.');
+
+        $inquadratura->update($this->validaInquadratura($request, $inquadratura->disegno, $inquadratura->id));
+
+        return response()->json($inquadratura);
+    }
+
+    public function eliminaInquadratura(Request $request, Inquadratura $inquadratura): JsonResponse
+    {
+        abort_unless($inquadratura->isVisibleTo($request->user()), 403, 'Inquadratura non accessibile.');
+
+        $inquadratura->delete();
+
+        return response()->json(null, 204);
+    }
+
+    /**
+     * Prende gruppi e inquadrature da un'altra tavola dello stesso cantiere.
+     *
+     * Serve al momento del caricamento — la revisione nuova di una pianta
+     * rifarebbe da capo lo stesso lavoro — ma è una rotta a sé e non un pezzo
+     * del caricamento: capita di accorgersene dopo, e a quel punto l'unica
+     * alternativa sarebbe ricaricare il file.
+     */
+    public function ereditaDa(Request $request, Disegno $disegno): JsonResponse
+    {
+        abort_unless($disegno->isVisibleTo($request->user()), 403, 'Disegno non accessibile.');
+
+        $data = $request->validate([
+            // `not_in` e non `different`: quest'ultimo confronta con un altro
+            // campo della richiesta, non con un valore, e passerebbe sempre.
+            'da' => ['required', 'integer', Rule::notIn([$disegno->id])],
+            'gruppi' => ['array'],
+            'gruppi.*' => ['integer'],
+            'inquadrature' => ['array'],
+            'inquadrature.*' => ['integer'],
+        ], [
+            'da.not_in' => 'Un disegno non può ereditare da se stesso.',
+        ]);
+
+        $sorgente = Disegno::find($data['da']);
+
+        // Stesso controllo di visibilità della tavola di destinazione: senza,
+        // un id indovinato porterebbe qui i gruppi di un altro cantiere.
+        abort_unless(
+            $sorgente && $sorgente->isVisibleTo($request->user()),
+            403,
+            'Disegno di origine non accessibile.'
+        );
+
+        $presi = $disegno->eredita($sorgente, $data['gruppi'] ?? [], $data['inquadrature'] ?? []);
+
+        return response()->json([
+            'presi' => $presi,
+            'gruppi' => $disegno->gruppi()->get(),
+            'inquadrature' => $disegno->inquadrature()->get(),
+        ]);
+    }
+
+    /**
+     * Il nome è unico sulla tavola: due «idraulica» sarebbero indistinguibili
+     * proprio dove si cerca in fretta. Il vincolo c'è anche nel database, ma
+     * intercettarlo qui permette di dirlo con parole invece che con un 500.
+     */
+    protected function validaGruppo(Request $request, Disegno $disegno, ?int $tranne = null): array
+    {
+        return $request->validate([
+            'nome' => ['required', 'string', 'max:60', $this->nomeUnico('gruppi_livelli', $disegno, $tranne)],
+            'livelli' => ['present', 'array'],
+            'livelli.*' => ['string', 'max:255'],
+        ], ['nome.unique' => 'C\'è già un gruppo con questo nome su questo disegno.']);
+    }
+
+    protected function validaInquadratura(Request $request, Disegno $disegno, ?int $tranne = null): array
+    {
+        return $request->validate([
+            'nome' => ['required', 'string', 'max:60', $this->nomeUnico('inquadrature', $disegno, $tranne)],
+            // Coordinate di un CAD: possono essere negative e grandissime, e
+            // l'unico vincolo sensato è che siano numeri.
+            'min_x' => ['required', 'numeric'],
+            'min_y' => ['required', 'numeric'],
+            'max_x' => ['required', 'numeric', 'gt:min_x'],
+            'max_y' => ['required', 'numeric', 'gt:min_y'],
+        ], [
+            'nome.unique' => 'C\'è già un\'inquadratura con questo nome su questo disegno.',
+            'max_x.gt' => 'L\'inquadratura è vuota.',
+            'max_y.gt' => 'L\'inquadratura è vuota.',
+        ]);
+    }
+
+    protected function nomeUnico(string $tabella, Disegno $disegno, ?int $tranne): Unique
+    {
+        $regola = Rule::unique($tabella, 'nome')->where('disegno_id', $disegno->id);
+
+        return $tranne === null ? $regola : $regola->ignore($tranne);
     }
 
     // --- Interni -----------------------------------------------------------

@@ -1071,6 +1071,11 @@ che si scarica e il derivato che si guarda.
 entrambi e basta. Qui spento lascia gli oggetti nella scena, invisibili;
 congelato li toglie dalla scena, come un CAD che smette di rigenerare il
 livello, e su una tavola pesante il disegno che resta si muove più fluido.
+
+> **Superato da [D45](#d45--un-interruttore-per-livello-e-i-gruppi-al-posto-del-congelamento).**
+> La distinzione reggeva sul piano tecnico e non su quello di chi guarda: i due
+> comandi facevano la stessa cosa sotto gli occhi. È rimasto un interruttore
+> solo, che si porta dietro il comportamento migliore dei due.
 Nessuno dei due si salva: chi guarda i disegni ha spesso il ruolo di sola
 lettura, e ogni scrittura verso l'API gli sarebbe negata in blocco.
 
@@ -1109,3 +1114,46 @@ container — va tenuto uguale ovunque, anche quando sembra un'etichetta interna
 Il costo di cambiarlo è una migrazione documentata una volta
 ([operazioni.md](operazioni.md)); il costo di tenerlo disallineato si paga a
 ogni rilascio, e si paga con un fermo.
+
+
+---
+
+## D45 — Un interruttore per livello, e i gruppi al posto del congelamento
+
+**2026-08-24 · accettata** — supera in parte [D43](#d43--i-disegni-si-guardano-e-basta-e-il-dwg-passa-da-un-processo-esterno)
+
+Il pannello dei livelli aveva due interruttori per riga, spento/acceso e
+congelato/scongelato, come in un CAD. Ne resta uno.
+
+**Perché.** La domanda che l'ha smontata è stata: «che senso ha averli tutti e
+due se fanno la stessa cosa?». E il senso non c'era. La differenza che avevo
+costruito era reale ma invisibile — spento rendeva gli oggetti invisibili,
+congelato li toglieva dalla scena — e una differenza che nessuno può vedere non
+è una funzione: è un dubbio in più davanti a due pulsanti che producono lo stesso
+risultato. In un CAD i due comandi si giustificano perché lì si *disegna*: un
+livello congelato non si seleziona, non si stampa, non rallenta la rigenerazione.
+Qui non si disegna niente.
+
+È rimasto il comportamento migliore dei due — spegnere toglie dalla scena — sotto
+l'unico interruttore. Nel file i due stati continuano a leggersi entrambi: un
+livello che il progettista aveva spento *o* congelato si presenta spento.
+
+**Al posto del secondo interruttore, i gruppi.** Il bisogno vero non era avere
+due modi di nascondere un livello, ma nasconderne venti insieme: «fammi vedere
+l'idraulica». Un gruppo è un elenco di livelli con un nome sopra; applicarlo
+accende quelli e spegne tutto il resto. Nasce dai livelli accesi in quel momento,
+perché comporre l'elenco a mente senza vedere il risultato è il modo migliore per
+sbagliarlo.
+
+**Applicare un gruppo non scrive niente.** Succede tutto nel browser, e non è un
+dettaglio implementativo: chi apre un disegno ha spesso il ruolo di sola lettura,
+e ogni scrittura verso l'API gli sarebbe negata in blocco. Le scorciatoie devono
+servire soprattutto a lui.
+
+**Gruppi e inquadrature stanno sul disegno, e si ereditano per scelta.** Metterli
+sul cantiere li avrebbe resi automaticamente comuni a tutte le tavole — comodo,
+perché escono dallo stesso modello di studio — ma la sezione ha livelli che la
+pianta non ha, e l'inquadratura del bagno su una tavola in scala diversa non vuol
+dire niente. Si copiano quindi da una tavola all'altra su richiesta, scegliendo
+cosa: copia e non riferimento, così da lì in avanti le due vanno per conto
+proprio.

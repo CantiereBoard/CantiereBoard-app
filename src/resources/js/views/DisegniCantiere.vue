@@ -52,6 +52,21 @@ const salvando = ref(false);
 // parola è un giro lungo per un gesto corto.
 const inModifica = ref(null);
 
+/**
+ * L'eredità: prendersi gruppi e inquadrature di un'altra tavola.
+ *
+ * { destinazione, da, gruppi: [id], inquadrature: [id] } — `destinazione` nulla
+ * mentre si compila il caricamento, perché il disegno non esiste ancora.
+ */
+const eredita = ref(null);
+
+/** Solo le tavole che hanno qualcosa da dare: le altre sarebbero righe vuote. */
+const sorgenti = computed(() => disegni.value.filter(
+    (d) => (d.gruppi?.length || d.inquadrature?.length) && d.id !== eredita.value?.destinazione
+));
+
+const sorgente = computed(() => disegni.value.find((d) => d.id === eredita.value?.da) ?? null);
+
 const formati = computed(() => (converteDwg.value ? '.dwg,.dxf' : '.dxf'));
 
 onMounted(carica);
@@ -89,6 +104,126 @@ async function apri(disegno) {
 
 function apriCaricamento() {
     nuovo.value = { file: null, nome: '', descrizione: '' };
+    // Al caricamento l'eredità si compila prima che il disegno esista: la
+    // destinazione si saprà solo dopo, e resta nulla fin lì.
+    eredita.value = { destinazione: null, da: null, gruppi: [], inquadrature: [] };
+}
+
+function apriEredita(disegno) {
+    eredita.value = { destinazione: disegno.id, da: null, gruppi: [], inquadrature: [] };
+}
+
+/**
+ * Scegliendo la tavola di origine si spunta tutto.
+ *
+ * Chi eredita quasi sempre vuole tutto: la revisione nuova della pianta è la
+ * stessa pianta. Togliere due spunte è meno lavoro che metterne otto.
+ */
+function scegliSorgente(id) {
+    const da = disegni.value.find((d) => d.id === Number(id));
+
+    eredita.value.da = da?.id ?? null;
+    eredita.value.gruppi = (da?.gruppi ?? []).map((g) => g.id);
+    eredita.value.inquadrature = (da?.inquadrature ?? []).map((i) => i.id);
+}
+
+function commutaScelta(elenco, id) {
+    const dentro = eredita.value[elenco];
+
+    eredita.value[elenco] = dentro.includes(id) ? dentro.filter((x) => x !== id) : [...dentro, id];
+}
+
+/** Applica l'eredità a un disegno e riporta il risultato dove serve. */
+async function applicaEredita(disegnoId) {
+    if (!eredita.value?.da) return null;
+
+    const { data } = await api.post(`/disegni/${disegnoId}/eredita`, {
+        da: eredita.value.da,
+        gruppi: eredita.value.gruppi,
+        inquadrature: eredita.value.inquadrature,
+    });
+
+    aggiornaRiga(disegnoId, { gruppi: data.gruppi, inquadrature: data.inquadrature });
+
+    return data.presi;
+}
+
+/** Tiene allineati l'elenco e la tavola aperta, che sono due copie della stessa riga. */
+function aggiornaRiga(id, campi) {
+    disegni.value = disegni.value.map((d) => (d.id === id ? { ...d, ...campi } : d));
+
+    if (aperto.value?.id === id) aperto.value = { ...aperto.value, ...campi };
+}
+
+// --- Gruppi e inquadrature della tavola aperta -------------------------
+
+async function salvaGruppo({ nome, livelli }) {
+    try {
+        const { data } = await api.post(`/disegni/${aperto.value.id}/gruppi`, { nome, livelli });
+
+        aggiornaRiga(aperto.value.id, { gruppi: [...(aperto.value.gruppi ?? []), data] });
+    } catch (e) {
+        avviso.value = { testo: messaggio(e, 'Non riesco a salvare il gruppo.'), tipo: 'errore' };
+    }
+}
+
+async function aggiornaGruppo({ id, nome, livelli }) {
+    try {
+        const { data } = await api.put(`/gruppi-livelli/${id}`, { nome, livelli });
+
+        aggiornaRiga(aperto.value.id, {
+            gruppi: (aperto.value.gruppi ?? []).map((g) => (g.id === id ? data : g)),
+        });
+    } catch (e) {
+        avviso.value = { testo: messaggio(e, 'Non riesco a salvare il gruppo.'), tipo: 'errore' };
+    }
+}
+
+async function eliminaGruppo(id) {
+    try {
+        await api.delete(`/gruppi-livelli/${id}`);
+
+        aggiornaRiga(aperto.value.id, { gruppi: (aperto.value.gruppi ?? []).filter((g) => g.id !== id) });
+    } catch (e) {
+        avviso.value = { testo: 'Non riesco a eliminare il gruppo.', tipo: 'errore' };
+    }
+}
+
+async function salvaInquadratura(dati) {
+    try {
+        const { data } = await api.post(`/disegni/${aperto.value.id}/inquadrature`, dati);
+
+        aggiornaRiga(aperto.value.id, { inquadrature: [...(aperto.value.inquadrature ?? []), data] });
+    } catch (e) {
+        avviso.value = { testo: messaggio(e, 'Non riesco a salvare l\'inquadratura.'), tipo: 'errore' };
+    }
+}
+
+async function eliminaInquadratura(id) {
+    try {
+        await api.delete(`/inquadrature/${id}`);
+
+        aggiornaRiga(aperto.value.id, {
+            inquadrature: (aperto.value.inquadrature ?? []).filter((i) => i.id !== id),
+        });
+    } catch (e) {
+        avviso.value = { testo: 'Non riesco a eliminare l\'inquadratura.', tipo: 'errore' };
+    }
+}
+
+/** Il messaggio scritto dal server se c'è, il nostro se non c'è. */
+function messaggio(e, ripiego) {
+    return e.response?.data?.errors?.nome?.[0] || e.response?.data?.message || ripiego;
+}
+
+async function confermaEredita() {
+    const presi = await applicaEredita(eredita.value.destinazione).catch(() => null);
+
+    avviso.value = presi
+        ? { testo: `Ereditati ${presi.gruppi} gruppi e ${presi.inquadrature} inquadrature.`, tipo: 'ok' }
+        : { testo: 'Non riesco a ereditare da quella tavola.', tipo: 'errore' };
+
+    eredita.value = null;
 }
 
 function scegliFile(evento) {
@@ -119,8 +254,20 @@ async function salva() {
     try {
         const { data } = await api.post(`/cantieri/${props.id}/disegni`, modulo);
         disegni.value = [data, ...disegni.value];
+
+        // L'eredità arriva subito dopo, e non dentro il caricamento: se il file
+        // è passato, il disegno c'è comunque — anche se copiare i gruppi
+        // fallisse, e in quel caso si rifà dal pannello senza ricaricare nulla.
+        const presi = await applicaEredita(data.id).catch(() => null);
+
         nuovo.value = null;
-        avviso.value = { testo: 'Disegno caricato.', tipo: 'ok' };
+        eredita.value = null;
+        avviso.value = {
+            testo: presi
+                ? `Disegno caricato, con ${presi.gruppi} gruppi e ${presi.inquadrature} inquadrature ereditati.`
+                : 'Disegno caricato.',
+            tipo: 'ok',
+        };
 
         // Chi carica un disegno lo vuole vedere: è il modo più rapido per
         // accorgersi che è la tavola sbagliata.
@@ -229,6 +376,40 @@ async function scaricaOriginale(disegno) {
                     <textarea v-model="nuovo.descrizione" rows="2" placeholder="Facoltativa"></textarea>
                 </div>
 
+                <!-- Prendersi il lavoro già fatto su un'altra tavola. Compare solo
+                     se c'è qualcosa da prendere: un elenco vuoto sarebbe una
+                     promessa non mantenuta. -->
+                <div v-if="eredita && sorgenti.length" class="eredita">
+                    <label>Eredita da un'altra tavola</label>
+
+                    <select :value="eredita.da ?? ''" @change="scegliSorgente($event.target.value)">
+                        <option value="">Niente, comincio da zero</option>
+                        <option v-for="d in sorgenti" :key="d.id" :value="d.id">
+                            {{ d.nome }} ({{ d.gruppi?.length ?? 0 }} gruppi, {{ d.inquadrature?.length ?? 0 }} inquadrature)
+                        </option>
+                    </select>
+
+                    <div v-if="sorgente" class="scelte">
+                        <div v-if="sorgente.gruppi?.length">
+                            <span class="muted piccolo">Gruppi</span>
+                            <label v-for="g in sorgente.gruppi" :key="g.id" class="scelta">
+                                <input type="checkbox" :checked="eredita.gruppi.includes(g.id)"
+                                       @change="commutaScelta('gruppi', g.id)" />
+                                {{ g.nome }}
+                            </label>
+                        </div>
+
+                        <div v-if="sorgente.inquadrature?.length">
+                            <span class="muted piccolo">Inquadrature</span>
+                            <label v-for="i in sorgente.inquadrature" :key="i.id" class="scelta">
+                                <input type="checkbox" :checked="eredita.inquadrature.includes(i.id)"
+                                       @change="commutaScelta('inquadrature', i.id)" />
+                                {{ i.nome }}
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
                 <div style="display:flex; gap:8px;">
                     <button class="btn" :disabled="salvando || !nuovo.file">
                         {{ salvando ? 'Carico e converto…' : 'Carica' }}
@@ -300,18 +481,89 @@ async function scaricaOriginale(disegno) {
                         il {{ formatDataOra(aperto.created_at) }}
                     </div>
                 </div>
-                <button class="btn btn-light btn-sm" @click="aperto = null">Chiudi</button>
+                <div style="display:flex; gap:6px;">
+                    <button v-if="auth.canWrite && disegni.length > 1" class="btn btn-light btn-sm"
+                            title="Prendi gruppi e inquadrature da un'altra tavola"
+                            @click="apriEredita(aperto)">Eredita…</button>
+                    <button class="btn btn-light btn-sm" @click="aperto = null">Chiudi</button>
+                </div>
             </div>
 
             <!-- La chiave rimonta il visualizzatore quando si passa a un'altra
                  tavola: una scena vecchia mezza smontata è peggio di un'attesa. -->
-            <VisualizzatoreDisegno :key="aperto.id" :disegno="aperto" />
+            <VisualizzatoreDisegno
+                :key="aperto.id"
+                :disegno="aperto"
+                @salva-gruppo="salvaGruppo"
+                @aggiorna-gruppo="aggiornaGruppo"
+                @elimina-gruppo="eliminaGruppo"
+                @salva-inquadratura="salvaInquadratura"
+                @elimina-inquadratura="eliminaInquadratura"
+            />
+        </div>
+
+        <!-- L'eredità su una tavola già caricata: stessa scelta, altra strada.
+             Capita di accorgersi dopo che il lavoro era già fatto altrove. -->
+        <div v-if="eredita && eredita.destinazione" class="modal-backdrop" @click.self="eredita = null">
+            <form class="modal" @submit.prevent="confermaEredita">
+                <h3>Eredita da un'altra tavola</h3>
+
+                <p v-if="!sorgenti.length" class="muted">
+                    Nessun'altra tavola di questo cantiere ha gruppi o inquadrature da passare.
+                </p>
+
+                <div v-else class="eredita">
+                    <select :value="eredita.da ?? ''" @change="scegliSorgente($event.target.value)">
+                        <option value="">Scegli la tavola</option>
+                        <option v-for="d in sorgenti" :key="d.id" :value="d.id">
+                            {{ d.nome }} ({{ d.gruppi?.length ?? 0 }} gruppi, {{ d.inquadrature?.length ?? 0 }} inquadrature)
+                        </option>
+                    </select>
+
+                    <div v-if="sorgente" class="scelte">
+                        <div v-if="sorgente.gruppi?.length">
+                            <span class="muted piccolo">Gruppi</span>
+                            <label v-for="g in sorgente.gruppi" :key="g.id" class="scelta">
+                                <input type="checkbox" :checked="eredita.gruppi.includes(g.id)"
+                                       @change="commutaScelta('gruppi', g.id)" />
+                                {{ g.nome }}
+                            </label>
+                        </div>
+
+                        <div v-if="sorgente.inquadrature?.length">
+                            <span class="muted piccolo">Inquadrature</span>
+                            <label v-for="i in sorgente.inquadrature" :key="i.id" class="scelta">
+                                <input type="checkbox" :checked="eredita.inquadrature.includes(i.id)"
+                                       @change="commutaScelta('inquadrature', i.id)" />
+                                {{ i.nome }}
+                            </label>
+                        </div>
+                    </div>
+
+                    <p class="muted nota">
+                        I nomi che questa tavola ha già restano com'erano: ereditare aggiunge, non sovrascrive.
+                    </p>
+                </div>
+
+                <div style="display:flex; gap:8px;">
+                    <button class="btn" :disabled="!eredita.da">Eredita</button>
+                    <button type="button" class="btn btn-light" @click="eredita = null">Annulla</button>
+                </div>
+            </form>
         </div>
     </div>
 </template>
 
 <style scoped>
 .caricamento { border-bottom: 1px dashed var(--border); padding-bottom: 12px; margin-bottom: 12px; }
+
+.eredita { margin: 10px 0; }
+.eredita > label { display: block; font-size: .85rem; margin-bottom: 4px; }
+.eredita select { width: 100%; }
+
+.scelte { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 8px; }
+.scelta { display: flex; align-items: center; gap: 5px; font-size: .85rem; }
+.scelta input { width: auto; }
 .nota { font-size: .85rem; margin: 6px 0 0; }
 .piccolo { font-size: .82rem; }
 .azioni-riga { white-space: nowrap; }

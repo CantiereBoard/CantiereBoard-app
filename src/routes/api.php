@@ -338,6 +338,28 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
         // anche chi ha accesso in sola lettura, che è poi chi guarda i disegni.
         Route::get('disegni/{disegno}/dxf', [DisegnoController::class, 'dxf']);
         Route::get('disegni/{disegno}/originale', [DisegnoController::class, 'originale']);
+
+        // Come ci si mette a posto una tavola: quali livelli accendere
+        // (gruppi) e dove inquadrare. Appartengono al disegno, arrivano con il
+        // suo elenco, e si passano da una tavola all'altra per scelta.
+        //
+        // Crearli è una modifica, quindi la sola lettura ne resta fuori — ci
+        // pensa il middleware `scrittura` sull'intero gruppo autenticato.
+        // **Applicarli invece non tocca niente e non passa di qui**: succede
+        // nel browser, così le scorciatoie servono anche a chi guarda e basta,
+        // che è poi la maggior parte di chi apre un disegno.
+        Route::post('disegni/{disegno}/gruppi', [DisegnoController::class, 'creaGruppo']);
+        Route::put('gruppi-livelli/{gruppo}', [DisegnoController::class, 'aggiornaGruppo']);
+        Route::delete('gruppi-livelli/{gruppo}', [DisegnoController::class, 'eliminaGruppo']);
+
+        Route::post('disegni/{disegno}/inquadrature', [DisegnoController::class, 'creaInquadratura']);
+        Route::put('inquadrature/{inquadratura}', [DisegnoController::class, 'aggiornaInquadratura']);
+        Route::delete('inquadrature/{inquadratura}', [DisegnoController::class, 'eliminaInquadratura']);
+
+        // Prendersi il lavoro già fatto su un'altra tavola. Rotta a sé e non un
+        // campo del caricamento: capita di accorgersene dopo, e allora l'unica
+        // alternativa sarebbe ricaricare il file.
+        Route::post('disegni/{disegno}/eredita', [DisegnoController::class, 'ereditaDa']);
     });
 
 });

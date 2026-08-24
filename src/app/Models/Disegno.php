@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Un disegno di un cantiere, da guardare nel browser.
@@ -69,6 +70,71 @@ class Disegno extends Model
     public function cantiere(): BelongsTo
     {
         return $this->belongsTo(Cantiere::class);
+    }
+
+    /**
+     * I gruppi di livelli e le inquadrature: come ci si mette a posto questa
+     * tavola prima di guardarla.
+     *
+     * Stanno sul disegno e non sul cantiere perché la sezione ha livelli che la
+     * pianta non ha, e l'inquadratura del bagno su una tavola in scala diversa
+     * non vuol dire niente. Si passano da una tavola all'altra per scelta —
+     * vedi `Disegno::eredita()` — non per costruzione.
+     */
+    public function gruppi(): HasMany
+    {
+        return $this->hasMany(GruppoLivelli::class)->orderBy('nome');
+    }
+
+    public function inquadrature(): HasMany
+    {
+        return $this->hasMany(Inquadratura::class)->orderBy('nome');
+    }
+
+    /**
+     * Si prende gruppi e inquadrature da un'altra tavola.
+     *
+     * Copia e non riferimento: da qui in avanti le due tavole vanno per conto
+     * proprio, e ritoccare l'idraulica sulla pianta non deve cambiare quella
+     * della sezione. Chi eredita sceglie cosa, quindi arrivano gli elenchi di
+     * ciò che va preso e non un interruttore unico.
+     *
+     * I nomi già presenti si saltano invece di duplicarsi o di sovrascrivere:
+     * ereditare non deve poter cancellare quello che c'era.
+     *
+     * @param  list<int>  $gruppi        id dei gruppi da prendere
+     * @param  list<int>  $inquadrature  id delle inquadrature da prendere
+     * @return array{gruppi: int, inquadrature: int} quanti ne sono arrivati
+     */
+    public function eredita(Disegno $da, array $gruppi, array $inquadrature): array
+    {
+        $presi = ['gruppi' => 0, 'inquadrature' => 0];
+
+        $nomiGruppi = $this->gruppi()->pluck('nome')->all();
+
+        foreach ($da->gruppi()->whereIn('id', $gruppi)->get() as $gruppo) {
+            if (in_array($gruppo->nome, $nomiGruppi, true)) {
+                continue;
+            }
+
+            $this->gruppi()->create(['nome' => $gruppo->nome, 'livelli' => $gruppo->livelli]);
+            $nomiGruppi[] = $gruppo->nome;
+            $presi['gruppi']++;
+        }
+
+        $nomiInquadrature = $this->inquadrature()->pluck('nome')->all();
+
+        foreach ($da->inquadrature()->whereIn('id', $inquadrature)->get() as $inquadratura) {
+            if (in_array($inquadratura->nome, $nomiInquadrature, true)) {
+                continue;
+            }
+
+            $this->inquadrature()->create($inquadratura->only(['nome', 'min_x', 'min_y', 'max_x', 'max_y']));
+            $nomiInquadrature[] = $inquadratura->nome;
+            $presi['inquadrature']++;
+        }
+
+        return $presi;
     }
 
     /** Chi l'ha caricato. Null se quell'utente è stato eliminato. */

@@ -110,22 +110,110 @@ congelamento vero, mentre in AutoCAD un livello «congelato nelle nuove finestre
 si vede benissimo. La normalizzazione spegne **entrambi** i bit, e come stato
 registra solo il bit 1 — quello che il progettista vede davvero.
 
-### Spento e congelato, che qui sono due cose diverse
+### Un interruttore solo
 
-In un visualizzatore i due comandi nasconderebbero e basta, e sarebbero un
-doppione. Qui fanno due cose diverse, sul modello di quello che fa un CAD:
+Il pannello ha un interruttore per livello, non due. C'erano anche congela e
+scongela, per somiglianza con i CAD, ma davanti agli occhi facevano la stessa
+identica cosa dello spegnimento: due comandi che producono lo stesso risultato
+sono un comando e un dubbio. Vedi [D45](decisioni.md).
 
-- **Spento** — gli oggetti restano nella scena, invisibili. Riaccendere è
-  immediato.
-- **Congelato** — gli oggetti escono dalla scena, come in un CAD che smette di
-  rigenerare il livello. Su una tavola pesante si sente: quello che resta si
-  muove più fluido.
+Quello che è rimasto è il comportamento migliore dei due: spegnere **toglie gli
+oggetti dalla scena** invece di renderli invisibili, che è quello che fa un CAD
+quando congela un livello — smette di rigenerarlo. Su una tavola pesante si
+sente, e riaccendere non costa comunque niente perché la geometria resta in
+memoria.
 
-Nessuno dei due tocca il file, e nessuno dei due viene salvato: sono modi di
-guardare. Lo stato torna quello del file a ogni apertura, e i due pulsanti
-«Accendi tutti» e «Come nel file» servono a rimettersi in pari. Non si salva
-anche per una ragione pratica: chi guarda i disegni ha spesso il ruolo di sola
-lettura, e per lui ogni scrittura verso l'API sarebbe negata in blocco.
+Nel file i due stati restano distinti e vengono letti tutti e due: un livello
+che il progettista aveva spento **o** congelato si presenta spento.
+
+### Gruppi di livelli
+
+Una tavola ha cinquanta livelli e nessuno li accende a uno a uno: si vuole
+«l'idraulica» — muri più sanitari più colonne di scarico — e basta.
+
+Un gruppo è quell'elenco con un nome sopra. Si tocca, e restano accesi quei
+livelli e spenti tutti gli altri. Nasce dai livelli accesi in quel momento e non
+da un elenco da spuntare: si sistema il disegno finché mostra quello che serve,
+e a quel punto gli si dà un nome. Comporre l'elenco a mente, senza vedere il
+risultato, è il modo migliore per sbagliarlo.
+
+**Applicare un gruppo non scrive niente**, succede tutto nel browser: le
+scorciatoie servono anche a chi ha la sola lettura, che è poi la maggior parte
+di chi apre un disegno. Crearli e cancellarli invece sì, ed è riservato a chi
+può scrivere sul cantiere.
+
+### Inquadrature
+
+Pezzi di disegno a cui si torna: il bagno del primo piano, il vano scala, il
+particolare del cordolo. Si salva quello che si sta guardando, con un nome, e ci
+si torna con un tocco.
+
+Il rettangolo si conserva in **coordinate del disegno** — le stesse che il
+progettista vede nel suo CAD — e non in quelle del visualizzatore, che sposta
+tutto vicino allo zero per non perdere precisione sui numeri grandi. Quella
+traslazione dipende dal file: salvarla renderebbe l'inquadratura inservibile su
+ogni altra tavola.
+
+### Ereditare da un'altra tavola
+
+Gruppi e inquadrature appartengono al **disegno**, non al cantiere. Sarebbe
+stato comodo il contrario — le tavole di una commessa escono dallo stesso
+modello di studio — ma la sezione ha livelli che la pianta non ha, e
+l'inquadratura del bagno su una tavola in scala diversa non vuol dire niente.
+
+Si passano quindi per scelta: caricando una revisione nuova si indica da quale
+tavola prendere, e si spunta cosa. È una copia, non un riferimento: da lì in
+avanti le due tavole vanno per conto proprio, e ritoccare l'idraulica sulla
+pianta non cambia quella della sezione. I nomi che la tavola ha già restano
+com'erano — ereditare aggiunge, non sovrascrive.
+
+Si può fare anche dopo, da una tavola già caricata: capita di accorgersi dopo
+che il lavoro era già fatto altrove, e l'alternativa sarebbe ricaricare il file.
+
+## Gli strumenti
+
+### Il metro
+
+Si prende dalla barra, si toccano due punti e si legge la distanza.
+
+**Si aggancia ai vertici.** Senza, la misura sarebbe quella di dove è capitato
+il dito: a video due pixel sono cinque centimetri veri. I punti si prendono
+dalla geometria già caricata nella scena — il DXF, dopo la lettura, il
+visualizzatore lo butta via — e stanno in una griglia, perché l'aggancio si
+ricalcola anche mentre il dito si muove. Restano fuori i blocchi ripetuti
+(porte, sanitari, arredi): la loro geometria è in coordinate locali e va composta
+con la trasformazione di ogni copia. Su una pianta l'ossatura — muri, spigoli,
+polilinee — è geometria piena, e quella si aggancia.
+
+**Sa in che unità parla**, grazie a `$INSUNITS` (vedi sopra): 4500 diventa
+«4,50 m» invece di un numero da interpretare.
+
+Il punto si posa al rilascio e solo se il dito non si è spostato: con lo stesso
+tasto si trascina anche il disegno, e altrimenti non si potrebbe inquadrare
+mentre si misura. Il segmento e il numero si disegnano in SVG **sopra** la tela
+e non dentro la scena: in WebGL una linea è spessa un pixel e basta.
+
+### Spegnere toccando
+
+Si tocca un elemento del disegno e si spegne il livello a cui appartiene. Serve
+quando si ha davanti la cosa che dà fastidio ma non si sa come si chiama il suo
+livello — e in un elenco di cinquanta nomi cercarlo è più lungo che indicarlo.
+
+Il livello sotto il dito si trova misurando la distanza dai **segmenti**, non
+dai vertici: un muro lungo dieci metri ha i vertici agli estremi, e chi lo tocca
+a metà li ha entrambi lontani. Per le campiture, che sono triangoli, si guarda
+se il punto ci sta dentro. La tolleranza è dodici pixel, come l'aggancio del
+metro: un dito su un tablet non è preciso.
+
+Dopo lo spegnimento la barra dice quale livello è stato spento e offre di
+annullare, perché toccare la cosa sbagliata è facile.
+
+### Schermo intero
+
+Una tavola sta stretta in mezza pagina. A schermo intero ci va tutto il
+visualizzatore — barra e pannello dei livelli compresi — perché spegnere un
+livello mentre si guarda un particolare è proprio quello che si fa. Su iPhone il
+browser può rifiutarlo: il pulsante resta, non succede niente.
 
 ## Limiti del visualizzatore
 
