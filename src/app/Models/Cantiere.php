@@ -182,6 +182,17 @@ class Cantiere extends Model
     }
 
     /**
+     * Le tavole del cantiere (modulo disegni).
+     *
+     * Dal più recente: su un cantiere in corso l'ultima tavola caricata è quasi
+     * sempre quella che si sta cercando, perché è la revisione buona.
+     */
+    public function disegni(): HasMany
+    {
+        return $this->hasMany(Disegno::class)->latest();
+    }
+
+    /**
      * Documenti propri del cantiere (non quelli di imprese/artigiani).
      */
     public function documenti(): MorphMany

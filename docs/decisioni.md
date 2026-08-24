@@ -1030,3 +1030,46 @@ con **due query** invece di due per cantiere.
 **Solo diagrammi a date reali.** In uno a giorni relativi le date sono un'ancora
 convenzionale: finirebbero in un calendario che dice quando, mentre loro non lo
 sanno.
+
+---
+
+## D43 — I disegni si guardano e basta, e il DWG passa da un processo esterno
+
+**2026-08-24 · accettata**
+
+Il modulo `disegni` mostra le tavole DWG e DXF di un cantiere: spostamento,
+ingrandimento, livelli da accendere e congelare. Non modifica niente.
+
+**Perché in sola lettura.** Chi disegna lo fa nel proprio CAD. Un secondo posto
+dove modificare le tavole significherebbe due versioni dello stesso disegno che
+divergono senza che nessuno se ne accorga, e il costo di scrivere DWG è
+sproporzionato rispetto alla domanda vera, che è «fammi vedere la pianta mentre
+sono in cantiere». Nemmeno la sostituzione del file esiste: una tavola
+aggiornata è un disegno nuovo, e sovrascriverne uno cancellerebbe la revisione
+su cui qualcuno sta ancora lavorando.
+
+**LibreDWG come binario, non come libreria.** Il DWG è proprietario e nel
+browser non si legge; l'unica implementazione libera è LibreDWG, che è GPL-3.0.
+Viene invocata come programma esterno (`dwg2dxf`): è aggregazione, e quello che
+si può concedere in licenza commerciale non cambia. Le build WebAssembly della
+stessa libreria — che avrebbero tolto di mezzo tutta la conversione lato server
+— sono state scartate proprio per questo: sarebbero finite dentro il bundle
+JavaScript, cioè collegate, portandosi dietro la GPL su tutto il frontend.
+
+**Il binario è facoltativo.** Senza, il modulo accetta i DXF e lo dice. Un DXF
+lo esporta qualunque CAD, e chi non vuole un convertitore GPL nella propria
+immagine resta con un modulo funzionante.
+
+**Lo stato dei livelli sta nel database, non nel file.** Il visualizzatore salta
+i livelli congelati mentre costruisce la scena: la loro geometria non entra in
+memoria, e «scongela» non avrebbe niente da riaccendere. Quindi il DXF derivato
+si riscrive con tutti i livelli accesi e lo stato originale si conserva a parte,
+in `disegni.layers`. È la ragione per cui ogni disegno ha due file: l'originale
+che si scarica e il derivato che si guarda.
+
+**Spento e congelato non sono un doppione.** In un visualizzatore nasconderebbero
+entrambi e basta. Qui spento lascia gli oggetti nella scena, invisibili;
+congelato li toglie dalla scena, come un CAD che smette di rigenerare il
+livello, e su una tavola pesante il disegno che resta si muove più fluido.
+Nessuno dei due si salva: chi guarda i disegni ha spesso il ruolo di sola
+lettura, e ogni scrittura verso l'API gli sarebbe negata in blocco.

@@ -19,6 +19,7 @@ Stack: **Laravel 12** (API) + **Vue.js 3** (SPA) + **MariaDB**, il tutto orchest
 | Base | `core` | Accesso, utenti, organizzazioni e **anagrafiche condivise**: cantieri, imprese, artigiani. Sempre attivo. | ✅ |
 | Sicurezza cantieri | `sicurezza` | Documenti con scadenze, checklist di completezza, verbali di sopralluogo. | ✅ |
 | Pianificazione e Gantt | `gantt` | Lavorazioni, diagrammi di Gantt, calendario, feed `.ics`. | 🚧 in corso (port di BuntGant) |
+| Disegni | `disegni` | Tavole DWG e DXF da guardare nel browser, con i livelli da accendere e congelare. | ✅ |
 
 Le **anagrafiche sono condivise fra i moduli**: lo stesso cantiere, con le sue
 imprese e i suoi artigiani, serve al modulo sicurezza per i documenti e al modulo

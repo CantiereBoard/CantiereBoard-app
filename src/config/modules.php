@@ -88,6 +88,30 @@ return [
     ],
 
     /*
+    | I disegni dello stesso cantiere, da guardare senza avere un CAD.
+    |
+    | Solo lettura, e non per limitatezza: chi disegna lo fa nel proprio
+    | programma, e un secondo posto dove modificare le tavole vorrebbe dire due
+    | versioni dello stesso disegno che divergono. Qui servono il direttore
+    | lavori in cantiere col telefono, il committente, l'impresa che deve
+    | leggere una quota — gente che il disegno lo consulta e non lo produce.
+    |
+    | I livelli si accendono e si spengono perché una tavola di progetto ne ha
+    | cinquanta, e guardare l'impianto elettrico sopra i mobili e le quote non
+    | serve a niente.
+    */
+    'disegni' => [
+        'nome' => 'Disegni',
+        'descrizione' => 'Tavole DWG e DXF da guardare nel browser, con i livelli da accendere e spegnere.',
+        'icona' => '📐',
+        'edition' => 'community',
+        'core' => false,
+        // Come il gantt: nessuna pagina propria, i disegni si guardano dentro
+        // il cantiere a cui appartengono.
+        'rotta' => 'cantieri',
+    ],
+
+    /*
     | Il registro di quello che succede nell'organizzazione: chi ha creato,
     | modificato o eliminato cosa, e quando ciascuno si e' fatto vivo l'ultima
     | volta.

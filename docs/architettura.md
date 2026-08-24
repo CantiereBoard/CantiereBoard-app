@@ -67,6 +67,7 @@ Tutto ciò che è specifico di un modo di lavorare:
 |--------|----------------|
 | `sicurezza` | `document_types`, `documents`, `verbali`, checklist, dashboard scadenze |
 | `gantt` | `gantt`, `lavorazioni`, `lavorazione_dipendenze`, feed `.ics` |
+| `disegni` | `disegni` (il file caricato, il DXF derivato, lo stato dei livelli) |
 
 Un modulo si aggancia alle anagrafiche con una foreign key: `gantt.cantiere_id`
 punta al cantiere condiviso, e le lavorazioni si assegnano a imprese e artigiani
@@ -148,6 +149,7 @@ in cui la separazione si vede: una sola pagina con una linguetta per livello.
 | ✅ **Da fare** | Il lavoro aperto in cantiere e in studio, con spunta, commenti e foto | sempre |
 | 🦺 **Sicurezza** | Checklist documentale, link pubblico, verbali | con il modulo `sicurezza` |
 | 📅 **Pianificazione** | Diagrammi, lista delle lavorazioni, calendario | con il modulo `gantt` |
+| 📐 **Disegni** | Le tavole DWG e DXF, da guardare con i livelli governabili | con il modulo `disegni` |
 | ⚙️ **Impostazioni** | Moduli in uso, esportazione ZIP, archiviazione, eliminazione | a proprietario e amministratori |
 
 Una linguetta per **cosa si sta facendo**, non per dove stanno i dati: chi apre

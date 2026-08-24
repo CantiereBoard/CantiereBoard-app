@@ -11,6 +11,7 @@ use App\Http\Controllers\CosaDaFareController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\EsportazioneCantiereController;
+use App\Http\Controllers\DisegnoController;
 use App\Http\Controllers\DocumentTypeController;
 use App\Http\Controllers\GanttController;
 use App\Http\Controllers\ImpresaController;
@@ -314,6 +315,29 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
         // un upsert e non serve una rotta di creazione distinta.
         Route::put('lavorazioni/{lavorazione}/promemoria', [PromemoriaController::class, 'salva']);
         Route::delete('lavorazioni/{lavorazione}/promemoria', [PromemoriaController::class, 'elimina']);
+    });
+
+    // =====================================================================
+    // Modulo disegni
+    // Le tavole dello stesso cantiere, da guardare senza avere un CAD.
+    // =====================================================================
+
+    Route::middleware('module:disegni')->group(function () {
+
+        Route::get('cantieri/{cantiere}/disegni', [DisegnoController::class, 'index']);
+        Route::post('cantieri/{cantiere}/disegni', [DisegnoController::class, 'store']);
+
+        // Il singolo disegno porta con sé lo stato dei livelli, che l'elenco
+        // non manda: sono decine di righe per tavola e servono solo a chi apre.
+        Route::get('disegni/{disegno}', [DisegnoController::class, 'show']);
+        Route::put('disegni/{disegno}', [DisegnoController::class, 'update']);
+        Route::delete('disegni/{disegno}', [DisegnoController::class, 'destroy']);
+
+        // I due file dello stesso disegno: quello che legge il browser e quello
+        // che è stato caricato. Sono GET perché non cambiano niente — le scarica
+        // anche chi ha accesso in sola lettura, che è poi chi guarda i disegni.
+        Route::get('disegni/{disegno}/dxf', [DisegnoController::class, 'dxf']);
+        Route::get('disegni/{disegno}/originale', [DisegnoController::class, 'originale']);
     });
 
 });

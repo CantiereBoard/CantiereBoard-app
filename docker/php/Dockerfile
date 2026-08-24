@@ -1,4 +1,62 @@
+# ============================================================================
+# Stadio a parte: GNU LibreDWG, il convertitore da DWG a DXF
+# ============================================================================
+#
+# Serve al modulo disegni. DWG è il formato proprietario di AutoCAD e nel
+# browser non si legge: l'unico modo di mostrarlo è convertirlo in DXF, e
+# l'unica implementazione libera che sappia aprirlo è LibreDWG.
+#
+# Sta in uno stadio suo e ne esce **un solo binario**, non una libreria da
+# collegare. La distinzione è di licenza prima che di tecnica: LibreDWG è
+# GPL-3.0, e un programma esterno chiamato come processo è aggregazione — quello
+# che CantiereBoard può concedere in licenza commerciale non cambia (vedi
+# LICENSING.md). Con `--disable-shared` il binario si porta dentro la libreria e
+# non ha altre dipendenze oltre alla libc, quindi basta copiarlo.
+#
+# La compilazione aggiunge qualche minuto alla costruzione dell'immagine. È il
+# prezzo di non dipendere da un servizio esterno per aprire i disegni dei
+# clienti, che sono documenti di progetto e non devono uscire da qui.
+#
+# Se un giorno lo si volesse togliere: senza `dwg2dxf` il modulo continua a
+# funzionare con i file DXF, che si esportano da qualunque CAD.
+FROM php:8.2-fpm AS libredwg
+
+ARG LIBREDWG_VERSIONE=0.14
+ARG LIBREDWG_SHA256=cb6ee0b078c6d9e0f09d66f1feac33ba6342df88ae544e9f9335fab475218351
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    ca-certificates \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /tmp/libredwg
+
+# --disable-python non è un vezzo: senza, configure si ferma cercando un
+# interprete che serve solo ai binding e ai test.
+RUN curl -fsSLO "https://github.com/LibreDWG/libredwg/releases/download/${LIBREDWG_VERSIONE}/libredwg-${LIBREDWG_VERSIONE}.tar.gz" \
+    && echo "${LIBREDWG_SHA256}  libredwg-${LIBREDWG_VERSIONE}.tar.gz" | sha256sum -c - \
+    && tar xzf "libredwg-${LIBREDWG_VERSIONE}.tar.gz" \
+    && cd "libredwg-${LIBREDWG_VERSIONE}" \
+    && ./configure \
+        --disable-bindings \
+        --disable-python \
+        --disable-docs \
+        --disable-shared \
+        --enable-release \
+        --prefix=/usr/local \
+    && make -j"$(nproc)" \
+    && make install-strip
+
+
+# ============================================================================
+# L'immagine vera
+# ============================================================================
 FROM php:8.2-fpm
+
+# Il convertitore DWG → DXF del modulo disegni: un binario solo, senza la
+# libreria e senza gli strumenti di compilazione che sono serviti a farlo.
+COPY --from=libredwg /usr/local/bin/dwg2dxf /usr/local/bin/dwg2dxf
 
 # System dependencies
 RUN apt-get update && apt-get install -y \

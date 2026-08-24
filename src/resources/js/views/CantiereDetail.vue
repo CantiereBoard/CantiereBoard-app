@@ -8,6 +8,7 @@ import ShareModal from '../components/ShareModal.vue';
 import { useAuthStore } from '../stores/auth';
 import { useRoute, useRouter } from 'vue-router';
 import PianificazioneCantiere from './PianificazioneCantiere.vue';
+import DisegniCantiere from './DisegniCantiere.vue';
 import CoseDaFare from '../components/CoseDaFare.vue';
 
 const auth = useAuthStore();
@@ -92,6 +93,7 @@ const schede = computed(() => [
     { chiave: 'da-fare', etichetta: '✅ Da fare', attiva: true },
     { chiave: 'sicurezza', etichetta: '🦺 Sicurezza', attiva: usa('sicurezza') },
     { chiave: 'pianificazione', etichetta: '📅 Pianificazione', attiva: usa('gantt') },
+    { chiave: 'disegni', etichetta: '📐 Disegni', attiva: usa('disegni') },
     { chiave: 'impostazioni', etichetta: '⚙️ Impostazioni', attiva: puoConfigurare.value || puoEliminare.value },
 ].filter((s) => s.attiva));
 
@@ -1408,6 +1410,14 @@ async function eliminaVerbale(v) {
              cantiere, e si guarda da qui. -->
         <div v-if="scheda === 'pianificazione'">
             <PianificazioneCantiere :id="id" />
+        </div>
+
+        <!-- ====================== DISEGNI ====================== -->
+        <!-- v-if e non v-show: il visualizzatore tiene una scena WebGL e i
+             livelli di una tavola in memoria, e non ha senso che resti montato
+             mentre si guarda un'altra linguetta. -->
+        <div v-if="scheda === 'disegni'">
+            <DisegniCantiere :id="id" />
         </div>
 
         <!-- Modale upload -->

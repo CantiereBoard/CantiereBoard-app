@@ -22,3 +22,25 @@ export function formatEuro(valore, { seVuoto = '—' } = {}) {
         maximumFractionDigits: 2,
     }).format(Number(valore));
 }
+
+/**
+ * Dimensione di un file, con l'unità che le sta bene.
+ *
+ * Sui disegni serve: 700 kB e 40 MB sono due cose diverse quando si è in
+ * cantiere con la rete del telefono, e «41.943.040 byte» non lo legge nessuno.
+ */
+export function formatDimensione(byte) {
+    if (byte === null || byte === undefined || byte === '') return '';
+
+    const unita = ['B', 'kB', 'MB', 'GB'];
+    let valore = Number(byte);
+    let i = 0;
+
+    while (valore >= 1024 && i < unita.length - 1) {
+        valore /= 1024;
+        i += 1;
+    }
+
+    // Un decimale da MB in su: sotto sarebbe una precisione finta.
+    return `${valore.toFixed(i >= 2 ? 1 : 0).replace('.', ',')} ${unita[i]}`;
+}
