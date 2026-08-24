@@ -87,13 +87,19 @@ a { color: var(--primary); text-decoration: none; }
        laterale al primo scorrimento orizzontale. */
     min-width: 0;
     padding: 28px 34px;
-    max-width: 1200px;
 }
 
-/* Pagine che vogliono tutta la larghezza: il diagramma di Gantt, che a 1200px
-   resterebbe strozzato proprio dove serve spazio. La classe la mette e la
-   toglie il componente che ne ha bisogno. */
-body.pagina-larga .content { max-width: none; }
+/* Niente tetto alla larghezza.
+   C'era, a 1200px, ed è la scelta giusta per una pagina di testo: oltre i
+   novanta caratteri per riga l'occhio fatica a tornare a capo. Ma questa
+   applicazione è fatta di tabelle — cantieri, utenti, documenti, lavorazioni,
+   pratiche — e una tabella non si legge per righe: si legge per colonne, e le
+   colonne strette mandano a capo il nome dell'impresa e troncano l'indirizzo.
+   Su un monitor da ufficio restavano cinquecento pixel vuoti a destra mentre a
+   sinistra i dati stavano stretti.
+
+   Al posto del tetto sulla pagina c'è un tetto sui campi dei moduli: quello
+   serve ancora, perché nessuno scrive righe lunghe un metro (vedi «Forms»). */
 
 h1 { font-size: 1.6rem; margin: 0 0 6px; }
 h2 { font-size: 1.2rem; margin: 24px 0 10px; }
@@ -137,6 +143,14 @@ input, select, textarea {
 input:focus, select:focus, textarea:focus { outline: 2px solid #c6d4e8; border-color: var(--primary); }
 .form-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 12px; }
 .form-field { margin-bottom: 12px; }
+
+/* Un campo di testo largo quanto lo schermo non serve a nessuno: il nome di un
+   cantiere non si scrive su milleseicento pixel, e un cursore che parte da una
+   parte del monitor e finisce dall'altra è solo faticoso da seguire. Il tetto
+   sta sui campi e non sulla pagina, così le tabelle restano libere di prendersi
+   tutto lo spazio che c'è. */
+.form-field :is(input, select, textarea),
+.form-row :is(input, select, textarea) { max-width: 720px; }
 
 /* Status dot */
 .stato { display: inline-flex; align-items: center; gap: 7px; }
@@ -258,7 +272,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #c6d4e8; border-c
         z-index: 55;
     }
 
-    .content { padding: 16px 14px; max-width: none; }
+    .content { padding: 16px 14px; }
 
     h1 { font-size: 1.35rem; }
     h2 { font-size: 1.1rem; }

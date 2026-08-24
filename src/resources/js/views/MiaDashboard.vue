@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import { formatData } from '../lib/format';
@@ -24,17 +24,7 @@ async function carica() {
     dati.value = (await api.get('/mia-dashboard')).data;
 }
 
-/**
- * Il calendario vuole tutta la larghezza disponibile.
- *
- * `.content` è limitato a 1200px: sette colonne lì dentro sono strette come
- * quelle della foto, e i nomi delle lavorazioni si spezzano in verticale una
- * lettera per riga. La classe sul body toglie il limite finché la pagina è
- * montata; tutto il resto resta stretto per conto suo (vedi lo stile in
- * fondo), perché un elenco largo due schermi si legge peggio, non meglio.
- */
 onMounted(async () => {
-    document.body.classList.add('pagina-larga');
 
     try {
         await carica();
@@ -43,7 +33,6 @@ onMounted(async () => {
     }
 });
 
-onBeforeUnmount(() => document.body.classList.remove('pagina-larga'));
 
 const mostraRitardi = computed(() => dati.value?.preferenze?.mostra_lavorazioni_in_ritardo !== false);
 
@@ -338,11 +327,13 @@ const tuttoAPosto = computed(() => {
 </template>
 
 <style scoped>
-/* La pagina toglie il limite di 1200px al contenitore per il calendario, ma
-   solo il calendario ne approfitta: qui lo si rimette a tutto il resto. 1132px
-   è quello che c'era prima — i 1200 di `.content` meno i suoi 34px di padding
-   per lato. Sotto i 768px `.content` è già a tutta larghezza e questo tetto,
-   più largo dello schermo, non tocca niente. */
+/* Il calendario si prende tutta la larghezza della pagina, che ormai non ha
+   più un tetto; il resto di questa pagina no, e il tetto se lo mette da sé.
+   Non è un residuo: qui sotto ci sono elenchi e testo, e un elenco largo due
+   schermi si legge peggio, non meglio. 1132px è la misura di prima — i 1200
+   che `.content` imponeva a tutti, meno i suoi 34px di padding per lato.
+   Sotto i 768px lo schermo è più stretto di così e questo tetto non tocca
+   niente. */
 h1,
 .subtitle,
 .opzione,

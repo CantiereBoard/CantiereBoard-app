@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import api from '../lib/api';
 import DiagrammaGantt from '../components/DiagrammaGantt.vue';
@@ -49,9 +49,6 @@ const righe = computed(() => {
 const collocate = computed(() => righe.value.filter((r) => r.lavorazione.data_inizio));
 
 onMounted(async () => {
-    // Il diagramma vuole tutta la larghezza, come nella pagina interna.
-    document.body.classList.add('pagina-larga');
-
     try {
         dati.value = (await api.get(`/pub/gantt/${route.params.token}`)).data;
     } catch (e) {
@@ -63,7 +60,6 @@ onMounted(async () => {
     }
 });
 
-onBeforeUnmount(() => document.body.classList.remove('pagina-larga'));
 </script>
 
 <template>

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import DiagrammaGantt from '../components/DiagrammaGantt.vue';
@@ -221,21 +221,10 @@ async function caricaTutto() {
         caricamento.value = false;
     }
 }
-/**
- * Il diagramma vuole tutta la larghezza disponibile.
- *
- * `.content` è limitato a 1200px, che va bene per un modulo o una tabella ma
- * strozza un Gantt proprio dove serve spazio. La classe sul body allarga il
- * contenitore finché questa pagina è montata — vale anche quando la
- * pianificazione è una linguetta della scheda cantiere, perché lì è montata
- * solo con la linguetta aperta.
- */
 onMounted(() => {
-    document.body.classList.add('pagina-larga');
     caricaTutto();
 });
 
-onBeforeUnmount(() => document.body.classList.remove('pagina-larga'));
 
 async function caricaLavorazioni() {
     if (!attivoId.value) {
