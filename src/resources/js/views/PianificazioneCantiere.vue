@@ -336,6 +336,69 @@ function sposta(data, giorni) {
 }
 
 /**
+ * Il corpo della `PUT` di una lavorazione, con sopra le sole modifiche.
+ *
+ * L'API vuole l'oggetto intero e azzera ciò che non le si rimanda indietro:
+ * un trascinamento non deve cancellare l'importo, una spunta non deve
+ * trasformare una milestone in una lavorazione qualsiasi. Ricostruirlo in un
+ * posto solo evita che il prossimo campo del modello venga dimenticato per
+ * strada in metà delle chiamate.
+ */
+function corpoLavorazione(l, modifiche = {}) {
+    return {
+        nome: l.nome,
+        tipo: l.tipo ?? 'lavorazione',
+        data_inizio: l.data_inizio,
+        data_fine: l.data_fine,
+        avanzamento: l.avanzamento ?? 0,
+        importo: l.importo ?? null,
+        note: l.note || null,
+        confermata: !!l.confermata,
+        parent_id: l.parent_id,
+        assegnatario_type: l.assegnatario?.tipo ?? null,
+        assegnatario_id: l.assegnatario?.id ?? null,
+        ...modifiche,
+    };
+}
+
+/**
+ * L'avanzamento com'era prima della spunta, per chi la mette per sbaglio.
+ *
+ * Dura quanto la pagina: dopo un ricaricamento togliere il segno riporta a
+ * zero. È meglio che inventare un valore che nessuno ha più dichiarato, e chi
+ * vuole il numero esatto ha comunque il dettaglio.
+ */
+const avanzamentoPrima = new Map();
+
+/**
+ * Segna terminata (o non più terminata) una lavorazione dalla lista o dal
+ * diagramma, senza passare dal dettaglio.
+ *
+ * «Terminata» non è uno stato a parte: è l'avanzamento al 100%, ed è l'unica
+ * cosa che cambia. Il salvataggio è ottimistico perché la casella è già
+ * disegnata dal browser, e aspettare la risposta la farebbe tornare indietro
+ * per un istante ogni volta.
+ */
+async function segnaTerminata({ lavorazione, terminata }) {
+    avviso.value = '';
+
+    const prima = lavorazione.avanzamento ?? 0;
+    const dopo = terminata ? 100 : (avanzamentoPrima.get(lavorazione.id) ?? 0);
+
+    if (terminata) avanzamentoPrima.set(lavorazione.id, prima);
+    else avanzamentoPrima.delete(lavorazione.id);
+
+    lavorazione.avanzamento = dopo;
+
+    try {
+        await api.put(`/lavorazioni/${lavorazione.id}`, corpoLavorazione(lavorazione, { avanzamento: dopo }));
+    } catch (e) {
+        lavorazione.avanzamento = prima;
+        avviso.value = e.response?.data?.message || 'Avanzamento non salvato.';
+    }
+}
+
+/**
  * Salva lo spostamento arrivato dal trascinamento nel diagramma.
  *
  * La `PUT` richiede l'oggetto intero, non solo le date: si ricostruisce dalla
@@ -347,23 +410,10 @@ async function spostaDaDiagramma({ lavorazione, giorniInizio, giorniFine }) {
     avviso.value = '';
 
     try {
-        const { data } = await api.put(`/lavorazioni/${lavorazione.id}`, {
-            nome: lavorazione.nome,
-            // Il tipo va rimandato indietro: una PUT che lo omette
-            // trasformerebbe una milestone trascinata in una lavorazione.
-            tipo: lavorazione.tipo ?? 'lavorazione',
+        const { data } = await api.put(`/lavorazioni/${lavorazione.id}`, corpoLavorazione(lavorazione, {
             data_inizio: sposta(lavorazione.data_inizio, giorniInizio),
             data_fine: sposta(lavorazione.data_fine, giorniFine),
-            avanzamento: lavorazione.avanzamento ?? 0,
-            // Come il tipo: quello che non si rimanda indietro viene azzerato,
-            // e un trascinamento non deve cancellare l'importo.
-            importo: lavorazione.importo ?? null,
-            note: lavorazione.note || null,
-            confermata: !!lavorazione.confermata,
-            parent_id: lavorazione.parent_id,
-            assegnatario_type: lavorazione.assegnatario?.tipo ?? null,
-            assegnatario_id: lavorazione.assegnatario?.id ?? null,
-        });
+        }));
 
         if (data.lavorazioni_spostate > 0) {
             avviso.value = data.lavorazioni_spostate === 1
@@ -755,13 +805,15 @@ async function apriDalCalendario(evento) {
                     @sposta="spostaDaDiagramma"
                     @riordina="riordina"
                     @nuova="apriNuova()"
+                    @termina="segnaTerminata"
                 />
 
                 <p v-if="avviso" class="avviso">{{ avviso }}</p>
                 <p v-else-if="auth.canWrite && righe.length" class="muted suggerimento">
                     Trascina una barra per spostarla nel tempo, i suoi bordi per
                     allungarla o accorciarla: chi dipende da lei slitta di conseguenza.
-                    Con la maniglia a sinistra del nome cambi invece l'ordine delle righe.
+                    Con la maniglia a sinistra del nome cambi invece l'ordine delle righe,
+                    e con la casella a destra segni la lavorazione come terminata.
                 </p>
             </template>
 
@@ -774,8 +826,12 @@ async function apriDalCalendario(evento) {
                     :righe="righe"
                     :scala="attivo.scala"
                     :data-zero="attivo.data_zero"
+                    :modificabile="auth.canWrite"
                     @apri="apriEsistente"
+                    @termina="segnaTerminata"
                 />
+
+                <p v-if="avviso" class="avviso">{{ avviso }}</p>
             </template>
 
             <!-- Calendario: attraversa tutti i diagrammi del cantiere marcati

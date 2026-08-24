@@ -26,9 +26,12 @@ const props = defineProps({
     // Il backend della pagina pubblica non li manda nemmeno; questa è la
     // colonna che altrimenti resterebbe lì vuota a chiedersi perché.
     conImporti: { type: Boolean, default: true },
+    // Dove il piano si guarda e basta — la pagina pubblica — la spunta non ha
+    // senso: chi legge non ha nulla da dichiarare terminato.
+    modificabile: { type: Boolean, default: true },
 });
 
-const emit = defineEmits(['apri']);
+const emit = defineEmits(['apri', 'termina']);
 
 const GIORNO_MS = 86_400_000;
 
@@ -152,7 +155,26 @@ const totali = computed(() => {
                         <span v-else class="muted">—</span>
                     </td>
 
-                    <td class="numero" data-label="Avanzamento">{{ l.avanzamento ?? 0 }}%</td>
+                    <!-- La spunta sta nella colonna dell'avanzamento perché è
+                         quello che cambia: «terminata» non è uno stato a parte,
+                         è il 100%. Il click non deve propagarsi alla riga, o
+                         segnare e aprire il dettaglio sarebbero lo stesso gesto. -->
+                    <td class="numero" data-label="Avanzamento">
+                        <label
+                            v-if="modificabile"
+                            class="spunta"
+                            :title="l.avanzamento === 100 ? 'Togli il segno di terminata' : 'Segna come terminata'"
+                            @click.stop
+                        >
+                            <input
+                                type="checkbox"
+                                :checked="l.avanzamento === 100"
+                                @change="emit('termina', { lavorazione: l, terminata: $event.target.checked })"
+                            />
+                            <span :class="{ completa: l.avanzamento === 100 }">{{ l.avanzamento ?? 0 }}%</span>
+                        </label>
+                        <span v-else :class="{ completa: l.avanzamento === 100 }">{{ l.avanzamento ?? 0 }}%</span>
+                    </td>
                     <template v-if="conImporti">
                         <td class="numero" data-label="Importo">{{ formatEuro(l.importo) }}</td>
                         <td class="numero" data-label="Maturato">{{ formatEuro(maturato(l)) }}</td>
@@ -213,6 +235,19 @@ tbody tr.provvisoria .nome .pill { background: #fcefd9; color: var(--arancione);
 @media (max-width: 768px) {
     .nome { font-size: 15px; }
 }
+
+/* La percentuale e la sua spunta restano insieme e allineate a destra come i
+   numeri accanto: la casella non deve sembrare una colonna in più. */
+.spunta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+}
+
+.spunta input { cursor: pointer; margin: 0; accent-color: var(--verde); }
+
+.completa { color: var(--verde); font-weight: 600; }
 
 .ramo { color: #b6bfc8; font-size: 11px; margin-right: 4px; }
 .rombo { color: #4a5563; margin-right: 3px; }

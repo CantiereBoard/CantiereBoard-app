@@ -30,7 +30,7 @@ const props = defineProps({
     dataZero: { type: String, default: null },
 });
 
-const emit = defineEmits(['apri', 'sposta', 'riordina', 'nuova']);
+const emit = defineEmits(['apri', 'sposta', 'riordina', 'nuova', 'termina']);
 
 const ALTEZZA_RIGA = 34;
 
@@ -67,12 +67,12 @@ onBeforeUnmount(() => osservatore?.disconnect());
 /**
  * Lo spazio che resta al nome, tolto tutto quello che gli sta accanto:
  * la maniglia del riordino, il ramo delle sotto-lavorazioni, il pallino
- * dell'assegnatario.
+ * dell'assegnatario, la spunta di «terminata».
  */
 function spazioPerNome(riga) {
     let spazio = larghezzaColonna.value - 24;      // il padding orizzontale
 
-    if (props.modificabile) spazio -= 20;          // ⠿
+    if (props.modificabile) spazio -= 42;          // ⠿ e la spunta
     if (riga.livello > 0) spazio -= 22;            // └─
     if (riga.lavorazione.assegnatario) spazio -= 15; // il pallino
 
@@ -745,6 +745,26 @@ function anteprima(lavorazione) {
                     :style="{ background: riga.lavorazione.assegnatario.colore }"
                     :title="riga.lavorazione.assegnatario.nome"
                 ></span>
+
+                <!-- Ultima cosa della riga, contro il diagramma: incolonnate
+                     una sotto l'altra le spunte si leggono come un elenco di
+                     cose fatte, e non si intromettono fra il nome e il ramo.
+                     Il click non deve propagarsi, o segnare una lavorazione
+                     aprirebbe anche il suo dialogo. -->
+                <label
+                    v-if="modificabile"
+                    class="gantt-spunta"
+                    :title="riga.lavorazione.avanzamento === 100
+                        ? 'Togli il segno di terminata'
+                        : 'Segna come terminata'"
+                    @click.stop
+                >
+                    <input
+                        type="checkbox"
+                        :checked="riga.lavorazione.avanzamento === 100"
+                        @change="emit('termina', { lavorazione: riga.lavorazione, terminata: $event.target.checked })"
+                    />
+                </label>
             </div>
 
             <!-- In fondo all'elenco, dove finisce di leggere chi guarda il
@@ -1028,6 +1048,22 @@ function anteprima(lavorazione) {
     width: 9px;
     height: 9px;
     border-radius: 50%;
+}
+
+/* Sempre visibile, al contrario della maniglia del riordino: la maniglia si
+   cerca solo quando si è già deciso di trascinare, la spunta è invece l'unico
+   invito a dichiarare finita una lavorazione senza aprirla. */
+.gantt-spunta {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+}
+
+.gantt-spunta input {
+    margin: 0;
+    cursor: pointer;
+    accent-color: var(--verde);
 }
 
 /* --- Area temporale --- */

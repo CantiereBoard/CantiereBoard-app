@@ -136,6 +136,7 @@ onBeforeUnmount(() => document.body.classList.remove('pagina-larga'));
                 :scala="dati.gantt.scala"
                 :data-zero="dati.gantt.data_zero"
                 :con-importi="false"
+                :modificabile="false"
             />
 
             <p class="muted piede">
