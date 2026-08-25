@@ -265,6 +265,19 @@ originali, `disegni/vista/` i derivati. Le rotte dell'API sono comunque
 l'unica via prevista per arrivarci, così i permessi del cantiere valgono anche
 per i disegni.
 
+## Quando il cantiere se ne va, e quando si esporta
+
+Le tavole entrano nell'**archivio ZIP** del cantiere, in `disegni/`, come sono
+state caricate; di un DWG si porta via anche il DXF derivato, che è la stessa
+tavola in un formato che si apre senza AutoCAD. La scheda HTML le elenca con chi
+le ha caricate e quando. Gruppi e inquadrature restano fuori: sono il modo in
+cui si guarda una tavola qui dentro, non qualcosa che si apra altrove.
+
+**Eliminando il cantiere** spariscono anche i file, tutti e due per tavola —
+l'originale e il derivato. Se ne occupa
+[`EliminazioneCantiere`](../src/app/Services/EliminazioneCantiere.php), perché
+le righe del database se ne vanno da sole con le foreign key ma i file no.
+
 ## Permessi
 
 Il disegno non ha permessi propri: eredita quelli del cantiere, come i diagrammi

@@ -124,8 +124,26 @@ Nel menu, le voci di un modulo stanno dentro `v-if="auth.hasModule('...')"`.
    schermata Utenti; per concederlo a un'organizzazione:
    `php artisan org:moduli <slug> --attiva=<chiave>`.
 
-7. **Documentazione** — aggiorna la tabella dei moduli in
+7. **Esportazione** — se il modulo aggiunge dati o file al cantiere, entrano
+   nell'archivio ZIP: [`EsportazioneCantiere`](../src/app/Services/EsportazioneCantiere.php),
+   con il proprio `in_array('<chiave>', $moduli, true)` e una sezione nella
+   scheda HTML. Un fascicolo a cui manca un pezzo è peggio di nessun fascicolo,
+   perché nessuno va a controllare cosa non c'è.
+
+8. **Eliminazione** — se il modulo **salva file sul disco**, aggiungi un metodo
+   a [`EliminazioneCantiere`](../src/app/Services/EliminazioneCantiere.php). Le
+   righe del database se ne vanno da sole con `cascadeOnDelete`, i file no: un
+   `file_path` che sparisce dalla tabella lascia il file dov'è, per sempre.
+   Attenzione ai derivati — un disegno ne lascia due, l'originale e il DXF.
+
+9. **Documentazione** — aggiorna la tabella dei moduli in
    [architettura.md](architettura.md) e nel [README](../README.md).
+
+> I passi 7 e 8 sono quelli che si dimenticano, perché non servono a far
+> funzionare la funzionalità: si scoprono mesi dopo, quando l'export che si
+> consegna al committente risulta incompleto o quando il disco si riempie di
+> file di cui nessuno sa più niente. Vanno fatti **prima** di dire che il
+> modulo è finito.
 
 ## Stato dei moduli
 
