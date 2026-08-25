@@ -3,11 +3,13 @@
 namespace App\Services;
 
 use App\Models\Cantiere;
+use App\Models\Disegno;
 use App\Models\Document;
 use App\Models\Gantt;
 use App\Models\Lavorazione;
 use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
@@ -26,10 +28,11 @@ use ZipArchive;
  *
  * ```
  * <cantiere>/
- *   cantiere.html            la scheda: dati, imprese, lavorazioni, note, da fare
+ *   cantiere.html            la scheda: dati, imprese, pratiche, lavorazioni, note, da fare
  *   documenti/…              i file caricati, nelle cartelle di chi li porta
  *   verbali/…                un PDF per verbale
  *   pianificazione/…         un CSV per diagramma, più l'.ics dove ha senso
+ *   disegni/…                le tavole come sono state caricate
  * ```
  *
  * ## Perché HTML e non PDF per la scheda
@@ -72,6 +75,8 @@ class EsportazioneCantiere
             'note.autore',
             'coseDaFare.autore',
             'coseDaFare.esecutore',
+            'coseDaFare.commenti',
+            'praticheEdilizie',
         ]);
 
         // I moduli di **chi esporta**, non quelli accesi sul cantiere: un
@@ -99,6 +104,12 @@ class EsportazioneCantiere
 
         $this->aggiungiFotoDaFare($zip, $radice, $cantiere);
 
+        // Come per la pianificazione: il metodo restituisce quello che ha messo
+        // dentro, così la scheda può elencarlo senza rifare il conto dei moduli.
+        $disegni = in_array('disegni', $moduli, true)
+            ? $this->aggiungiDisegni($zip, $radice, $cantiere)
+            : collect();
+
         $diagrammi = in_array('gantt', $moduli, true)
             ? $this->aggiungiPianificazione($zip, $radice, $cantiere)
             : [];
@@ -107,6 +118,8 @@ class EsportazioneCantiere
             'cantiere' => $cantiere,
             'diagrammi' => $diagrammi,
             'note' => $cantiere->note,
+            'pratiche' => $cantiere->praticheEdilizie,
+            'disegni' => $disegni,
             'coseDaFare' => $cantiere->coseDaFare,
             'allegati' => $this->allegati,
             'generato' => now(),
@@ -178,6 +191,65 @@ class EsportazioneCantiere
                 mb_substr($cosa->testo, 0, 80),
             );
         }
+
+        // Anche quelle dei commenti: su una cosa da fare seguita per settimane
+        // la foto che conta è spesso l'ultima, non quella con cui è nata.
+        foreach ($cantiere->coseDaFare as $cosa) {
+            foreach ($cosa->commenti as $commento) {
+                if ($commento->foto_path === null) {
+                    continue;
+                }
+
+                $this->aggiungiFile(
+                    $zip,
+                    "{$radice}/da-fare",
+                    $commento->foto_nome ?: "foto-commento-{$commento->id}.jpg",
+                    $commento->foto_path,
+                    mb_substr($cosa->testo, 0, 60).' — '.$commento->created_at->format('d/m/Y'),
+                );
+            }
+        }
+    }
+
+    // --- Disegni -----------------------------------------------------------
+
+    /**
+     * Le tavole come sono state caricate.
+     *
+     * Del DWG si porta via anche il DXF che il visualizzatore usa: è la stessa
+     * tavola in un formato aperto, che si apre con LibreCAD o QCAD senza avere
+     * AutoCAD. Se invece l'originale era già un DXF il derivato non si aggiunge,
+     * perché sarebbe lo stesso file due volte.
+     *
+     * Gruppi di livelli e inquadrature restano fuori: sono il modo in cui *si
+     * guarda* una tavola dentro questo programma, non qualcosa che si apra
+     * altrove — e un archivio serve a non dipendere da questo programma.
+     */
+    private function aggiungiDisegni(ZipArchive $zip, string $radice, Cantiere $cantiere): Collection
+    {
+        $disegni = $cantiere->disegni()->with('utente:id,name')->get();
+
+        foreach ($disegni as $disegno) {
+            $this->aggiungiFile(
+                $zip,
+                "{$radice}/disegni",
+                $disegno->nome_file ?: "disegno-{$disegno->id}.{$disegno->formato}",
+                $disegno->file_path,
+                $disegno->nome,
+            );
+
+            if ($disegno->formato === Disegno::FORMATO_DWG && $disegno->dxf_path) {
+                $this->aggiungiFile(
+                    $zip,
+                    "{$radice}/disegni",
+                    $this->pulisci($disegno->nome).'.dxf',
+                    $disegno->dxf_path,
+                    "{$disegno->nome} (in DXF, formato aperto)",
+                );
+            }
+        }
+
+        return $disegni;
     }
 
     /** In che cartella va un documento: quella di chi lo porta. */

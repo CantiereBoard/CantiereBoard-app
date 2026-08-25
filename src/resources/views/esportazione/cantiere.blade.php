@@ -126,6 +126,49 @@
         </div>
     @endif
 
+    @if ($pratiche->isNotEmpty())
+        <div class="scheda">
+            <h2>Pratiche edilizie</h2>
+            <table>
+                <thead><tr><th>Tipo</th><th>Data</th><th>Protocollo</th><th>Descrizione</th></tr></thead>
+                <tbody>
+                @foreach ($pratiche as $pratica)
+                    <tr>
+                        <td>{{ $pratica->tipo }}</td>
+                        <td data-label="Data">{{ optional($pratica->data)->format('d/m/Y') }}</td>
+                        <td data-label="Protocollo">
+                            @if ($pratica->protocollo_comune)Comune {{ $pratica->protocollo_comune }}@endif
+                            @if ($pratica->protocollo_comune && $pratica->protocollo_suap)<br>@endif
+                            @if ($pratica->protocollo_suap)SUAP {{ $pratica->protocollo_suap }}@endif
+                        </td>
+                        <td data-label="Descrizione">{{ $pratica->descrizione }}</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
+    @if ($disegni->isNotEmpty())
+        <div class="scheda">
+            <h2>Disegni</h2>
+            <p class="muted">I file sono nella cartella <code>disegni/</code> dell'archivio.</p>
+            <table>
+                <thead><tr><th>Tavola</th><th>File</th><th>Caricato da</th><th>Il</th></tr></thead>
+                <tbody>
+                @foreach ($disegni as $disegno)
+                    <tr>
+                        <td>{{ $disegno->nome }}</td>
+                        <td data-label="File">{{ $disegno->nome_file }}</td>
+                        <td data-label="Caricato da">{{ $disegno->utente?->name ?? '—' }}</td>
+                        <td data-label="Il">{{ $disegno->created_at->format('d/m/Y H:i') }}</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
     @foreach ($diagrammi as $piano)
         <div class="scheda">
             <h2>{{ $piano['gantt']->nome }}</h2>
