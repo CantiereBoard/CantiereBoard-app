@@ -1,0 +1,84 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Cantiere;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * Elimina un cantiere e tutto quello che si porta dietro sul disco.
+ *
+ * Esiste per una ragione precisa: **le righe del database se ne vanno da sole,
+ * i file no.** Ogni tabella figlia ha una foreign key con `cascadeOnDelete`, e
+ * quella parte funziona senza che nessuno ci pensi; ma un `file_path` che
+ * sparisce dal database lascia il file dov'era, per sempre. Un cantiere con
+ * venti tavole e cinquanta foto se ne va lasciando settanta file che nessuno
+ * saprà più a cosa appartenevano.
+ *
+ * Sta in un servizio e non dentro il controller perché è il posto dove
+ * guardare quando si aggiunge una funzionalità che salva file: un elenco solo,
+ * accanto a quello dell'esportazione (vedi EsportazioneCantiere), invece di una
+ * riga persa in mezzo a un metodo che fa anche i controlli di permesso.
+ *
+ * Chi aggiunge un modulo che carica file aggiunge un metodo qui.
+ */
+class EliminazioneCantiere
+{
+    public function elimina(Cantiere $cantiere): void
+    {
+        $this->fileDeiDocumenti($cantiere);
+        $this->fileDelleCoseDaFare($cantiere);
+        $this->fileDeiDisegni($cantiere);
+
+        $cantiere->delete();
+    }
+
+    /**
+     * I documenti **propri** del cantiere, record e file.
+     *
+     * Quelli di imprese e artigiani no, ed è deliberato: sono documenti
+     * dell'anagrafica — una visura, un DURC — che valgono su ogni cantiere. La
+     * foreign key su `documents.cantiere_id` è `null on delete`, quindi perdono
+     * il riferimento a questo cantiere e restano legati a chi li porta.
+     */
+    private function fileDeiDocumenti(Cantiere $cantiere): void
+    {
+        foreach ($cantiere->documenti as $documento) {
+            $this->cancella($documento->file_path);
+            $documento->delete();
+        }
+    }
+
+    /** Le foto delle cose da fare e quelle dei commenti che le seguono nel tempo. */
+    private function fileDelleCoseDaFare(Cantiere $cantiere): void
+    {
+        foreach ($cantiere->coseDaFare()->with('commenti')->get() as $cosa) {
+            $this->cancella($cosa->foto_path);
+
+            foreach ($cosa->commenti as $commento) {
+                $this->cancella($commento->foto_path);
+            }
+        }
+    }
+
+    /** Ogni disegno ne lascia due: l'originale caricato e il DXF derivato. */
+    private function fileDeiDisegni(Cantiere $cantiere): void
+    {
+        foreach ($cantiere->disegni as $disegno) {
+            $this->cancella($disegno->file_path);
+            $this->cancella($disegno->dxf_path);
+        }
+    }
+
+    /**
+     * Un percorso vuoto non è un errore — la foto è facoltativa — e un file già
+     * sparito nemmeno: qui si sta cancellando, e trovare il lavoro già fatto va
+     * benissimo.
+     */
+    private function cancella(?string $percorso): void
+    {
+        if ($percorso) {
+            Storage::disk('public')->delete($percorso);
+        }
+    }
+}

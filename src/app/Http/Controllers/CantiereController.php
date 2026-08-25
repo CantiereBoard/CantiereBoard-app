@@ -8,11 +8,11 @@ use App\Models\Cantiere;
 use App\Models\Impresa;
 use App\Models\User;
 use App\Services\DocumentChecklistService;
+use App\Services\EliminazioneCantiere;
 use App\Support\Moduli;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -168,18 +168,12 @@ class CantiereController extends Controller
             'Solo il proprietario del cantiere può eliminarlo.'
         );
 
-        // Elimina solo i documenti PROPRI del cantiere (record + file fisico).
-        // I documenti di imprese e artigiani vengono preservati: il vincolo
-        // FK su documents.cantiere_id e' "null on delete", quindi perdono solo
-        // il riferimento al cantiere ma restano legati all'impresa/artigiano.
-        foreach ($cantiere->documenti as $documento) {
-            if ($documento->file_path) {
-                Storage::disk('public')->delete($documento->file_path);
-            }
-            $documento->delete();
-        }
-
-        $cantiere->delete();
+        // Il seguito sta tutto in un servizio, e non e' pignoleria: le righe
+        // figlie se ne vanno da sole con le foreign key, i file sul disco no, e
+        // l'elenco di cosa cancellare cresce a ogni modulo che carica
+        // qualcosa. Tenerlo in un posto solo e' l'unico modo perche' qualcuno
+        // si ricordi di aggiornarlo.
+        app(EliminazioneCantiere::class)->elimina($cantiere);
 
         return response()->json(null, 204);
     }
