@@ -77,6 +77,7 @@ class EsportazioneCantiere
             'coseDaFare.esecutore',
             'coseDaFare.commenti',
             'praticheEdilizie',
+            'preventivi.fornitore',
         ]);
 
         // I moduli di **chi esporta**, non quelli accesi sul cantiere: un
@@ -119,6 +120,11 @@ class EsportazioneCantiere
             'diagrammi' => $diagrammi,
             'note' => $cantiere->note,
             'pratiche' => $cantiere->praticheEdilizie,
+            'preventivi' => $cantiere->preventivi,
+            // Quanto valgono i lavori in tutto: forfait più lavorazioni fuori
+            // dai forfait. È l'unico numero della scheda che attraversa i
+            // diagrammi, e sta in cima perché è quello che si cerca per primo.
+            'importi' => $this->riepilogoImporti($cantiere, in_array('gantt', $moduli, true)),
             'disegni' => $disegni,
             'coseDaFare' => $cantiere->coseDaFare,
             'allegati' => $this->allegati,
@@ -302,6 +308,48 @@ class EsportazioneCantiere
         }
     }
 
+    // --- Importi -----------------------------------------------------------
+
+    /**
+     * Quanto valgono i lavori, già scritto come si legge.
+     *
+     * I conti li fa il cantiere — è l'unico posto dove stanno insieme forfait e
+     * lavorazioni, e riscriverli qui vorrebbe dire due regole per lo stesso
+     * numero. Qui si formatta soltanto, perché la scheda è HTML e non deve
+     * saper contare.
+     *
+     * Senza il modulo pianificazione restano i soli forfait: i preventivi sono
+     * del cantiere e li vede chiunque, le lavorazioni no. Il totale lo dice,
+     * invece di presentare come completa una cifra parziale.
+     *
+     * @return array<string, string|int|bool>
+     */
+    private function riepilogoImporti(Cantiere $cantiere, bool $conPianificazione): array
+    {
+        $importi = $cantiere->importiLavori();
+
+        if (! $conPianificazione) {
+            $importi['a_misura'] = 0.0;
+            $importi['totale'] = $importi['forfait'];
+            $importi['lavorazioni_a_forfait'] = 0;
+            $importi['lavorazioni_senza_importo'] = 0;
+        }
+
+        return [
+            'forfait' => $this->euro($importi['forfait']),
+            'a_misura' => $this->euro($importi['a_misura']),
+            'totale' => $this->euro($importi['totale']),
+            'preventivi' => $importi['preventivi'],
+            'lavorazioni_a_forfait' => $importi['lavorazioni_a_forfait'],
+            'lavorazioni_senza_importo' => $importi['lavorazioni_senza_importo'],
+            'con_pianificazione' => $conPianificazione,
+            // Su un cantiere dove di soldi non si è ancora parlato la sezione
+            // non compare: tre zeri in fila non sono un'informazione, e in un
+            // fascicolo consegnato a terzi si leggono come lavori a costo zero.
+            'valorizzato' => $importi['totale'] > 0 || $importi['preventivi'] > 0,
+        ];
+    }
+
     // --- Pianificazione ----------------------------------------------------
 
     /**
@@ -315,7 +363,7 @@ class EsportazioneCantiere
         $diagrammi = [];
 
         foreach ($cantiere->gantt()->orderBy('nome')->get() as $gantt) {
-            $lavorazioni = $gantt->lavorazioni()->with('assegnatario')->get();
+            $lavorazioni = $gantt->lavorazioni()->with('assegnatario', 'preventivo')->get();
             $righe = $this->righeDi($gantt, $lavorazioni);
 
             $base = $this->pulisci($gantt->nome);
@@ -342,7 +390,15 @@ class EsportazioneCantiere
                 'righe' => $righe,
                 'totale' => $this->euro($this->somma($righe, 'importo_valore')),
                 'maturato' => $this->euro($this->somma($righe, 'maturato_valore')),
-                'senza_importo' => count(array_filter($righe, fn ($r) => $r['importo_valore'] === null)),
+                'senza_importo' => count(array_filter(
+                    $righe,
+                    fn ($r) => $r['importo_valore'] === null && $r['forfait'] === null
+                )),
+                // Le lavorazioni comprese in un forfait non mancano di un
+                // importo: ce l'hanno altrove, e il loro valore è già contato
+                // nel riepilogo del cantiere. Contarle qui fra le incomplete
+                // farebbe sembrare un piano finito un piano a metà.
+                'a_forfait' => count(array_filter($righe, fn ($r) => $r['forfait'] !== null)),
             ];
         }
 
@@ -376,6 +432,10 @@ class EsportazioneCantiere
         $importo = $l->importo === null ? null : (float) $l->importo;
         $maturato = $importo === null ? null : $importo * $l->avanzamento / 100;
         $assegnatario = $l->assegnatario;
+        // Una lavorazione a forfait non ha un importo suo e non ne avrà mai
+        // uno: al posto della cifra va detto **dentro cosa** sta, o la casella
+        // vuota si legge come «non lo sappiamo ancora», che è un'altra cosa.
+        $forfait = $l->preventivo?->oggetto;
 
         return [
             'nome' => $l->nome,
@@ -389,8 +449,9 @@ class EsportazioneCantiere
             'avanzamento' => $l->avanzamento,
             'confermata' => $l->confermata ? 'sì' : 'da confermare',
             'note' => $l->note,
-            'importo' => $this->euro($importo),
-            'maturato' => $this->euro($maturato),
+            'importo' => $forfait === null ? $this->euro($importo) : 'a forfait',
+            'maturato' => $forfait === null ? $this->euro($maturato) : '—',
+            'forfait' => $forfait,
             // I valori grezzi restano accanto a quelli formattati: servono ai
             // totali, e rifarli dalle stringhe sarebbe assurdo.
             'importo_valore' => $importo,
@@ -442,7 +503,7 @@ class EsportazioneCantiere
     {
         $intestazioni = [
             'Lavorazione', 'Livello', 'Tipo', 'Assegnata a', 'Periodo', 'Inizio', 'Fine',
-            'Durata (giorni)', 'Avanzamento %', 'Stato', 'Importo', 'Maturato', 'Note',
+            'Durata (giorni)', 'Avanzamento %', 'Stato', 'Importo', 'Maturato', 'Preventivo a forfait', 'Note',
         ];
 
         $flusso = fopen('php://temp', 'r+');
@@ -464,6 +525,10 @@ class EsportazioneCantiere
                 // invece di trattarlo come testo.
                 $r['importo_valore'] === null ? '' : number_format($r['importo_valore'], 2, ',', ''),
                 $r['maturato_valore'] === null ? '' : number_format($r['maturato_valore'], 2, ',', ''),
+                // La colonna resta vuota per le lavorazioni a prezzo proprio:
+                // chi somma la colonna Importo in Excel deve poter vedere a
+                // colpo d'occhio quali righe quella somma non la comprende.
+                $r['forfait'],
                 $r['note'],
             ], ';');
         }

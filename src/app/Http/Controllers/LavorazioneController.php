@@ -212,6 +212,15 @@ class LavorazioneController extends Controller
             'avanzamento' => ['integer', 'between:0,100'],
             // Un importo mancante è "non lo so ancora", non zero: resta null.
             'importo' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
+            // …oppure la lavorazione è compresa in un forfait già pattuito, e
+            // allora un prezzo suo non ce l'ha. Solo i preventivi di QUESTO
+            // cantiere: agganciarsi al forfait di un'altra commessa
+            // sposterebbe dei soldi da un cantiere all'altro.
+            'preventivo_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('preventivi', 'id')->where('cantiere_id', $gantt->cantiere_id),
+            ],
             'note' => ['nullable', 'string'],
             'confermata' => ['boolean'],
             'ordine' => ['integer', 'min:0'],
@@ -223,6 +232,16 @@ class LavorazioneController extends Controller
             'assegnatario_type' => ['nullable', Rule::in(['impresa', 'artigiano'])],
             'assegnatario_id' => ['nullable', 'integer', 'required_with:assegnatario_type'],
         ]);
+
+        // Importo proprio e forfait sono alternative, e sommarli conterebbe due
+        // volte gli stessi soldi. Il database ha lo stesso vincolo: qui si
+        // rifiuta con una frase, là con un errore SQL — ma nessuna delle due
+        // strade lascia passare un totale gonfiato.
+        if (($data['preventivo_id'] ?? null) !== null && ($data['importo'] ?? null) !== null) {
+            throw ValidationException::withMessages([
+                'importo' => ['O la lavorazione ha un importo suo, o è compresa in un preventivo a forfait: non tutti e due.'],
+            ]);
+        }
 
         // Una milestone è una data sola: la fine non si chiede e non si accetta,
         // perché un rombo con una durata non è più un rombo. Se la data manca
@@ -359,7 +378,7 @@ class LavorazioneController extends Controller
     private function albero(Gantt $gantt): array
     {
         $lavorazioni = $gantt->lavorazioni()
-            ->with(['assegnatario', 'dipendenze:id', 'promemoria'])
+            ->with(['assegnatario', 'dipendenze:id', 'promemoria', 'preventivo.fornitore'])
             ->get();
 
         $perPadre = $lavorazioni->groupBy('parent_id');
@@ -378,7 +397,7 @@ class LavorazioneController extends Controller
 
     private function riga(Lavorazione $lavorazione): array
     {
-        $lavorazione->loadMissing(['assegnatario', 'dipendenze:id', 'promemoria']);
+        $lavorazione->loadMissing(['assegnatario', 'dipendenze:id', 'promemoria', 'preventivo.fornitore']);
 
         return [
             'id' => $lavorazione->id,
@@ -393,12 +412,40 @@ class LavorazioneController extends Controller
             // numero, o `importo * avanzamento` concatenerebbe invece di
             // moltiplicare.
             'importo' => $lavorazione->importo === null ? null : (float) $lavorazione->importo,
+            // Il forfait in cui è compresa, con l'oggetto per esteso: negli
+            // elenchi al posto della cifra si legge di quale accordo fa parte,
+            // e un id non lo direbbe a nessuno.
+            'preventivo' => $this->preventivo($lavorazione),
             'note' => $lavorazione->note,
             'confermata' => $lavorazione->confermata,
             'ordine' => $lavorazione->ordine,
             'assegnatario' => $this->assegnatario($lavorazione),
             'dipende_da' => $lavorazione->dipendenze->pluck('id')->all(),
             'promemoria' => $this->promemoria($lavorazione),
+        ];
+    }
+
+    /**
+     * Il preventivo a forfait che copre questa lavorazione, se c'è.
+     *
+     * Solo quel tanto che serve a scriverlo in una riga: chi vuole i dettagli
+     * dell'accordo li trova nella scheda del cantiere, dove il preventivo vive.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function preventivo(Lavorazione $lavorazione): ?array
+    {
+        $preventivo = $lavorazione->preventivo;
+
+        if ($preventivo === null) {
+            return null;
+        }
+
+        return [
+            'id' => $preventivo->id,
+            'oggetto' => $preventivo->oggetto,
+            'importo' => (float) $preventivo->importo,
+            'fornitore' => $preventivo->nomeFornitore(),
         ];
     }
 

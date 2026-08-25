@@ -23,6 +23,7 @@ use App\Http\Controllers\NotificheController;
 use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\PreferenzeController;
 use App\Http\Controllers\PraticaEdiliziaController;
+use App\Http\Controllers\PreventivoController;
 use App\Http\Controllers\PromemoriaController;
 use App\Http\Controllers\PubCantiereController;
 use App\Http\Controllers\PubGanttController;
@@ -213,6 +214,17 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
     Route::post('cantieri/{cantiere}/pratiche', [PraticaEdiliziaController::class, 'store']);
     Route::put('cantieri/{cantiere}/pratiche/{pratica}', [PraticaEdiliziaController::class, 'update']);
     Route::delete('cantieri/{cantiere}/pratiche/{pratica}', [PraticaEdiliziaController::class, 'destroy']);
+
+    // I preventivi a forfait: le cifre pattuite con un'impresa o un artigiano.
+    // Fuori dai moduli come le pratiche — l'accordo economico è del cantiere, e
+    // chi ha spento la pianificazione deve comunque vedere quanto ha pattuito.
+    // L'elenco porta con sé il riepilogo degli importi, che tiene dentro anche
+    // le lavorazioni fuori dai forfait: è un totale solo, e ricomporlo nel
+    // browser vorrebbe dire scaricare tutti i diagrammi per mostrare tre righe.
+    Route::get('cantieri/{cantiere}/preventivi', [PreventivoController::class, 'index']);
+    Route::post('cantieri/{cantiere}/preventivi', [PreventivoController::class, 'store']);
+    Route::put('cantieri/{cantiere}/preventivi/{preventivo}', [PreventivoController::class, 'update']);
+    Route::delete('cantieri/{cantiere}/preventivi/{preventivo}', [PreventivoController::class, 'destroy']);
 
     // Cose da fare: la lista con la spunta. Come le note, fuori dai moduli —
     // «chiedere il DURC a Rossi» riguarda il cantiere, non un modo di seguirlo.

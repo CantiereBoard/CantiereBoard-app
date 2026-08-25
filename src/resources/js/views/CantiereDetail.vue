@@ -2,7 +2,7 @@
 import { ref, computed, watch, onMounted } from 'vue';
 import QrcodeVue from 'qrcode.vue';
 import api from '../lib/api';
-import { formatData as fmtData } from '../lib/format';
+import { formatData as fmtData, formatEuro } from '../lib/format';
 import StatoDot from '../components/StatoDot.vue';
 import ShareModal from '../components/ShareModal.vue';
 import { useAuthStore } from '../stores/auth';
@@ -152,6 +152,14 @@ const scheda = ref('cantiere');
 watch(scheda, (valore) => {
     if (valore && route.query.scheda !== valore) {
         router.replace({ query: { ...route.query, scheda: valore } });
+    }
+
+    // Tornando qui dalla pianificazione l'importo dei lavori può essere
+    // cambiato — è lì che si danno i prezzi alle lavorazioni — e un totale
+    // vecchio è peggio di nessun totale. Una chiamata sola, e solo quando si
+    // riapre la linguetta che lo mostra.
+    if (valore === 'cantiere' && importi.value) {
+        loadPreventivi();
     }
 });
 
@@ -497,12 +505,135 @@ async function eliminaPratica(p) {
     pratiche.value = pratiche.value.filter((x) => x.id !== p.id);
 }
 
+// --- Preventivi a forfait ------------------------------------------------
+//
+// L'altro modo di dare un prezzo ai lavori. Un forfait è una cifra pattuita con
+// un'impresa o un artigiano per un pacchetto di lavorazioni: da lì in poi quelle
+// lavorazioni non hanno un prezzo proprio, sono dentro quella cifra.
+//
+// Sta nella scheda generale come le pratiche: l'accordo economico è del
+// cantiere, e si legge anche senza il modulo pianificazione.
+
+const preventivi = ref([]);
+const preventivo = ref(null);       // quello aperto nel modulo, nuovo o esistente
+const salvandoPreventivo = ref(false);
+// Forfait, lavorazioni a prezzo proprio e totale: arriva calcolato dal server,
+// perché mette insieme i preventivi e le lavorazioni di tutti i diagrammi.
+const importi = ref(null);
+
+/** Chi può fare un preventivo: le imprese e gli artigiani di questo cantiere. */
+const fornitori = computed(() => [
+    ...impreseAssociate.value.map((i) => ({
+        chiave: `impresa:${i.id}`, nome: i.ragione_sociale,
+    })),
+    ...artigianiAssociate.value.map((a) => ({
+        chiave: `artigiano:${a.id}`, nome: `${a.nominativo} (artigiano)`,
+    })),
+]);
+
+async function loadPreventivi() {
+    const { data } = await api.get(`/cantieri/${props.id}/preventivi`);
+
+    preventivi.value = data.preventivi;
+    importi.value = data.riepilogo;
+}
+
+function apriNuovoPreventivo() {
+    preventivo.value = {
+        oggetto: '',
+        importo: '',
+        // Un solo fornitore in elenco è già la risposta: proporlo evita una
+        // scelta che non è una scelta.
+        fornitore: fornitori.value.length === 1 ? fornitori.value[0].chiave : '',
+        riferimento: '',
+        data: new Date().toISOString().slice(0, 10),
+        note: '',
+    };
+}
+
+function apriPreventivo(p) {
+    // Copia e non riferimento: annullando il modulo, le modifiche a metà non
+    // devono restare nella riga dell'elenco.
+    preventivo.value = {
+        ...p,
+        fornitore: `${p.fornitore.tipo}:${p.fornitore.id}`,
+    };
+}
+
+const preventivoValido = computed(() => (
+    !!preventivo.value?.oggetto?.trim()
+    && !!preventivo.value?.fornitore
+    && Number(preventivo.value?.importo) > 0
+));
+
+async function salvaPreventivo() {
+    if (!preventivoValido.value || salvandoPreventivo.value) return;
+
+    salvandoPreventivo.value = true;
+
+    try {
+        const [tipo, id] = preventivo.value.fornitore.split(':');
+
+        const corpo = {
+            oggetto: preventivo.value.oggetto,
+            importo: Number(preventivo.value.importo),
+            fornitore_type: tipo,
+            fornitore_id: Number(id),
+            riferimento: preventivo.value.riferimento || null,
+            data: preventivo.value.data || null,
+            note: preventivo.value.note || null,
+        };
+
+        const { data } = preventivo.value.id
+            ? await api.put(`/cantieri/${props.id}/preventivi/${preventivo.value.id}`, corpo)
+            : await api.post(`/cantieri/${props.id}/preventivi`, corpo);
+
+        if (preventivo.value.id) {
+            const i = preventivi.value.findIndex((x) => x.id === data.preventivo.id);
+            if (i !== -1) preventivi.value[i] = data.preventivo;
+        } else {
+            preventivi.value.unshift(data.preventivo);
+        }
+
+        // Il riepilogo torna con la risposta: ricalcolarlo qui vorrebbe dire
+        // riscrivere nel browser una regola che sta già sul server, e le due
+        // finirebbero prima o poi per non dire più la stessa cosa.
+        importi.value = data.riepilogo;
+        preventivo.value = null;
+    } catch (e) {
+        alert(
+            Object.values(e.response?.data?.errors ?? {}).flat().join(' ')
+            || e.response?.data?.message
+            || 'Salvataggio non riuscito.'
+        );
+    } finally {
+        salvandoPreventivo.value = false;
+    }
+}
+
+async function eliminaPreventivo(p) {
+    // Le lavorazioni collegate non spariscono: perdono il prezzo. Dirlo prima
+    // evita di scoprirlo guardando un totale che è calato senza motivo.
+    const avvertenza = p.lavorazioni
+        ? ` ${p.lavorazioni} ${p.lavorazioni === 1 ? 'lavorazione resterà' : 'lavorazioni resteranno'} senza importo.`
+        : '';
+
+    if (!confirm(`Eliminare il preventivo «${p.oggetto}»?${avvertenza}`)) return;
+
+    const { data } = await api.delete(`/cantieri/${props.id}/preventivi/${p.id}`);
+
+    preventivi.value = preventivi.value.filter((x) => x.id !== p.id);
+    importi.value = data.riepilogo;
+}
+
 onMounted(async () => {
     // Il cantiere per primo: dice quali moduli sono in uso, e senza quella
     // risposta le chiamate dei moduli partirebbero alla cieca prendendosi un
     // 403 legittimo.
     await loadCantiere();
-    await Promise.all([caricaDipendentiDaiModuli(), loadAnagrafiche(), loadNote(), loadPratiche()]);
+    await Promise.all([
+        caricaDipendentiDaiModuli(), loadAnagrafiche(), loadNote(), loadPratiche(), loadPreventivi(),
+    ]);
 
     loading.value = false;
 
@@ -940,6 +1071,110 @@ async function eliminaVerbale(v) {
                                 <td v-if="auth.canWrite" class="azioni-riga">
                                     <button class="btn btn-light btn-sm" @click="apriPratica(p)">Modifica</button>
                                     <button class="btn btn-light btn-sm" @click="eliminaPratica(p)">Elimina</button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- I preventivi a forfait e, sopra di loro, quanto valgono i
+                 lavori in tutto. Il totale sta qui e non nella pianificazione
+                 perché mette insieme due cose che nella pianificazione non
+                 stanno insieme: le cifre pattuite e i prezzi delle singole
+                 lavorazioni. -->
+            <div class="card">
+                <div class="toolbar" style="margin-bottom:6px;">
+                    <h3 style="margin:0;">Preventivi a forfait</h3>
+                    <button
+                        v-if="auth.canWrite"
+                        class="btn btn-light btn-sm"
+                        :disabled="!fornitori.length"
+                        :title="fornitori.length ? '' : 'Associa prima un\'impresa o un artigiano al cantiere'"
+                        @click="apriNuovoPreventivo"
+                    >
+                        + Preventivo
+                    </button>
+                </div>
+
+                <div v-if="importi" class="riepilogo-importi">
+                    <div class="voce">
+                        <span class="etichetta">Importo lavori</span>
+                        <strong>{{ formatEuro(importi.totale) }}</strong>
+                    </div>
+                    <div class="voce">
+                        <span class="etichetta">A forfait</span>
+                        <strong>{{ formatEuro(importi.forfait) }}</strong>
+                        <small class="muted">
+                            {{ importi.preventivi }}
+                            {{ importi.preventivi === 1 ? 'preventivo' : 'preventivi' }}
+                        </small>
+                    </div>
+                    <div class="voce">
+                        <span class="etichetta">Lavorazioni a prezzo proprio</span>
+                        <strong>{{ formatEuro(importi.a_misura) }}</strong>
+                        <small class="muted">fuori dai forfait, tutti i diagrammi</small>
+                    </div>
+
+                    <p v-if="importi.lavorazioni_senza_importo" class="muted avvertenza">
+                        {{ importi.lavorazioni_senza_importo }}
+                        {{ importi.lavorazioni_senza_importo === 1 ? 'lavorazione non ha' : 'lavorazioni non hanno' }}
+                        ancora un importo né un forfait, quindi non
+                        {{ importi.lavorazioni_senza_importo === 1 ? 'è compresa' : 'sono comprese' }}
+                        nel totale.
+                    </p>
+                </div>
+
+                <p v-if="!preventivi.length" class="muted" style="margin:0;">
+                    Nessun preventivo a forfait. Qui va la cifra pattuita con un'impresa o
+                    un artigiano per un pacchetto di lavori — «tutto l'impianto elettrico,
+                    42.000 €». Le lavorazioni comprese in un forfait si agganciano al
+                    preventivo invece di avere un prezzo loro, così gli stessi soldi non
+                    vengono contati due volte.
+                </p>
+
+                <div v-else class="tabella-scorrevole">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Oggetto</th>
+                                <th>Impresa o artigiano</th>
+                                <th>Riferimento</th>
+                                <th>Data</th>
+                                <th class="numero">Importo</th>
+                                <th class="numero">Lavorazioni</th>
+                                <th v-if="auth.canWrite"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="p in preventivi" :key="p.id">
+                                <td data-label="Oggetto">
+                                    <strong>{{ p.oggetto }}</strong>
+                                    <div v-if="p.note" class="muted testo">{{ p.note }}</div>
+                                </td>
+                                <td data-label="Impresa o artigiano">
+                                    <span v-if="p.fornitore.nome">{{ p.fornitore.nome }}</span>
+                                    <!-- L'anagrafica può essere stata eliminata: l'accordo
+                                         resta e la cifra conta ancora, ma chi legge deve
+                                         vedere che il nome manca. -->
+                                    <span v-else class="muted">anagrafica eliminata</span>
+                                </td>
+                                <td data-label="Riferimento">
+                                    <span v-if="p.riferimento">{{ p.riferimento }}</span>
+                                    <span v-else class="muted">—</span>
+                                </td>
+                                <td data-label="Data" class="nowrap">
+                                    <span v-if="p.data">{{ fmtData(p.data) }}</span>
+                                    <span v-else class="muted">—</span>
+                                </td>
+                                <td class="numero" data-label="Importo">{{ formatEuro(p.importo) }}</td>
+                                <td class="numero" data-label="Lavorazioni">
+                                    <span v-if="p.lavorazioni">{{ p.lavorazioni }}</span>
+                                    <span v-else class="muted">nessuna</span>
+                                </td>
+                                <td v-if="auth.canWrite" class="azioni-riga">
+                                    <button class="btn btn-light btn-sm" @click="apriPreventivo(p)">Modifica</button>
+                                    <button class="btn btn-light btn-sm" @click="eliminaPreventivo(p)">Elimina</button>
                                 </td>
                             </tr>
                         </tbody>
@@ -1641,6 +1876,65 @@ async function eliminaVerbale(v) {
             </form>
         </div>
 
+        <!-- Il preventivo a forfait. L'importo è obbligatorio e non può essere
+             zero: la cifra *è* l'accordo, e un forfait senza cifra lascerebbe
+             le lavorazioni agganciate fuori da ogni totale senza dirlo. -->
+        <div v-if="preventivo" class="modal-backdrop" @click.self="preventivo = null">
+            <form class="modal" @submit.prevent="salvaPreventivo">
+                <h3>{{ preventivo.id ? 'Modifica preventivo' : 'Nuovo preventivo a forfait' }}</h3>
+
+                <label>Oggetto</label>
+                <input v-model="preventivo.oggetto" required
+                       placeholder="Che lavori comprende: impianto elettrico, opere murarie…" />
+
+                <div class="form-row">
+                    <div>
+                        <label>Impresa o artigiano</label>
+                        <select v-model="preventivo.fornitore" required>
+                            <option value="">— scegli —</option>
+                            <option v-for="f in fornitori" :key="f.chiave" :value="f.chiave">
+                                {{ f.nome }}
+                            </option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>Importo (€)</label>
+                        <input v-model="preventivo.importo" type="number" min="0.01" step="0.01"
+                               required placeholder="0,00" />
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div>
+                        <label>Riferimento</label>
+                        <input v-model="preventivo.riferimento" placeholder="numero dell'offerta, se ne ha uno" />
+                    </div>
+                    <div>
+                        <label>Data</label>
+                        <input v-model="preventivo.data" type="date" />
+                    </div>
+                </div>
+
+                <label>Note</label>
+                <textarea v-model="preventivo.note" rows="3"
+                          placeholder="Cosa comprende e cosa no, condizioni, esclusioni"></textarea>
+
+                <p class="muted" style="margin:0;">
+                    Le lavorazioni comprese in questo forfait si agganciano qui dalla
+                    pianificazione, aprendo la lavorazione: al posto dell'importo si
+                    sceglie il preventivo. Il totale non cambia al variare di quante sono
+                    — la cifra è pattuita.
+                </p>
+
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-light" @click="preventivo = null">Annulla</button>
+                    <button class="btn" :disabled="!preventivoValido || salvandoPreventivo">
+                        {{ salvandoPreventivo ? 'Salvataggio…' : 'Salva' }}
+                    </button>
+                </div>
+            </form>
+        </div>
+
         <div v-if="eliminazione" class="modal-backdrop" @click.self="eliminazione = false">
             <form class="modal" @submit.prevent="eliminaCantiere">
                 <h3>Eliminare «{{ cantiere.nome }}»?</h3>
@@ -1731,6 +2025,47 @@ async function eliminaVerbale(v) {
 .pratiche-tabella table { font-size: 14px; }
 .pratiche-tabella .nowrap { white-space: nowrap; }
 .pratiche-tabella .testo { white-space: pre-line; }
+
+/* Le stesse regole della tabella delle pratiche: una tabella che deborda
+   scorre da sola invece di allargare la pagina. */
+.tabella-scorrevole { overflow-x: auto; }
+.tabella-scorrevole table { font-size: 14px; }
+.tabella-scorrevole .nowrap { white-space: nowrap; }
+.tabella-scorrevole .testo { white-space: pre-line; }
+.tabella-scorrevole .numero { text-align: right; }
+
+/* Il riepilogo degli importi: tre cifre in fila, che vanno una sotto l'altra
+   quando lo schermo non le tiene. Il totale è la prima perché è quella che si
+   cerca; le altre due dicono da dove viene. */
+.riepilogo-importi {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 32px;
+    margin-bottom: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--bordo, #e3e6ea);
+}
+
+.riepilogo-importi .voce {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.riepilogo-importi .etichetta {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted, #7a8794);
+}
+
+.riepilogo-importi strong { font-size: 18px; }
+
+.riepilogo-importi .avvertenza {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 13px;
+}
 
 .azioni-riga {
     white-space: nowrap;

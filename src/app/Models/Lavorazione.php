@@ -44,6 +44,7 @@ class Lavorazione extends Model
         'data_fine',
         'avanzamento',
         'importo',
+        'preventivo_id',
         'note',
         'confermata',
         'ordine',
@@ -65,6 +66,18 @@ class Lavorazione extends Model
     public function gantt(): BelongsTo
     {
         return $this->belongsTo(Gantt::class);
+    }
+
+    /**
+     * Il preventivo a forfait in cui questa lavorazione è compresa.
+     *
+     * Alternativo all'importo, mai insieme a lui: o la lavorazione ha un prezzo
+     * suo, o è dentro una cifra già pattuita. Il vincolo è nel database, non
+     * solo qui.
+     */
+    public function preventivo(): BelongsTo
+    {
+        return $this->belongsTo(Preventivo::class);
     }
 
     /** L'impresa o l'artigiano incaricato (alias morph 'impresa' / 'artigiano'). */
@@ -129,6 +142,12 @@ class Lavorazione extends Model
     public function haDate(): bool
     {
         return $this->data_inizio !== null && $this->data_fine !== null;
+    }
+
+    /** Compresa in un forfait: il suo valore sta nel preventivo, non qui. */
+    public function isAForfait(): bool
+    {
+        return $this->preventivo_id !== null;
     }
 
     public function isSottoLavorazione(): bool

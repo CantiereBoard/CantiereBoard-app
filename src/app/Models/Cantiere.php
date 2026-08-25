@@ -150,6 +150,66 @@ class Cantiere extends Model
     }
 
     /**
+     * I preventivi a forfait: le cifre pattuite con le imprese e gli artigiani.
+     *
+     * Dalla più recente, come le note: su un cantiere in corso l'ultimo accordo
+     * preso è quello di cui si sta ancora parlando. Chi non ha una data finisce
+     * in coda — non è ancora datato, non è ancora successo.
+     */
+    public function preventivi(): HasMany
+    {
+        return $this->hasMany(Preventivo::class)
+            ->orderByRaw('data is null')
+            ->orderByDesc('data')
+            ->orderByDesc('id');
+    }
+
+    /**
+     * Quanto valgono i lavori di questo cantiere.
+     *
+     * Le due strade per dare un prezzo si sommano senza sovrapporsi, ed è
+     * l'unico modo di sommarle senza contare due volte gli stessi soldi:
+     *
+     * - i **forfait** valgono per intero, quale che sia il numero di lavorazioni
+     *   che vi si appoggiano — la cifra è pattuita, non si ricalcola;
+     * - le lavorazioni **fuori dai forfait** valgono il proprio importo.
+     *
+     * Le lavorazioni comprese in un forfait sono escluse per costruzione: il
+     * database impedisce che ne abbiano uno proprio.
+     *
+     * Il conto attraversa **tutti i diagrammi** del cantiere. Un cantiere con
+     * due diagrammi che descrivono lo stesso lavoro in due modi conterebbe le
+     * sue lavorazioni due volte, e per questo l'interfaccia dice sempre da dove
+     * viene il numero invece di mostrarlo e basta.
+     *
+     * `senza_importo` non è un dettaglio da nascondere: un totale che ignora in
+     * silenzio le lavorazioni ancora senza prezzo sembra completo e non lo è.
+     *
+     * @return array<string, float|int>
+     */
+    public function importiLavori(): array
+    {
+        $forfait = (float) $this->preventivi()->sum('importo');
+
+        $lavorazioni = Lavorazione::query()
+            ->whereIn('gantt_id', $this->gantt()->select('id'));
+
+        $aMisura = (float) (clone $lavorazioni)->whereNull('preventivo_id')->sum('importo');
+
+        return [
+            'forfait' => $forfait,
+            'a_misura' => $aMisura,
+            'totale' => $forfait + $aMisura,
+            'preventivi' => (int) $this->preventivi()->count(),
+            'lavorazioni_a_forfait' => (int) (clone $lavorazioni)->whereNotNull('preventivo_id')->count(),
+            'lavorazioni_senza_importo' => (int) (clone $lavorazioni)
+                ->whereNull('preventivo_id')
+                ->whereNull('importo')
+                ->count(),
+        ];
+    }
+
+    /**
      * Le cose da fare: il promemoria pratico del cantiere, con la spunta.
      *
      * Prima quelle aperte, poi le chiuse dalla più recente — è l'ordine in cui

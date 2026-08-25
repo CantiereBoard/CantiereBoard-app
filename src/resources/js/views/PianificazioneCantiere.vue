@@ -24,6 +24,9 @@ const props = defineProps({
 const auth = useAuthStore();
 
 const cantiere = ref(null);
+// I preventivi a forfait del cantiere: servono al dialogo per dire «questa
+// lavorazione è compresa in quella cifra» invece di darle un prezzo suo.
+const preventivi = ref([]);
 const diagrammi = ref([]);
 const attivoId = ref(null);
 const albero = ref([]);
@@ -126,8 +129,17 @@ const economia = computed(() => {
     let maturato = 0;
     let atteso = 0;
     let senzaImporto = 0;
+    let aForfait = 0;
 
     for (const l of piatte.value) {
+        // Una lavorazione compresa in un forfait non manca di un importo: ce
+        // l'ha altrove, e sommarlo qui conterebbe due volte gli stessi soldi.
+        // Contarla fra le incomplete farebbe sembrare a metà un piano finito.
+        if (l.preventivo) {
+            aForfait++;
+            continue;
+        }
+
         if (l.importo === null || l.importo === undefined) {
             senzaImporto++;
             continue;
@@ -138,7 +150,7 @@ const economia = computed(() => {
         atteso += l.importo * quotaTrascorsa(l, oggi);
     }
 
-    return { totale, maturato, atteso, senzaImporto };
+    return { totale, maturato, atteso, senzaImporto, aForfait };
 });
 
 const GIORNO_MS = 86_400_000;
@@ -178,7 +190,9 @@ const attesoHaSenso = computed(() => attivo.value?.scala !== 'relativa');
  * Senza nemmeno uno, tre cifre a zero occupano mezza pagina per non dire
  * niente: il riquadro si riduce a una riga che spiega come farle comparire.
  */
-const conImporti = computed(() => piatte.value.some((l) => l.importo !== null && l.importo !== undefined));
+const conImporti = computed(() => piatte.value.some(
+    (l) => (l.importo !== null && l.importo !== undefined) || l.preventivo
+));
 
 const senzaDate = computed(() => piatte.value.filter((l) => !l.data_inizio));
 
@@ -204,13 +218,23 @@ const urlPagina = computed(() => (
 async function caricaTutto() {
     caricamento.value = true;
     try {
-        const [datiCantiere, datiDiagrammi] = await Promise.all([
+        const [datiCantiere, datiDiagrammi, datiPreventivi] = await Promise.all([
             api.get(`/cantieri/${props.id}`),
             api.get(`/cantieri/${props.id}/gantt`),
+            api.get(`/cantieri/${props.id}/preventivi`),
         ]);
 
         cantiere.value = datiCantiere.data;
         diagrammi.value = datiDiagrammi.data;
+        // Solo l'elenco: il riepilogo degli importi vive nella scheda del
+        // cantiere, dove i forfait e le lavorazioni stanno insieme. Qui
+        // servono i preventivi come voci di un menu.
+        preventivi.value = datiPreventivi.data.preventivi.map((p) => ({
+            id: p.id,
+            oggetto: p.oggetto,
+            importo: p.importo,
+            fornitore: p.fornitore.nome,
+        }));
 
         // Si apre sul primo diagramma: chi entra vuole vedere qualcosa, non
         // dover scegliere.
@@ -341,6 +365,10 @@ function corpoLavorazione(l, modifiche = {}) {
         data_fine: l.data_fine,
         avanzamento: l.avanzamento ?? 0,
         importo: l.importo ?? null,
+        // Il forfait viaggia con tutto il resto: senza, il primo trascinamento
+        // scollegherebbe la lavorazione dal preventivo e la sua parte di soldi
+        // sparirebbe dai totali senza che nessuno abbia chiesto niente.
+        preventivo_id: l.preventivo?.id ?? null,
         note: l.note || null,
         confermata: !!l.confermata,
         parent_id: l.parent_id,
@@ -673,6 +701,9 @@ async function apriDalCalendario(evento) {
                     <div class="voce">
                         <span class="etichetta">Valore complessivo</span>
                         <strong>{{ formatEuro(economia.totale) }}</strong>
+                        <small v-if="economia.aForfait" class="muted">
+                            le sole lavorazioni a prezzo proprio
+                        </small>
                     </div>
 
                     <div class="voce">
@@ -693,12 +724,25 @@ async function apriDalCalendario(evento) {
                         un importo, quindi non {{ economia.senzaImporto === 1 ? 'è compresa' : 'sono comprese' }}
                         in questi totali.
                     </p>
+
+                    <!-- Le lavorazioni a forfait non sono incomplete: il loro
+                         valore è pattuito e sta nel preventivo. Qui si dice
+                         dove, invece di lasciar credere che il piano valga
+                         meno di quanto vale. -->
+                    <p v-if="economia.aForfait" class="muted avvertenza">
+                        {{ economia.aForfait }}
+                        {{ economia.aForfait === 1 ? 'lavorazione è compresa' : 'lavorazioni sono comprese' }}
+                        in un preventivo a forfait: quel valore è pattuito e si legge
+                        nell'importo dei lavori, nella scheda del cantiere.
+                    </p>
                 </div>
 
                 <p v-else class="muted senza-importi">
                     💰 Nessuna lavorazione ha un importo. Indicandolo — aprendo una
                     lavorazione, o importando un computo — qui compaiono il valore
-                    complessivo e quello maturato a oggi.
+                    complessivo e quello maturato a oggi. In alternativa una lavorazione
+                    si può dichiarare compresa in un preventivo a forfait, che si aggiunge
+                    dalla scheda del cantiere.
                 </p>
             </template>
 
@@ -1127,6 +1171,7 @@ async function apriDalCalendario(evento) {
             :padre-iniziale="dialogo.padreIniziale"
             :altre="piatte"
             :assegnatari="assegnatari"
+            :preventivi="preventivi"
             :scala="attivo?.scala"
             :data-zero="attivo?.data_zero"
             @salvata="dopoSalvataggio"

@@ -87,8 +87,17 @@ const totali = computed(() => {
     let importo = 0;
     let maturati = 0;
     let senzaImporto = 0;
+    let aForfait = 0;
 
     for (const { lavorazione: l } of props.righe) {
+        // Le lavorazioni comprese in un forfait hanno il loro valore altrove:
+        // sommarlo qui conterebbe due volte gli stessi soldi, e contarle fra
+        // quelle senza importo direbbe che manca un dato che invece c'è.
+        if (l.preventivo) {
+            aForfait++;
+            continue;
+        }
+
         if (l.importo === null || l.importo === undefined) {
             senzaImporto++;
             continue;
@@ -98,7 +107,7 @@ const totali = computed(() => {
         maturati += maturato(l);
     }
 
-    return { importo, maturati, senzaImporto };
+    return { importo, maturati, senzaImporto, aForfait };
 });
 </script>
 
@@ -176,8 +185,16 @@ const totali = computed(() => {
                         <span v-else :class="{ completa: l.avanzamento === 100 }">{{ l.avanzamento ?? 0 }}%</span>
                     </td>
                     <template v-if="conImporti">
-                        <td class="numero" data-label="Importo">{{ formatEuro(l.importo) }}</td>
-                        <td class="numero" data-label="Maturato">{{ formatEuro(maturato(l)) }}</td>
+                        <!-- A forfait il prezzo c'è, ma non è suo: scrivere «—»
+                             lo farebbe leggere come «non lo sappiamo ancora». -->
+                        <td class="numero" data-label="Importo">
+                            <span v-if="l.preventivo" class="pill" :title="l.preventivo.oggetto">a forfait</span>
+                            <span v-else>{{ formatEuro(l.importo) }}</span>
+                        </td>
+                        <td class="numero" data-label="Maturato">
+                            <span v-if="l.preventivo" class="muted">—</span>
+                            <span v-else>{{ formatEuro(maturato(l)) }}</span>
+                        </td>
                     </template>
                 </tr>
             </tbody>
@@ -190,6 +207,11 @@ const totali = computed(() => {
                             — {{ totali.senzaImporto }}
                             {{ totali.senzaImporto === 1 ? 'lavorazione' : 'lavorazioni' }}
                             senza importo, quindi non {{ totali.senzaImporto === 1 ? 'compresa' : 'comprese' }}
+                        </small>
+                        <small v-if="totali.aForfait" class="muted">
+                            — {{ totali.aForfait }}
+                            {{ totali.aForfait === 1 ? 'lavorazione è compresa' : 'lavorazioni sono comprese' }}
+                            in un forfait, e il loro valore sta nel preventivo
                         </small>
                     </td>
                     <td class="numero" data-label="Totale importo">{{ formatEuro(totali.importo) }}</td>

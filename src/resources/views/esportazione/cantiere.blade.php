@@ -149,6 +149,70 @@
         </div>
     @endif
 
+    @if ($importi['valorizzato'])
+    <div class="scheda">
+        <h2>Importo dei lavori</h2>
+        <p style="margin-top:0;">
+            <strong>Totale: {{ $importi['totale'] }}</strong>
+            · a forfait: {{ $importi['forfait'] }}
+            @if ($importi['con_pianificazione'])
+                · lavorazioni con prezzo proprio: {{ $importi['a_misura'] }}
+            @endif
+        </p>
+        <p class="muted" style="margin-bottom:0;">
+            I forfait valgono per intero, quale che sia il numero di lavorazioni che vi
+            si appoggiano; le altre lavorazioni valgono il proprio importo. Le due parti
+            non si sovrappongono: una lavorazione compresa in un forfait non può avere un
+            prezzo suo.
+            @if ($importi['lavorazioni_senza_importo'])
+                {{ $importi['lavorazioni_senza_importo'] }}
+                {{ $importi['lavorazioni_senza_importo'] === 1 ? 'lavorazione non ha' : 'lavorazioni non hanno' }}
+                ancora un importo e non {{ $importi['lavorazioni_senza_importo'] === 1 ? 'è compresa' : 'sono comprese' }}
+                nel totale.
+            @endif
+            @if ($importi['con_pianificazione'])
+                Il conto attraversa tutti i diagrammi del cantiere.
+            @else
+                Qui ci sono i soli forfait: chi ha esportato l'archivio non ha il modulo
+                pianificazione, e le lavorazioni con un prezzo proprio non sono comprese.
+            @endif
+        </p>
+
+        @if ($preventivi->isNotEmpty())
+            <table style="margin-top:12px;">
+                <thead>
+                <tr>
+                    <th>Oggetto</th><th>Impresa o artigiano</th><th>Riferimento</th>
+                    <th>Data</th><th class="numero">Importo</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach ($preventivi as $preventivo)
+                    <tr>
+                        <td>
+                            {{ $preventivo->oggetto }}
+                            @if ($preventivo->note)
+                                <br><span class="muted">{{ $preventivo->note }}</span>
+                            @endif
+                        </td>
+                        <td data-label="Impresa o artigiano">
+                            {{ $preventivo->nomeFornitore() ?? 'anagrafica eliminata' }}
+                        </td>
+                        <td data-label="Riferimento">{{ $preventivo->riferimento ?: '—' }}</td>
+                        <td data-label="Data">{{ optional($preventivo->data)->format('d/m/Y') ?: '—' }}</td>
+                        <td class="numero" data-label="Importo">
+                            {{ number_format((float) $preventivo->importo, 2, ',', '.') }} €
+                        </td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+        @else
+            <p class="muted" style="margin-bottom:0;">Nessun preventivo a forfait.</p>
+        @endif
+    </div>
+    @endif
+
     @if ($disegni->isNotEmpty())
         <div class="scheda">
             <h2>Disegni</h2>
@@ -206,6 +270,15 @@
                 @if ($piano['senza_importo'])
                     <span class="muted">
                         ({{ $piano['senza_importo'] }} lavorazioni senza importo, non comprese)
+                    </span>
+                @endif
+                @if ($piano['a_forfait'])
+                    <br>
+                    <span class="muted">
+                        {{ $piano['a_forfait'] }}
+                        {{ $piano['a_forfait'] === 1 ? 'lavorazione è compresa' : 'lavorazioni sono comprese' }}
+                        in un preventivo a forfait: il loro valore è nell'importo dei lavori,
+                        non in questo diagramma.
                     </span>
                 @endif
             </p>

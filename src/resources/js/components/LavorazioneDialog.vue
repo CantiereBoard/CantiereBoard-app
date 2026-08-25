@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue';
 import Avviso from './Avviso.vue';
 import api from '../lib/api';
+import { formatEuro } from '../lib/format';
 
 const props = defineProps({
     ganttId: { type: Number, required: true },
@@ -13,6 +14,10 @@ const props = defineProps({
     // Imprese e artigiani associati al cantiere, già normalizzati in
     // { tipo, id, nome, colore }.
     assegnatari: { type: Array, default: () => [] },
+    // I preventivi a forfait del cantiere: { id, oggetto, importo, fornitore }.
+    // Servono a dire «questa lavorazione è già dentro quella cifra» invece di
+    // darle un prezzo che sarebbe contato due volte.
+    preventivi: { type: Array, default: () => [] },
     // Se valorizzato, la nuova lavorazione nasce figlia di questa.
     padreIniziale: { type: Number, default: null },
     // 'reale' oppure 'relativa': decide se si chiedono date o giorni.
@@ -35,6 +40,7 @@ const form = ref({
     data_fine: '',
     avanzamento: 0,
     importo: '',
+    preventivo_id: null,
     note: '',
     // Si inserisce quello che si è deciso di fare: l'incertezza è l'eccezione
     // da segnalare, non la regola da smentire a ogni riga.
@@ -70,6 +76,39 @@ const milestone = computed({
     get: () => form.value.tipo === 'milestone',
     set: (valore) => { form.value.tipo = valore ? 'milestone' : 'lavorazione'; },
 });
+
+/**
+ * Le due strade per dare un prezzo a una lavorazione, e sono alternative.
+ *
+ * - **proprio**: questa lavorazione costa questa cifra;
+ * - **forfait**: è compresa in un preventivo già pattuito, e una cifra sua non
+ *   ce l'ha per costruzione — i suoi soldi sono già contati là.
+ *
+ * Un interruttore e non due campi da compilare a piacere: riempirli entrambi
+ * conterebbe due volte gli stessi soldi, ed è un errore che nel totale non si
+ * vede. Il server e il database lo rifiutano comunque; qui non si riesce
+ * nemmeno a scriverlo.
+ */
+const modoPrezzo = ref('proprio');   // 'proprio' | 'forfait'
+
+const aForfait = computed(() => modoPrezzo.value === 'forfait');
+
+function scegliModoPrezzo(modo) {
+    modoPrezzo.value = modo;
+
+    // Il campo che non è più in uso si svuota subito: lasciarlo pieno vorrebbe
+    // dire salvare un dato che l'utente non vede più.
+    if (modo === 'proprio') {
+        form.value.preventivo_id = null;
+    } else {
+        form.value.importo = '';
+    }
+}
+
+/** Il preventivo scelto, per scriverne accanto la cifra e il fornitore. */
+const preventivoScelto = computed(
+    () => props.preventivi.find((p) => p.id === form.value.preventivo_id) ?? null
+);
 
 const relativa = computed(() => props.scala === 'relativa');
 
@@ -115,12 +154,17 @@ onMounted(() => {
             data_fine: l.data_fine ?? '',
             avanzamento: l.avanzamento ?? 0,
             importo: l.importo ?? '',
+            preventivo_id: l.preventivo?.id ?? null,
             note: l.note ?? '',
             confermata: !!l.confermata,
             parent_id: l.parent_id,
             assegnatario: l.assegnatario ? `${l.assegnatario.tipo}:${l.assegnatario.id}` : '',
         };
         dipendeDa.value = [...(l.dipende_da ?? [])];
+
+        if (l.preventivo) {
+            modoPrezzo.value = 'forfait';
+        }
 
         if (!relativa.value && l.data_inizio && l.data_fine) {
             durataGiorni.value = Math.round(
@@ -295,10 +339,12 @@ function payloadLavorazione() {
         data_inizio: dateEffettive.value.inizio,
         data_fine: dateEffettive.value.fine,
         avanzamento: Number(form.value.avanzamento) || 0,
-        // Campo vuoto = «non lo so ancora», che è diverso da zero.
-        importo: form.value.importo === '' || form.value.importo === null
+        // Campo vuoto = «non lo so ancora», che è diverso da zero. A forfait
+        // resta null per forza: il valore sta nel preventivo.
+        importo: aForfait.value || form.value.importo === '' || form.value.importo === null
             ? null
             : Number(form.value.importo),
+        preventivo_id: aForfait.value ? form.value.preventivo_id : null,
         note: form.value.note || null,
         confermata: form.value.confermata,
         parent_id: form.value.parent_id || null,
@@ -319,6 +365,13 @@ async function salva() {
         errore.value = relativa.value
             ? 'Una milestone è un giorno preciso: indica quale.'
             : 'Una milestone è una data: indica quando cade.';
+        return;
+    }
+
+    // «A forfait» senza dire quale non dice niente: la lavorazione resterebbe
+    // senza prezzo credendo di averne uno.
+    if (aForfait.value && !form.value.preventivo_id) {
+        errore.value = 'Scegli in quale preventivo a forfait è compresa, oppure indica un importo.';
         return;
     }
 
@@ -493,19 +546,59 @@ async function elimina() {
                 </div>
             </div>
 
+            <!-- Prezzo: o suo, o dentro un forfait. Un interruttore e non due
+                 campi, perché compilarli tutti e due conterebbe due volte gli
+                 stessi soldi — e nel totale non si vedrebbe. -->
             <div class="form-field">
-                <label>Importo <span class="muted">(facoltativo)</span></label>
-                <input v-model="form.importo" type="number" min="0" step="0.01" placeholder="0,00" />
-                <small class="muted">
-                    Quanto vale questa lavorazione, in euro. Lasciandolo vuoto resta
-                    <strong>non definito</strong> — che è diverso da zero: i riepiloghi
-                    contano a parte le lavorazioni senza importo, così si vede sempre
-                    quanto manca al totale.
-                    <template v-if="puoAvereFiglie">
-                        Se la scomponi in sotto-lavorazioni con un importo loro, i totali
-                        sommano tutto: metti qui solo la parte non già ripartita.
-                    </template>
-                </small>
+                <label class="con-commuta">
+                    <span>Importo <span class="muted">(facoltativo)</span></span>
+                    <span v-if="preventivi.length">
+                        <button type="button" class="commuta" :class="{ attivo: !aForfait }"
+                                @click="scegliModoPrezzo('proprio')">Importo proprio</button>
+                        <button type="button" class="commuta" :class="{ attivo: aForfait }"
+                                @click="scegliModoPrezzo('forfait')">A forfait</button>
+                    </span>
+                </label>
+
+                <template v-if="!aForfait">
+                    <input v-model="form.importo" type="number" min="0" step="0.01" placeholder="0,00" />
+                    <small class="muted">
+                        Quanto vale questa lavorazione, in euro. Lasciandolo vuoto resta
+                        <strong>non definito</strong> — che è diverso da zero: i riepiloghi
+                        contano a parte le lavorazioni senza importo, così si vede sempre
+                        quanto manca al totale.
+                        <template v-if="puoAvereFiglie">
+                            Se la scomponi in sotto-lavorazioni con un importo loro, i totali
+                            sommano tutto: metti qui solo la parte non già ripartita.
+                        </template>
+                        <template v-if="!preventivi.length">
+                            I preventivi a forfait si aggiungono nella scheda del cantiere: da
+                            lì una lavorazione può essere dichiarata compresa in una cifra già
+                            pattuita, invece di averne una sua.
+                        </template>
+                    </small>
+                </template>
+
+                <template v-else>
+                    <select v-model.number="form.preventivo_id">
+                        <option :value="null">— scegli il preventivo —</option>
+                        <option v-for="p in preventivi" :key="p.id" :value="p.id">
+                            {{ p.oggetto }}{{ p.fornitore ? ` — ${p.fornitore}` : '' }}
+                            ({{ formatEuro(p.importo) }})
+                        </option>
+                    </select>
+                    <small class="muted">
+                        Questa lavorazione è compresa
+                        <template v-if="preventivoScelto">
+                            nei <strong>{{ formatEuro(preventivoScelto.importo) }}</strong> del
+                            preventivo «{{ preventivoScelto.oggetto }}»
+                        </template>
+                        <template v-else>nel preventivo che scegli</template>
+                        e non ha un importo suo. Il totale del cantiere non cambia
+                        aggiungendone altre allo stesso forfait: la cifra è pattuita, non si
+                        ricalcola.
+                    </small>
+                </template>
             </div>
 
             <div v-if="puoAvereFiglie" class="form-field">
@@ -778,6 +871,16 @@ async function elimina() {
 }
 
 .commuta.attivo { color: var(--primary); text-decoration: underline; }
+
+/* L'etichetta tiene il nome del campo a sinistra e l'interruttore a destra:
+   qui il nome serve — «Importo» — e le due parole cliccabili dicono in quale
+   dei due modi lo si sta dando. */
+.con-commuta {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
 
 .riga-check {
     display: flex;
