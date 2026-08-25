@@ -234,13 +234,23 @@ class LavorazioneController extends Controller
         ]);
 
         // Importo proprio e forfait sono alternative, e sommarli conterebbe due
-        // volte gli stessi soldi. Il database ha lo stesso vincolo: qui si
-        // rifiuta con una frase, là con un errore SQL — ma nessuna delle due
-        // strade lascia passare un totale gonfiato.
+        // volte gli stessi soldi — un errore che nel totale non si vede.
+        // Chiederli entrambi è un errore di chi compila, e si dice.
         if (($data['preventivo_id'] ?? null) !== null && ($data['importo'] ?? null) !== null) {
             throw ValidationException::withMessages([
                 'importo' => ['O la lavorazione ha un importo suo, o è compresa in un preventivo a forfait: non tutti e due.'],
             ]);
+        }
+
+        // Cambiare strada azzera l'altra, e non è una correzione arbitraria: è
+        // cosa vuol dire passare da una all'altra. Senza, una modifica che
+        // manda a forfait una lavorazione che aveva un prezzo si lascerebbe
+        // dietro la vecchia cifra — invisibile nel modulo, ben viva nel record,
+        // e il modello rifiuterebbe di salvare con un'eccezione oscura.
+        if (($data['preventivo_id'] ?? null) !== null) {
+            $data['importo'] = null;
+        } elseif (($data['importo'] ?? null) !== null) {
+            $data['preventivo_id'] = null;
         }
 
         // Una milestone è una data sola: la fine non si chiede e non si accetta,

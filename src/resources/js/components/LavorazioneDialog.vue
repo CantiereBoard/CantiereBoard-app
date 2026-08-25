@@ -86,8 +86,7 @@ const milestone = computed({
  *
  * Un interruttore e non due campi da compilare a piacere: riempirli entrambi
  * conterebbe due volte gli stessi soldi, ed è un errore che nel totale non si
- * vede. Il server e il database lo rifiutano comunque; qui non si riesce
- * nemmeno a scriverlo.
+ * vede. Il server lo rifiuta comunque; qui non si riesce nemmeno a scriverlo.
  */
 const modoPrezzo = ref('proprio');   // 'proprio' | 'forfait'
 

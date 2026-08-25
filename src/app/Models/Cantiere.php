@@ -174,8 +174,9 @@ class Cantiere extends Model
      *   che vi si appoggiano — la cifra è pattuita, non si ricalcola;
      * - le lavorazioni **fuori dai forfait** valgono il proprio importo.
      *
-     * Le lavorazioni comprese in un forfait sono escluse per costruzione: il
-     * database impedisce che ne abbiano uno proprio.
+     * Le lavorazioni comprese in un forfait sono escluse per costruzione: una
+     * di loro un importo suo non può averlo (vedi il `saving` su Lavorazione),
+     * quindi la somma degli importi non le tocca mai.
      *
      * Il conto attraversa **tutti i diagrammi** del cantiere. Un cantiere con
      * due diagrammi che descrivono lo stesso lavoro in due modi conterebbe le

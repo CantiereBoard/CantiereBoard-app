@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use LogicException;
 
 /**
  * Una lavorazione: la barra del diagramma, l'evento del calendario.
@@ -61,6 +62,34 @@ class Lavorazione extends Model
         'ordine' => 'integer',
     ];
 
+    /**
+     * L'esclusività fra importo e forfait, tenuta qui perché il database non
+     * può tenerla.
+     *
+     * Sarebbe un CHECK — è lì che stanno le altre invarianti delle lavorazioni,
+     * perché valgono anche per chi scrive da console. Ma MariaDB rifiuta un
+     * CHECK su una colonna che ha una foreign key con `ON DELETE SET NULL`, e
+     * fra le due si tiene la foreign key: senza, eliminare un preventivo
+     * lascerebbe delle lavorazioni a puntare a un accordo che non esiste più.
+     *
+     * Un'eccezione e non una correzione silenziosa: decidere qui quale dei due
+     * valori buttare via vorrebbe dire scegliere al posto di chi ha scritto il
+     * codice, e sbagliare la metà delle volte. Chi arriva da HTTP non ci
+     * inciampa — il controller rifiuta la combinazione con una frase leggibile
+     * prima di arrivare qui.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (self $lavorazione): void {
+            if ($lavorazione->preventivo_id !== null && $lavorazione->importo !== null) {
+                throw new LogicException(
+                    "La lavorazione «{$lavorazione->nome}» è compresa in un preventivo a forfait "
+                    .'e non può avere un importo suo: quei soldi sono già contati nel preventivo.'
+                );
+            }
+        });
+    }
+
     // --- Relazioni ---------------------------------------------------------
 
     public function gantt(): BelongsTo
@@ -72,8 +101,8 @@ class Lavorazione extends Model
      * Il preventivo a forfait in cui questa lavorazione è compresa.
      *
      * Alternativo all'importo, mai insieme a lui: o la lavorazione ha un prezzo
-     * suo, o è dentro una cifra già pattuita. Il vincolo è nel database, non
-     * solo qui.
+     * suo, o è dentro una cifra già pattuita. A far rispettare l'alternativa è
+     * il `saving` qui sopra, perché il database non può (vedi la migrazione).
      */
     public function preventivo(): BelongsTo
     {
