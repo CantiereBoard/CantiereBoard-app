@@ -5,11 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\Cantiere;
 use App\Models\CommentoCosaDaFare;
 use App\Models\CosaDaFare;
+use App\Models\EtichettaDaFare;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -40,7 +42,7 @@ class CosaDaFareController extends Controller
         $this->visibile($cantiere, $request);
 
         return response()->json(
-            $cantiere->coseDaFare()->with(['autore:id,name', 'esecutore:id,name', 'commenti.autore:id,name'])->get()
+            $cantiere->coseDaFare()->with(['autore:id,name', 'esecutore:id,name', 'etichette', 'commenti.autore:id,name'])->get()
                 ->map(fn (CosaDaFare $c) => $this->mostra($c, $request->user(), $cantiere))
                 ->all()
         );
@@ -53,8 +55,15 @@ class CosaDaFareController extends Controller
         $dati = $request->validate([
             'testo' => ['required', 'string', 'max:500'],
             'ambito' => ['required', Rule::in([CosaDaFare::CANTIERE, CosaDaFare::STUDIO])],
+            'etichette' => ['array'],
+            'etichette.*' => ['integer'],
             'foto' => self::REGOLE_FOTO,
         ]);
+
+        // Le etichette si controllano **prima** di salvare: la voce è già
+        // scritta quando si arriva qui, e un rifiuto a metà lascerebbe
+        // nell'elenco una riga che l'utente crede non sia stata accettata.
+        $etichette = $this->etichetteValide($dati['etichette'] ?? [], $dati['ambito']);
 
         $cosa = new CosaDaFare([
             'cantiere_id' => $cantiere->id,
@@ -66,8 +75,34 @@ class CosaDaFareController extends Controller
         $this->salvaFoto($request, $cosa);
         $cosa->save();
         $cosa->setRelation('autore', $request->user());
+        $cosa->etichette()->sync($etichette);
+        $cosa->load('etichette');
 
         return response()->json($this->mostra($cosa, $request->user(), $cantiere), 201);
+    }
+
+    /**
+     * Cambia una voce già scritta: per ora, le sue etichette.
+     *
+     * Le mette chiunque veda il cantiere, come per la spunta: la lista è di
+     * lavoro condiviso, e un'etichetta sbagliata che solo l'autore può
+     * correggere resta sbagliata proprio quando serve trovare la voce.
+     */
+    public function update(Request $request, Cantiere $cantiere, CosaDaFare $cosa): JsonResponse
+    {
+        $this->visibile($cantiere, $request);
+        $this->diQuestoCantiere($cosa, $cantiere);
+
+        $dati = $request->validate([
+            'etichette' => ['present', 'array'],
+            'etichette.*' => ['integer'],
+        ]);
+
+        $cosa->etichette()->sync($this->etichetteValide($dati['etichette'], $cosa->ambito));
+
+        $cosa->load(['autore:id,name', 'esecutore:id,name', 'etichette']);
+
+        return response()->json($this->mostra($cosa, $request->user(), $cantiere));
     }
 
     /**
@@ -88,7 +123,7 @@ class CosaDaFareController extends Controller
         $cosa->fatto_da = $dati['fatto'] ? $request->user()->id : null;
         $cosa->save();
 
-        $cosa->load(['autore:id,name', 'esecutore:id,name']);
+        $cosa->load(['autore:id,name', 'esecutore:id,name', 'etichette']);
 
         return response()->json($this->mostra($cosa, $request->user(), $cantiere));
     }
@@ -103,7 +138,7 @@ class CosaDaFareController extends Controller
 
         $this->salvaFoto($request, $cosa);
         $cosa->save();
-        $cosa->load(['autore:id,name', 'esecutore:id,name']);
+        $cosa->load(['autore:id,name', 'esecutore:id,name', 'etichette']);
 
         return response()->json($this->mostra($cosa, $request->user(), $cantiere));
     }
@@ -225,6 +260,43 @@ class CosaDaFareController extends Controller
         return response()->json(['eliminata' => true]);
     }
 
+    /**
+     * Gli id delle etichette da attaccare, dopo averli controllati.
+     *
+     * Passano dallo scope dell'organizzazione invece che da una regola
+     * `exists`: quella controllerebbe che la riga ci sia, non che sia nostra, e
+     * l'id di un'etichetta di un altro cliente è un numero come gli altri.
+     *
+     * **Solo in studio**: in cantiere l'etichetta non c'è, e accettarla in
+     * silenzio vorrebbe dire salvare un dato che nessuna schermata mostra.
+     *
+     * @param  array<int, int>  $ids
+     * @return array<int, int>
+     */
+    private function etichetteValide(array $ids, string $ambito): array
+    {
+        if ($ids !== [] && $ambito !== CosaDaFare::STUDIO) {
+            throw ValidationException::withMessages([
+                'etichette' => 'Le etichette valgono solo per le cose da fare in studio.',
+            ]);
+        }
+
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        $nostre = EtichettaDaFare::whereIn('id', $ids)->pluck('id')->all();
+
+        // Un id che lo scope non ha restituito è di un'altra organizzazione o
+        // non esiste. Si dice, invece di attaccare le altre e tacere: una voce
+        // che torna con un'etichetta in meno di quelle scelte è un difetto che
+        // si nota tardi e non si spiega.
+        if (count($nostre) !== count($ids)) {
+            throw ValidationException::withMessages([
+                'etichette' => 'Una delle etichette scelte non esiste.',
+            ]);
+        }
+
+        return $nostre;
+    }
+
     private function salvaFoto(Request $request, CosaDaFare $cosa): void
     {
         $foto = $request->file('foto');
@@ -276,6 +348,14 @@ class CosaDaFareController extends Controller
             'creata_il' => $cosa->created_at?->toIso8601String(),
             'fatto_il' => $cosa->fatto_il?->toIso8601String(),
             'fatto_da' => $cosa->esecutore?->name,
+            'etichette' => $cosa->relationLoaded('etichette')
+                ? $cosa->etichette->map(fn (EtichettaDaFare $e) => [
+                    'id' => $e->id,
+                    'nome' => $e->nome,
+                    'icona' => $e->icona,
+                    'colore' => $e->colore,
+                ])->all()
+                : [],
             'ha_foto' => $cosa->foto_path !== null,
             'eliminabile' => $this->puoEliminare($cosa, $utente, $cantiere),
             'commenti' => $cosa->relationLoaded('commenti')

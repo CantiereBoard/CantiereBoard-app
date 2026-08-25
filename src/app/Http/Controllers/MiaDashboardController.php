@@ -153,7 +153,7 @@ class MiaDashboardController extends Controller
         $aperte = CosaDaFare::query()
             ->whereIn('cantiere_id', $idCantieri)
             ->daFare()
-            ->with('autore:id,name')
+            ->with('autore:id,name', 'etichette')
             ->orderBy('created_at')
             ->get();
 
@@ -168,6 +168,15 @@ class MiaDashboardController extends Controller
                 'cantiere_id' => $c->cantiere_id,
                 'autore' => $c->autore?->name,
                 'creata_il' => $c->created_at?->toIso8601String(),
+                // Che genere di lavoro è: qui più che altrove, perché questa
+                // pagina si guarda per scegliere cosa fare adesso, e una
+                // telefonata e un disegno non si scelgono allo stesso modo.
+                'etichette' => $c->etichette->map(fn ($e) => [
+                    'id' => $e->id,
+                    'nome' => $e->nome,
+                    'icona' => $e->icona,
+                    'colore' => $e->colore,
+                ])->all(),
             ])->values()->all(),
             'studio_totale' => $studio->count(),
             // Di quelle di cantiere basta sapere quante e su quali cantieri:

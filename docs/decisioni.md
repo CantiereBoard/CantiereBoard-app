@@ -1157,3 +1157,47 @@ pianta non ha, e l'inquadratura del bagno su una tavola in scala diversa non vuo
 dire niente. Si copiano quindi da una tavola all'altra su richiesta, scegliendo
 cosa: copia e non riferimento, così da lì in avanti le due vanno per conto
 proprio.
+
+
+---
+
+## D46 — Le cose da fare in studio si etichettano, quelle in cantiere no
+
+**2026-08-25 · accettata** — estende [D37](#d37--due-liste-di-cose-da-fare-perché-non-si-guardano-insieme)
+
+Le voci dell'elenco «da fare in studio» portano una o più etichette scelte da un
+catalogo dell'organizzazione — telefonata, mail, disegno, pratica — ognuna con la
+sua emoji e il suo colore. Quelle di cantiere no, e l'API rifiuta di
+attaccargliele.
+
+**Perché solo in studio.** In cantiere la voce dice già dove sta il problema: «il
+parapetto al secondo piano» non ha bisogno di essere classificato, si va lì e si
+guarda. In studio invece la lista si legge per decidere cosa fare adesso, e la
+domanda è «quanto mi costa»: una telefonata sta in tre minuti fra due
+appuntamenti, un disegno vuole mezza giornata davanti allo schermo. L'etichetta è
+la sola cosa che lo dice a colpo d'occhio. Metterle anche in cantiere sarebbe
+stato più semplice da scrivere, ma avrebbe aggiunto una scelta da fare a ogni
+voce in cambio di niente — e le voci di cantiere si scrivono col telefono in
+mano, dove ogni tocco in più si paga.
+
+**Più etichette per voce, non una colonna sola.** «Telefonata» dice come si fa
+una cosa, «urgente» quando va fatta: sono due informazioni che convivono, e con
+una colonna sola bisognerebbe scegliere quale buttare. Il costo è una pivot in
+più, che è poco.
+
+**Le decide l'amministratore**, come le mansioni e per la stessa ragione: un
+elenco che ognuno allunga per conto proprio si riempie in un mese di
+«telefonata», «Telefonata», «tel.» e «chiamare» — quattro etichette per la stessa
+cosa, e nessuna che serva a filtrare. Restano poche e condivise. Leggerle invece
+può chiunque: servono a scrivere le voci, non solo a governarle.
+
+**Emoji e colore, non solo il nome.** Una lista di venti voci con venti etichette
+scritte si legge parola per parola; con la forma e il colore si legge a colpo
+d'occhio. È lo stesso motivo per cui imprese e artigiani hanno un colore nel
+Gantt. L'emoji sta nel database come testo e non come file: niente caricamenti da
+gestire, niente percorsi da cancellare, e si vede uguale nell'elenco, nella
+scheda esportata e in una notifica di solo testo.
+
+**Eliminare un'etichetta non tocca le voci** che la portavano: perdono
+l'etichetta, non il testo. L'elenco dice in anticipo su quante voci è in uso,
+così si sa cosa si sta per lasciare senza.

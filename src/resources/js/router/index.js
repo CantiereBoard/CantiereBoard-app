@@ -6,6 +6,7 @@ import PasswordDimenticata from '../views/PasswordDimenticata.vue';
 import ImpostaPassword from '../views/ImpostaPassword.vue';
 import Organizzazioni from '../views/Organizzazioni.vue';
 import MansioniView from '../views/Mansioni.vue';
+import EtichetteDaFare from '../views/EtichetteDaFare.vue';
 import Archivio from '../views/Archivio.vue';
 import MiaDashboard from '../views/MiaDashboard.vue';
 import Notifiche from '../views/Notifiche.vue';
@@ -62,6 +63,10 @@ const routes = [
     // Le mansioni descrivono le anagrafiche condivise, quindi stanno nella base;
     // modificarle è da amministratori perché cambia le etichette a tutti.
     { path: '/mansioni', name: 'mansioni', component: MansioniView, meta: { admin: true } },
+    // Le etichette delle cose da fare in studio: nella base come le mansioni —
+    // le cose da fare non appartengono a nessun modulo — e per amministratori,
+    // perché l'elenco è di tutta l'organizzazione.
+    { path: '/etichette-da-fare', name: 'etichette-da-fare', component: EtichetteDaFare, meta: { admin: true } },
     // L'archivio raccoglie ciò che è stato messo da parte: sta nella base
     // perché riguarda le anagrafiche condivise.
     { path: '/archivio', name: 'archivio', component: Archivio },

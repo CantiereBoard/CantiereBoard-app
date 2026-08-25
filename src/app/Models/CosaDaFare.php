@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -64,6 +65,23 @@ class CosaDaFare extends Model
     public function commenti(): HasMany
     {
         return $this->hasMany(CommentoCosaDaFare::class)->orderBy('created_at')->orderBy('id');
+    }
+
+    /**
+     * Le etichette: che genere di lavoro è — telefonata, mail, disegno.
+     *
+     * Solo le voci di studio le portano. In cantiere conta dove sta il
+     * problema, e la voce lo dice già da sé; alla scrivania conta invece
+     * quanto costa farla, ed è quello che l'etichetta dice a colpo d'occhio.
+     */
+    public function etichette(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            EtichettaDaFare::class,
+            'etichette_cose_da_fare',
+            'cosa_da_fare_id',
+            'etichetta_da_fare_id',
+        )->orderBy('nome');
     }
 
     public function scopeDaFare(Builder $query): Builder

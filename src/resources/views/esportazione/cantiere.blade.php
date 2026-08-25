@@ -34,6 +34,7 @@
         td { padding: 7px 8px; border-bottom: 1px solid #f1f4f7; vertical-align: top; }
         .numero { text-align: right; white-space: nowrap; }
         .pallino { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+        .etichetta { display: inline-block; padding: 1px 8px; border-radius: 999px; color: #fff; font-size: .72rem; font-weight: 600; }
         .nota { border-top: 1px solid #f1f4f7; padding: 10px 0; }
         .nota-testo { white-space: pre-line; }
         .piede { font-size: .8rem; color: #9aa5b1; text-align: center; }
@@ -308,7 +309,17 @@
                 <tbody>
                 @foreach ($coseDaFare as $cosa)
                     <tr>
-                        <td>{{ $cosa->testo }}</td>
+                        <td>
+                            {{ $cosa->testo }}
+                            {{-- Le etichette come nell'applicazione, colore compreso:
+                                 chi apre l'archivio ritrova la stessa lista che
+                                 vedeva a schermo. --}}
+                            @foreach ($cosa->etichette as $etichetta)
+                                <span class="etichetta" style="background: {{ $etichetta->colore }}">
+                                    {{ $etichetta->icona }} {{ $etichetta->nome }}
+                                </span>
+                            @endforeach
+                        </td>
                         <td data-label="Dove">{{ $cosa->ambito === 'studio' ? 'in studio' : 'in cantiere' }}</td>
                         <td data-label="Stato">
                             @if ($cosa->fatto_il)

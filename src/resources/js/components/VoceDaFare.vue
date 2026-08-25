@@ -13,6 +13,9 @@ import { usaFoto, daTelefono } from '../lib/foto';
 const props = defineProps({
     voce: { type: Object, required: true },
     cantiereId: { type: [Number, String], required: true },
+    // Il catalogo dell'organizzazione, per poterle cambiare senza tornare
+    // sulla pagina delle impostazioni.
+    etichette: { type: Array, default: () => [] },
 });
 
 const emit = defineEmits(['commuta', 'elimina', 'aggiornata']);
@@ -23,6 +26,7 @@ const { urls, inCorso, commuta: commutaFoto, dimentica } = usaFoto();
 const telefono = daTelefono();
 
 const apertaDiscussione = ref(false);
+const aperteEtichette = ref(false);
 const nuovoCommento = ref('');
 const fotoCommento = ref(null);
 const anteprima = ref('');
@@ -75,6 +79,27 @@ async function commenta() {
     }
 }
 
+/**
+ * Mette o toglie un'etichetta.
+ *
+ * Si salva a ogni tocco invece che con un pulsante «salva»: è una scelta sola
+ * fra poche voci note, e un modulo da confermare per due parole sarebbe più
+ * lavoro della cosa che si sta etichettando.
+ */
+async function commutaEtichetta(etichetta) {
+    const attuali = props.voce.etichette.map((e) => e.id);
+    const dopo = attuali.includes(etichetta.id)
+        ? attuali.filter((id) => id !== etichetta.id)
+        : [...attuali, etichetta.id];
+
+    try {
+        const { data } = await api.put(base.value, { etichette: dopo });
+        emit('aggiornata', { ...data, commenti: props.voce.commenti });
+    } catch (e) {
+        errore.value = e.response?.data?.message || 'Etichetta non salvata.';
+    }
+}
+
 async function eliminaCommento(commento) {
     if (!confirm('Eliminare questo commento?')) return;
 
@@ -119,7 +144,16 @@ function quando(iso) {
     <li>
         <label class="riga">
             <input type="checkbox" :checked="voce.fatta" @change="emit('commuta', voce)" />
-            <span class="testo">{{ voce.testo }}</span>
+            <span class="testo">
+                {{ voce.testo }}
+                <!-- Le etichette accanto al testo e non sotto: dicono che
+                     genere di lavoro è, e serve saperlo mentre si legge la
+                     voce, non dopo. -->
+                <span v-for="e in voce.etichette" :key="e.id"
+                      class="etichetta" :style="{ background: e.colore }">
+                    <span v-if="e.icona">{{ e.icona }}</span> {{ e.nome }}
+                </span>
+            </span>
         </label>
 
         <div class="piede">
@@ -148,10 +182,27 @@ function quando(iso) {
                     <input type="file" accept="image/*" class="nascosto" @change="fotoDellaVoce" />
                 </label>
 
+                <button v-if="voce.ambito === 'studio' && etichette.length"
+                        class="btn btn-light btn-sm"
+                        @click="aperteEtichette = !aperteEtichette">
+                    🏷 {{ aperteEtichette ? 'chiudi' : 'Etichette' }}
+                </button>
+
                 <button v-if="voce.eliminabile" class="btn btn-danger btn-sm" @click="emit('elimina', voce)">
                     Elimina
                 </button>
             </div>
+        </div>
+
+        <div v-if="aperteEtichette" class="etichette-scelta">
+            <button v-for="e in etichette" :key="e.id" type="button"
+                    class="etichetta commutabile"
+                    :class="{ spenta: !voce.etichette.some((x) => x.id === e.id) }"
+                    :style="{ background: e.colore }"
+                    :aria-pressed="voce.etichette.some((x) => x.id === e.id)"
+                    @click="commutaEtichetta(e)">
+                <span v-if="e.icona">{{ e.icona }}</span> {{ e.nome }}
+            </button>
         </div>
 
         <img v-if="urls.voce" :src="urls.voce" class="foto" alt="Foto della voce" />
@@ -242,6 +293,27 @@ li:last-child { border-bottom: 1px solid var(--border); }
 
 .azioni { display: flex; gap: 6px; flex-wrap: wrap; }
 
+.etichetta {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 6px;
+    padding: 1px 9px;
+    border: 0;
+    border-radius: 999px;
+    color: #fff;
+    font-size: .74rem;
+    font-weight: 600;
+    vertical-align: middle;
+}
+
+.etichette-scelta { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0 30px; }
+.etichette-scelta .etichetta { margin-left: 0; font-size: .78rem; padding: 3px 10px; }
+.commutabile { cursor: pointer; }
+
+/* Spenta, non nascosta: si vede cosa c'è di disponibile e cosa è messo. */
+.etichetta.spenta { opacity: .38; }
+
 .foto {
     display: block;
     margin: 10px 0 0 30px;
@@ -298,6 +370,7 @@ li:last-child { border-bottom: 1px solid var(--border); }
 
 @media (max-width: 640px) {
     .piede { padding-left: 0; }
+    .etichette-scelta { margin-left: 0; }
     .foto { margin-left: 0; }
     .discussione { margin-left: 0; }
 }

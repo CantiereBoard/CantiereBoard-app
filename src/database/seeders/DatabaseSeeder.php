@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\DocumentType;
+use App\Models\EtichettaDaFare;
 use App\Models\Mansione;
 use App\Models\Organization;
 use Illuminate\Database\Seeder;
@@ -13,6 +14,7 @@ class DatabaseSeeder extends Seeder
     {
         $this->seedDocumentTypes();
         $this->seedMansioni();
+        $this->seedEtichetteDaFare();
     }
 
     /**
@@ -48,6 +50,41 @@ class DatabaseSeeder extends Seeder
                     'organization_id' => $organizzazione->id,
                     'nome' => $nome,
                 ]);
+            }
+        }
+    }
+
+    /**
+     * Etichette di partenza per le cose da fare in studio.
+     *
+     * Sei, non venti: servono a far vedere subito a cosa serve la funzione, e
+     * un elenco lungo di suggerimenti scoraggia proprio la potatura che lo
+     * terrebbe utile. Icona e colore sono quelli di partenza, e l'amministratore
+     * li cambia dalla sua pagina.
+     *
+     * `firstOrCreate` come per le mansioni, con lo stesso compromesso: una
+     * etichetta rinominata non torna al nome originale, una eliminata di
+     * proposito invece riappare, perché il seeder non sa distinguerla da una
+     * mai creata.
+     */
+    protected function seedEtichetteDaFare(): void
+    {
+        $etichette = [
+            // nome, icona, colore
+            ['Telefonata', '📞', '#4a7788'],
+            ['Mail', '✉️', '#3d5a99'],
+            ['Disegno', '📐', '#7a3e6c'],
+            ['Pratica', '🏛', '#8a5a2b'],
+            ['Sopralluogo', '🔍', '#2f6f4f'],
+            ['Contabilità', '💶', '#6b6f2f'],
+        ];
+
+        foreach (Organization::orderBy('id')->get() as $organizzazione) {
+            foreach ($etichette as [$nome, $icona, $colore]) {
+                EtichettaDaFare::withoutGlobalScopes()->firstOrCreate(
+                    ['organization_id' => $organizzazione->id, 'nome' => $nome],
+                    ['icona' => $icona, 'colore' => $colore],
+                );
             }
         }
     }

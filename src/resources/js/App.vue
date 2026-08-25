@@ -104,6 +104,9 @@ async function logout() {
                         Tipi documento
                     </router-link>
                     <router-link v-if="isAdmin" :to="{ name: 'mansioni' }">Mansioni</router-link>
+                    <router-link v-if="isAdmin" :to="{ name: 'etichette-da-fare' }">
+                        Etichette da fare
+                    </router-link>
                     <router-link v-if="piuModuli" :to="{ name: 'moduli' }">Moduli</router-link>
                     <router-link v-if="isAdmin" :to="{ name: 'utenti' }">Utenti</router-link>
                     <!-- Il registro chiede due condizioni invece di una: il

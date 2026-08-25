@@ -189,7 +189,13 @@ const tuttoAPosto = computed(() => {
                         <li v-for="c in dati.da_fare.studio" :key="c.id">
                             <span class="pallino grigio"></span>
                             <div class="corpo">
-                                <strong>{{ c.testo }}</strong>
+                                <strong>
+                                    {{ c.testo }}
+                                    <span v-for="e in c.etichette" :key="e.id"
+                                          class="etichetta" :style="{ background: e.colore }">
+                                        <span v-if="e.icona">{{ e.icona }}</span> {{ e.nome }}
+                                    </span>
+                                </strong>
                                 <small class="muted">{{ c.cantiere }} · {{ c.autore }}</small>
                             </div>
                             <router-link class="btn btn-light btn-sm"
@@ -390,6 +396,22 @@ h2 {
 .corpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .corpo strong { font-size: 14px; overflow-wrap: anywhere; }
 .corpo small { font-size: 12.5px; }
+
+/* L'etichetta di una cosa da fare in studio: dice che genere di lavoro è —
+   telefonata, disegno — che è il criterio con cui si sceglie cosa fare
+   adesso. */
+.etichetta {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-left: 6px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    color: #fff;
+    font-size: .72rem;
+    font-weight: 600;
+    vertical-align: middle;
+}
 
 .pallino {
     flex: 0 0 auto;

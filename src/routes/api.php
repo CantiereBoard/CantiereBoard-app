@@ -11,6 +11,7 @@ use App\Http\Controllers\CosaDaFareController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\EsportazioneCantiereController;
+use App\Http\Controllers\EtichettaDaFareController;
 use App\Http\Controllers\DisegnoController;
 use App\Http\Controllers\DocumentTypeController;
 use App\Http\Controllers\GanttController;
@@ -180,6 +181,18 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
         Route::delete('mansioni/{mansione}', [MansioneController::class, 'destroy']);
     });
 
+    // Etichette delle cose da fare in studio: telefonata, mail, disegno…
+    // Stessa divisione delle mansioni, e per lo stesso motivo: le legge
+    // chiunque, perché servono a scrivere e a filtrare, ma l'elenco lo governa
+    // un amministratore — se lo allunga ognuno per conto proprio si riempie di
+    // sinonimi e smette di servire.
+    Route::get('etichette-da-fare', [EtichettaDaFareController::class, 'index']);
+    Route::middleware('admin')->group(function () {
+        Route::post('etichette-da-fare', [EtichettaDaFareController::class, 'store']);
+        Route::put('etichette-da-fare/{etichetta}', [EtichettaDaFareController::class, 'update']);
+        Route::delete('etichette-da-fare/{etichetta}', [EtichettaDaFareController::class, 'destroy']);
+    });
+
     // Anagrafiche riutilizzabili su più cantieri.
     // I nomi dei parametri sono forzati al singolare per combaciare con il
     // route-model binding dei controller (Impresa $impresa, ecc.): l'inflector
@@ -230,6 +243,7 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
     // «chiedere il DURC a Rossi» riguarda il cantiere, non un modo di seguirlo.
     Route::get('cantieri/{cantiere}/cose-da-fare', [CosaDaFareController::class, 'index']);
     Route::post('cantieri/{cantiere}/cose-da-fare', [CosaDaFareController::class, 'store']);
+    Route::put('cantieri/{cantiere}/cose-da-fare/{cosa}', [CosaDaFareController::class, 'update']);
     Route::put('cantieri/{cantiere}/cose-da-fare/{cosa}/fatto', [CosaDaFareController::class, 'fatto']);
     Route::post('cantieri/{cantiere}/cose-da-fare/{cosa}/foto', [CosaDaFareController::class, 'foto']);
     Route::get('cantieri/{cantiere}/cose-da-fare/{cosa}/foto', [CosaDaFareController::class, 'scaricaFoto']);

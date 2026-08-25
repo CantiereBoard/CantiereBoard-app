@@ -38,6 +38,12 @@ const AMBITI = [
 
 const voci = ref([]);
 const nuovo = ref({ cantiere: '', studio: '' });
+
+// Le etichette dell'organizzazione, decise dall'amministratore. Servono solo
+// alle voci di studio: in cantiere conta dove sta il problema, e la voce lo
+// dice già da sé.
+const etichette = ref([]);
+const etichetteScelte = ref([]);
 const nuovaFoto = ref(null);
 const anteprima = ref('');
 const ambitoConFoto = ref(null);   // a quale dei due moduli appartiene la foto scelta
@@ -52,7 +58,21 @@ const fatte = computed(() => voci.value.filter((v) => v.fatta));
 async function carica() {
     voci.value = (await api.get(`/cantieri/${props.cantiereId}/cose-da-fare`)).data;
 }
-onMounted(carica);
+
+async function caricaEtichette() {
+    etichette.value = (await api.get('/etichette-da-fare')).data;
+}
+
+onMounted(() => {
+    carica();
+    caricaEtichette();
+});
+
+function commutaEtichetta(id) {
+    etichetteScelte.value = etichetteScelte.value.includes(id)
+        ? etichetteScelte.value.filter((x) => x !== id)
+        : [...etichetteScelte.value, id];
+}
 
 onBeforeUnmount(() => {
     if (anteprima.value) URL.revokeObjectURL(anteprima.value);
@@ -102,11 +122,22 @@ async function aggiungi(ambito) {
             modulo.append('foto', nuovaFoto.value);
         }
 
+        // Solo in studio: il server rifiuta le etichette sulle voci di
+        // cantiere, e mandarle vuote qui eviterebbe il rifiuto ma non
+        // l'equivoco.
+        if (ambito === 'studio') {
+            for (const id of etichetteScelte.value) modulo.append('etichette[]', id);
+        }
+
         const { data } = await api.post(`/cantieri/${props.cantiereId}/cose-da-fare`, modulo);
 
         voci.value.unshift(data);
         nuovo.value[ambito] = '';
         if (ambitoConFoto.value === ambito) togliFoto();
+
+        // Le etichette scelte non si azzerano, a differenza del testo e della
+        // foto: chi inserisce cinque telefonate di fila non deve ripetere la
+        // stessa scelta cinque volte.
     } catch (e) {
         errore.value = messaggioDi(e);
     } finally {
@@ -186,6 +217,18 @@ function messaggioDi(e) {
                     </button>
                 </div>
 
+                <!-- Le etichette solo in studio, e solo se l'amministratore ne
+                     ha create: due caselle vuote non spiegherebbero niente. -->
+                <div v-if="ambito.chiave === 'studio' && etichette.length" class="etichette-scelta">
+                    <button v-for="e in etichette" :key="e.id" type="button"
+                            class="etichetta" :class="{ spenta: !etichetteScelte.includes(e.id) }"
+                            :style="{ background: e.colore }"
+                            :aria-pressed="etichetteScelte.includes(e.id)"
+                            @click="commutaEtichetta(e.id)">
+                        <span v-if="e.icona">{{ e.icona }}</span> {{ e.nome }}
+                    </button>
+                </div>
+
                 <div v-if="anteprima && ambitoConFoto === ambito.chiave" class="anteprima">
                     <img :src="anteprima" alt="Foto scelta" />
                     <button type="button" class="btn btn-light btn-sm" @click="togliFoto">Togli la foto</button>
@@ -202,6 +245,7 @@ function messaggioDi(e) {
                     :key="v.id"
                     :voce="v"
                     :cantiere-id="cantiereId"
+                    :etichette="etichette"
                     @commuta="commuta"
                     @elimina="elimina"
                     @aggiornata="aggiorna"
@@ -219,6 +263,7 @@ function messaggioDi(e) {
                     :key="v.id"
                     :voce="v"
                     :cantiere-id="cantiereId"
+                    :etichette="etichette"
                     @commuta="commuta"
                     @elimina="elimina"
                     @aggiornata="aggiorna"
@@ -245,6 +290,25 @@ function messaggioDi(e) {
 }
 
 .come-pulsante { cursor: pointer; display: inline-flex; align-items: center; }
+
+.etichette-scelta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+.etichetta {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px;
+    border: 0;
+    border-radius: 999px;
+    color: #fff;
+    font-size: .78rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* Le non scelte restano leggibili ma spente: si vede subito quali sono
+   attive senza doverle confrontare a due a due. */
+.etichetta.spenta { opacity: .38; }
 
 .anteprima { display: flex; align-items: flex-start; gap: 10px; margin-top: 10px; }
 

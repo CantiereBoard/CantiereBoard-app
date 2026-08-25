@@ -190,6 +190,22 @@ punto di partenza. Leggerlo può chiunque — serve ai filtri e ai moduli di
 modifica — mentre modificarlo è da amministratori, perché rinominare una
 mansione cambia l'etichetta a tutta l'organizzazione.
 
+### Etichette delle cose da fare
+
+`etichette_da_fare` dice **che genere di lavoro** è una cosa da fare in studio:
+telefonata, mail, disegno, pratica. Ogni etichetta porta un nome, un'emoji e un
+colore, e una voce può averne più d'una (pivot `etichette_cose_da_fare`).
+
+Valgono **solo per l'ambito studio**, e il controller rifiuta di attaccarle a una
+voce di cantiere. In cantiere conta dove sta il problema, e la voce lo dice già
+da sé — «il parapetto al secondo piano»; alla scrivania conta invece quanto costa
+farla, ed è quello il criterio con cui si sceglie cosa fare adesso.
+
+Come le mansioni, l'elenco è dell'organizzazione e lo governa un amministratore:
+leggerlo può chiunque, perché serve a scrivere le voci, ma un elenco che ognuno
+allunga per conto proprio si riempie di sinonimi — «telefonata», «tel.»,
+«chiamare» — e smette di servire a filtrare. Il seeder ne propone sei.
+
 ### Archivio
 
 Cantieri, imprese e artigiani portano `archiviato_il`: una data, non un
