@@ -37,7 +37,7 @@ class CosaDaFare extends Model
 
     public const STUDIO = 'studio';
 
-    protected $fillable = ['cantiere_id', 'ambito', 'user_id', 'testo', 'fatto_il', 'fatto_da', 'foto_path', 'foto_nome'];
+    protected $fillable = ['cantiere_id', 'ambito', 'user_id', 'assegnato_a', 'testo', 'fatto_il', 'fatto_da', 'foto_path', 'foto_nome'];
 
     protected $casts = ['fatto_il' => 'datetime'];
 
@@ -56,6 +56,15 @@ class CosaDaFare extends Model
     public function esecutore(): BelongsTo
     {
         return $this->belongsTo(User::class, 'fatto_da');
+    }
+
+    /**
+     * Chi deve farla. Facoltativo: molte voci nascono per non essere
+     * dimenticate, e chi le farà si decide dopo.
+     */
+    public function incaricato(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assegnato_a');
     }
 
     /**

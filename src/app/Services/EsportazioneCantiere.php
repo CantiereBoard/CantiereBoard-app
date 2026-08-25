@@ -75,6 +75,7 @@ class EsportazioneCantiere
             'note.autore',
             'coseDaFare.autore',
             'coseDaFare.esecutore',
+            'coseDaFare.incaricato',
             'coseDaFare.etichette',
             'coseDaFare.commenti',
             'praticheEdilizie',

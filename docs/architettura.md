@@ -190,6 +190,15 @@ punto di partenza. Leggerlo può chiunque — serve ai filtri e ai moduli di
 modifica — mentre modificarlo è da amministratori, perché rinominare una
 mansione cambia l'etichetta a tutta l'organizzazione.
 
+### Incaricato delle cose da fare
+
+`cose_da_fare.assegnato_a` dice **chi deve farla**, ed è facoltativo: molte voci
+nascono per non essere dimenticate e l'incaricato si decide dopo. È uno solo —
+due incaricati sono zero incaricati — e va cercato nell'organizzazione del
+cantiere, non fra gli utenti con cui il cantiere è già condiviso: si assegna
+spesso a un collega che ci andrà domani. Lo cambia chiunque veda il cantiere,
+come la spunta.
+
 ### Etichette delle cose da fare
 
 `etichette_da_fare` dice **che genere di lavoro** è una cosa da fare in studio:

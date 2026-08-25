@@ -153,7 +153,7 @@ class MiaDashboardController extends Controller
         $aperte = CosaDaFare::query()
             ->whereIn('cantiere_id', $idCantieri)
             ->daFare()
-            ->with('autore:id,name', 'etichette')
+            ->with('autore:id,name', 'incaricato:id,name', 'etichette')
             ->orderBy('created_at')
             ->get();
 
@@ -167,6 +167,7 @@ class MiaDashboardController extends Controller
                 'cantiere' => $nomiCantieri[$c->cantiere_id] ?? null,
                 'cantiere_id' => $c->cantiere_id,
                 'autore' => $c->autore?->name,
+                'incaricato' => $c->incaricato?->name,
                 'creata_il' => $c->created_at?->toIso8601String(),
                 // Che genere di lavoro è: qui più che altrove, perché questa
                 // pagina si guarda per scegliere cosa fare adesso, e una

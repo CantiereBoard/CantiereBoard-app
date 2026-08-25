@@ -44,6 +44,12 @@ const nuovo = ref({ cantiere: '', studio: '' });
 // dice già da sé.
 const etichette = ref([]);
 const etichetteScelte = ref([]);
+
+// Le persone dell'organizzazione, per dire chi deve fare una cosa. Vale per
+// tutte e due le liste: «qualcuno chiami l'impresa» è il modo migliore perché
+// non chiami nessuno.
+const utenti = ref([]);
+const incaricato = ref({ cantiere: '', studio: '' });
 const nuovaFoto = ref(null);
 const anteprima = ref('');
 const ambitoConFoto = ref(null);   // a quale dei due moduli appartiene la foto scelta
@@ -63,9 +69,14 @@ async function caricaEtichette() {
     etichette.value = (await api.get('/etichette-da-fare')).data;
 }
 
+async function caricaUtenti() {
+    utenti.value = (await api.get('/users')).data;
+}
+
 onMounted(() => {
     carica();
     caricaEtichette();
+    caricaUtenti();
 });
 
 function commutaEtichetta(id) {
@@ -128,6 +139,10 @@ async function aggiungi(ambito) {
         if (ambito === 'studio') {
             for (const id of etichetteScelte.value) modulo.append('etichette[]', id);
         }
+
+        // Facoltativo: molte voci si scrivono per non dimenticarle, e chi le
+        // farà si decide dopo.
+        if (incaricato.value[ambito]) modulo.append('assegnato_a', incaricato.value[ambito]);
 
         const { data } = await api.post(`/cantieri/${props.cantiereId}/cose-da-fare`, modulo);
 
@@ -217,6 +232,14 @@ function messaggioDi(e) {
                     </button>
                 </div>
 
+                <div class="incarico">
+                    <label :for="`incaricato-${ambito.chiave}`" class="muted">Assegna a</label>
+                    <select :id="`incaricato-${ambito.chiave}`" v-model="incaricato[ambito.chiave]">
+                        <option value="">nessuno per ora</option>
+                        <option v-for="u in utenti" :key="u.id" :value="u.id">{{ u.name }}</option>
+                    </select>
+                </div>
+
                 <!-- Le etichette solo in studio, e solo se l'amministratore ne
                      ha create: due caselle vuote non spiegherebbero niente. -->
                 <div v-if="ambito.chiave === 'studio' && etichette.length" class="etichette-scelta">
@@ -246,6 +269,7 @@ function messaggioDi(e) {
                     :voce="v"
                     :cantiere-id="cantiereId"
                     :etichette="etichette"
+                    :utenti="utenti"
                     @commuta="commuta"
                     @elimina="elimina"
                     @aggiornata="aggiorna"
@@ -264,6 +288,7 @@ function messaggioDi(e) {
                     :voce="v"
                     :cantiere-id="cantiereId"
                     :etichette="etichette"
+                    :utenti="utenti"
                     @commuta="commuta"
                     @elimina="elimina"
                     @aggiornata="aggiorna"
@@ -290,6 +315,9 @@ function messaggioDi(e) {
 }
 
 .come-pulsante { cursor: pointer; display: inline-flex; align-items: center; }
+
+.incarico { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.incarico select { width: auto; min-width: 180px; }
 
 .etichette-scelta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 

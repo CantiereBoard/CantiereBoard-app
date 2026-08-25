@@ -16,6 +16,9 @@ const props = defineProps({
     // Il catalogo dell'organizzazione, per poterle cambiare senza tornare
     // sulla pagina delle impostazioni.
     etichette: { type: Array, default: () => [] },
+    // Le persone a cui si può assegnare: quelle dell'organizzazione, le stesse
+    // che il server accetta.
+    utenti: { type: Array, default: () => [] },
 });
 
 const emit = defineEmits(['commuta', 'elimina', 'aggiornata']);
@@ -100,6 +103,23 @@ async function commutaEtichetta(etichetta) {
     }
 }
 
+/**
+ * Cambia l'incaricato, o lo toglie.
+ *
+ * La stessa rotta delle etichette, e un campo per volta: chi passa una voce a
+ * un collega non deve rimandare anche le etichette per non perderle.
+ */
+async function assegna(evento) {
+    const scelto = evento.target.value;
+
+    try {
+        const { data } = await api.put(base.value, { assegnato_a: scelto === '' ? null : Number(scelto) });
+        emit('aggiornata', { ...data, commenti: props.voce.commenti });
+    } catch (e) {
+        errore.value = e.response?.data?.message || 'Incaricato non salvato.';
+    }
+}
+
 async function eliminaCommento(commento) {
     if (!confirm('Eliminare questo commento?')) return;
 
@@ -165,6 +185,19 @@ function quando(iso) {
                     {{ voce.autore ?? 'utente eliminato' }} · {{ quando(voce.creata_il) }}
                 </template>
             </small>
+
+            <!-- L'incaricato si cambia da qui, senza aprire niente: passare una
+                 voce a un collega è un gesto che si fa spesso, e nasconderlo
+                 dentro un modulo lo renderebbe più lungo della cosa da fare. -->
+            <!-- Non su quelle fatte: lì la domanda «chi doveva farla» è già
+                 stata risolta da «chi l'ha fatta». -->
+            <label v-if="!voce.fatta" class="incarico">
+                <span class="muted">👤</span>
+                <select :value="voce.assegnato_a ?? ''" @change="assegna">
+                    <option value="">nessuno</option>
+                    <option v-for="u in utenti" :key="u.id" :value="u.id">{{ u.name }}</option>
+                </select>
+            </label>
 
             <div class="azioni">
                 <button class="btn btn-light btn-sm" @click="apertaDiscussione = !apertaDiscussione">
@@ -306,6 +339,9 @@ li:last-child { border-bottom: 1px solid var(--border); }
     font-weight: 600;
     vertical-align: middle;
 }
+
+.incarico { display: inline-flex; align-items: center; gap: 4px; }
+.incarico select { padding: 3px 6px; font-size: 12.5px; max-width: 170px; }
 
 .etichette-scelta { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0 30px; }
 .etichette-scelta .etichetta { margin-left: 0; font-size: .78rem; padding: 3px 10px; }

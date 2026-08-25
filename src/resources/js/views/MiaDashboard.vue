@@ -196,7 +196,10 @@ const tuttoAPosto = computed(() => {
                                         <span v-if="e.icona">{{ e.icona }}</span> {{ e.nome }}
                                     </span>
                                 </strong>
-                                <small class="muted">{{ c.cantiere }} · {{ c.autore }}</small>
+                                <small class="muted">
+                                    {{ c.cantiere }} · {{ c.autore }}
+                                    <template v-if="c.incaricato"> · 👤 {{ c.incaricato }}</template>
+                                </small>
                             </div>
                             <router-link class="btn btn-light btn-sm"
                                          :to="{ name: 'cantiere', params: { id: c.cantiere_id }, query: { scheda: 'da-fare' } }">

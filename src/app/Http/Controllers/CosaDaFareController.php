@@ -42,7 +42,9 @@ class CosaDaFareController extends Controller
         $this->visibile($cantiere, $request);
 
         return response()->json(
-            $cantiere->coseDaFare()->with(['autore:id,name', 'esecutore:id,name', 'etichette', 'commenti.autore:id,name'])->get()
+            $cantiere->coseDaFare()
+                ->with(['autore:id,name', 'esecutore:id,name', 'incaricato:id,name', 'etichette', 'commenti.autore:id,name'])
+                ->get()
                 ->map(fn (CosaDaFare $c) => $this->mostra($c, $request->user(), $cantiere))
                 ->all()
         );
@@ -57,11 +59,12 @@ class CosaDaFareController extends Controller
             'ambito' => ['required', Rule::in([CosaDaFare::CANTIERE, CosaDaFare::STUDIO])],
             'etichette' => ['array'],
             'etichette.*' => ['integer'],
+            'assegnato_a' => ['nullable', 'integer'],
             'foto' => self::REGOLE_FOTO,
         ]);
 
-        // Le etichette si controllano **prima** di salvare: la voce è già
-        // scritta quando si arriva qui, e un rifiuto a metà lascerebbe
+        // Etichette e incaricato si controllano **prima** di salvare: la voce
+        // è già scritta quando si arriva qui, e un rifiuto a metà lascerebbe
         // nell'elenco una riga che l'utente crede non sia stata accettata.
         $etichette = $this->etichetteValide($dati['etichette'] ?? [], $dati['ambito']);
 
@@ -69,6 +72,7 @@ class CosaDaFareController extends Controller
             'cantiere_id' => $cantiere->id,
             'ambito' => $dati['ambito'],
             'user_id' => $request->user()->id,
+            'assegnato_a' => $this->incaricato($dati['assegnato_a'] ?? null, $cantiere),
             'testo' => trim($dati['testo']),
         ]);
 
@@ -76,17 +80,21 @@ class CosaDaFareController extends Controller
         $cosa->save();
         $cosa->setRelation('autore', $request->user());
         $cosa->etichette()->sync($etichette);
-        $cosa->load('etichette');
+        $cosa->load('incaricato:id,name', 'etichette');
 
         return response()->json($this->mostra($cosa, $request->user(), $cantiere), 201);
     }
 
     /**
-     * Cambia una voce già scritta: per ora, le sue etichette.
+     * Cambia una voce già scritta: le sue etichette e il suo incaricato.
      *
-     * Le mette chiunque veda il cantiere, come per la spunta: la lista è di
-     * lavoro condiviso, e un'etichetta sbagliata che solo l'autore può
-     * correggere resta sbagliata proprio quando serve trovare la voce.
+     * Le tocca chiunque veda il cantiere, come per la spunta: la lista è di
+     * lavoro condiviso, e un'etichetta sbagliata — o una voce ferma su chi è
+     * in ferie — che solo l'autore può correggere resta com'è proprio quando
+     * servirebbe cambiarla.
+     *
+     * I due campi si mandano separatamente: chi cambia l'incaricato non deve
+     * rimandare anche le etichette per non perderle.
      */
     public function update(Request $request, Cantiere $cantiere, CosaDaFare $cosa): JsonResponse
     {
@@ -94,13 +102,27 @@ class CosaDaFareController extends Controller
         $this->diQuestoCantiere($cosa, $cantiere);
 
         $dati = $request->validate([
-            'etichette' => ['present', 'array'],
+            'etichette' => ['sometimes', 'array'],
             'etichette.*' => ['integer'],
+            'assegnato_a' => ['sometimes', 'nullable', 'integer'],
         ]);
 
-        $cosa->etichette()->sync($this->etichetteValide($dati['etichette'], $cosa->ambito));
+        if (array_key_exists('etichette', $dati)) {
+            $cosa->etichette()->sync($this->etichetteValide($dati['etichette'], $cosa->ambito));
+        }
 
-        $cosa->load(['autore:id,name', 'esecutore:id,name', 'etichette']);
+        // `exists` e non `array_key_exists` sui dati validati: un incaricato
+        // tolto arriva come `assegnato_a: null`, e la validazione lo lascia
+        // passare come chiave presente. È il caso che serve — «non è più di
+        // nessuno» — e va distinto dal non averla mandata affatto.
+        if ($request->exists('assegnato_a')) {
+            $cosa->assegnato_a = $this->incaricato($dati['assegnato_a'] ?? null, $cantiere);
+            $cosa->save();
+        }
+
+        // Anche le etichette, sempre: chi ha mandato solo il nuovo incaricato
+        // si vedrebbe tornare una voce senza etichette e le crederebbe perse.
+        $cosa->load(['autore:id,name', 'esecutore:id,name', 'incaricato:id,name', 'etichette']);
 
         return response()->json($this->mostra($cosa, $request->user(), $cantiere));
     }
@@ -123,7 +145,7 @@ class CosaDaFareController extends Controller
         $cosa->fatto_da = $dati['fatto'] ? $request->user()->id : null;
         $cosa->save();
 
-        $cosa->load(['autore:id,name', 'esecutore:id,name', 'etichette']);
+        $cosa->load(['autore:id,name', 'esecutore:id,name', 'incaricato:id,name', 'etichette']);
 
         return response()->json($this->mostra($cosa, $request->user(), $cantiere));
     }
@@ -138,7 +160,7 @@ class CosaDaFareController extends Controller
 
         $this->salvaFoto($request, $cosa);
         $cosa->save();
-        $cosa->load(['autore:id,name', 'esecutore:id,name', 'etichette']);
+        $cosa->load(['autore:id,name', 'esecutore:id,name', 'incaricato:id,name', 'etichette']);
 
         return response()->json($this->mostra($cosa, $request->user(), $cantiere));
     }
@@ -261,6 +283,38 @@ class CosaDaFareController extends Controller
     }
 
     /**
+     * Verifica che l'incaricato sia una persona dell'organizzazione del
+     * cantiere, e restituisce il suo id.
+     *
+     * Il confine è quello del **cantiere** e non quello di chi sta scrivendo:
+     * combaciano sempre tranne che per il superadmin, che attraversa le
+     * organizzazioni e assegnando dalla sua finirebbe per intestare una voce a
+     * qualcuno che quel cantiere non lo vede nemmeno.
+     *
+     * Basta l'organizzazione, non l'accesso al singolo cantiere: si assegna
+     * spesso a un collega che sul cantiere ci va domani, e pretendere che la
+     * condivisione ci sia già vorrebbe dire farla prima — cioè quasi mai.
+     */
+    private function incaricato(?int $id, Cantiere $cantiere): ?int
+    {
+        if ($id === null) {
+            return null;
+        }
+
+        $valido = User::where('id', $id)
+            ->where('organization_id', $cantiere->organization_id)
+            ->exists();
+
+        if (! $valido) {
+            throw ValidationException::withMessages([
+                'assegnato_a' => 'Puoi assegnare solo a una persona della tua organizzazione.',
+            ]);
+        }
+
+        return $id;
+    }
+
+    /**
      * Gli id delle etichette da attaccare, dopo averli controllati.
      *
      * Passano dallo scope dell'organizzazione invece che da una regola
@@ -345,6 +399,8 @@ class CosaDaFareController extends Controller
             'testo' => $cosa->testo,
             'fatta' => $cosa->isFatta(),
             'autore' => $cosa->autore?->name,
+            'assegnato_a' => $cosa->assegnato_a,
+            'incaricato' => $cosa->incaricato?->name,
             'creata_il' => $cosa->created_at?->toIso8601String(),
             'fatto_il' => $cosa->fatto_il?->toIso8601String(),
             'fatto_da' => $cosa->esecutore?->name,

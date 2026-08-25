@@ -1201,3 +1201,43 @@ scheda esportata e in una notifica di solo testo.
 **Eliminare un'etichetta non tocca le voci** che la portavano: perdono
 l'etichetta, non il testo. L'elenco dice in anticipo su quante voci è in uso,
 così si sa cosa si sta per lasciare senza.
+
+
+---
+
+## D47 — Una cosa da fare ha un incaricato solo, e può non averne
+
+**2026-08-25 · accettata** — estende [D36](#d36--note-promemoria-e-cose-da-fare-sono-tre-cose-diverse)
+
+`cose_da_fare.assegnato_a` punta a un utente dell'organizzazione del cantiere, ed
+è facoltativo. Vale per tutte e due le liste, quella di studio e quella di
+cantiere.
+
+**Perché serve.** L'elenco diceva chi aveva scritto una voce e chi l'aveva
+chiusa, ma non chi doveva farla: in uno studio con tre persone «qualcuno chiami
+l'impresa» è il modo migliore perché non chiami nessuno. In cantiere serve per la
+stessa ragione: chi passa di lì domani deve sapere se il parapetto è già di
+qualcun altro.
+
+**Uno solo, non un elenco di destinatari.** Un promemoria si manda a più persone
+perché è un avviso; una cosa da fare ha un responsabile, ed è esattamente il
+punto — due incaricati sono zero incaricati. Chi ha bisogno di avvisare in tanti
+scrive un promemoria, che è la funzione fatta per quello.
+
+**Facoltativo, e resta tale.** Molte voci nascono senza destinatario: le si
+scrive per non dimenticarle, e chi le farà si decide dopo. Obbligare a scegliere
+subito trasformerebbe un appunto di due secondi in una decisione, e il risultato
+sarebbe una lista che si smette di aggiornare.
+
+**Il confine è l'organizzazione del cantiere, non l'accesso al cantiere.** Si
+assegna spesso a un collega che sul cantiere ci andrà domani, e pretendere che la
+condivisione esista già vorrebbe dire farla prima — cioè quasi mai. Il confine
+del tenant invece è invalicabile, e si legge dal cantiere e non da chi sta
+scrivendo: il superadmin attraversa le organizzazioni, e prendendo la sua
+finirebbe per intestare una voce a qualcuno che quel cantiere non lo vede
+nemmeno.
+
+**Lo cambia chiunque veda il cantiere**, come la spunta: una voce ferma su chi è
+in ferie e che solo l'autore può spostare resta ferma proprio quando servirebbe
+spostarla. Se l'incaricato viene eliminato dal sistema la voce resta e torna di
+nessuno (`null on delete`), come già succede per l'autore e per chi l'ha chiusa.
