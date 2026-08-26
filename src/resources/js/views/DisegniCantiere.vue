@@ -211,6 +211,23 @@ async function eliminaInquadratura(id) {
     }
 }
 
+/**
+ * L'unità di misura della tavola, scelta dal metro.
+ *
+ * Sta sul disegno e non nel browser di chi misura: è un fatto del file — quella
+ * pianta *è* in millimetri — e scoprirlo una volta deve bastare per tutti
+ * quelli che la apriranno dopo.
+ */
+async function impostaUnita(unita) {
+    try {
+        const { data } = await api.put(`/disegni/${aperto.value.id}`, { unita });
+
+        aggiornaRiga(aperto.value.id, { unita: data.unita });
+    } catch (e) {
+        avviso.value = { testo: messaggio(e, 'Non riesco a salvare l\'unità di misura.'), tipo: 'errore' };
+    }
+}
+
 // --- Appunti a mano sulla tavola aperta --------------------------------
 
 /**
@@ -546,6 +563,7 @@ async function scaricaOriginale(disegno) {
                 @elimina-gruppo="eliminaGruppo"
                 @salva-inquadratura="salvaInquadratura"
                 @elimina-inquadratura="eliminaInquadratura"
+                @imposta-unita="impostaUnita"
                 @salva-lucido="salvaLucido"
                 @aggiorna-lucido="aggiornaLucido"
                 @elimina-lucido="eliminaLucido"

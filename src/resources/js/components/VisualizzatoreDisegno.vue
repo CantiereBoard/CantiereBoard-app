@@ -26,6 +26,7 @@ const emit = defineEmits([
     'salva-gruppo', 'aggiorna-gruppo', 'elimina-gruppo',
     'salva-inquadratura', 'elimina-inquadratura',
     'salva-lucido', 'aggiorna-lucido', 'elimina-lucido',
+    'imposta-unita',
 ]);
 
 const auth = useAuthStore();
@@ -1619,12 +1620,29 @@ const distanza = computed(() => {
 });
 
 /**
+ * Le unità fra cui scegliere, con il nome per esteso.
+ *
+ * Il simbolo da solo non basta in un elenco: «in» e «m» si scambiano con un
+ * tocco storto, e su un tablet in cantiere si tocca storto.
+ */
+const UNITA = [
+    { valore: 'mm', nome: 'millimetri (mm)' },
+    { valore: 'cm', nome: 'centimetri (cm)' },
+    { valore: 'm', nome: 'metri (m)' },
+    { valore: 'km', nome: 'chilometri (km)' },
+    { valore: 'in', nome: 'pollici (in)' },
+    { valore: 'ft', nome: 'piedi (ft)' },
+    { valore: 'yd', nome: 'iarde (yd)' },
+];
+
+/**
  * La misura scritta come la direbbe una persona.
  *
  * Un disegno in millimetri misura 4500, ma in cantiere quella distanza è
  * «4,50 m»: sotto il metro restano i millimetri, sopra si passa ai metri.
- * Senza `$INSUNITS` nel file non si può fare nessuna di queste scelte, e dirlo
- * è più onesto che scegliere un'unità a caso.
+ * Senza unità non si può fare nessuna di queste scelte, e dirlo è più onesto
+ * che sceglierne una a caso — ma accanto alla misura c'è l'elenco da cui
+ * darla, perché chi il disegno lo conosce quel dato ce l'ha.
  */
 const misuraScritta = computed(() => {
     const valore = distanza.value;
@@ -1770,6 +1788,22 @@ function zoom(fattore) {
 
             <span v-else-if="misurando" class="muted separatore">
                 Tocca due punti. Vicino a uno spigolo il metro ci si aggancia da sé.
+            </span>
+
+            <!-- L'unità sta accanto al metro perché è lì che ci si accorge che
+                 manca: la misura dice «4500 unità di disegno» e la si corregge
+                 senza andare a cercarla altrove. Resta sulla tavola, quindi la
+                 sceglie chi può scrivere sul cantiere. -->
+            <span v-if="misurando && auth.canWrite" class="unita-misura">
+                <select :value="disegno.unita ?? ''" title="In che unità è disegnata questa tavola"
+                        @change="emit('imposta-unita', $event.target.value || null)">
+                    <option value="">unità di disegno (non dichiarate)</option>
+                    <option v-for="u in UNITA" :key="u.valore" :value="u.valore">{{ u.nome }}</option>
+                </select>
+            </span>
+
+            <span v-else-if="misurando && !disegno.unita" class="muted separatore">
+                Il file non dice in che unità è disegnato.
             </span>
 
             <span v-else-if="strumento === 'spegni' && spentoDiRecente" class="lettura">
@@ -2134,6 +2168,15 @@ function zoom(fattore) {
    primo tratto su un tablet porterebbe via la pagina invece del segno. */
 .area.con-penna .tela { cursor: crosshair; touch-action: none; }
 .area.con-penna :deep(canvas) { touch-action: none; }
+
+.unita-misura select {
+    padding: 2px 6px;
+    font-size: .8rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #fff;
+    max-width: 220px;
+}
 
 .penne { display: inline-flex; align-items: center; gap: 3px; margin-left: 2px; }
 

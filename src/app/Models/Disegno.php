@@ -30,6 +30,18 @@ class Disegno extends Model
     public const FORMATO_DWG = 'dwg';
     public const FORMATO_DXF = 'dxf';
 
+    /**
+     * Le unità in cui può essere disegnata una tavola.
+     *
+     * Solo quelle che si incontrano davvero in edilizia: il DXF ne prevede
+     * anche di assurde — mils, micropollici, anni luce — e offrirle in un
+     * elenco da cui scegliere sarebbe solo un modo di sbagliare. Le stesse che
+     * [`TabellaLayerDxf`](../Services/TabellaLayerDxf.php) sa leggere da
+     * `$INSUNITS`, perché è lo stesso campo: quello che si sceglie a mano prende
+     * il posto di quello che il file non ha dichiarato.
+     */
+    public const UNITA = ['mm', 'cm', 'm', 'km', 'in', 'ft', 'yd'];
+
     protected $fillable = [
         'cantiere_id',
         'user_id',

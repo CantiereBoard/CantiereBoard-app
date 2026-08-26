@@ -129,20 +129,36 @@ class DisegnoController extends Controller
     }
 
     /**
-     * Si cambiano il nome e la descrizione, non il file.
+     * Si cambiano il nome, la descrizione e l'unità di misura. Non il file.
      *
      * Sostituire il disegno lasciando la stessa riga vorrebbe dire far cambiare
      * sotto i piedi il contenuto a chi lo sta guardando, e soprattutto perdere
      * la revisione precedente: una tavola aggiornata è un disegno nuovo, e va
      * caricata come tale.
+     *
+     * **L'unità si può correggere** perché il file spesso non la dichiara:
+     * `$INSUNITS` è facoltativo e in un DXF esportato di fretta vale zero, e
+     * allora il metro può solo dire «4500 unità di disegno» — un numero da
+     * interpretare, cioè il contrario di quello che serve in cantiere. Chi il
+     * disegno lo conosce sa che sono millimetri, e questo è il posto dove
+     * dirlo: resta sulla tavola e vale per chiunque la apra dopo.
+     *
+     * I campi sono tutti `sometimes` perché arrivano da due posti diversi — il
+     * nome dall'elenco, l'unità dal metro — e chi manda l'uno non deve essere
+     * costretto a rimandare anche l'altro.
      */
     public function update(Request $request, Disegno $disegno): JsonResponse
     {
         abort_unless($disegno->isVisibleTo($request->user()), 403, 'Disegno non accessibile.');
 
         $data = $request->validate([
-            'nome' => ['required', 'string', 'max:255'],
-            'descrizione' => ['nullable', 'string'],
+            'nome' => ['sometimes', 'required', 'string', 'max:255'],
+            'descrizione' => ['sometimes', 'nullable', 'string'],
+            // Null è un valore buono: vuol dire «non lo so», ed è quello che
+            // dice il file quando non dichiara niente.
+            'unita' => ['sometimes', 'nullable', Rule::in(Disegno::UNITA)],
+        ], [
+            'unita.in' => 'Questa unità di misura non è fra quelle previste.',
         ]);
 
         $disegno->fill($data)->save();

@@ -192,6 +192,22 @@ polilinee — è geometria piena, e quella si aggancia.
 **Sa in che unità parla**, grazie a `$INSUNITS` (vedi sopra): 4500 diventa
 «4,50 m» invece di un numero da interpretare.
 
+**E se il file non lo dice, glielo si dice.** `$INSUNITS` è facoltativo, e in un
+DXF esportato di fretta vale zero: allora il metro può solo scrivere «4500 unità
+di disegno», che è un numero da interpretare — cioè il contrario di quello che
+serve in cantiere. Accanto alla misura c'è quindi l'elenco delle unità, e chi il
+disegno lo conosce ci mette i millimetri in un tocco. Sta lì e non fra le
+proprietà della tavola perché è lì che ci si accorge che manca: si legge la
+misura sbagliata e la si corregge senza andarla a cercare.
+
+L'unità **resta sulla tavola**, non nel browser di chi misura: è un fatto del
+file — quella pianta *è* in millimetri — e scoprirlo una volta deve bastare per
+tutti quelli che la apriranno dopo. Per questo la sceglie chi può scrivere sul
+cantiere, mentre chi ha la sola lettura la legge e basta. Le unità sono quelle
+che si incontrano in edilizia (`Disegno::UNITA`): il DXF ne prevede anche di
+assurde — mils, micropollici, anni luce — e offrirle in un elenco da cui
+scegliere sarebbe solo un modo di sbagliare.
+
 Il punto si posa al rilascio e solo se il dito non si è spostato: con lo stesso
 tasto si trascina anche il disegno, e altrimenti non si potrebbe inquadrare
 mentre si misura. Il segmento e il numero si disegnano in SVG **sopra** la tela
