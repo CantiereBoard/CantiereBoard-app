@@ -1293,12 +1293,30 @@ schermo è **una sola matrice** su un gruppo SVG, ricavata proiettando l'origine
 i due versori: proiettare a mano decine di migliaia di punti a ogni trascinamento
 farebbe scattare la mano.
 
-**La penna intercetta il gesto prima del visualizzatore.** Sulla tela il
-trascinamento sposta il disegno, e non c'è modo di spegnerlo dall'esterno: la
-penna ascolta quindi in cattura sul contenitore, e ferma l'evento lì. Il prezzo è
-che con la penna in mano non ci si sposta più trascinando — la barra lo dice, e si
-posa la penna con Esc. La rotella e il pizzico a due dita invece non passano di
-lì e continuano a ingrandire, che è il gesto che serve davvero mentre si annota.
+**Il dito e lo stilo sono due modi, e la modalità si sceglie da sola.** Col
+*dito* scrive tutto quello che tocca lo schermo e per spostarsi si posa la penna:
+è l'unica cosa possibile su un tablet senza stilo, e su un portatile col mouse è
+quella giusta. Con lo *stilo* scrive solo lui e il dito torna a spostare e
+pizzicare — come si scrive su carta, con l'altra mano che sposta il foglio. Si
+passa in modalità stilo **la prima volta che lo stilo tocca lo schermo**, perché
+in quel momento si sa per certo che uno stilo c'è: un'impostazione da cercare
+prima di poter scrivere l'avrebbe trovata nessuno. Il pulsante resta, per chi lo
+stilo lo appoggia e continua col dito.
+
+**Togliere il gesto al visualizzatore vuole due risposte diverse**, e questa è la
+parte che è costata. Mouse e stilo passano dagli eventi puntatore, e basta
+fermarli in cattura prima che arrivino alla tela. **Il dito no**:
+`OrbitControls.onPointerDown` per il tocco ha un `// TODO touch` e non fa niente,
+mentre lo spostamento a un dito arriva da `touchstart`/`touchmove`, eventi
+separati che fermare il puntatore non tocca. Il primo rilascio ne è uscito con un
+difetto che sul PC non si vedeva e sul tablet sì: col dito la penna scriveva *e*
+la tavola si spostava insieme.
+
+Per il dito si toglie il comando alla libreria — `controls.touches.ONE` con un
+valore che i suoi `switch` non riconoscono cade nel ramo «non fare niente» —
+invece di rincorrere anche gli eventi touch. Spegnere i comandi in blocco
+(`controls.enabled = false`) avrebbe portato via anche la rotella e il pizzico a
+due dita, cioè proprio i gesti che servono mentre si annota.
 
 **Si esportano come immagine, non come DXF.** Un PNG di quello che si sta
 guardando, o un PDF con sopra il cartiglio: cantiere, tavola, quali fogli sono

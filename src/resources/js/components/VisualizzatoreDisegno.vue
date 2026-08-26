@@ -206,6 +206,9 @@ async function carica() {
         // Dopo i livelli: la conversione delle coordinate ha bisogno
         // dell'origine, che esiste solo a geometria in scena.
         componiFogli();
+        // La libreria ricostruisce i propri comandi a ogni caricamento: quello
+        // che la penna gli aveva tolto va tolto di nuovo.
+        comandiDelVisualizzatore();
     } catch (e) {
         errore.value = e.response?.status === 403
             ? 'Non hai accesso a questo disegno.'
@@ -537,6 +540,28 @@ const tratto = ref(null);
 const salvataggio = ref('');
 const esportando = ref(false);
 
+/**
+ * Chi scrive, mentre la penna è in mano: il **dito** o lo **stilo**.
+ *
+ * Sono due modi di stare davanti a una tavola, e su un tablet cambia tutto.
+ *
+ * Col *dito* scrive qualunque cosa tocchi lo schermo, e per spostarsi si posa
+ * la penna: è l'unico modo possibile su un tablet che uno stilo non ce l'ha, e
+ * su un portatile col mouse è quello giusto.
+ *
+ * Con lo *stilo* scrive solo lui, e il dito torna a fare quello che faceva —
+ * sposta, e a due dita ingrandisce. È il modo in cui si scrive su carta: la
+ * penna in una mano, l'altra che sposta il foglio. Su un tablet con la penna è
+ * molto meglio dell'altro, perché non si posa mai niente.
+ *
+ * Non c'è un'impostazione da trovare: **la prima volta che tocca lo stilo** si
+ * passa da soli in questa modalità, perché in quel momento si sa per certo che
+ * uno stilo c'è. Il pulsante nella barra dice in quale delle due si è e
+ * permette di tornare indietro, che serve a chi lo stilo lo appoggia e continua
+ * col dito.
+ */
+const mano = ref('dito');
+
 /** I puntatori appoggiati: due dita sono un pizzico, non un tratto. */
 const puntatori = new Set();
 let premuto = false;
@@ -736,6 +761,16 @@ function penGiu(e) {
     // Col tasto destro non scrive nessuno, e sul destro sta il menù del browser.
     if (e.button > 0) return;
 
+    // Lo stilo si annuncia da sé: la prima volta che tocca, si passa nel modo
+    // in cui scrive solo lui. Il tratto che sta cominciando è già suo.
+    if (e.pointerType === 'pen' && mano.value === 'dito') cambiaMano('stilo');
+
+    // In modalità stilo tutto il resto — dito, mouse — torna al
+    // visualizzatore: non si ferma l'evento e la tavola si sposta come sempre.
+    if (!scriveQuesto(e)) return;
+
+    // Fermare l'evento qui, prima che arrivi alla tela, è quello che impedisce
+    // al trascinamento di portarsi via anche l'inquadratura.
     e.stopPropagation();
     e.preventDefault();
     premuto = true;
@@ -762,7 +797,7 @@ function penGiu(e) {
 }
 
 function penMuovi(e) {
-    if (!conInchiostro.value || !premuto || !vista) return;
+    if (!conInchiostro.value || !premuto || !vista || !scriveQuesto(e)) return;
 
     e.stopPropagation();
 
@@ -811,6 +846,56 @@ function penSu(e) {
 function penFuori(e) {
     if (premuto) penSu(e);
     else puntatori.delete(e.pointerId);
+}
+
+/**
+ * Questo gesto scrive, o è del visualizzatore?
+ *
+ * In modalità stilo scrive solo lo stilo — dito e mouse spostano; col dito
+ * scrive qualunque cosa, perché è l'unica che c'è.
+ */
+function scriveQuesto(e) {
+    return mano.value === 'stilo' ? e.pointerType === 'pen' : true;
+}
+
+function cambiaMano(quale) {
+    mano.value = quale;
+    // Un tratto in corso non sopravvive al cambio: cambiando chi scrive
+    // cambierebbe a metà anche chi lo sta tirando.
+    tratto.value = null;
+    premuto = false;
+    comandiDelVisualizzatore();
+}
+
+/**
+ * Toglie o restituisce al visualizzatore il gesto a un dito.
+ *
+ * Serve perché il dito **non passa dagli eventi puntatore**: la libreria lo
+ * gestisce con `touchstart`/`touchmove` a parte — `onPointerDown` per il tocco
+ * ha un `// TODO touch` e non fa niente — e fermare il puntatore in cattura non
+ * ferma quelli. Il risultato, prima di questa riga, era che col dito la penna
+ * scriveva *e* la tavola si spostava insieme.
+ *
+ * Invece di rincorrere anche gli eventi touch si toglie il comando alla
+ * libreria: `touches.ONE` con un valore che i suoi `switch` non riconoscono
+ * cade nel ramo predefinito, che è «non fare niente». Spegnere i comandi in
+ * blocco (`controls.enabled = false`) avrebbe portato via anche la rotella e il
+ * pizzico a due dita, che sono proprio i gesti che servono mentre si annota.
+ *
+ * Il mouse e lo stilo invece passano dagli eventi puntatore, e per loro basta
+ * fermare il gesto in cattura: vedi `penGiu`.
+ *
+ * Va rimesso a ogni caricamento, perché la libreria ricostruisce i comandi
+ * insieme alla scena.
+ */
+function comandiDelVisualizzatore() {
+    const comandi = vista?.controls;
+
+    if (!comandi?.touches) return;
+
+    const ditoScrive = conInchiostro.value && mano.value === 'dito';
+
+    comandi.touches.ONE = ditoScrive ? null : three.TOUCH.PAN;
 }
 
 function puntoDaEvento(e) {
@@ -1400,6 +1485,9 @@ function prendi(quale) {
         premuto = false;
     }
 
+    // Posando la penna il dito torna a spostare la tavola, e riprendendola no.
+    comandiDelVisualizzatore();
+
     indiceDaRifare = true;
     spentoDiRecente.value = null;
 }
@@ -1614,6 +1702,17 @@ function zoom(fattore) {
 
                 <button class="btn btn-light btn-sm" title="Togli l'ultimo tratto"
                         :disabled="!foglioCorrente?.tratti.length" @click="annullaTratto">⟲ Annulla</button>
+
+                <!-- Chi scrive. Si sposta da solo su «stilo» la prima volta che
+                     lo stilo tocca lo schermo, ma resta un pulsante: chi la
+                     penna la appoggia e continua col dito deve poter tornare. -->
+                <button
+                    class="btn btn-light btn-sm"
+                    :title="mano === 'stilo'
+                        ? 'Scrive solo lo stilo. Tocca per far scrivere anche il dito.'
+                        : 'Scrive tutto quello che tocca lo schermo. Tocca per far scrivere solo lo stilo.'"
+                    @click="cambiaMano(mano === 'stilo' ? 'dito' : 'stilo')"
+                >{{ mano === 'stilo' ? '🖊 Stilo' : '✋ Dito' }}</button>
             </span>
 
             <span v-if="misurando && distanza !== null" class="lettura">
@@ -1639,7 +1738,12 @@ function zoom(fattore) {
 
             <span v-else-if="conInchiostro" class="muted separatore">
                 Scrivi su <strong>{{ foglioCorrente?.nome ?? 'nessun foglio' }}</strong>.
-                Per spostarti posa la penna (Esc); la rotella ingrandisce lo stesso.
+                <template v-if="mano === 'stilo'">
+                    Scrive solo lo stilo: col dito ti sposti, con due dita ingrandisci.
+                </template>
+                <template v-else>
+                    Per spostarti posa la penna (Esc); la rotella ingrandisce lo stesso.
+                </template>
             </span>
 
             <span v-else class="muted separatore">Trascina per spostarti, rotella o due dita per ingrandire.</span>

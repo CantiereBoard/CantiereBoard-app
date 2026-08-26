@@ -242,12 +242,40 @@ un particolare. A portarlo a schermo è una matrice sola su un gruppo SVG,
 ricavata proiettando l'origine e i due versori — proiettare a mano decine di
 migliaia di punti a ogni trascinamento farebbe scattare la mano.
 
-**Con la penna in mano non ci si sposta trascinando.** Sulla tela il
-trascinamento sposta il disegno, e la libreria non offre un modo per spegnerlo:
-la penna intercetta quindi il gesto *in cattura*, prima che arrivi al
-visualizzatore. Per spostarsi si posa la penna (Esc, o il pulsante). La rotella e
-il pizzico a due dita non passano di lì e continuano a ingrandire, che è quello
-che serve mentre si annota.
+**Chi scrive: il dito o lo stilo.** Sono due modi di stare davanti a una tavola,
+e il pulsante nella barra dice in quale dei due si è.
+
+Col **dito** scrive qualunque cosa tocchi lo schermo — dito, stilo, mouse — e
+per spostarsi si posa la penna (Esc, o il pulsante). È l'unico modo possibile su
+un tablet che uno stilo non ce l'ha, ed è quello giusto su un portatile col
+mouse.
+
+Con lo **stilo** scrive solo lui, e il dito torna a fare quello che faceva:
+sposta, e a due dita ingrandisce. È come si scrive su carta — la penna in una
+mano, l'altra che sposta il foglio — e su un tablet con la penna è molto meglio,
+perché non si posa mai niente. Non c'è un'impostazione da cercare: **la prima
+volta che lo stilo tocca lo schermo** si passa da soli in questa modalità,
+perché in quel momento si sa per certo che uno stilo c'è.
+
+**Come si toglie il gesto al visualizzatore**, che è la parte che è costata di
+più. La libreria tratta il mouse e il dito in due modi diversi, e serve una
+risposta diversa per ognuno:
+
+- **mouse e stilo** passano dagli eventi puntatore, e basta fermarli *in
+  cattura* prima che arrivino alla tela;
+- **il dito no.** `OrbitControls.onPointerDown` per il tocco ha un `// TODO
+  touch` e non fa niente: lo spostamento a un dito arriva da eventi
+  `touchstart`/`touchmove` separati, che fermare il puntatore non tocca. Il
+  sintomo, finché non se ne è tenuto conto, era che col dito la penna scriveva
+  *e* la tavola si spostava insieme.
+
+Per il dito, invece di rincorrere anche gli eventi touch, si toglie il comando
+alla libreria: `controls.touches.ONE` con un valore che i suoi `switch` non
+riconoscono cade nel ramo predefinito, che è «non fare niente». Spegnere i
+comandi in blocco (`controls.enabled = false`) avrebbe portato via anche la
+rotella e il pizzico a due dita, cioè proprio i gesti che servono mentre si
+annota. Va rimesso a ogni caricamento, perché la libreria ricostruisce i propri
+comandi insieme alla scena.
 
 **La gomma toglie il tratto intero**, non il pezzo sotto il dito: cancellare per
 pezzi vorrebbe dire spezzare una polilinea e ricucire quello che resta, tanto
