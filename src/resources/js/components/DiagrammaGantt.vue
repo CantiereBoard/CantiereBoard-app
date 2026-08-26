@@ -28,6 +28,19 @@ const props = defineProps({
     scala: { type: String, default: 'reale' },
     // Il giorno che vale "Giorno 1". Serve solo alla scala relativa.
     dataZero: { type: String, default: null },
+    /**
+     * Pratiche edilizie da leggere insieme al piano, già nella forma di una
+     * lavorazione milestone: { id, nome, data_inizio, data_fine, colore,
+     * dettaglio }.
+     *
+     * Righe a parte e non dentro `righe`: non appartengono al diagramma. Non si
+     * trascinano — spostare un permesso di costruire non è una cosa che si fa
+     * con il mouse — non si riordinano, non hanno dipendenze e non finiscono
+     * nella sequenza che il riordino manda al server. Tenerle fuori da `righe`
+     * è il modo di dirlo una volta sola invece di escluderle in ognuna di
+     * quelle funzioni.
+     */
+    pratiche: { type: Array, default: () => [] },
 });
 
 const emit = defineEmits(['apri', 'sposta', 'riordina', 'nuova', 'termina']);
@@ -109,7 +122,17 @@ function numeroGiorno(tempo) {
     return Math.round((tempo - giorno(props.dataZero)) / GIORNO_MS) + 1;
 }
 
-const conDate = computed(() => props.righe.filter((r) => r.lavorazione.data_inizio && r.lavorazione.data_fine));
+/**
+ * Tutto ciò che è collocato nel tempo, lavorazioni e pratiche insieme.
+ *
+ * Le pratiche entrano nel calcolo degli estremi: un permesso di costruire
+ * rilasciato tre mesi prima dell'apertura del cantiere deve allargare l'asse,
+ * non finire fuori dal disegno.
+ */
+const conDate = computed(() => [
+    ...props.righe.map((r) => r.lavorazione),
+    ...props.pratiche,
+].filter((l) => l.data_inizio && l.data_fine));
 
 /**
  * Estremi del diagramma, con qualche giorno di respiro ai lati perché le barre
@@ -118,8 +141,8 @@ const conDate = computed(() => props.righe.filter((r) => r.lavorazione.data_iniz
 const intervallo = computed(() => {
     if (!conDate.value.length) return null;
 
-    const inizi = conDate.value.map((r) => giorno(r.lavorazione.data_inizio));
-    const fini = conDate.value.map((r) => giorno(r.lavorazione.data_fine));
+    const inizi = conDate.value.map((l) => giorno(l.data_inizio));
+    const fini = conDate.value.map((l) => giorno(l.data_fine));
 
     // Due giorni di respiro a sinistra, tre a destra, perché le barre non
     // finiscano appiccicate al bordo.
@@ -140,7 +163,10 @@ const totaleGiorni = computed(() => (
 ));
 
 const larghezza = computed(() => totaleGiorni.value * props.pixelPerGiorno);
-const altezza = computed(() => props.righe.length * ALTEZZA_RIGA);
+const altezza = computed(() => (props.righe.length + props.pratiche.length) * ALTEZZA_RIGA);
+
+/** La prima riga delle pratiche: vengono dopo tutte le lavorazioni. */
+const primaPratica = computed(() => props.righe.length);
 
 /** Elenco dei giorni, per la griglia e per l'intestazione. */
 const giorni = computed(() => {
@@ -316,7 +342,7 @@ function stileMilestone(riga) {
     const { sinistra } = geometria(riga.lavorazione);
     const lato = riga.livello > 0 ? LATO_MILESTONE_FIGLIA : LATO_MILESTONE;
     const scarto = anteprima(riga.lavorazione);
-    const colore = riga.lavorazione.assegnatario?.colore ?? '#4a5563';
+    const colore = coloreMilestone(riga.lavorazione);
 
     return {
         // Il centro della casella del giorno, non il suo bordo: un rombo
@@ -332,7 +358,16 @@ function stileMilestone(riga) {
 
 /** Il colore della lavorazione: quello dell'assegnatario, o il grigio di serie. */
 function coloreDi(lavorazione) {
-    return lavorazione.assegnatario?.colore ?? '#7a8794';
+    return lavorazione.colore ?? lavorazione.assegnatario?.colore ?? '#7a8794';
+}
+
+/**
+ * Il colore di un rombo. Il `colore` esplicito viene prima dell'assegnatario:
+ * le pratiche edilizie non hanno un'impresa incaricata ma un colore proprio,
+ * quello con cui l'applicazione parla di amministrazione.
+ */
+function coloreMilestone(lavorazione) {
+    return lavorazione.colore ?? lavorazione.assegnatario?.colore ?? '#4a5563';
 }
 
 /**
@@ -426,6 +461,21 @@ const frecce = computed(() => {
 });
 
 const evidenziata = ref(null);
+
+/**
+ * La riga di pratica sotto il puntatore. Un secondo riferimento e non lo
+ * stesso: gli indici delle pratiche e quelli delle lavorazioni partono
+ * entrambi da zero, e con una variabile sola passare su una accenderebbe
+ * anche l'altra.
+ */
+const praticaEvidenziata = ref(null);
+
+/** Cosa dice il rombo di una pratica quando ci si passa sopra. */
+function titoloPratica(pratica) {
+    return [pratica.nome, etichettaPeriodo(pratica), pratica.dettaglio]
+        .filter(Boolean)
+        .join('\n');
+}
 
 function etichettaPeriodo(lavorazione) {
     if (isMilestone(lavorazione)) {
@@ -692,7 +742,7 @@ function anteprima(lavorazione) {
 </script>
 
 <template>
-    <div v-if="!righe.length" class="empty">Nessuna lavorazione in questo diagramma.</div>
+    <div v-if="!righe.length && !pratiche.length" class="empty">Nessuna lavorazione in questo diagramma.</div>
 
     <div v-else-if="!intervallo" class="empty">
         <template v-if="relativa">
@@ -765,6 +815,23 @@ function anteprima(lavorazione) {
                         @change="emit('termina', { lavorazione: riga.lavorazione, terminata: $event.target.checked })"
                     />
                 </label>
+            </div>
+
+            <!-- Le pratiche edilizie, sotto il piano e staccate da una riga:
+                 sono un'altra cosa, e mescolarle alle lavorazioni le farebbe
+                 leggere come lavori da fare. Nessuna maniglia e nessuna
+                 spunta — una pratica non si riordina e non si "termina". -->
+            <div
+                v-for="(pratica, i) in pratiche"
+                :key="pratica.id"
+                class="gantt-nome pratica"
+                :class="{ evidenziata: praticaEvidenziata === i, 'prima-pratica': i === 0 }"
+                :title="titoloPratica(pratica)"
+                @mouseenter="praticaEvidenziata = i"
+                @mouseleave="praticaEvidenziata = null"
+            >
+                <span class="gantt-segno-pratica" :style="{ color: pratica.colore }">◆</span>
+                <span class="gantt-etichetta">{{ pratica.nome }}</span>
             </div>
 
             <!-- In fondo all'elenco, dove finisce di leggere chi guarda il
@@ -921,6 +988,30 @@ function anteprima(lavorazione) {
                             </template>
                         </div>
                     </div>
+
+                    <!-- Le pratiche: rombi come le milestone, perché è ciò che
+                         sono — una data che conta, senza durata. Senza maniglie
+                         e senza click: da qui si guardano, si cambiano nel
+                         fascicolo del cantiere, che è dove stanno di casa. -->
+                    <div
+                        v-for="(pratica, i) in pratiche"
+                        :key="pratica.id"
+                        class="gantt-corsia pratica"
+                        :class="{ evidenziata: praticaEvidenziata === i, 'prima-pratica': i === 0 }"
+                        :style="{
+                            top: `${(primaPratica + i) * ALTEZZA_RIGA}px`,
+                            height: `${ALTEZZA_RIGA}px`,
+                        }"
+                        @mouseenter="praticaEvidenziata = i"
+                        @mouseleave="praticaEvidenziata = null"
+                    >
+                        <div
+                            v-if="pratica.data_inizio"
+                            class="gantt-rombo"
+                            :style="stileMilestone({ lavorazione: pratica, livello: 0 })"
+                            :title="titoloPratica(pratica)"
+                        ></div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -983,6 +1074,22 @@ function anteprima(lavorazione) {
 
 .gantt-nome.non-collocata.figlia { padding-left: 17px; }
 .gantt-nome.evidenziata { background: #eef4fb; }
+
+/* Le pratiche edilizie: non si aprono e non si trascinano, e il puntatore lo
+   dice prima che qualcuno ci provi. Il fondo appena diverso le separa dal
+   piano senza bisogno di un titolo di sezione, che a metà diagramma costerebbe
+   una riga in più. */
+.gantt-nome.pratica {
+    cursor: default;
+    background: #f7f8fa;
+    color: #4a5563;
+}
+
+/* Il confine fra il piano e il fascicolo, disegnato una volta sola sulla prima
+   pratica: qui finiscono le cose da fare e cominciano le date d'ufficio. */
+.gantt-nome.prima-pratica { border-top: 1px solid var(--border); }
+
+.gantt-segno-pratica { font-size: 10px; line-height: 1; }
 
 .gantt-ramo { color: #b6bfc8; font-size: 11px; }
 
@@ -1159,6 +1266,13 @@ function anteprima(lavorazione) {
 }
 
 .gantt-corsia.evidenziata { background: rgba(31, 58, 95, .05); }
+
+/* La corsia di una pratica: lo stesso fondo della sua riga a sinistra, così le
+   due metà della riga si leggono come una sola. */
+.gantt-corsia.pratica { background: rgba(31, 58, 95, .022); }
+.gantt-corsia.pratica.evidenziata { background: rgba(31, 58, 95, .05); }
+.gantt-corsia.prima-pratica { border-top: 1px solid var(--border); }
+.gantt-corsia.pratica .gantt-rombo { cursor: default; }
 
 /* Rigatura leggerissima sulla corsia: si nota scorrendo il diagramma con la
    coda dell'occhio, senza competere con le barre vere. */

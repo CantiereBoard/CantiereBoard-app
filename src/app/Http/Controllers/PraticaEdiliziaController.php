@@ -67,6 +67,10 @@ class PraticaEdiliziaController extends Controller
         $dati = $request->validate([
             'tipo' => ['required', 'string', 'max:120'],
             'data' => ['required', 'date'],
+            // Se questa data va letta anche nel programma lavori. Facoltativa
+            // in ingresso perché una pratica registrata di fretta non deve
+            // fallire per una spunta che nessuno ha toccato.
+            'mostra_nel_gantt' => ['boolean'],
             'protocollo_comune' => ['nullable', 'string', 'max:120'],
             'protocollo_suap' => ['nullable', 'string', 'max:120'],
             'descrizione' => ['nullable', 'string', 'max:5000'],
@@ -106,6 +110,7 @@ class PraticaEdiliziaController extends Controller
             'id' => $pratica->id,
             'tipo' => $pratica->tipo,
             'data' => $pratica->data?->toDateString(),
+            'mostra_nel_gantt' => $pratica->mostra_nel_gantt,
             'protocollo_comune' => $pratica->protocollo_comune,
             'protocollo_suap' => $pratica->protocollo_suap,
             'descrizione' => $pratica->descrizione,

@@ -452,6 +452,10 @@ function apriNuovaPratica() {
         // giorno in cui la si deposita, e correggere una data è più veloce che
         // sceglierla da zero.
         data: new Date().toISOString().slice(0, 10),
+        // Spenta di serie: la maggior parte delle pratiche sono adempimenti
+        // d'ufficio, e accenderle tutte riempirebbe il diagramma di rombi
+        // nascondendo le lavorazioni, che sono il motivo per cui lo si guarda.
+        mostra_nel_gantt: false,
         protocollo_comune: '',
         protocollo_suap: '',
         descrizione: '',
@@ -477,6 +481,7 @@ async function salvaPratica() {
         const corpo = {
             tipo: pratica.value.tipo,
             data: pratica.value.data,
+            mostra_nel_gantt: !!pratica.value.mostra_nel_gantt,
             protocollo_comune: pratica.value.protocollo_comune || null,
             protocollo_suap: pratica.value.protocollo_suap || null,
             descrizione: pratica.value.descrizione || null,
@@ -1055,7 +1060,14 @@ async function eliminaVerbale(v) {
                         <tbody>
                             <tr v-for="p in pratiche" :key="p.id">
                                 <td data-label="Data" class="nowrap">{{ fmtData(p.data) }}</td>
-                                <td data-label="Tipo"><strong>{{ p.tipo }}</strong></td>
+                                <td data-label="Tipo">
+                                    <strong>{{ p.tipo }}</strong>
+                                    <!-- Il rombo è la stessa forma che si vedrà
+                                         nel diagramma: chi lo riconosce qui non
+                                         deve chiedersi da dove esce là. -->
+                                    <span v-if="p.mostra_nel_gantt" class="rombo-gantt"
+                                          title="Mostrata come milestone nel Gantt">◆</span>
+                                </td>
                                 <td data-label="Prot. Comune">
                                     <span v-if="p.protocollo_comune">{{ p.protocollo_comune }}</span>
                                     <span v-else class="muted">—</span>
@@ -1867,6 +1879,23 @@ async function eliminaVerbale(v) {
                 <textarea v-model="pratica.descrizione" rows="3"
                           placeholder="Oggetto della pratica, tecnico incaricato, note"></textarea>
 
+                <!-- Il ponte fra il fascicolo e il programma lavori. Sta qui e
+                     non nella pianificazione perché è una proprietà della
+                     pratica: chi la registra sa se quella data scandisce il
+                     cantiere o è un passaggio d'ufficio, e chi guarda il Gantt
+                     non lo saprebbe. -->
+                <label class="spunta-gantt">
+                    <input type="checkbox" v-model="pratica.mostra_nel_gantt" />
+                    <span>
+                        Mostra come milestone nel Gantt
+                        <small class="muted">
+                            La data compare come rombo nei diagrammi a date reali di questo
+                            cantiere, accanto alle lavorazioni. Resta una pratica: non si
+                            trascina e non entra nei computi.
+                        </small>
+                    </span>
+                </label>
+
                 <div class="modal-actions">
                     <button type="button" class="btn btn-light" @click="pratica = null">Annulla</button>
                     <button class="btn" :disabled="!praticaValida || salvandoPratica">
@@ -2025,6 +2054,29 @@ async function eliminaVerbale(v) {
 .pratiche-tabella table { font-size: 14px; }
 .pratiche-tabella .nowrap { white-space: nowrap; }
 .pratiche-tabella .testo { white-space: pre-line; }
+
+/* Il rombo delle pratiche portate nel diagramma: lo stesso segno che il Gantt
+   usa per le milestone, nel colore istituzionale con cui le disegna. */
+.rombo-gantt {
+    margin-left: 5px;
+    font-size: 11px;
+    color: var(--primary);
+    vertical-align: 1px;
+}
+
+/* La spunta del Gantt nel modulo della pratica: la casella accanto alla
+   frase, e sotto la frase la conseguenza. Un `label` di riga la
+   scriverebbe in grassetto sopra la casella, come fosse un campo. */
+.spunta-gantt {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    margin-top: 12px;
+    font-weight: 400;
+}
+
+.spunta-gantt input { width: auto; margin-top: 3px; }
+.spunta-gantt small { display: block; margin-top: 2px; font-size: .8rem; }
 
 /* Le stesse regole della tabella delle pratiche: una tabella che deborda
    scorre da sola invece di allargare la pagina. */

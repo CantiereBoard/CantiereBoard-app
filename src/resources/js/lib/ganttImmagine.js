@@ -203,7 +203,10 @@ export function costruisciSvg({
         const bw = Math.max(((fineVisibile - inizioVisibile) / GIORNO_MS + 1) * pixelPerGiorno, 4);
         const altezzaBarra = riga.livello > 0 ? 12 : 18;
         const by = y + (ALTEZZA_RIGA - altezzaBarra) / 2;
-        const colore = l.assegnatario?.colore ?? '#7a8794';
+        // Il colore esplicito viene prima dell'assegnatario: una pratica
+        // edilizia non ha un'impresa incaricata ma ha un colore suo, e sul
+        // foglio dev'essere lo stesso che si vede a schermo.
+        const colore = l.colore ?? l.assegnatario?.colore ?? '#7a8794';
 
         // Una milestone è un rombo centrato sul giorno: sul foglio come sullo
         // schermo, altrimenti l'immagine racconterebbe un piano diverso da

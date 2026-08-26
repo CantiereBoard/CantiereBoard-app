@@ -27,6 +27,11 @@ const cantiere = ref(null);
 // I preventivi a forfait del cantiere: servono al dialogo per dire «questa
 // lavorazione è compresa in quella cifra» invece di darle un prezzo suo.
 const preventivi = ref([]);
+// Le pratiche edilizie del cantiere: quelle marcate compaiono nel diagramma
+// come milestone. Vengono dalla scheda del cantiere e non da qui — il
+// fascicolo amministrativo non è del modulo pianificazione — ma il programma
+// lavori si legge molto meglio con dentro le date che lo autorizzano.
+const pratiche = ref([]);
 const diagrammi = ref([]);
 const attivoId = ref(null);
 const albero = ref([]);
@@ -103,6 +108,69 @@ const righe = computed(() => {
 
 /** Le stesse lavorazioni in lista piatta: serve ai menu del dialogo. */
 const piatte = computed(() => righe.value.map((r) => r.lavorazione));
+
+/**
+ * Il colore delle pratiche nel diagramma.
+ *
+ * Il blu istituzionale dell'applicazione, quello della barra laterale: non e'
+ * fra i colori che si assegnano alle imprese, quindi un rombo di questo colore
+ * non può essere scambiato per il lavoro di qualcuno. Sta qui, in un posto
+ * solo, perché lo schermo e l'immagine esportata lo leggono entrambi.
+ */
+const COLORE_PRATICA = '#1f3a5f';
+
+/**
+ * Le pratiche da disegnare, nella forma di una milestone.
+ *
+ * Solo su scala reale: in un cronoprogramma a giorni relativi le date sono
+ * un'ancora convenzionale, e piantarci dentro la data vera di una CILA
+ * mostrerebbe una distanza che non significa niente.
+ *
+ * L'id è una stringa prefissata: le pratiche e le lavorazioni hanno id che
+ * partono entrambi da 1, e nel diagramma convivono.
+ */
+const praticheDaDisegnare = computed(() => {
+    if (!attivo.value || attivo.value.scala === 'relativa') return [];
+
+    return pratiche.value
+        .filter((p) => p.mostra_nel_gantt && p.data)
+        .map((p) => ({
+            id: `pratica-${p.id}`,
+            nome: p.tipo,
+            tipo: 'milestone',
+            // Una milestone dura zero: le due date coincidono, come per quelle
+            // del piano.
+            data_inizio: p.data,
+            data_fine: p.data,
+            // Una pratica depositata è un fatto, non una previsione: piena,
+            // non tratteggiata.
+            confermata: true,
+            avanzamento: 0,
+            colore: COLORE_PRATICA,
+            dettaglio: [
+                p.protocollo_comune ? `Comune ${p.protocollo_comune}` : null,
+                p.protocollo_suap ? `SUAP ${p.protocollo_suap}` : null,
+            ].filter(Boolean).join(' · ') || null,
+        }));
+});
+
+/**
+ * Il diagramma completo per l'immagine esportata: il piano più le pratiche.
+ *
+ * A schermo sono due elenchi separati perché si comportano in modo diverso —
+ * le une si trascinano, le altre no. Sul foglio quella differenza non esiste
+ * più, e le pratiche sono righe come le altre.
+ */
+/**
+ * Quante pratiche sono marcate per il diagramma, scala a parte: serve a
+ * spiegare l'assenza dei rombi in un cronoprogramma a giorni relativi.
+ */
+const praticheMarcate = computed(() => pratiche.value.filter((p) => p.mostra_nel_gantt && p.data).length);
+
+const righeConPratiche = computed(() => [
+    ...righe.value,
+    ...praticheDaDisegnare.value.map((lavorazione) => ({ lavorazione, livello: 0 })),
+]);
 
 /**
  * Quanto vale il piano e quanto ne è maturato.
@@ -218,14 +286,16 @@ const urlPagina = computed(() => (
 async function caricaTutto() {
     caricamento.value = true;
     try {
-        const [datiCantiere, datiDiagrammi, datiPreventivi] = await Promise.all([
+        const [datiCantiere, datiDiagrammi, datiPreventivi, datiPratiche] = await Promise.all([
             api.get(`/cantieri/${props.id}`),
             api.get(`/cantieri/${props.id}/gantt`),
             api.get(`/cantieri/${props.id}/preventivi`),
+            api.get(`/cantieri/${props.id}/pratiche`),
         ]);
 
         cantiere.value = datiCantiere.data;
         diagrammi.value = datiDiagrammi.data;
+        pratiche.value = datiPratiche.data;
         // Solo l'elenco: il riepilogo degli importi vive nella scheda del
         // cantiere, dove i forfait e le lavorazioni stanno insieme. Qui
         // servono i preventivi come voci di un menu.
@@ -503,7 +573,7 @@ function apriEsportazione() {
 /** Quanti fogli produrrebbe la suddivisione trimestrale. */
 const fogliPrevisti = computed(() => (attivo.value
     ? finestreTrimestrali({
-        righe: righe.value,
+        righe: righeConPratiche.value,
         scala: attivo.value.scala,
         dataZero: attivo.value.data_zero,
     }).length
@@ -516,7 +586,7 @@ function nomeFile() {
 
 function opzioniDisegno() {
     return {
-        righe: righe.value,
+        righe: righeConPratiche.value,
         pixelPerGiorno: ZOOM[zoom.value].px,
         scala: attivo.value?.scala,
         dataZero: attivo.value?.data_zero,
@@ -830,6 +900,7 @@ async function apriDalCalendario(evento) {
                 <DiagrammaGantt
                     v-else
                     :righe="righe"
+                    :pratiche="praticheDaDisegnare"
                     :pixel-per-giorno="ZOOM[zoom].px"
                     :modificabile="auth.canWrite"
                     :scala="attivo.scala"
@@ -847,6 +918,25 @@ async function apriDalCalendario(evento) {
                     allungarla o accorciarla: chi dipende da lei slitta di conseguenza.
                     Con la maniglia a sinistra del nome cambi invece l'ordine delle righe,
                     e con la casella a destra segni la lavorazione come terminata.
+                </p>
+
+                <!-- Da dove escono i rombi blu in fondo, e dove si spengono:
+                     chi li trova senza averli messi lui non deve cercarli fra
+                     le lavorazioni, dove non sono. -->
+                <p v-if="praticheDaDisegnare.length" class="muted suggerimento">
+                    ◆ In fondo al diagramma ci sono
+                    {{ praticheDaDisegnare.length === 1 ? 'la pratica edilizia' : 'le pratiche edilizie' }}
+                    che hai marcato per il Gantt. Si aggiungono e si tolgono dal fascicolo
+                    del cantiere, nella scheda generale.
+                </p>
+
+                <!-- Un cronoprogramma a giorni non ha un calendario dentro:
+                     dirlo evita di andare a cercare la spunta che sembra non
+                     aver funzionato. -->
+                <p v-else-if="praticheMarcate && attivo?.scala === 'relativa'" class="muted suggerimento">
+                    Le pratiche edilizie marcate per il Gantt non compaiono qui: questo
+                    diagramma conta i giorni dal primo e non ha date di calendario in cui
+                    collocarle. Fissa la data di inizio per vederle.
                 </p>
             </template>
 

@@ -135,7 +135,10 @@
                 <tbody>
                 @foreach ($pratiche as $pratica)
                     <tr>
-                        <td>{{ $pratica->tipo }}</td>
+                        {{-- Lo stesso rombo del diagramma: chi ritrova il
+                             fascicolo fra un anno riconosce quali date erano
+                             lette anche nel programma lavori. --}}
+                        <td>{{ $pratica->tipo }}@if ($pratica->mostra_nel_gantt) <span title="Mostrata come milestone nel Gantt">&#9670;</span>@endif</td>
                         <td data-label="Data">{{ optional($pratica->data)->format('d/m/Y') }}</td>
                         <td data-label="Protocollo">
                             @if ($pratica->protocollo_comune)Comune {{ $pratica->protocollo_comune }}@endif

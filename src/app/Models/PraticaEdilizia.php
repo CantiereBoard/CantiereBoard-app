@@ -30,6 +30,7 @@ class PraticaEdilizia extends Model
         'cantiere_id',
         'tipo',
         'data',
+        'mostra_nel_gantt',
         'protocollo_comune',
         'protocollo_suap',
         'descrizione',
@@ -37,6 +38,17 @@ class PraticaEdilizia extends Model
 
     protected $casts = [
         'data' => 'date',
+        'mostra_nel_gantt' => 'boolean',
+    ];
+
+    /**
+     * Il default della colonna, ripetuto qui perché Eloquent non rilegge la
+     * riga dopo l'INSERT: senza, la pratica appena creata risponde
+     * `mostra_nel_gantt: null` mentre nel database c'è `false`, e chi legge
+     * l'API si trova un booleano che ha tre valori.
+     */
+    protected $attributes = [
+        'mostra_nel_gantt' => false,
     ];
 
     public function cantiere(): BelongsTo
