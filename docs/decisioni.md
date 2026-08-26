@@ -1298,10 +1298,36 @@ farebbe scattare la mano.
 è l'unica cosa possibile su un tablet senza stilo, e su un portatile col mouse è
 quella giusta. Con lo *stilo* scrive solo lui e il dito torna a spostare e
 pizzicare — come si scrive su carta, con l'altra mano che sposta il foglio. Si
-passa in modalità stilo **la prima volta che lo stilo tocca lo schermo**, perché
-in quel momento si sa per certo che uno stilo c'è: un'impostazione da cercare
-prima di poter scrivere l'avrebbe trovata nessuno. Il pulsante resta, per chi lo
-stilo lo appoggia e continua col dito.
+passa in modalità stilo **la prima volta che uno stilo si fa vedere**, perché in
+quel momento si sa per certo che c'è: un'impostazione da cercare prima di poter
+scrivere non l'avrebbe trovata nessuno.
+
+Il primo tentativo di questa regola era sbagliato in tre punti, e ognuno si è
+visto solo su un tablet vero.
+
+**Il pulsante compare solo dove uno stilo esiste.** Poterlo scegliere prima
+significa poter scegliere una penna che non scrive: su un tablet senza stilo, o
+con uno stilo capacitivo che il browser annuncia come un dito, la modalità stilo
+è una trappola senza uscita. Serve anche da diagnosi — se il pulsante non compare
+mai, quello stilo il browser lo chiama dito.
+
+**Lo stilo ha la precedenza su quello che è già appoggiato.** Chi scrive su un
+tablet posa il palmo prima della punta. Contando il palmo come primo puntatore,
+lo stilo arrivava per secondo e finiva nel ramo «due dita sono un pizzico»: non
+scriveva, e non faceva scattare nemmeno la modalità. Sembrava che lo stilo non
+venisse riconosciuto, e in effetti non veniva guardato. Il tratto cominciato dal
+palmo si butta: è l'unico rifiuto possibile senza indovinare quale dei due sia.
+
+**Una scelta fatta a mano non si disfa da sola.** L'automatismo vale finché
+nessuno ha deciso; dal primo tocco sul pulsante in poi comanda la persona. Un
+programma che rimette la propria idea ogni volta che si appoggia la penna è un
+programma con cui si litiga.
+
+E il pulsante **dice lo stato, non l'azione**: due posizioni affiancate, «✋ dito»
+e «🖊 stilo», con accesa quella in cui si è. Un interruttore solo che cambia
+scritta si legge come «premi per andare al dito», e davanti a una penna che non
+scrive si finisce a premerlo avanti e indietro senza capire in quale dei due modi
+si sia.
 
 **Togliere il gesto al visualizzatore vuole due risposte diverse**, e questa è la
 parte che è costata. Mouse e stilo passano dagli eventi puntatore, e basta

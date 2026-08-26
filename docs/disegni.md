@@ -242,8 +242,7 @@ un particolare. A portarlo a schermo è una matrice sola su un gruppo SVG,
 ricavata proiettando l'origine e i due versori — proiettare a mano decine di
 migliaia di punti a ogni trascinamento farebbe scattare la mano.
 
-**Chi scrive: il dito o lo stilo.** Sono due modi di stare davanti a una tavola,
-e il pulsante nella barra dice in quale dei due si è.
+**Chi scrive: il dito o lo stilo.** Sono due modi di stare davanti a una tavola.
 
 Col **dito** scrive qualunque cosa tocchi lo schermo — dito, stilo, mouse — e
 per spostarsi si posa la penna (Esc, o il pulsante). È l'unico modo possibile su
@@ -253,9 +252,28 @@ mouse.
 Con lo **stilo** scrive solo lui, e il dito torna a fare quello che faceva:
 sposta, e a due dita ingrandisce. È come si scrive su carta — la penna in una
 mano, l'altra che sposta il foglio — e su un tablet con la penna è molto meglio,
-perché non si posa mai niente. Non c'è un'impostazione da cercare: **la prima
-volta che lo stilo tocca lo schermo** si passa da soli in questa modalità,
-perché in quel momento si sa per certo che uno stilo c'è.
+perché non si posa mai niente.
+
+Tre regole tengono in piedi la cosa, e ognuna nasce da un modo di romperla:
+
+- **Il pulsante compare solo quando uno stilo si è fatto vedere** — basta che il
+  browser annunci un puntatore di tipo `pen`, anche solo passando a mezz'aria.
+  Poterlo scegliere prima vorrebbe dire poter scegliere una penna che non
+  scrive: su un tablet senza stilo, o con uno stilo capacitivo di quelli che il
+  browser chiama «dito» come un dito qualsiasi, la modalità stilo è una trappola
+  senza uscita. Vale anche da diagnosi: se il pulsante non compare mai, quello
+  stilo il browser lo sta annunciando come un dito, e non c'è niente da fare.
+- **Lo stilo ha la precedenza su tutto quello che è già appoggiato.** Chi scrive
+  su un tablet posa il palmo prima della punta, e il palmo è un puntatore come
+  un altro: contandolo come primo, lo stilo arrivava per secondo e veniva
+  scambiato per un pizzico — non scriveva, e non faceva nemmeno scattare la
+  modalità. Quello che il palmo aveva cominciato si butta, ed è l'unico modo di
+  rifiutarlo che non richieda di indovinare quale dei due sia.
+- **La modalità scatta da sola una volta sola.** Alla prima punta di stilo si
+  passa in modalità stilo, perché in quel momento si sa per certo che c'è; ma se
+  poi la scelta la fa una persona col pulsante, appoggiare la penna non deve
+  disfarla. Chi lo stilo lo posa e continua col dito ha deciso, e la decisione
+  resta.
 
 **Come si toglie il gesto al visualizzatore**, che è la parte che è costata di
 più. La libreria tratta il mouse e il dito in due modi diversi, e serve una

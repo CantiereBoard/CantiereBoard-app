@@ -562,8 +562,22 @@ const esportando = ref(false);
  */
 const mano = ref('dito');
 
-/** I puntatori appoggiati: due dita sono un pizzico, non un tratto. */
-const puntatori = new Set();
+/**
+ * Questo schermo ha uno stilo? Lo si sa solo quando ne arriva uno.
+ *
+ * Il pulsante che sceglie chi scrive compare **solo da allora**, e finché non
+ * compare scrive tutto quello che tocca. Serve a non restare piantati: su un
+ * tablet che uno stilo non ce l'ha — o che ce l'ha capacitivo, di quelli che il
+ * browser chiama «dito» come un dito qualsiasi — la modalità stilo sarebbe una
+ * penna che non scrive e basta, senza dire perché.
+ *
+ * Vale anche da diagnosi, ed è il modo più diretto: se il pulsante non compare
+ * mai, quello stilo il browser lo sta annunciando come un dito.
+ */
+const stiloVisto = ref(false);
+
+/** Una scelta fatta a mano non si tocca più: vedi `scegliMano`. */
+let manoScelta = false;
 let premuto = false;
 /** Il nome con cui la sessione è stata mandata al disegno, finché non torna. */
 let promessoAlDisegno = null;
@@ -745,25 +759,38 @@ function stringaPunti(punti) {
  * posa la penna, e la barra lo dice.
  */
 function penGiu(e) {
-    puntatori.add(e.pointerId);
+    if (e.pointerType === 'pen') stiloVisto.value = true;
 
     if (!conInchiostro.value || !vista?.HasRenderer() || caricamento.value) return;
 
-    // Il secondo dito è un pizzico: il tratto appena cominciato si butta, se no
-    // resterebbe uno sgorbio a ogni ingrandimento.
-    if (puntatori.size > 1) {
+    // Col tasto destro non scrive nessuno, e sul destro sta il menù del browser.
+    if (e.button > 0) return;
+
+    if (e.pointerType === 'pen') {
+        // **Lo stilo ha la precedenza su tutto quello che c'è già appoggiato.**
+        // Chi scrive su un tablet posa il palmo prima della punta, e il palmo è
+        // un dito come un altro: contandolo come primo puntatore, lo stilo
+        // arrivava per secondo e veniva scambiato per un pizzico: non scriveva,
+        // e non faceva nemmeno scattare la modalità. Sembrava che lo stilo non
+        // venisse riconosciuto, e in effetti non veniva guardato.
+        //
+        // Quello che il palmo aveva cominciato si butta: è l'unico modo di
+        // rifiutarlo che non richieda di indovinare quale dei due è il palmo.
+        tratto.value = null;
+        premuto = false;
+
+        // La modalità scatta da sola una volta sola. Se la scelta l'ha fatta
+        // una persona, appoggiare la penna non deve disfarla.
+        if (mano.value === 'dito' && !manoScelta) cambiaMano('stilo');
+    } else if (premuto) {
+        // Un secondo dito mentre si scrive è un pizzico, non un tratto: quello
+        // appena cominciato si butta — resterebbe uno sgorbio a ogni
+        // ingrandimento — e l'evento prosegue verso il visualizzatore.
         tratto.value = null;
         premuto = false;
 
         return;
     }
-
-    // Col tasto destro non scrive nessuno, e sul destro sta il menù del browser.
-    if (e.button > 0) return;
-
-    // Lo stilo si annuncia da sé: la prima volta che tocca, si passa nel modo
-    // in cui scrive solo lui. Il tratto che sta cominciando è già suo.
-    if (e.pointerType === 'pen' && mano.value === 'dito') cambiaMano('stilo');
 
     // In modalità stilo tutto il resto — dito, mouse — torna al
     // visualizzatore: non si ferma l'evento e la tavola si sposta come sempre.
@@ -797,6 +824,10 @@ function penGiu(e) {
 }
 
 function penMuovi(e) {
+    // Uno stilo attivo si fa sentire anche mentre sta a mezz'aria: basta questo
+    // per sapere che c'è, prima ancora che tocchi.
+    if (e.pointerType === 'pen') stiloVisto.value = true;
+
     if (!conInchiostro.value || !premuto || !vista || !scriveQuesto(e)) return;
 
     e.stopPropagation();
@@ -822,7 +853,6 @@ function penMuovi(e) {
 }
 
 function penSu(e) {
-    puntatori.delete(e.pointerId);
     premuto = false;
 
     if (!tratto.value) return;
@@ -845,7 +875,6 @@ function penSu(e) {
 /** Il dito esce dalla finestra: il tratto si chiude dov'è arrivato. */
 function penFuori(e) {
     if (premuto) penSu(e);
-    else puntatori.delete(e.pointerId);
 }
 
 /**
@@ -855,7 +884,15 @@ function penFuori(e) {
  * scrive qualunque cosa, perché è l'unica che c'è.
  */
 function scriveQuesto(e) {
-    return mano.value === 'stilo' ? e.pointerType === 'pen' : true;
+    // `stiloVisto` è la rete: se su questo schermo uno stilo non si è mai visto,
+    // la modalità stilo non può valere, o non scriverebbe più niente.
+    return mano.value === 'stilo' && stiloVisto.value ? e.pointerType === 'pen' : true;
+}
+
+/** La scelta fatta col pulsante, che da lì in poi non si cambia da sola. */
+function scegliMano(quale) {
+    manoScelta = true;
+    cambiaMano(quale);
 }
 
 function cambiaMano(quale) {
@@ -1703,16 +1740,27 @@ function zoom(fattore) {
                 <button class="btn btn-light btn-sm" title="Togli l'ultimo tratto"
                         :disabled="!foglioCorrente?.tratti.length" @click="annullaTratto">⟲ Annulla</button>
 
-                <!-- Chi scrive. Si sposta da solo su «stilo» la prima volta che
-                     lo stilo tocca lo schermo, ma resta un pulsante: chi la
-                     penna la appoggia e continua col dito deve poter tornare. -->
-                <button
-                    class="btn btn-light btn-sm"
-                    :title="mano === 'stilo'
-                        ? 'Scrive solo lo stilo. Tocca per far scrivere anche il dito.'
-                        : 'Scrive tutto quello che tocca lo schermo. Tocca per far scrivere solo lo stilo.'"
-                    @click="cambiaMano(mano === 'stilo' ? 'dito' : 'stilo')"
-                >{{ mano === 'stilo' ? '🖊 Stilo' : '✋ Dito' }}</button>
+                <!-- Chi scrive. Compare solo quando uno stilo si è fatto
+                     vedere: dove non c'è, scegliere «stilo» vorrebbe dire una
+                     penna che non scrive. Dice lo stato e non l'azione — «✋
+                     Dito» come pulsante si legge «premi per passare al dito», e
+                     davanti a una penna che non scrive si finisce a premerlo
+                     avanti e indietro. -->
+                <span v-if="stiloVisto" class="chi-scrive">
+                    <span class="muted">Scrive:</span>
+                    <button
+                        class="btn btn-sm"
+                        :class="mano === 'dito' ? 'btn-attivo' : 'btn-light'"
+                        title="Scrive tutto quello che tocca lo schermo. Per spostarti posa la penna."
+                        @click="scegliMano('dito')"
+                    >✋ dito</button>
+                    <button
+                        class="btn btn-sm"
+                        :class="mano === 'stilo' ? 'btn-attivo' : 'btn-light'"
+                        title="Scrive solo lo stilo: col dito ti sposti e con due dita ingrandisci."
+                        @click="scegliMano('stilo')"
+                    >🖊 stilo</button>
+                </span>
             </span>
 
             <span v-if="misurando && distanza !== null" class="lettura">
@@ -2088,6 +2136,11 @@ function zoom(fattore) {
 .area.con-penna :deep(canvas) { touch-action: none; }
 
 .penne { display: inline-flex; align-items: center; gap: 3px; margin-left: 2px; }
+
+/* Due posizioni affiancate, non un interruttore che cambia scritta: quale
+   delle due è accesa si vede senza doverlo interpretare. */
+.chi-scrive { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; }
+.chi-scrive .muted { font-size: .78rem; }
 
 .pennarello {
     width: 18px;
