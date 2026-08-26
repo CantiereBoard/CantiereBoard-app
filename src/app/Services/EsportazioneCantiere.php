@@ -232,10 +232,28 @@ class EsportazioneCantiere
      * Gruppi di livelli e inquadrature restano fuori: sono il modo in cui *si
      * guarda* una tavola dentro questo programma, non qualcosa che si apra
      * altrove — e un archivio serve a non dipendere da questo programma.
+     *
+     * Gli appunti presi a mano sulla tavola entrano invece nella scheda, ma
+     * come elenco: quale foglio, di chi, di quando. Il disegno con sopra i
+     * tratti lo sa comporre solo il browser, che è l'unico posto in cui la
+     * tavola viene disegnata; qui si può dire che quegli appunti esistono e chi
+     * li ha scritti, ed è già la differenza fra un archivio e un archivio che
+     * tace. L'immagine se la porta via chi guarda, dal visualizzatore.
+     *
+     * I tratti non si leggono nemmeno: la `select` li lascia fuori apposta,
+     * perché una tavola annotata a lungo sono megabyte di JSON che nessuno
+     * stamperebbe comunque nella scheda.
      */
     private function aggiungiDisegni(ZipArchive $zip, string $radice, Cantiere $cantiere): Collection
     {
-        $disegni = $cantiere->disegni()->with('utente:id,name')->get();
+        $disegni = $cantiere->disegni()
+            ->with([
+                'utente:id,name',
+                'lucidi' => fn ($q) => $q
+                    ->select('id', 'disegno_id', 'user_id', 'nome', 'created_at', 'updated_at')
+                    ->with('utente:id,name'),
+            ])
+            ->get();
 
         foreach ($disegni as $disegno) {
             $this->aggiungiFile(

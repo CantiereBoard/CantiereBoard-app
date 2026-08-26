@@ -6,8 +6,10 @@ use App\Models\Cantiere;
 use App\Models\Disegno;
 use App\Models\GruppoLivelli;
 use App\Models\Inquadratura;
+use App\Models\Lucido;
 use App\Services\ConversioneDwg;
 use App\Services\TabellaLayerDxf;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -16,6 +18,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Unique;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -69,7 +72,12 @@ class DisegnoController extends Controller
     {
         abort_unless($disegno->isVisibleTo($request->user()), 403, 'Disegno non accessibile.');
 
-        return response()->json($disegno->load(['utente:id,name', 'gruppi', 'inquadrature']));
+        // I lucidi arrivano con il disegno e non con l'elenco: sono i tratti
+        // veri e propri, cioè migliaia di coordinate, e servono solo a chi la
+        // tavola la sta aprendo per guardarla.
+        return response()->json($disegno->load([
+            'utente:id,name', 'gruppi', 'inquadrature', 'lucidi.utente:id,name',
+        ]));
     }
 
     public function store(Request $request, Cantiere $cantiere): JsonResponse
@@ -294,6 +302,179 @@ class DisegnoController extends Controller
             'gruppi' => $disegno->gruppi()->get(),
             'inquadrature' => $disegno->inquadrature()->get(),
         ]);
+    }
+
+    // --- Appunti a mano (lucidi) -------------------------------------------
+
+    /**
+     * Salva sulla tavola un foglio di appunti.
+     *
+     * Chi ha la sola lettura non arriva qui, e non è una dimenticanza: sul
+     * disegno degli altri non si scrive. Continua però ad avere il foglio di
+     * sessione, che resta nel suo browser — annotare per capirci qualcosa
+     * mentre si guarda una tavola non è scrivere sul cantiere.
+     */
+    public function creaLucido(Request $request, Disegno $disegno): JsonResponse
+    {
+        abort_unless($disegno->userCanWrite($request->user()), 403, 'Disegno non accessibile in scrittura.');
+
+        $lucido = $disegno->lucidi()->create($this->validaLucido($request, $disegno) + [
+            'user_id' => $request->user()->id,
+        ]);
+
+        return response()->json($lucido->load('utente:id,name'), 201);
+    }
+
+    /**
+     * Si riscrive il foglio intero, non il singolo tratto.
+     *
+     * Un foglio di appunti si continua: ci si torna sopra il giorno dopo e si
+     * aggiunge una freccia. Mandare solo il tratto nuovo farebbe risparmiare
+     * qualche byte e in cambio bisognerebbe decidere chi vince quando due
+     * persone annotano insieme; così l'ultimo che salva ha davanti quello che
+     * ha disegnato lui, che è anche quello che si aspetta.
+     */
+    public function aggiornaLucido(Request $request, Lucido $lucido): JsonResponse
+    {
+        abort_unless(
+            $lucido->disegno && $lucido->disegno->userCanWrite($request->user()),
+            403,
+            'Appunti non accessibili in scrittura.'
+        );
+
+        $lucido->update($this->validaLucido($request, $lucido->disegno, $lucido->id));
+
+        return response()->json($lucido->load('utente:id,name'));
+    }
+
+    public function eliminaLucido(Request $request, Lucido $lucido): JsonResponse
+    {
+        abort_unless(
+            $lucido->disegno && $lucido->disegno->userCanWrite($request->user()),
+            403,
+            'Appunti non accessibili in scrittura.'
+        );
+
+        $lucido->delete();
+
+        return response()->json(null, 204);
+    }
+
+    /**
+     * Il PDF degli appunti: quello che si vede, su un foglio da mandare.
+     *
+     * L'immagine arriva dal browser già composta — la tavola disegnata in WebGL
+     * con sopra i tratti — e non viene ricalcolata qui: il disegno lo sa
+     * mettere a schermo solo il visualizzatore, e rifare sul server un
+     * rasterizzatore DXF per stampare un appunto sarebbe un secondo motore
+     * grafico da tenere allineato al primo.
+     *
+     * Il PDF invece si compone qui, perché quello che rende utile l'allegato
+     * non è l'immagine ma il cartiglio: di quale cantiere e di quale tavola si
+     * parla, quali fogli sono accesi, chi l'ha esportato e quando. È la
+     * differenza fra un file da archiviare e uno screenshot.
+     */
+    public function pdfAppunti(Request $request, Disegno $disegno): Response
+    {
+        abort_unless($disegno->isVisibleTo($request->user()), 403, 'Disegno non accessibile.');
+
+        $data = $request->validate([
+            // Il tetto sta sui caratteri del base64: una vista a schermo intero
+            // di una pianta pesa qualche centinaio di kB, dieci milioni di
+            // caratteri sono già molto più del necessario e fermano una
+            // richiesta che punti a riempire la memoria del PHP.
+            'immagine' => ['required', 'string', 'max:10000000', 'starts_with:data:image/png;base64,'],
+            'fogli' => ['array'],
+            'fogli.*' => ['string', 'max:60'],
+            'nota' => ['nullable', 'string', 'max:500'],
+        ], [
+            'immagine.starts_with' => 'L\'immagine degli appunti non è arrivata in PNG.',
+        ]);
+
+        $pdf = Pdf::loadView('pdf.appunti-disegno', [
+            'disegno' => $disegno,
+            'cantiere' => $disegno->cantiere,
+            'immagine' => $data['immagine'],
+            'larghezza' => $this->larghezzaInPagina($data['immagine']),
+            'fogli' => $data['fogli'] ?? [],
+            'nota' => $data['nota'] ?? null,
+            'utente' => $request->user(),
+            'quando' => now(),
+        ])->setPaper('a4', 'landscape');
+
+        // Il nome del file è quello che chi lo riceve legge nell'allegato:
+        // «TAV03 - appunti.pdf» dice già tutto, «documento.pdf» niente.
+        return $pdf->download($this->nomeFileSicuro($disegno->nome).' - appunti.pdf');
+    }
+
+    /**
+     * Un foglio di appunti: un nome e i tratti.
+     *
+     * I tratti stanno in coordinate del disegno, quelle del CAD, e non hanno
+     * nessun vincolo di intervallo: una tavola può stare fra 0,003 e tre
+     * milioni. I tetti sul numero servono a un'altra cosa — impedire che una
+     * richiesta costruita a mano faccia salvare cento megabyte di JSON — e sono
+     * larghi abbastanza da non incontrarli disegnando.
+     */
+    protected function validaLucido(Request $request, Disegno $disegno, ?int $tranne = null): array
+    {
+        return $request->validate([
+            'nome' => ['required', 'string', 'max:60', $this->nomeUnico('lucidi', $disegno, $tranne)],
+            'tratti' => ['present', 'array', 'max:5000'],
+            // Sei cifre esadecimali e nient'altro: il colore finisce dentro un
+            // attributo SVG, e una stringa libera lì sarebbe un modo per
+            // scriverci dentro qualcos'altro.
+            'tratti.*.colore' => ['required', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'tratti.*.spessore' => ['required', 'numeric', 'gt:0'],
+            // Coppie x,y in fila: almeno due numeri, cioè un punto — un tocco
+            // secco è un punto e va conservato com'è.
+            'tratti.*.punti' => ['required', 'array', 'min:2', 'max:20000'],
+            'tratti.*.punti.*' => ['numeric'],
+        ], [
+            'nome.unique' => 'C\'è già un foglio di appunti con questo nome su questo disegno.',
+            'tratti.*.colore.regex' => 'Il colore di un tratto non è uno di quelli della penna.',
+            'tratti.*.punti.min' => 'Un tratto senza punti non è un tratto.',
+        ]);
+    }
+
+    /**
+     * Quanto larga va messa l'immagine perché stia in una pagina sola.
+     *
+     * Con la sola larghezza al 100% una vista panoramica sfonda in fondo alla
+     * pagina e il foglio diventa due: l'intestazione da una parte e il disegno
+     * dall'altra, che è il modo più sicuro di non far capire di cosa si parla.
+     * Serve quindi il rapporto fra i lati, e quello lo dice l'immagine stessa.
+     *
+     * Si legge dai primi caratteri del base64: l'intestazione di un PNG sta nei
+     * primi ventiquattro byte, e decodificare qualche centinaio di kilobyte per
+     * leggere due numeri sarebbe memoria buttata.
+     *
+     * @return float millimetri
+     */
+    protected function larghezzaInPagina(string $immagine): float
+    {
+        // A4 orizzontale meno i margini della pagina; l'altezza è quella che
+        // resta sotto il cartiglio e sopra il piede.
+        $larghezzaCassa = 277.0;
+        $altezzaCassa = 140.0;
+
+        $b64 = substr($immagine, strlen('data:image/png;base64,'));
+        $misure = @getimagesizefromstring(base64_decode(substr($b64, 0, 64), false) ?: '');
+
+        if (! $misure || $misure[0] <= 0) {
+            return $larghezzaCassa;
+        }
+
+        return min($larghezzaCassa, $altezzaCassa * ($misure[0] / $misure[1]));
+    }
+
+    /** Il nome della tavola ridotto a qualcosa che stia in un nome di file. */
+    protected function nomeFileSicuro(string $nome): string
+    {
+        $ripulito = preg_replace('/[^\p{L}\p{N} _.-]+/u', '', $nome) ?? '';
+        $ripulito = trim(preg_replace('/\s+/u', ' ', $ripulito) ?? '');
+
+        return $ripulito === '' ? 'disegno' : mb_substr($ripulito, 0, 80);
     }
 
     /**

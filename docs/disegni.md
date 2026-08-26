@@ -12,6 +12,10 @@ dove modificare le tavole vorrebbe dire due versioni dello stesso disegno che
 divergono senza che nessuno se ne accorga. Chi guarda qui è il direttore lavori
 in cantiere col telefono, il committente, l'impresa che deve leggere una quota.
 
+Ci si può però **scrivere sopra**: gli appunti stanno su un foglio a parte (vedi
+*Gli appunti*), il DXF non si tocca e il file originale si riscarica identico a
+come è stato mandato.
+
 **Non si misura.** Il visualizzatore disegna la geometria ma non applica gli
 spessori di linea né i tipi di linea (vedi *Limiti*): serve a capire il
 disegno, non a verificarlo. Per la verifica c'è l'originale, che si scarica.
@@ -208,6 +212,57 @@ metro: un dito su un tablet non è preciso.
 Dopo lo spegnimento la barra dice quale livello è stato spento e offre di
 annullare, perché toccare la cosa sbagliata è facile.
 
+### Gli appunti
+
+Si prende la penna e si scrive a mano sopra la tavola: una freccia, un cerchio
+intorno alla cosa che non torna, due parole che sul disegno non ci sono. I tratti
+non entrano nel disegno — vanno su un **lucido**, il foglio trasparente che si
+posa sopra e si toglie quando non serve.
+
+Una tavola ne ha quanti ne servono, ognuno con un nome, e si accendono e si
+spengono uno per uno come i livelli: «Sopralluogo 12 marzo» è una cosa, «Varianti
+committente» un'altra, e su un foglio unico si sovrapporrebbero fino a non
+leggersi. Un foglio salvato **parte spento**: aprendo una tavola si vuole la
+tavola, e sei mesi di sopralluoghi accesi insieme non si guardano.
+
+**Due durate.** Il primo foglio dell'elenco è sempre *Questa sessione* e non esce
+dal browser di chi sta guardando: nasce quando serve, sopravvive a un
+ricaricamento della pagina — in cantiere la rete va e viene — e sparisce
+chiudendo la scheda. È l'appunto che ci si prende per capire mentre si è al
+telefono, e proprio per questo lo può prendere anche chi ha la **sola lettura**,
+che sul cantiere non potrebbe scrivere niente. Gli altri fogli stanno sul
+disegno, con il nome di chi li ha scritti e la data, e li vede chiunque apra la
+tavola. Il foglio di sessione diventa un foglio salvato dandogli un nome, e a
+quel punto si svuota: gli stessi tratti in due posti si vedrebbero doppi.
+
+**L'inchiostro sta al disegno, non allo schermo.** Il tratto si conserva in
+coordinate del disegno e con uno spessore in unità del disegno: ingrandendo
+cresce con la tavola, come su un foglio vero, invece di restare un capello sopra
+un particolare. A portarlo a schermo è una matrice sola su un gruppo SVG,
+ricavata proiettando l'origine e i due versori — proiettare a mano decine di
+migliaia di punti a ogni trascinamento farebbe scattare la mano.
+
+**Con la penna in mano non ci si sposta trascinando.** Sulla tela il
+trascinamento sposta il disegno, e la libreria non offre un modo per spegnerlo:
+la penna intercetta quindi il gesto *in cattura*, prima che arrivi al
+visualizzatore. Per spostarsi si posa la penna (Esc, o il pulsante). La rotella e
+il pizzico a due dita non passano di lì e continuano a ingrandire, che è quello
+che serve mentre si annota.
+
+**La gomma toglie il tratto intero**, non il pezzo sotto il dito: cancellare per
+pezzi vorrebbe dire spezzare una polilinea e ricucire quello che resta, tanto
+lavoro per una cosa che su un appunto non serve. Quello che si vuole quasi sempre
+è togliere la freccia sbagliata, e quella se ne va con un tocco. Accanto c'è
+*Annulla*, che toglie l'ultimo tratto: sbagliare una riga a mano libera è normale.
+
+**Si portano via come immagine.** Il PNG è quello che si vede, appunti compresi.
+Il PDF è la stessa immagine con sopra il cartiglio — cantiere, tavola, quali
+fogli sono accesi, chi ha esportato e quando — ed è quello che si allega a una
+mail: uno screenshot, fra sei mesi, non dice più su quale tavola era stato preso.
+L'immagine la compone il browser, perché la tavola la sa disegnare solo lui; il
+PDF lo compone il server, che ha il cartiglio. Non c'è un export in DXF: chi ha
+un CAD ha già il file originale, che non è cambiato.
+
 ### Schermo intero
 
 Una tavola sta stretta in mezza pagina. A schermo intero ci va tutto il
@@ -273,8 +328,14 @@ tavola in un formato che si apre senza AutoCAD. La scheda HTML le elenca con chi
 le ha caricate e quando. Gruppi e inquadrature restano fuori: sono il modo in
 cui si guarda una tavola qui dentro, non qualcosa che si apra altrove.
 
+Gli **appunti** invece la scheda li elenca — quale foglio, di chi, di quando —
+perché sono contenuto e non un modo di guardare. L'immagine no: la tavola con
+sopra i tratti la sa comporre solo il browser, e chi la vuole se la esporta dal
+visualizzatore.
+
 **Eliminando il cantiere** spariscono anche i file, tutti e due per tavola —
-l'originale e il derivato. Se ne occupa
+l'originale e il derivato. Gli appunti non sono file e se ne vanno da soli con la
+foreign key sul disegno. Se ne occupa
 [`EliminazioneCantiere`](../src/app/Services/EliminazioneCantiere.php), perché
 le righe del database se ne vanno da sole con le foreign key ma i file no.
 

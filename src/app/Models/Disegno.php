@@ -92,6 +92,22 @@ class Disegno extends Model
     }
 
     /**
+     * I fogli di appunti presi sopra questa tavola.
+     *
+     * Non entrano in `eredita()`, al contrario di gruppi e inquadrature: quelli
+     * dicono *come si guarda* un disegno e su una revisione nuova valgono
+     * ancora, un appunto invece riguarda quella tavola lì. Portarlo altrove
+     * significherebbe far dire a qualcuno, su un disegno diverso, una cosa che
+     * non ha detto.
+     *
+     * Dal più recente: l'ultimo sopralluogo è quello che si cerca.
+     */
+    public function lucidi(): HasMany
+    {
+        return $this->hasMany(Lucido::class)->latest();
+    }
+
+    /**
      * Si prende gruppi e inquadrature da un'altra tavola.
      *
      * Copia e non riferimento: da qui in avanti le due tavole vanno per conto

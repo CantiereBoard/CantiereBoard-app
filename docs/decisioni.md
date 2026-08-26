@@ -1241,3 +1241,80 @@ nemmeno.
 in ferie e che solo l'autore può spostare resta ferma proprio quando servirebbe
 spostarla. Se l'incaricato viene eliminato dal sistema la voce resta e torna di
 nessuno (`null on delete`), come già succede per l'autore e per chi l'ha chiusa.
+
+
+---
+
+## D48 — Gli appunti stanno su un lucido sopra la tavola, e ce ne sono di due durate
+
+**2026-08-26 · accettata** — estende [D43](#d43--i-disegni-si-guardano-e-basta-e-il-dwg-passa-da-un-processo-esterno)
+
+Sopra un disegno si può scrivere a mano libera. I tratti non entrano nel DXF: si
+posano su un **lucido**, un foglio a parte che si accende e si spegne come un
+livello. Ogni tavola ne ha quanti ne servono, ognuno con un nome, più uno
+speciale che non esce dal browser di chi sta guardando.
+
+**Sul lucido e non nel disegno.** [D43](#d43--i-disegni-si-guardano-e-basta-e-il-dwg-passa-da-un-processo-esterno)
+dice che qui le tavole non si modificano, e questa decisione non la contraddice:
+scrivere dentro il DXF vorrebbe dire una seconda versione dello stesso disegno
+che diverge da quella del progettista senza che nessuno se ne accorga — cioè
+esattamente il guaio che quella decisione evita. Un appunto invece è un'altra
+cosa dal disegno: dice cosa è successo in cantiere, non com'è fatto l'edificio, e
+va letto insieme alla tavola ma non confuso con lei. Chi scarica il file
+originale se lo ritrova identico a come l'ha mandato.
+
+**Due durate, perché sono due gesti diversi.** Il foglio *di sessione* serve a
+capire mentre si guarda: «questi due muri, non quelli», mentre si è al telefono
+con l'impresa. Vive in `sessionStorage`, sopravvive a un ricaricamento — in
+cantiere la rete va e viene — e sparisce chiudendo la scheda. Non chiede
+nemmeno il permesso di scrivere sul cantiere, e quindi ce l'ha anche chi ha la
+sola lettura, che è poi la maggioranza di chi apre un disegno. Il foglio
+*salvato* invece è quello che si lascia agli altri: sta in `lucidi`, porta un
+nome e una firma, e lo vede chiunque apra la tavola. Fare una cosa sola delle due
+avrebbe voluto dire o chiedere un nome a chi voleva solo tirare una freccia, o
+far sparire alla chiusura della scheda un appunto che serviva al collega.
+
+**Più fogli, non uno solo.** Un sopralluogo è una cosa, le varianti chieste dal
+committente un'altra: su un foglio unico si sovrapporrebbero fino a non leggersi,
+e non ci sarebbe modo di mostrarne uno per volta. Con un nome sopra si accendono
+a piacere, e sovrapporne due è una scelta di chi guarda.
+
+**Un foglio salvato parte spento.** Aprendo una tavola si vuole la tavola: se
+ogni sopralluogo di sei mesi si accendesse da solo, il disegno sarebbe illeggibile
+proprio nel momento in cui serve. Chi cerca gli appunti li trova nell'elenco, con
+il nome e quanti tratti hanno.
+
+**I tratti in coordinate del disegno, e lo spessore anche.** Le coordinate sono
+quelle del CAD, assolute, come per le inquadrature. Lo spessore si sceglie in
+pixel — è quello che si vede mentre si scrive — ma si conserva in unità del
+disegno: così ingrandendo il tratto cresce con la tavola, come l'inchiostro su un
+foglio vero, invece di restare un capello sopra un particolare. A portarli a
+schermo è **una sola matrice** su un gruppo SVG, ricavata proiettando l'origine e
+i due versori: proiettare a mano decine di migliaia di punti a ogni trascinamento
+farebbe scattare la mano.
+
+**La penna intercetta il gesto prima del visualizzatore.** Sulla tela il
+trascinamento sposta il disegno, e non c'è modo di spegnerlo dall'esterno: la
+penna ascolta quindi in cattura sul contenitore, e ferma l'evento lì. Il prezzo è
+che con la penna in mano non ci si sposta più trascinando — la barra lo dice, e si
+posa la penna con Esc. La rotella e il pizzico a due dita invece non passano di
+lì e continuano a ingrandire, che è il gesto che serve davvero mentre si annota.
+
+**Si esportano come immagine, non come DXF.** Un PNG di quello che si sta
+guardando, o un PDF con sopra il cartiglio: cantiere, tavola, quali fogli sono
+accesi, chi ha esportato e quando. Un DXF con i tratti su un livello sarebbe stato
+tecnicamente più preciso e praticamente inutile per chi riceve l'allegato — il
+committente, l'impresa che apre la mail dal telefono — che un CAD non ce l'ha. Chi
+il CAD ce l'ha ha già il file originale, che infatti non è cambiato.
+
+**L'immagine la compone il browser, il PDF il server.** La tavola la sa disegnare
+solo il visualizzatore, e rifare sul server un rasterizzatore DXF sarebbe un
+secondo motore grafico da tenere allineato al primo; il cartiglio invece ha
+bisogno di sapere cose che stanno nel database. La rotta del PDF è quindi un POST
+che non salva niente, ed è l'unica scrittura aperta anche alla sola lettura:
+negarla vorrebbe dire che chi ha preso l'appunto non se lo può portare via.
+
+**Nell'archivio ZIP finisce l'elenco, non l'immagine.** La scheda del cantiere
+dice quali fogli esistono su ogni tavola, di chi sono e di quando: quello che il
+server sa dire senza disegnare. L'immagine con sopra i tratti se la porta via chi
+guarda, dal visualizzatore.

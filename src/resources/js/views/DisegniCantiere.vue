@@ -211,6 +211,48 @@ async function eliminaInquadratura(id) {
     }
 }
 
+// --- Appunti a mano sulla tavola aperta --------------------------------
+
+/**
+ * I fogli di appunti li disegna il visualizzatore, di salvarli si occupa la
+ * pagina: stessa divisione di gruppi e inquadrature. Quello che arriva qui sono
+ * già tratti in coordinate del disegno, pronti da mandare.
+ *
+ * Il foglio di sessione non passa mai di qui: vive nel browser di chi guarda e
+ * non è roba del cantiere finché qualcuno non decide che lo diventi.
+ */
+async function salvaLucido({ nome, tratti }) {
+    try {
+        const { data } = await api.post(`/disegni/${aperto.value.id}/lucidi`, { nome, tratti });
+
+        aggiornaRiga(aperto.value.id, { lucidi: [data, ...(aperto.value.lucidi ?? [])] });
+    } catch (e) {
+        avviso.value = { testo: messaggio(e, 'Non riesco a salvare gli appunti.'), tipo: 'errore' };
+    }
+}
+
+async function aggiornaLucido({ id, nome, tratti }) {
+    try {
+        const { data } = await api.put(`/lucidi/${id}`, { nome, tratti });
+
+        aggiornaRiga(aperto.value.id, {
+            lucidi: (aperto.value.lucidi ?? []).map((l) => (l.id === id ? data : l)),
+        });
+    } catch (e) {
+        avviso.value = { testo: messaggio(e, 'Non riesco a salvare gli appunti.'), tipo: 'errore' };
+    }
+}
+
+async function eliminaLucido(id) {
+    try {
+        await api.delete(`/lucidi/${id}`);
+
+        aggiornaRiga(aperto.value.id, { lucidi: (aperto.value.lucidi ?? []).filter((l) => l.id !== id) });
+    } catch (e) {
+        avviso.value = { testo: 'Non riesco a eliminare gli appunti.', tipo: 'errore' };
+    }
+}
+
 /** Il messaggio scritto dal server se c'è, il nostro se non c'è. */
 function messaggio(e, ripiego) {
     return e.response?.data?.errors?.nome?.[0] || e.response?.data?.message || ripiego;
@@ -504,6 +546,9 @@ async function scaricaOriginale(disegno) {
                 @elimina-gruppo="eliminaGruppo"
                 @salva-inquadratura="salvaInquadratura"
                 @elimina-inquadratura="eliminaInquadratura"
+                @salva-lucido="salvaLucido"
+                @aggiorna-lucido="aggiornaLucido"
+                @elimina-lucido="eliminaLucido"
             />
         </div>
 

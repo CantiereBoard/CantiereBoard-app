@@ -61,7 +61,12 @@ class EliminazioneCantiere
         }
     }
 
-    /** Ogni disegno ne lascia due: l'originale caricato e il DXF derivato. */
+    /**
+     * Ogni disegno ne lascia due: l'originale caricato e il DXF derivato.
+     *
+     * Gli appunti presi sopra le tavole non compaiono qui perché non sono file:
+     * stanno in `lucidi`, e la foreign key sul disegno se li porta via da sé.
+     */
     private function fileDeiDisegni(Cantiere $cantiere): void
     {
         foreach ($cantiere->disegni as $disegno) {

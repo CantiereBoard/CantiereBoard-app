@@ -382,6 +382,19 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
         Route::put('inquadrature/{inquadratura}', [DisegnoController::class, 'aggiornaInquadratura']);
         Route::delete('inquadrature/{inquadratura}', [DisegnoController::class, 'eliminaInquadratura']);
 
+        // Gli appunti presi a mano sopra la tavola. Salvarli sul disegno è una
+        // modifica come le altre; annotare senza salvare no, e infatti non
+        // passa di qui — il foglio di sessione vive nel browser di chi guarda.
+        Route::post('disegni/{disegno}/lucidi', [DisegnoController::class, 'creaLucido']);
+        Route::put('lucidi/{lucido}', [DisegnoController::class, 'aggiornaLucido']);
+        Route::delete('lucidi/{lucido}', [DisegnoController::class, 'eliminaLucido']);
+
+        // Il PDF di quello che si sta guardando, appunti compresi. È un POST
+        // perché l'immagine della tavola annotata la compone il browser e
+        // arriva nel corpo della richiesta, ma non salva niente: per questo
+        // resta aperto anche alla sola lettura (vedi `EnsureUserCanWrite`).
+        Route::post('disegni/{disegno}/appunti/pdf', [DisegnoController::class, 'pdfAppunti']);
+
         // Prendersi il lavoro già fatto su un'altra tavola. Rotta a sé e non un
         // campo del caricamento: capita di accorgersene dopo, e allora l'unica
         // alternativa sarebbe ricaricare il file.

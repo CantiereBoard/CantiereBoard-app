@@ -222,7 +222,7 @@
             <h2>Disegni</h2>
             <p class="muted">I file sono nella cartella <code>disegni/</code> dell'archivio.</p>
             <table>
-                <thead><tr><th>Tavola</th><th>File</th><th>Caricato da</th><th>Il</th></tr></thead>
+                <thead><tr><th>Tavola</th><th>File</th><th>Caricato da</th><th>Il</th><th>Appunti</th></tr></thead>
                 <tbody>
                 @foreach ($disegni as $disegno)
                     <tr>
@@ -230,6 +230,23 @@
                         <td data-label="File">{{ $disegno->nome_file }}</td>
                         <td data-label="Caricato da">{{ $disegno->utente?->name ?? '—' }}</td>
                         <td data-label="Il">{{ $disegno->created_at->format('d/m/Y H:i') }}</td>
+                        {{-- I fogli di appunti presi sopra la tavola. Qui c'è
+                             l'elenco e non l'immagine: il disegno con sopra i
+                             tratti lo compone il visualizzatore nel browser, e
+                             chi vuole il foglio se lo esporta da lì in PDF. --}}
+                        <td data-label="Appunti">
+                            @forelse ($disegno->lucidi as $lucido)
+                                <div>
+                                    {{ $lucido->nome }}
+                                    <span class="muted">
+                                        — {{ $lucido->utente?->name ?? 'senza firma' }},
+                                        {{ $lucido->updated_at->format('d/m/Y') }}
+                                    </span>
+                                </div>
+                            @empty
+                                —
+                            @endforelse
+                        </td>
                     </tr>
                 @endforeach
                 </tbody>

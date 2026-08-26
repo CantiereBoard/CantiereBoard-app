@@ -25,6 +25,7 @@ const props = defineProps({
 const emit = defineEmits([
     'salva-gruppo', 'aggiorna-gruppo', 'elimina-gruppo',
     'salva-inquadratura', 'elimina-inquadratura',
+    'salva-lucido', 'aggiorna-lucido', 'elimina-lucido',
 ]);
 
 const auth = useAuthStore();
@@ -88,11 +89,24 @@ const opzioni = {
     autoResize: true,
     colorCorrection: true,
     sceneOptions: { wireframeMesh: true },
+    // Serve a esportare gli appunti: senza, la tela WebGL letta da fuori
+    // restituisce un rettangolo vuoto, perché il browser butta via il buffer
+    // appena l'ha mostrato a schermo. Si paga in memoria — il buffer resta — e
+    // in cambio si può portare via quello che si vede.
+    preserveDrawingBuffer: true,
 };
 
 function creaLavoratore() {
     return new Worker(new URL('../lib/dxfWorker.js', import.meta.url), { type: 'module' });
 }
+
+/** Gli ascoltatori della penna, in un posto solo: si tolgono come si mettono. */
+const gestoriPenna = [
+    ['pointerdown', (e) => penGiu(e)],
+    ['pointermove', (e) => penMuovi(e)],
+    ['pointerup', (e) => penSu(e)],
+    ['pointercancel', (e) => penFuori(e)],
+];
 
 onMounted(async () => {
     vista = new DxfViewer(tela.value, opzioni);
@@ -118,12 +132,25 @@ onMounted(async () => {
     window.addEventListener('keydown', tastiera);
     document.addEventListener('fullscreenchange', segnaSchermoIntero);
 
+    // La penna ascolta in cattura sul contenitore della tela, cioè prima che
+    // l'evento arrivi al visualizzatore che sta sotto: è l'unico modo perché il
+    // trascinamento scriva invece di spostare il disegno. Sul contenitore della
+    // tela e non su tutto il visualizzatore, o si mangerebbe anche i clic sulla
+    // barra e sul pannello dei livelli, che stanno lì accanto.
+    for (const [evento, gestore] of gestoriPenna) {
+        tela.value.addEventListener(evento, gestore, true);
+    }
+
     await carica();
 });
 
 onBeforeUnmount(() => {
     window.removeEventListener('keydown', tastiera);
     document.removeEventListener('fullscreenchange', segnaSchermoIntero);
+
+    for (const [evento, gestore] of gestoriPenna) {
+        tela.value?.removeEventListener(evento, gestore, true);
+    }
 
     if (vista) {
         vista.GetCanvas()?.removeEventListener('pointermove', seguiPuntatore);
@@ -153,6 +180,10 @@ async function carica() {
     caricamento.value = true;
     errore.value = '';
     livelli.value = [];
+    // I fogli di appunti sono di questa tavola: cambiando disegno se ne vanno
+    // con lei, o i tratti della pianta finirebbero sopra la sezione.
+    fogli.value = [];
+    tratto.value = null;
     azzeraMisura();
     indiceDaRifare = true;
 
@@ -172,6 +203,9 @@ async function carica() {
         });
 
         componiLivelli();
+        // Dopo i livelli: la conversione delle coordinate ha bisogno
+        // dell'origine, che esiste solo a geometria in scena.
+        componiFogli();
     } catch (e) {
         errore.value = e.response?.status === 403
             ? 'Non hai accesso a questo disegno.'
@@ -444,6 +478,635 @@ function riaccendiUltimo() {
     spentoDiRecente.value = null;
 }
 
+// --- Appunti a mano: i lucidi -------------------------------------------
+
+/**
+ * Il lucido è il foglio trasparente che si posa sopra una tavola per segnarci
+ * sopra senza toccarla, ed è alla lettera quello che succede qui: i tratti
+ * stanno in un livello SVG sopra la tela, il DXF non viene mai modificato.
+ *
+ * Ci sono due tipi di foglio, e quello che cambia è dove finiscono i tratti.
+ *
+ * Il foglio **di sessione** resta nel browser di chi guarda: nasce quando
+ * serve, se ne va chiudendo la scheda, e non chiede il permesso di scrivere sul
+ * cantiere. È l'appunto che ci si prende per capire — «questi due muri, non
+ * quelli» — mentre si è al telefono con l'impresa, e che dopo non interessa a
+ * nessuno. Per questo lo può prendere anche chi ha la sola lettura.
+ *
+ * I fogli **salvati** stanno sul disegno con un nome e una firma, e li vede
+ * chiunque apra la tavola: sono quelli che si lasciano agli altri.
+ *
+ * In tutti e due i casi si esportano, ed è il punto: un appunto che non si può
+ * portare fuori di qui è un appunto che va riscritto in una mail.
+ */
+const CHIAVE_SESSIONE = 'sessione';
+
+const COLORI = [
+    { nome: 'Rosso', valore: '#d92d20' },
+    { nome: 'Blu', valore: '#1570ef' },
+    { nome: 'Verde', valore: '#12b76a' },
+    { nome: 'Nero', valore: '#101828' },
+];
+
+/**
+ * Lo spessore si sceglie in pixel, cioè in quello che si vede mentre si scrive,
+ * ma si conserva in unità del disegno: così il tratto resta all'inchiostro
+ * quello che era rispetto al disegno, e ingrandendo cresce con lui invece di
+ * restare un capello. È l'inchiostro su un foglio vero, non un pennarello che
+ * si ridimensiona da solo.
+ */
+const SPESSORI = [2, 4, 9];
+
+const colore = ref(COLORI[0].valore);
+const spessore = ref(4);
+
+/**
+ * I fogli di questa tavola: il primo è sempre quello di sessione.
+ *
+ * I tratti stanno in **coordinate del visualizzatore**, quelle traslate vicino
+ * allo zero: sono le stesse in cui lavorano il metro e la camera, e tenerle qui
+ * evita di riconvertire migliaia di punti a ogni spostamento. L'origine si
+ * riaggiunge solo quando il foglio esce di qui — verso il server o verso la
+ * sessione — perché fuori valgono le coordinate del CAD, come per le
+ * inquadrature.
+ */
+const fogli = ref([]);
+const foglioAttivo = ref(CHIAVE_SESSIONE);
+/** Il tratto che si sta tirando adesso: separato, perché cambia a ogni pixel. */
+const tratto = ref(null);
+const salvataggio = ref('');
+const esportando = ref(false);
+
+/** I puntatori appoggiati: due dita sono un pizzico, non un tratto. */
+const puntatori = new Set();
+let premuto = false;
+/** Il nome con cui la sessione è stata mandata al disegno, finché non torna. */
+let promessoAlDisegno = null;
+
+const conInchiostro = computed(() => strumento.value === 'penna' || strumento.value === 'gomma');
+const foglioCorrente = computed(() => fogli.value.find((f) => f.chiave === foglioAttivo.value) ?? null);
+const conAppunti = computed(() => fogli.value.some((f) => f.visibile && f.tratti.length));
+
+/**
+ * Rifà l'elenco dei fogli dopo che la tavola si è aperta.
+ *
+ * Si chiama a disegno caricato e non prima: la conversione delle coordinate ha
+ * bisogno dell'origine, che esiste solo quando la geometria è in scena.
+ */
+function componiFogli() {
+    const origine = vista?.GetOrigin();
+
+    if (!origine) return;
+
+    const visibili = new Map(fogli.value.map((f) => [f.chiave, f.visibile]));
+    const eraSessione = fogli.value.find((f) => f.chiave === CHIAVE_SESSIONE);
+
+    // L'elenco arriva dal server: qualunque «salvo…» in attesa ha avuto
+    // risposta, e lasciarlo scritto farebbe credere a un salvataggio fermo.
+    salvataggio.value = '';
+
+    const salvati = (props.disegno.lucidi ?? []).map((l) => ({
+        chiave: `salvato:${l.id}`,
+        id: l.id,
+        nome: l.nome,
+        scrittoDa: l.scritto_da ?? null,
+        quando: l.updated_at ?? l.created_at ?? null,
+        tratti: (l.tratti ?? []).map((t) => versoLocale(t, origine)),
+        // Un foglio salvato parte spento: aprendo una tavola si vuole la
+        // tavola. Chi cerca gli appunti li accende, e sono lì con un nome.
+        visibile: visibili.get(`salvato:${l.id}`) ?? false,
+        sporco: false,
+    }));
+
+    // Il foglio di sessione appena salvato sul disegno si svuota: adesso quei
+    // tratti hanno un nome e una firma, e lasciarli anche qui li farebbe vedere
+    // due volte, uno sopra l'altro. Si aspetta però che sia il server a
+    // confermarlo — se il salvataggio fallisce, gli appunti sono ancora lì.
+    const arrivato = promessoAlDisegno && salvati.find((s) => s.nome === promessoAlDisegno);
+
+    if (arrivato && eraSessione) {
+        promessoAlDisegno = null;
+        eraSessione.tratti = [];
+        ricordaSessione(eraSessione);
+        arrivato.visibile = true;
+        foglioAttivo.value = arrivato.chiave;
+    }
+
+    fogli.value = [
+        {
+            chiave: CHIAVE_SESSIONE,
+            id: null,
+            nome: 'Questa sessione',
+            scrittoDa: null,
+            quando: null,
+            tratti: eraSessione ? eraSessione.tratti : riprendiSessione(origine),
+            visibile: visibili.get(CHIAVE_SESSIONE) ?? true,
+            sporco: false,
+        },
+        ...salvati,
+    ];
+
+    if (!fogli.value.some((f) => f.chiave === foglioAttivo.value)) {
+        foglioAttivo.value = CHIAVE_SESSIONE;
+    }
+}
+
+// Salvare un foglio, rinominarlo o cancellarlo passa dal padre come per gruppi
+// e inquadrature: qui si disegna, di parlare con il server se ne occupa la
+// pagina. Quando l'elenco torna indietro i fogli si rifanno da capo.
+watch(() => props.disegno.lucidi, componiFogli);
+
+/** Da coordinate del disegno a quelle del visualizzatore, che sono traslate. */
+function versoLocale(tratto, origine) {
+    const punti = new Array(tratto.punti.length);
+
+    for (let i = 0; i < tratto.punti.length; i += 2) {
+        punti[i] = tratto.punti[i] - origine.x;
+        punti[i + 1] = tratto.punti[i + 1] - origine.y;
+    }
+
+    return { colore: tratto.colore, spessore: tratto.spessore, punti };
+}
+
+/** E ritorno: fuori di qui valgono le coordinate del CAD. */
+function versoAssoluto(tratto, origine) {
+    const punti = new Array(tratto.punti.length);
+
+    for (let i = 0; i < tratto.punti.length; i += 2) {
+        punti[i] = tratto.punti[i] + origine.x;
+        punti[i + 1] = tratto.punti[i + 1] + origine.y;
+    }
+
+    return { colore: tratto.colore, spessore: tratto.spessore, punti };
+}
+
+/**
+ * La matrice che porta i tratti dal disegno allo schermo.
+ *
+ * I punti si scrivono nell'SVG una volta sola, in coordinate del disegno, e a
+ * spostarli ci pensa una trasformazione sola sul gruppo: proiettare a mano
+ * decine di migliaia di punti a ogni trascinamento farebbe scattare la mano.
+ *
+ * Si ricava proiettando l'origine e i due versori invece che leggendo la
+ * camera: la rotellina cambia lo zoom senza toccare i bordi, e un conto fatto
+ * sui bordi sbaglierebbe appena si ingrandisce. Vale anche per lo spessore, che
+ * essendo in unità del disegno viene scalato dalla stessa matrice.
+ */
+const trasformazione = computed(() => {
+    inquadratura.value;
+
+    if (!vista?.HasRenderer()) return null;
+
+    const o = versoSchermo({ x: 0, y: 0 });
+    const ux = versoSchermo({ x: 1, y: 0 });
+    const uy = versoSchermo({ x: 0, y: 1 });
+
+    return `matrix(${ux.x - o.x} ${ux.y - o.y} ${uy.x - o.x} ${uy.y - o.y} ${o.x} ${o.y})`;
+});
+
+/**
+ * I tratti da disegnare: quelli dei fogli accesi, più quello in corso.
+ *
+ * La stringa dei punti si compone qui e non nel template perché cambia solo
+ * quando cambiano i tratti — non quando ci si sposta sul disegno, che è la cosa
+ * che succede in continuazione.
+ */
+const trattiVisibili = computed(() => {
+    const elenco = [];
+
+    for (const foglio of fogli.value) {
+        if (!foglio.visibile) continue;
+
+        foglio.tratti.forEach((t, i) => elenco.push({
+            chiave: `${foglio.chiave}:${i}`,
+            colore: t.colore,
+            spessore: t.spessore,
+            punti: stringaPunti(t.punti),
+        }));
+    }
+
+    if (tratto.value) {
+        elenco.push({
+            chiave: 'in-corso',
+            colore: tratto.value.colore,
+            spessore: tratto.value.spessore,
+            punti: stringaPunti(tratto.value.punti),
+        });
+    }
+
+    return elenco;
+});
+
+function stringaPunti(punti) {
+    const coppie = new Array(punti.length / 2);
+
+    for (let i = 0; i < punti.length; i += 2) coppie[i / 2] = `${punti[i]},${punti[i + 1]}`;
+
+    return coppie.join(' ');
+}
+
+// --- Appunti: la mano che scrive ----------------------------------------
+
+/**
+ * La penna intercetta il gesto **in cattura**, prima che arrivi alla tela.
+ *
+ * Il visualizzatore ascolta la tela e sul trascinamento sposta il disegno:
+ * senza fermare l'evento qui sopra, ogni tratto si porterebbe via anche
+ * l'inquadratura. Fermarlo in cattura è l'unico modo di avere la precedenza su
+ * una libreria che non espone un interruttore per i suoi comandi.
+ *
+ * Restano invece intatti la rotellina e il pizzico a due dita, che non passano
+ * di qui: con la penna in mano ci si può ancora ingrandire. Per spostarsi si
+ * posa la penna, e la barra lo dice.
+ */
+function penGiu(e) {
+    puntatori.add(e.pointerId);
+
+    if (!conInchiostro.value || !vista?.HasRenderer() || caricamento.value) return;
+
+    // Il secondo dito è un pizzico: il tratto appena cominciato si butta, se no
+    // resterebbe uno sgorbio a ogni ingrandimento.
+    if (puntatori.size > 1) {
+        tratto.value = null;
+        premuto = false;
+
+        return;
+    }
+
+    // Col tasto destro non scrive nessuno, e sul destro sta il menù del browser.
+    if (e.button > 0) return;
+
+    e.stopPropagation();
+    e.preventDefault();
+    premuto = true;
+
+    // Il dito che esce dalla tela mentre scrive deve continuare a essere
+    // seguito: senza, il tratto resterebbe aperto e il rilascio non arriverebbe
+    // mai. Gli eventi catturati passano comunque di qui, che è un antenato.
+    e.target?.setPointerCapture?.(e.pointerId);
+
+    const punto = puntoDaEvento(e);
+
+    if (strumento.value === 'gomma') {
+        cancellaSotto(punto);
+
+        return;
+    }
+
+    tratto.value = {
+        colore: colore.value,
+        // In unità del disegno: quello che si sceglie sono pixel di adesso.
+        spessore: spessore.value * unitaPerPixel(),
+        punti: [punto.x, punto.y],
+    };
+}
+
+function penMuovi(e) {
+    if (!conInchiostro.value || !premuto || !vista) return;
+
+    e.stopPropagation();
+
+    const punto = puntoDaEvento(e);
+
+    if (strumento.value === 'gomma') {
+        cancellaSotto(punto);
+
+        return;
+    }
+
+    if (!tratto.value) return;
+
+    const punti = tratto.value.punti;
+    const scarto = Math.hypot(punto.x - punti[punti.length - 2], punto.y - punti[punti.length - 1]);
+
+    // Sotto i due pixel il punto non si vede e il foglio pesa il doppio: una
+    // mano ferma su un tablet produce decine di punti al secondo tutti uguali.
+    if (scarto < unitaPerPixel() * 2) return;
+
+    punti.push(punto.x, punto.y);
+}
+
+function penSu(e) {
+    puntatori.delete(e.pointerId);
+    premuto = false;
+
+    if (!tratto.value) return;
+
+    e.stopPropagation();
+
+    const finito = tratto.value;
+
+    tratto.value = null;
+
+    // Un tocco secco resta un punto solo, e si conserva: serve a indicare una
+    // cosa, ed è il gesto più naturale che ci sia sopra un disegno.
+    aggiungiTratto({
+        colore: finito.colore,
+        spessore: finito.spessore,
+        punti: [...finito.punti],
+    });
+}
+
+/** Il dito esce dalla finestra: il tratto si chiude dov'è arrivato. */
+function penFuori(e) {
+    if (premuto) penSu(e);
+    else puntatori.delete(e.pointerId);
+}
+
+function puntoDaEvento(e) {
+    const t = vista.GetCanvas();
+    const rettangolo = t.getBoundingClientRect();
+
+    return versoDisegno(e.clientX - rettangolo.left, e.clientY - rettangolo.top);
+}
+
+function aggiungiTratto(nuovo) {
+    const foglio = foglioCorrente.value;
+
+    if (!foglio) return;
+
+    foglio.tratti.push(nuovo);
+    segnaCambiato(foglio);
+}
+
+/**
+ * La gomma toglie il tratto intero, non il pezzo che sta sotto il dito.
+ *
+ * Cancellare per pezzi vorrebbe dire spezzare una polilinea in due e ricucire
+ * quello che resta: tanto lavoro per una gomma che su un appunto non serve.
+ * Quello che si vuole quasi sempre è togliere la freccia sbagliata, e quella se
+ * ne va con un tocco.
+ */
+function cancellaSotto(punto) {
+    const foglio = foglioCorrente.value;
+
+    if (!foglio) return;
+
+    // Dodici pixel, la stessa tolleranza dell'aggancio del metro: un dito su un
+    // tablet non è preciso.
+    const raggio = unitaPerPixel() * 12;
+
+    for (let i = foglio.tratti.length - 1; i >= 0; i--) {
+        if (vicinoAlTratto(foglio.tratti[i], punto, raggio)) {
+            foglio.tratti.splice(i, 1);
+            segnaCambiato(foglio);
+
+            return;
+        }
+    }
+}
+
+function vicinoAlTratto(t, punto, raggio) {
+    const p = t.punti;
+    // Il tratto è spesso: la tolleranza tiene conto anche di quanto è largo,
+    // altrimenti un pennarello grosso si cancellerebbe solo prendendone il
+    // filo di mezzo.
+    const tolleranza = raggio + t.spessore / 2;
+
+    if (p.length === 2) return Math.hypot(p[0] - punto.x, p[1] - punto.y) <= tolleranza;
+
+    for (let i = 0; i + 3 < p.length; i += 2) {
+        if (distanzaDaSegmento(punto, p[i], p[i + 1], p[i + 2], p[i + 3]) <= tolleranza) return true;
+    }
+
+    return false;
+}
+
+/** L'ultimo tratto se ne va: sbagliare una riga a mano libera è normale. */
+function annullaTratto() {
+    const foglio = foglioCorrente.value;
+
+    if (!foglio?.tratti.length) return;
+
+    foglio.tratti.pop();
+    segnaCambiato(foglio);
+}
+
+function svuotaFoglio(foglio) {
+    if (!foglio.tratti.length) return;
+    if (!window.confirm(`Butto via tutti gli appunti di «${foglio.nome}»?`)) return;
+
+    foglio.tratti = [];
+    segnaCambiato(foglio);
+}
+
+function segnaCambiato(foglio) {
+    salvataggio.value = '';
+
+    if (foglio.chiave === CHIAVE_SESSIONE) ricordaSessione(foglio);
+    else foglio.sporco = true;
+}
+
+function scriviSu(foglio) {
+    foglioAttivo.value = foglio.chiave;
+    // Si scrive su quello che si vede: un foglio spento su cui si annota
+    // sarebbe una penna che non lascia il segno.
+    foglio.visibile = true;
+
+    if (!conInchiostro.value) prendi('penna');
+}
+
+// --- Appunti: dove finiscono --------------------------------------------
+
+/**
+ * Il foglio di sessione si ricorda nella scheda del browser, non altrove.
+ *
+ * `sessionStorage` e non `localStorage` perché è esattamente la durata giusta:
+ * gli appunti sono legati al momento in cui si sta guardando la tavola, e
+ * sopravvivono a un ricaricamento della pagina — che capita, in cantiere, con
+ * la rete che va e viene — ma non alla chiusura. Se il browser non ne vuole
+ * sapere (spazio finito, navigazione privata severa) non succede niente di
+ * grave: gli appunti restano in memoria per tutto il tempo in cui la pagina
+ * resta aperta, che è il caso normale.
+ */
+function chiaveSessione() {
+    return `cantiereboard:appunti:${props.disegno.id}`;
+}
+
+function ricordaSessione(foglio) {
+    const origine = vista?.GetOrigin();
+
+    if (!origine) return;
+
+    try {
+        window.sessionStorage.setItem(
+            chiaveSessione(),
+            JSON.stringify(foglio.tratti.map((t) => versoAssoluto(t, origine))),
+        );
+    } catch (e) {
+        // Spazio finito o scrittura negata: gli appunti restano comunque a
+        // schermo, ed è più utile che fermare la mano di chi sta scrivendo.
+    }
+}
+
+function riprendiSessione(origine) {
+    try {
+        const salvato = JSON.parse(window.sessionStorage.getItem(chiaveSessione()) ?? '[]');
+
+        return Array.isArray(salvato) ? salvato.map((t) => versoLocale(t, origine)) : [];
+    } catch (e) {
+        return [];
+    }
+}
+
+/**
+ * Salvare sul disegno: il foglio di sessione diventa un foglio con un nome.
+ *
+ * È il passaggio da «mi serve adesso» a «lo lascio agli altri», ed è una scelta
+ * esplicita proprio per questo. Chi ha la sola lettura non vede il pulsante:
+ * sul disegno degli altri non si scrive, ma il suo foglio di sessione resta lì
+ * e se lo esporta.
+ */
+function chiediNomeFoglio(foglio) {
+    battesimo.value = {
+        tipo: 'lucido',
+        id: foglio.id,
+        chiave: foglio.chiave,
+        nome: foglio.id ? foglio.nome : '',
+    };
+}
+
+function salvaFoglio(foglio) {
+    if (!foglio.id) {
+        chiediNomeFoglio(foglio);
+
+        return;
+    }
+
+    emit('aggiorna-lucido', { id: foglio.id, nome: foglio.nome, tratti: trattiDaMandare(foglio) });
+    salvataggio.value = `Salvo «${foglio.nome}»…`;
+}
+
+function trattiDaMandare(foglio) {
+    const origine = vista?.GetOrigin() ?? { x: 0, y: 0 };
+
+    return foglio.tratti.map((t) => versoAssoluto(t, origine));
+}
+
+function eliminaFoglio(foglio) {
+    if (!window.confirm(`Elimino gli appunti «${foglio.nome}»? Li vedeva chiunque apra questa tavola.`)) return;
+
+    emit('elimina-lucido', foglio.id);
+}
+
+// --- Appunti: portarseli via --------------------------------------------
+
+/**
+ * L'immagine di quello che si sta guardando, tavola più appunti.
+ *
+ * Si compone su una tela a parte: la scena in WebGL si copia com'è e i tratti
+ * si ridisegnano sopra con il pennello del canvas. Ridisegnarli invece di
+ * fotografare l'SVG evita il giro da SVG a immagine, che nei browser è pieno di
+ * trappole (i font, la sicurezza della tela) per un risultato identico.
+ *
+ * Il buffer di WebGL si legge nello stesso giro di eventi in cui si disegna:
+ * dopo, il browser lo ha già buttato via e resterebbe un rettangolo nero.
+ */
+function componiImmagine() {
+    vista.Render();
+
+    const tela = vista.GetCanvas();
+    const fuori = document.createElement('canvas');
+
+    fuori.width = tela.width;
+    fuori.height = tela.height;
+
+    const pennello = fuori.getContext('2d');
+
+    // Il fondo bianco è quello del visualizzatore, ed è anche quello del foglio
+    // su cui questo PDF finirà stampato.
+    pennello.fillStyle = '#ffffff';
+    pennello.fillRect(0, 0, fuori.width, fuori.height);
+    pennello.drawImage(tela, 0, 0, fuori.width, fuori.height);
+
+    // La tela ha più pixel di quanti ne mostri: su uno schermo fine il rapporto
+    // è due o tre a uno, e i tratti vanno scalati con lui o finirebbero
+    // nell'angolo in alto a sinistra.
+    const scala = tela.width / tela.clientWidth;
+
+    pennello.lineCap = 'round';
+    pennello.lineJoin = 'round';
+
+    for (const foglio of fogli.value) {
+        if (!foglio.visibile) continue;
+
+        for (const t of foglio.tratti) {
+            pennello.strokeStyle = t.colore;
+            pennello.lineWidth = Math.max((t.spessore / unitaPerPixel()) * scala, 1);
+            pennello.beginPath();
+
+            for (let i = 0; i < t.punti.length; i += 2) {
+                const p = versoSchermo({ x: t.punti[i], y: t.punti[i + 1] });
+
+                if (i === 0) pennello.moveTo(p.x * scala, p.y * scala);
+                else pennello.lineTo(p.x * scala, p.y * scala);
+            }
+
+            // Un punto solo non disegna niente con lineTo: si fa un tondo.
+            if (t.punti.length === 2) {
+                const p = versoSchermo({ x: t.punti[0], y: t.punti[1] });
+
+                pennello.arc(p.x * scala, p.y * scala, pennello.lineWidth / 2, 0, Math.PI * 2);
+                pennello.fillStyle = t.colore;
+                pennello.fill();
+            }
+
+            pennello.stroke();
+        }
+    }
+
+    return fuori.toDataURL('image/png');
+}
+
+/** I nomi dei fogli accesi: finiscono nel cartiglio del PDF. */
+function fogliVisibili() {
+    return fogli.value.filter((f) => f.visibile && f.tratti.length).map((f) => f.nome);
+}
+
+function esportaImmagine() {
+    if (!vista?.HasRenderer()) return;
+
+    scarica(componiImmagine(), `${props.disegno.nome} - appunti.png`);
+    salvataggio.value = 'Immagine scaricata.';
+}
+
+/**
+ * Il PDF lo compone il server, che ha il cartiglio: cantiere, tavola, fogli,
+ * chi esporta e quando. L'immagine invece può nascere solo qui, perché la
+ * tavola la disegna il browser.
+ */
+async function esportaPdf() {
+    if (!vista?.HasRenderer() || esportando.value) return;
+
+    esportando.value = true;
+    salvataggio.value = '';
+
+    try {
+        const risposta = await api.post(
+            `/disegni/${props.disegno.id}/appunti/pdf`,
+            { immagine: componiImmagine(), fogli: fogliVisibili() },
+            { responseType: 'blob' },
+        );
+
+        scarica(URL.createObjectURL(risposta.data), `${props.disegno.nome} - appunti.pdf`, true);
+        salvataggio.value = 'PDF scaricato.';
+    } catch (e) {
+        salvataggio.value = 'Non riesco a comporre il PDF.';
+    } finally {
+        esportando.value = false;
+    }
+}
+
+function scarica(indirizzo, nome, daLiberare = false) {
+    const collegamento = document.createElement('a');
+
+    collegamento.href = indirizzo;
+    collegamento.download = nome;
+    collegamento.click();
+
+    if (daLiberare) URL.revokeObjectURL(indirizzo);
+}
+
 // --- Gruppi di livelli --------------------------------------------------
 
 const gruppi = computed(() => props.disegno.gruppi ?? []);
@@ -475,6 +1138,27 @@ function applicaGruppo(gruppo) {
     mostraSolo(gruppo.livelli);
 }
 
+/**
+ * L'esempio nel campo del nome cambia con quello che si sta battezzando: un
+ * esempio sbagliato è peggio di nessun esempio, perché fa scrivere la cosa
+ * sbagliata.
+ */
+const segnaposto = computed(() => ({
+    gruppo: 'Es. Idraulica',
+    inquadratura: 'Es. Bagno primo piano',
+    lucido: 'Es. Sopralluogo 12 marzo',
+}[battesimo.value?.tipo] ?? ''));
+
+/** Chi ha scritto un foglio e quando: sta nel titolo, non in una riga in più. */
+function firmaDi(foglio) {
+    if (!foglio.id) return 'Appunti di questa sessione: restano nel tuo browser. Tocca per scriverci.';
+
+    const quando = foglio.quando ? new Date(foglio.quando).toLocaleDateString('it-IT') : null;
+    const firma = [foglio.scrittoDa ?? 'senza firma', quando].filter(Boolean).join(', ');
+
+    return `${firma} — tocca per scriverci`;
+}
+
 function chiediNome(tipo, gruppo = null) {
     battesimo.value = {
         tipo,
@@ -488,7 +1172,22 @@ function confermaNome() {
 
     if (!nome) return;
 
-    if (battesimo.value.tipo === 'gruppo') {
+    if (battesimo.value.tipo === 'lucido') {
+        const foglio = fogli.value.find((f) => f.chiave === battesimo.value.chiave);
+
+        if (foglio) {
+            if (foglio.id) {
+                emit('aggiorna-lucido', { id: foglio.id, nome, tratti: trattiDaMandare(foglio) });
+            } else {
+                // Il foglio di sessione si svuota solo quando il disegno
+                // risponde di averlo preso: vedi `componiFogli`.
+                promessoAlDisegno = nome;
+                emit('salva-lucido', { nome, tratti: trattiDaMandare(foglio) });
+            }
+
+            salvataggio.value = `Salvo «${nome}»…`;
+        }
+    } else if (battesimo.value.tipo === 'gruppo') {
         // Un gruppo esistente si risalva con i livelli accesi adesso: è il modo
         // in cui si corregge, visto che è così che è nato.
         if (battesimo.value.id) emit('aggiorna-gruppo', { id: battesimo.value.id, nome, livelli: accesi.value });
@@ -695,6 +1394,12 @@ function prendi(quale) {
     // toglierla che non sia riaprire il disegno.
     if (strumento.value !== 'metro') azzeraMisura();
 
+    // Un tratto lasciato a metà non sopravvive al cambio di strumento.
+    if (!conInchiostro.value) {
+        tratto.value = null;
+        premuto = false;
+    }
+
     indiceDaRifare = true;
     spentoDiRecente.value = null;
 }
@@ -870,6 +1575,47 @@ function zoom(fattore) {
                 @click="prendi('spegni')"
             >🎯 Spegni</button>
 
+            <button
+                class="btn btn-sm"
+                :class="strumento === 'penna' ? 'btn-attivo' : 'btn-light'"
+                title="Scrivi a mano sopra il disegno"
+                @click="prendi('penna')"
+            >✏️ Appunti</button>
+
+            <button
+                v-if="conInchiostro"
+                class="btn btn-sm"
+                :class="strumento === 'gomma' ? 'btn-attivo' : 'btn-light'"
+                title="Tocca un tratto per toglierlo"
+                @click="prendi('gomma')"
+            >🧽 Gomma</button>
+
+            <!-- I colori e lo spessore compaiono con la penna in mano: quando
+                 non si scrive sono quattro pastiglie che non servono a niente. -->
+            <span v-if="conInchiostro" class="penne">
+                <button
+                    v-for="c in COLORI"
+                    :key="c.valore"
+                    class="pennarello"
+                    :class="{ scelto: colore === c.valore }"
+                    :style="{ background: c.valore }"
+                    :title="c.nome"
+                    @click="colore = c.valore"
+                ></button>
+
+                <button
+                    v-for="s in SPESSORI"
+                    :key="`s${s}`"
+                    class="calibro"
+                    :class="{ scelto: spessore === s }"
+                    :title="`Tratto ${s === 2 ? 'fine' : s === 4 ? 'medio' : 'grosso'}`"
+                    @click="spessore = s"
+                ><span :style="{ width: `${s + 6}px`, height: `${s}px` }"></span></button>
+
+                <button class="btn btn-light btn-sm" title="Togli l'ultimo tratto"
+                        :disabled="!foglioCorrente?.tratti.length" @click="annullaTratto">⟲ Annulla</button>
+            </span>
+
             <span v-if="misurando && distanza !== null" class="lettura">
                 {{ misuraScritta }}
                 <button class="azzera" title="Ricomincia" @click="azzeraMisura">×</button>
@@ -891,6 +1637,11 @@ function zoom(fattore) {
                 Tocca un elemento: si spegne il livello a cui appartiene.
             </span>
 
+            <span v-else-if="conInchiostro" class="muted separatore">
+                Scrivi su <strong>{{ foglioCorrente?.nome ?? 'nessun foglio' }}</strong>.
+                Per spostarti posa la penna (Esc); la rotella ingrandisce lo stesso.
+            </span>
+
             <span v-else class="muted separatore">Trascina per spostarti, rotella o due dita per ingrandire.</span>
 
             <button class="btn btn-light btn-sm" @click="commutaSchermoIntero"
@@ -904,8 +1655,27 @@ function zoom(fattore) {
             </button>
         </div>
 
-        <div class="area" :class="{ 'in-misura': strumento !== null }">
+        <div class="area" :class="{ 'in-misura': strumento !== null, 'con-penna': conInchiostro }">
             <div class="tela" ref="tela"></div>
+
+            <!-- Gli appunti: un SVG sopra la tela, come il metro e per la
+                 stessa ragione. I punti sono in coordinate del disegno e a
+                 portarli a schermo ci pensa una matrice sola sul gruppo, così
+                 trascinare la tavola non rifà il conto su ogni punto. -->
+            <svg v-if="trattiVisibili.length && trasformazione" class="lucido">
+                <g :transform="trasformazione">
+                    <polyline
+                        v-for="t in trattiVisibili"
+                        :key="t.chiave"
+                        :points="t.punti"
+                        :stroke="t.colore"
+                        :stroke-width="t.spessore"
+                        fill="none"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                    />
+                </g>
+            </svg>
 
             <!-- Il metro si disegna sopra la tela, non dentro la scena: in WebGL
                  una linea è spessa un pixel e basta, mentre qui il tratto ha lo
@@ -996,8 +1766,60 @@ function zoom(fattore) {
                     </div>
                 </div>
 
+                <!-- Appunti: i fogli di lucido posati sopra la tavola. Quello
+                     di sessione è sempre il primo e non esce da questo browser;
+                     gli altri stanno sul disegno con un nome e una firma. -->
+                <div class="scorciatoie">
+                    <div class="titoletto">
+                        Appunti
+                        <button v-if="conAppunti" class="aggiungi" title="Scarica quello che vedi, appunti compresi"
+                                @click="esportaImmagine">↓ PNG</button>
+                        <button v-if="conAppunti" class="aggiungi" title="Un PDF con cantiere, tavola e firma"
+                                :disabled="esportando" @click="esportaPdf">↓ PDF</button>
+                    </div>
+
+                    <p v-if="!fogli.length" class="muted vuoto">
+                        Apri il disegno per prendere appunti.
+                    </p>
+
+                    <div v-for="foglio in fogli" :key="foglio.chiave" class="foglio"
+                         :class="{ attivo: foglio.chiave === foglioAttivo }">
+                        <button class="interruttore" :title="foglio.visibile ? 'Nascondi il foglio' : 'Mostra il foglio'"
+                                @click="foglio.visibile = !foglio.visibile">{{ foglio.visibile ? '👁' : '🚫' }}</button>
+
+                        <button class="applica" :title="firmaDi(foglio)" @click="scriviSu(foglio)">
+                            {{ foglio.nome }}
+                        </button>
+
+                        <span class="muted quanti" :title="`${foglio.tratti.length} tratti`">{{ foglio.tratti.length }}</span>
+
+                        <button v-if="foglio.tratti.length" class="rifai" title="Butta via gli appunti di questo foglio"
+                                @click="svuotaFoglio(foglio)">⌫</button>
+
+                        <!-- Salvare sul disegno è una modifica del cantiere:
+                             chi ha la sola lettura tiene il suo foglio di
+                             sessione, che è suo e resta qui. -->
+                        <button v-if="auth.canWrite && !foglio.id && foglio.tratti.length" class="rifai"
+                                title="Salva questi appunti sul disegno, con un nome"
+                                @click="chiediNomeFoglio(foglio)">⤒ salva</button>
+
+                        <button v-if="auth.canWrite && foglio.id && foglio.sporco" class="rifai"
+                                title="Salva le modifiche sul disegno" @click="salvaFoglio(foglio)">⤒ salva</button>
+
+                        <button v-if="auth.canWrite && foglio.id" class="togli" title="Elimina questi appunti"
+                                @click="eliminaFoglio(foglio)">×</button>
+                    </div>
+
+                    <p v-if="fogli.length && !fogli.some((f) => f.tratti.length)" class="muted vuoto">
+                        Prendi la penna e scrivi sopra il disegno. Gli appunti di questa
+                        sessione restano nel tuo browser finché non chiudi la scheda.
+                    </p>
+
+                    <p v-if="salvataggio" class="muted vuoto">{{ salvataggio }}</p>
+                </div>
+
                 <form v-if="battesimo" class="battesimo" @submit.prevent="confermaNome">
-                    <input v-model="battesimo.nome" :placeholder="battesimo.tipo === 'gruppo' ? 'Es. Idraulica' : 'Es. Bagno primo piano'"
+                    <input v-model="battesimo.nome" :placeholder="segnaposto"
                            maxlength="60" autofocus />
                     <button class="btn btn-sm">Salva</button>
                     <button type="button" class="btn btn-light btn-sm" @click="battesimo = null">Annulla</button>
@@ -1142,6 +1964,81 @@ function zoom(fattore) {
 
 .rifai, .togli { padding: 2px 5px; font-size: .78rem; color: #8b95a1; }
 .rifai:hover, .togli:hover { color: var(--rosso); }
+
+/* --- Appunti ---------------------------------------------------------- */
+
+/* I tratti stanno sopra la tela e sotto il metro, e non rubano il puntatore:
+   la penna intercetta i gesti in cattura sul contenitore della tela, non qui,
+   perché quando la penna è posata sotto ci si deve poter spostare. */
+.lucido {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+/* Con la penna in mano il dito scrive: niente scorrimento della pagina, o il
+   primo tratto su un tablet porterebbe via la pagina invece del segno. */
+.area.con-penna .tela { cursor: crosshair; touch-action: none; }
+.area.con-penna :deep(canvas) { touch-action: none; }
+
+.penne { display: inline-flex; align-items: center; gap: 3px; margin-left: 2px; }
+
+.pennarello {
+    width: 18px;
+    height: 18px;
+    border: 2px solid transparent;
+    border-radius: 50%;
+    padding: 0;
+    cursor: pointer;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .7);
+}
+
+.pennarello.scelto { border-color: var(--testo, #1c2733); }
+
+.calibro {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 18px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: #fff;
+    padding: 0;
+    cursor: pointer;
+}
+
+.calibro.scelto { border-color: var(--primary); background: #eef3fa; }
+.calibro span { display: block; background: #44505d; border-radius: 999px; }
+
+/* Un foglio per riga, non una pastiglia: qui ci sono un interruttore, un nome,
+   quanti tratti e due o tre comandi, che in fila su una pastiglia non ci
+   stanno. Sono anche pochi, mentre i gruppi sono tanti e corti. */
+.foglio {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 0;
+    border-bottom: 1px solid #f1f3f6;
+}
+
+.foglio:last-of-type { border-bottom: 0; }
+.foglio.attivo .applica { color: var(--primary); font-weight: 600; }
+/* Il nome si accorcia con i puntini invece di andare a capo: una riga alta il
+   doppio delle altre fa perdere l'elenco. */
+.foglio .applica {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.foglio .quanti { font-size: .72rem; }
+.foglio .interruttore { font-size: .8rem; }
 
 .battesimo { display: flex; gap: 4px; padding: 8px 12px 0; }
 .battesimo input { flex: 1; min-width: 0; padding: 4px 7px; font-size: .82rem; }
