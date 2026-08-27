@@ -184,7 +184,7 @@ async function carica() {
     // I fogli di appunti sono di questa tavola: cambiando disegno se ne vanno
     // con lei, o i tratti della pianta finirebbero sopra la sezione.
     fogli.value = [];
-    tratto.value = null;
+    fermaTrattoVivo();
     azzeraMisura();
     indiceDaRifare = true;
 
@@ -536,8 +536,22 @@ const spessore = ref(4);
  */
 const fogli = ref([]);
 const foglioAttivo = ref(CHIAVE_SESSIONE);
-/** Il tratto che si sta tirando adesso: separato, perché cambia a ogni pixel. */
+/**
+ * Il tratto che si sta tirando adesso, già pronto da disegnare.
+ *
+ * Contiene il **tracciato** e non i punti, e cambia una volta per fotogramma e
+ * non a ogni campione. Uno stilo ne manda anche duecento al secondo: rifare a
+ * ognuno la stringa del tracciato — che è lunga quanto il tratto — costa il
+ * quadrato dei punti, e su una riga lunga la mano comincia a scattare proprio
+ * mentre si scrive. I punti veri stanno in `puntiVivi`, che non è reattivo.
+ */
 const tratto = ref(null);
+
+/** I campioni del tratto in corso, in coordinate del visualizzatore. */
+let puntiVivi = null;
+let coloreVivo = null;
+let spessoreVivo = 0;
+let fotogrammaChiesto = 0;
 const salvataggio = ref('');
 const esportando = ref(false);
 
@@ -710,11 +724,13 @@ const trasformazione = computed(() => {
 });
 
 /**
- * I tratti da disegnare: quelli dei fogli accesi, più quello in corso.
+ * I tratti da disegnare: quelli dei fogli accesi.
  *
- * La stringa dei punti si compone qui e non nel template perché cambia solo
- * quando cambiano i tratti — non quando ci si sposta sul disegno, che è la cosa
- * che succede in continuazione.
+ * Il tracciato si compone qui e non nel template perché cambia solo quando
+ * cambiano i tratti — non quando ci si sposta sul disegno, che è la cosa che
+ * succede in continuazione. Quello **in corso** sta fuori da questo elenco, e
+ * si disegna per conto suo: cambia a ogni fotogramma, e rifare per lui anche
+ * tutti gli altri sarebbe lavoro buttato proprio mentre la mano si muove.
  */
 const trattiVisibili = computed(() => {
     const elenco = [];
@@ -726,28 +742,110 @@ const trattiVisibili = computed(() => {
             chiave: `${foglio.chiave}:${i}`,
             colore: t.colore,
             spessore: t.spessore,
-            punti: stringaPunti(t.punti),
+            tracciato: tracciato(t.punti),
         }));
-    }
-
-    if (tratto.value) {
-        elenco.push({
-            chiave: 'in-corso',
-            colore: tratto.value.colore,
-            spessore: tratto.value.spessore,
-            punti: stringaPunti(tratto.value.punti),
-        });
     }
 
     return elenco;
 });
 
-function stringaPunti(punti) {
-    const coppie = new Array(punti.length / 2);
+/**
+ * Il tracciato SVG di un tratto: curve, non una spezzata.
+ *
+ * I punti che arrivano da una mano non stanno su una retta, e unirli con
+ * segmenti si vede — soprattutto in una scrittura, dove le curve sono strette e
+ * i vertici cadono proprio dove la penna gira. La cura è quella classica: si
+ * passa **per i punti di mezzo** fra un campione e il successivo, usando il
+ * campione come punto di controllo di una quadratica. Costa una moltiplicazione
+ * per punto e toglie di mezzo tutti gli spigoli.
+ *
+ * Un campione solo resta un tondo: `M` e `L` sullo stesso punto, che con
+ * l'estremità tonda il browser disegna come un punto. È il tocco secco con cui
+ * si indica una cosa.
+ */
+function tracciato(p) {
+    if (!p || p.length < 2) return '';
+    if (p.length === 2) return `M${p[0]} ${p[1]}L${p[0]} ${p[1]}`;
 
-    for (let i = 0; i < punti.length; i += 2) coppie[i / 2] = `${punti[i]},${punti[i + 1]}`;
+    const pezzi = [`M${p[0]} ${p[1]}`];
 
-    return coppie.join(' ');
+    for (let i = 2; i + 1 < p.length - 1; i += 2) {
+        pezzi.push(`Q${p[i]} ${p[i + 1]} ${(p[i] + p[i + 2]) / 2} ${(p[i + 1] + p[i + 3]) / 2}`);
+    }
+
+    pezzi.push(`L${p[p.length - 2]} ${p[p.length - 1]}`);
+
+    return pezzi.join('');
+}
+
+/**
+ * Butta via i punti che non cambiano la forma del tratto (Ramer-Douglas-Peucker).
+ *
+ * Durante il tratto si raccoglie tutto quello che la penna manda, perché è lì
+ * che si decide se la curva sarà una curva; ma conservare tutto vorrebbe dire
+ * fogli da megabyte per una freccia. Alla fine del tratto si tiene solo quello
+ * che sposta la linea più di mezzo pixel: la forma resta identica e i punti
+ * diventano una frazione.
+ *
+ * Iterativo e non ricorsivo: un tratto lungo sono decine di migliaia di punti,
+ * e la ricorsione su quelli è un modo di far esplodere la pila.
+ */
+function semplifica(p, tolleranza) {
+    const quanti = p.length / 2;
+
+    if (quanti < 3) return p.slice();
+
+    const tenere = new Uint8Array(quanti);
+
+    tenere[0] = 1;
+    tenere[quanti - 1] = 1;
+
+    const pila = [[0, quanti - 1]];
+    const soglia = tolleranza * tolleranza;
+
+    while (pila.length) {
+        const [da, a] = pila.pop();
+
+        if (a - da < 2) continue;
+
+        const x1 = p[da * 2];
+        const y1 = p[da * 2 + 1];
+        const dx = p[a * 2] - x1;
+        const dy = p[a * 2 + 1] - y1;
+        const lunghezza = dx * dx + dy * dy;
+
+        let peggiore = -1;
+        let massima = soglia;
+
+        for (let i = da + 1; i < a; i++) {
+            const px = p[i * 2] - x1;
+            const py = p[i * 2 + 1] - y1;
+            // Distanza dal segmento, al quadrato: la radice non serve a
+            // confrontare, e su decine di migliaia di punti si sente.
+            const t = lunghezza > 0 ? Math.max(0, Math.min(1, (px * dx + py * dy) / lunghezza)) : 0;
+            const sx = px - t * dx;
+            const sy = py - t * dy;
+            const d = sx * sx + sy * sy;
+
+            if (d > massima) {
+                massima = d;
+                peggiore = i;
+            }
+        }
+
+        if (peggiore < 0) continue;
+
+        tenere[peggiore] = 1;
+        pila.push([da, peggiore], [peggiore, a]);
+    }
+
+    const rimasti = [];
+
+    for (let i = 0; i < quanti; i++) {
+        if (tenere[i]) rimasti.push(p[i * 2], p[i * 2 + 1]);
+    }
+
+    return rimasti;
 }
 
 // --- Appunti: la mano che scrive ----------------------------------------
@@ -782,7 +880,7 @@ function penGiu(e) {
         //
         // Quello che il palmo aveva cominciato si butta: è l'unico modo di
         // rifiutarlo che non richieda di indovinare quale dei due è il palmo.
-        tratto.value = null;
+        fermaTrattoVivo();
         premuto = false;
 
         // La modalità scatta da sola una volta sola. Se la scelta l'ha fatta
@@ -792,7 +890,7 @@ function penGiu(e) {
         // Un secondo dito mentre si scrive è un pizzico, non un tratto: quello
         // appena cominciato si butta — resterebbe uno sgorbio a ogni
         // ingrandimento — e l'evento prosegue verso il visualizzatore.
-        tratto.value = null;
+        fermaTrattoVivo();
         premuto = false;
 
         return;
@@ -821,12 +919,12 @@ function penGiu(e) {
         return;
     }
 
-    tratto.value = {
-        colore: colore.value,
-        // In unità del disegno: quello che si sceglie sono pixel di adesso.
-        spessore: spessore.value * unitaPerPixel(),
-        punti: [punto.x, punto.y],
-    };
+    coloreVivo = colore.value;
+    // In unità del disegno: quello che si sceglie sono pixel di adesso.
+    spessoreVivo = spessore.value * unitaPerPixel();
+    puntiVivi = [punto.x, punto.y];
+
+    disegnaTrattoVivo();
 }
 
 function penMuovi(e) {
@@ -838,44 +936,91 @@ function penMuovi(e) {
 
     e.stopPropagation();
 
-    const punto = puntoDaEvento(e);
-
     if (strumento.value === 'gomma') {
-        cancellaSotto(punto);
+        cancellaSotto(puntoDaEvento(e));
 
         return;
     }
 
-    if (!tratto.value) return;
+    if (!puntiVivi) return;
 
-    const punti = tratto.value.punti;
-    const scarto = Math.hypot(punto.x - punti[punti.length - 2], punto.y - punti[punti.length - 1]);
+    // **I campioni tenuti da parte dal browser.**
+    //
+    // Uno stilo manda punti molto più in fretta di quanto lo schermo disegni —
+    // duecento al secondo contro sessanta — e il browser consegna un evento
+    // solo per fotogramma, con dentro gli altri. Senza chiederli si butta via
+    // il grosso di quello che la penna ha misurato, e una curva veloce esce
+    // come una spezzata: è la differenza fra una penna che «segue» e una che
+    // sembra scrivere a scatti.
+    const campioni = e.getCoalescedEvents?.() ?? null;
+    const passaggi = campioni?.length ? campioni : [e];
 
-    // Sotto i due pixel il punto non si vede e il foglio pesa il doppio: una
-    // mano ferma su un tablet produce decine di punti al secondo tutti uguali.
-    if (scarto < unitaPerPixel() * 2) return;
+    // Solo i campioni troppo vicini per contare: qui si tiene tutto quello che
+    // la mano ha fatto davvero, e a sfoltire ci pensa `semplifica` alla fine.
+    const minimo = unitaPerPixel() * 0.35;
 
-    punti.push(punto.x, punto.y);
+    for (const passaggio of passaggi) {
+        const punto = puntoDaEvento(passaggio);
+        const scarto = Math.hypot(
+            punto.x - puntiVivi[puntiVivi.length - 2],
+            punto.y - puntiVivi[puntiVivi.length - 1],
+        );
+
+        if (scarto < minimo) continue;
+
+        puntiVivi.push(punto.x, punto.y);
+    }
+
+    disegnaTrattoVivo();
+}
+
+/**
+ * Rimanda a schermo il tratto in corso, **una volta per fotogramma**.
+ *
+ * Ricomporlo a ogni campione vorrebbe dire rifare una stringa lunga quanto il
+ * tratto duecento volte al secondo, cioè un costo che cresce col quadrato dei
+ * punti: su una riga lunga la mano comincia a scattare proprio mentre si
+ * scrive. Il browser disegna comunque una volta per fotogramma, quindi tutto il
+ * resto sarebbe lavoro buttato.
+ */
+function disegnaTrattoVivo() {
+    if (fotogrammaChiesto) return;
+
+    fotogrammaChiesto = window.requestAnimationFrame(() => {
+        fotogrammaChiesto = 0;
+
+        tratto.value = puntiVivi
+            ? { colore: coloreVivo, spessore: spessoreVivo, tracciato: tracciato(puntiVivi) }
+            : null;
+    });
+}
+
+function fermaTrattoVivo() {
+    if (fotogrammaChiesto) window.cancelAnimationFrame(fotogrammaChiesto);
+
+    fotogrammaChiesto = 0;
+    puntiVivi = null;
+    tratto.value = null;
 }
 
 function penSu(e) {
     premuto = false;
 
-    if (!tratto.value) return;
+    if (!puntiVivi) return;
 
     e.stopPropagation();
 
-    const finito = tratto.value;
+    // Mezzo pixel: sotto quello la linea non cambia forma, e i punti che
+    // restano sono una frazione di quelli raccolti.
+    const punti = semplifica(puntiVivi, unitaPerPixel() * 0.5);
+    const colore = coloreVivo;
+    const spessore = spessoreVivo;
 
-    tratto.value = null;
+    fermaTrattoVivo();
 
     // Un tocco secco resta un punto solo, e si conserva: serve a indicare una
     // cosa, ed è il gesto più naturale che ci sia sopra un disegno.
-    aggiungiTratto({
-        colore: finito.colore,
-        spessore: finito.spessore,
-        punti: [...finito.punti],
-    });
+    aggiungiTratto({ colore, spessore, punti });
 }
 
 /** Il dito esce dalla finestra: il tratto si chiude dov'è arrivato. */
@@ -905,7 +1050,7 @@ function cambiaMano(quale) {
     mano.value = quale;
     // Un tratto in corso non sopravvive al cambio: cambiando chi scrive
     // cambierebbe a metà anche chi lo sta tirando.
-    tratto.value = null;
+    fermaTrattoVivo();
     premuto = false;
     comandiDelVisualizzatore();
 }
@@ -1171,20 +1316,29 @@ function componiImmagine() {
             pennello.lineWidth = Math.max((t.spessore / unitaPerPixel()) * scala, 1);
             pennello.beginPath();
 
+            // Gli stessi punti di mezzo dell'SVG, o l'immagine esportata
+            // uscirebbe spigolosa dove a schermo la curva è tonda.
+            const q = [];
+
             for (let i = 0; i < t.punti.length; i += 2) {
                 const p = versoSchermo({ x: t.punti[i], y: t.punti[i + 1] });
 
-                if (i === 0) pennello.moveTo(p.x * scala, p.y * scala);
-                else pennello.lineTo(p.x * scala, p.y * scala);
+                q.push(p.x * scala, p.y * scala);
             }
 
-            // Un punto solo non disegna niente con lineTo: si fa un tondo.
-            if (t.punti.length === 2) {
-                const p = versoSchermo({ x: t.punti[0], y: t.punti[1] });
-
-                pennello.arc(p.x * scala, p.y * scala, pennello.lineWidth / 2, 0, Math.PI * 2);
+            if (q.length === 2) {
+                // Un punto solo non disegna niente con lineTo: si fa un tondo.
+                pennello.arc(q[0], q[1], pennello.lineWidth / 2, 0, Math.PI * 2);
                 pennello.fillStyle = t.colore;
                 pennello.fill();
+            } else {
+                pennello.moveTo(q[0], q[1]);
+
+                for (let i = 2; i + 1 < q.length - 1; i += 2) {
+                    pennello.quadraticCurveTo(q[i], q[i + 1], (q[i] + q[i + 2]) / 2, (q[i + 1] + q[i + 3]) / 2);
+                }
+
+                pennello.lineTo(q[q.length - 2], q[q.length - 1]);
             }
 
             pennello.stroke();
@@ -1532,7 +1686,7 @@ function prendi(quale) {
 
     // Un tratto lasciato a metà non sopravvive al cambio di strumento.
     if (!conInchiostro.value) {
-        tratto.value = null;
+        fermaTrattoVivo();
         premuto = false;
     }
 
@@ -1861,14 +2015,27 @@ function zoom(fattore) {
                  stessa ragione. I punti sono in coordinate del disegno e a
                  portarli a schermo ci pensa una matrice sola sul gruppo, così
                  trascinare la tavola non rifà il conto su ogni punto. -->
-            <svg v-if="trattiVisibili.length && trasformazione" class="lucido">
+            <svg v-if="(trattiVisibili.length || tratto) && trasformazione" class="lucido">
                 <g :transform="trasformazione">
-                    <polyline
+                    <path
                         v-for="t in trattiVisibili"
                         :key="t.chiave"
-                        :points="t.punti"
+                        :d="t.tracciato"
                         :stroke="t.colore"
                         :stroke-width="t.spessore"
+                        fill="none"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                    />
+
+                    <!-- Il tratto in corso sta fuori dall'elenco: cambia a ogni
+                         fotogramma, e rifare per lui anche tutti gli altri
+                         sarebbe lavoro buttato proprio mentre la mano si muove. -->
+                    <path
+                        v-if="tratto"
+                        :d="tratto.tracciato"
+                        :stroke="tratto.colore"
+                        :stroke-width="tratto.spessore"
                         fill="none"
                         stroke-linecap="round"
                         stroke-linejoin="round"

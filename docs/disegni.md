@@ -323,6 +323,32 @@ rotella e il pizzico a due dita, cioè proprio i gesti che servono mentre si
 annota. Va rimesso a ogni caricamento, perché la libreria ricostruisce i propri
 comandi insieme alla scena.
 
+**Com'è fatto un tratto.** Tre cose, e tolta una qualsiasi la scrittura peggiora
+in un modo che si vede subito:
+
+- **Si prendono anche i campioni che il browser tiene da parte**
+  (`getCoalescedEvents`). Uno stilo misura molto più in fretta di quanto lo
+  schermo disegni — duecento punti al secondo contro sessanta — e il browser
+  consegna un evento per fotogramma con dentro tutti gli altri. Senza chiederli
+  si butta via il grosso di quello che la penna ha misurato, e una curva veloce
+  esce come una spezzata.
+- **Il tracciato passa per i punti di mezzo**, con il campione come punto di
+  controllo di una quadratica. Unire i campioni con segmenti si vede, e si vede
+  soprattutto in una scrittura, dove le curve sono strette e i vertici cadono
+  proprio dove la penna gira. Costa una moltiplicazione per punto.
+- **A fine tratto si butta quello che non cambia la forma**
+  (Ramer-Douglas-Peucker, mezzo pixel di tolleranza). Durante il tratto si
+  raccoglie tutto, perché è lì che si decide se la curva sarà una curva;
+  conservarlo tutto vorrebbe dire fogli da megabyte per una freccia. Una riga
+  dritta di quaranta campioni torna a essere due punti, una curva ne tiene
+  quanti gliene servono.
+
+Il tratto in corso si **ridisegna una volta per fotogramma** e non a ogni
+campione, e sta fuori dall'elenco degli altri. Ricomporlo a ogni campione
+vorrebbe dire rifare una stringa lunga quanto il tratto duecento volte al
+secondo — un costo che cresce col quadrato dei punti — e su una riga lunga la
+mano comincia a scattare proprio mentre si scrive.
+
 **La gomma toglie il tratto intero**, non il pezzo sotto il dito: cancellare per
 pezzi vorrebbe dire spezzare una polilinea e ricucire quello che resta, tanto
 lavoro per una cosa che su un appunto non serve. Quello che si vuole quasi sempre
