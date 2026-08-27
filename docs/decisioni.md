@@ -1318,6 +1318,16 @@ scriveva, e non faceva scattare nemmeno la modalità. Sembrava che lo stilo non
 venisse riconosciuto, e in effetti non veniva guardato. Il tratto cominciato dal
 palmo si butta: è l'unico rifiuto possibile senza indovinare quale dei due sia.
 
+**Il dito non comanda il visualizzatore, in nessuna delle due modalità.** Il
+primo tentativo restituiva il dito al visualizzatore in modalità stilo, perché
+sembrava il bello della cosa: la penna in una mano, l'altra che sposta il foglio,
+che sulla carta è proprio così. Ma il **palmo appoggiato è un dito** per il
+browser, e la mano di chi scrive sta sullo schermo tutto il tempo: la tavola
+scivolava via mentre si scriveva. Restano le due dita, che nessuno appoggia per
+sbaglio e che spostano e ingrandiscono insieme. Quello che distingue le due
+modalità è solo se il dito *scrive*, e la modalità stilo diventa quello che
+avrebbe dovuto essere fin dall'inizio: il rifiuto del palmo.
+
 **Una scelta fatta a mano non si disfa da sola.** L'automatismo vale finché
 nessuno ha deciso; dal primo tocco sul pulsante in poi comanda la persona. Un
 programma che rimette la propria idea ogni volta che si appoggia la penna è un

@@ -550,10 +550,15 @@ const esportando = ref(false);
  * la penna: è l'unico modo possibile su un tablet che uno stilo non ce l'ha, e
  * su un portatile col mouse è quello giusto.
  *
- * Con lo *stilo* scrive solo lui, e il dito torna a fare quello che faceva —
- * sposta, e a due dita ingrandisce. È il modo in cui si scrive su carta: la
- * penna in una mano, l'altra che sposta il foglio. Su un tablet con la penna è
- * molto meglio dell'altro, perché non si posa mai niente.
+ * Con lo *stilo* scrive solo lui, e **il dito non fa più niente**: né segni né
+ * spostamenti. Serve a chi appoggia la mano sullo schermo mentre scrive, che è
+ * il modo normale di scrivere: il palmo è un dito come un altro per il browser,
+ * e senza questa modalità lascia sgorbi. Il tablet dovrebbe scartarlo da sé
+ * quando la penna è vicina, ma con le penne compatibili spesso non lo fa.
+ *
+ * Per spostarsi si usano **due dita**, che nessuno appoggia per sbaglio e che
+ * spostano e ingrandiscono insieme; oppure si posa la penna, come nell'altra
+ * modalità.
  *
  * Non c'è un'impostazione da trovare: **la prima volta che tocca lo stilo** si
  * passa da soli in questa modalità, perché in quel momento si sa per certo che
@@ -931,9 +936,17 @@ function comandiDelVisualizzatore() {
 
     if (!comandi?.touches) return;
 
-    const ditoScrive = conInchiostro.value && mano.value === 'dito';
-
-    comandi.touches.ONE = ditoScrive ? null : three.TOUCH.PAN;
+    // **In tutte e due le modalità**, non solo quando scrive il dito.
+    //
+    // Il primo tentativo restituiva il dito al visualizzatore in modalità
+    // stilo, perché sembrava il bello della cosa: la penna in una mano, l'altra
+    // che sposta il foglio. Ma per il browser il **palmo appoggiato è un dito**
+    // come un altro, e la mano di chi scrive sta sullo schermo per tutto il
+    // tempo: il risultato era la tavola che scivolava via mentre si scriveva.
+    //
+    // Restano le due dita, che nessuno appoggia per sbaglio e che spostano e
+    // ingrandiscono insieme: è il gesto giusto per riquadrare mentre si annota.
+    comandi.touches.ONE = conInchiostro.value ? null : three.TOUCH.PAN;
 }
 
 function puntoDaEvento(e) {
@@ -1769,15 +1782,15 @@ function zoom(fattore) {
                     <button
                         class="btn btn-sm"
                         :class="mano === 'dito' ? 'btn-attivo' : 'btn-light'"
-                        title="Scrive tutto quello che tocca lo schermo. Per spostarti posa la penna."
+                        title="Scrive tutto quello che tocca lo schermo, dito compreso."
                         @click="scegliMano('dito')"
                     >✋ dito</button>
                     <button
                         class="btn btn-sm"
                         :class="mano === 'stilo' ? 'btn-attivo' : 'btn-light'"
-                        title="Scrive solo lo stilo: col dito ti sposti e con due dita ingrandisci."
+                        title="Scrive solo lo stilo: la mano appoggiata sullo schermo non lascia segni."
                         @click="scegliMano('stilo')"
-                    >🖊 stilo</button>
+                    >🖊 solo stilo</button>
                 </span>
             </span>
 
@@ -1821,10 +1834,10 @@ function zoom(fattore) {
             <span v-else-if="conInchiostro" class="muted separatore">
                 Scrivi su <strong>{{ foglioCorrente?.nome ?? 'nessun foglio' }}</strong>.
                 <template v-if="mano === 'stilo'">
-                    Scrive solo lo stilo: col dito ti sposti, con due dita ingrandisci.
+                    La mano appoggiata non lascia segni. Per spostarti, due dita.
                 </template>
                 <template v-else>
-                    Per spostarti posa la penna (Esc); la rotella ingrandisce lo stesso.
+                    Per spostarti, due dita o Esc.
                 </template>
             </span>
 

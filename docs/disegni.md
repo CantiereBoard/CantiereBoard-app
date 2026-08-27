@@ -265,10 +265,18 @@ per spostarsi si posa la penna (Esc, o il pulsante). È l'unico modo possibile s
 un tablet che uno stilo non ce l'ha, ed è quello giusto su un portatile col
 mouse.
 
-Con lo **stilo** scrive solo lui, e il dito torna a fare quello che faceva:
-sposta, e a due dita ingrandisce. È come si scrive su carta — la penna in una
-mano, l'altra che sposta il foglio — e su un tablet con la penna è molto meglio,
-perché non si posa mai niente.
+Con lo **stilo** scrive solo lui, e il dito non fa più niente: né segni né
+spostamenti. Serve a chi appoggia la mano sullo schermo mentre scrive, che è il
+modo normale di scrivere — per il browser il palmo è un dito come un altro, e
+senza questa modalità lascia sgorbi. Il tablet dovrebbe scartarlo da sé quando
+la penna è vicina, e i pennini nativi ci riescono; le penne compatibili spesso
+no, ed è lì che questa modalità si guadagna il posto.
+
+**Per spostarsi ci sono due dita**, in tutte e due le modalità: spostano e
+ingrandiscono insieme, e nessuno le appoggia per sbaglio. Il primo tentativo
+lasciava il dito al visualizzatore in modalità stilo — la penna in una mano,
+l'altra che sposta il foglio, che sulla carta è proprio così — e il risultato
+era la tavola che scivolava via sotto il palmo mentre si scriveva.
 
 Tre regole tengono in piedi la cosa, e ognuna nasce da un modo di romperla:
 
@@ -285,6 +293,10 @@ Tre regole tengono in piedi la cosa, e ognuna nasce da un modo di romperla:
   scambiato per un pizzico — non scriveva, e non faceva nemmeno scattare la
   modalità. Quello che il palmo aveva cominciato si butta, ed è l'unico modo di
   rifiutarlo che non richieda di indovinare quale dei due sia.
+- **Con la penna in mano il dito non comanda mai il visualizzatore**, nemmeno in
+  modalità stilo. È la stessa riga che impedisce al palmo di trascinare la
+  tavola, e vale in tutte e due le modalità perché in tutte e due la mano sta
+  appoggiata.
 - **La modalità scatta da sola una volta sola.** Alla prima punta di stilo si
   passa in modalità stilo, perché in quel momento si sa per certo che c'è; ma se
   poi la scelta la fa una persona col pulsante, appoggiare la penna non deve
