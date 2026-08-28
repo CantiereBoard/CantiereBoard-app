@@ -204,6 +204,11 @@ async function salva() {
 }
 
 .presentazione { margin-top: 0; }
+
+/* Gli errori del browser hanno più di una frase: il guasto, cosa fare e
+   l'alternativa. Su una riga sola si leggono come un muro, e la prima cosa che
+   si perde è proprio il rimedio. */
+.error { white-space: pre-line; }
 .campo-errore { margin: 4px 0 0; font-size: .85rem; }
 .segreto-salvato { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
 .azioni { display: flex; gap: 10px; flex-wrap: wrap; }

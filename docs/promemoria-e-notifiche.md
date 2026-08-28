@@ -200,6 +200,34 @@ Se la libreria manca, **il canale lo dice** invece di far cadere
 l'applicazione: le sue classi si toccano solo dentro `invia()`, mai nelle
 firme.
 
+#### Quando l'attivazione non riesce
+
+L'iscrizione la fa il **browser**, e quando fallisce l'errore è suo: arriva in
+inglese, dice `Registration failed - push service error` e non dice cosa fare.
+Davanti a un utente vale quanto nessun messaggio, e per giunta sembra un guasto
+del portale — che in quel momento non è nemmeno stato interpellato.
+[`lib/push.js`](../src/resources/js/lib/push.js) li riconosce e li riscrive:
+
+| Cosa dice il browser | Cosa vuol dire | Cosa si dice all'utente |
+|---|---|---|
+| `push service error` **su Brave** | Brave tiene spento di serie il servizio push di Google, l'unico che Chromium sappia usare | accendere «Use Google services for push messaging» in `brave://settings/privacy` e riavviare, oppure usare Firefox |
+| `push service error` altrove | la rete blocca il servizio del browser — rete aziendale, proxy, filtro DNS — o è disattivato nelle impostazioni sulla privacy | provare da un'altra rete o con un altro browser |
+| `NotAllowedError` | permesso negato al sito | sbloccarlo dal lucchetto accanto all'indirizzo |
+| `InvalidStateError` | c'è già un'iscrizione, ma con un'altra chiave del server | **niente: si rimedia da sé** (vedi sotto) |
+
+Brave si riconosce chiedendoglielo — `navigator.brave.isBrave()` — invece di
+elencare tutte le cause possibili sperando che l'utente trovi la sua.
+
+**L'iscrizione vecchia si disdice da sola.** Un dispositivo già iscritto con
+un'altra chiave VAPID non può iscriversi di nuovo: il browser rifiuta con
+`InvalidStateError` e non sostituisce niente da sé. Succede dopo una
+rigenerazione delle chiavi, o se quel browser era iscritto a un'altra
+installazione allo stesso indirizzo. L'attivazione disdice quella vecchia e
+riprova **una volta sola**: al secondo fallimento la causa è un'altra e va
+detta. È anche ciò che rende sopportabile il cambio di chiavi sconsigliato
+sopra — resta da rifare su ogni dispositivo, ma almeno si rifà senza incontrare
+un errore incomprensibile.
+
 #### Le iscrizioni morte si spengono da sole
 
 Quando l'utente revoca il permesso, disinstalla la PWA o ripulisce i dati del

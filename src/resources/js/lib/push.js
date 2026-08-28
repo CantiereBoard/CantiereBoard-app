@@ -34,6 +34,70 @@ function aBase64Url(buffer) {
     return window.btoa(grezzo).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+/** Brave lo dichiara da sé, ed è l'unico modo onesto di riconoscerlo. */
+async function siamoSuBrave() {
+    try {
+        return Boolean(await navigator.brave?.isBrave?.());
+    } catch (e) {
+        return false;
+    }
+}
+
+/**
+ * Traduce l'errore che il browser tira fuori dall'iscrizione.
+ *
+ * Sono sempre gli stessi tre o quattro, arrivano in inglese e non dicono cosa
+ * fare: «Registration failed - push service error» davanti a un utente vale
+ * quanto nessun messaggio. Peggio: sembra un guasto del portale, e non lo è —
+ * il portale in quel momento non è nemmeno stato interpellato.
+ *
+ * Si guarda il nome **e** il testo, perché il nome che i browser danno allo
+ * stesso guasto non è lo stesso: quello che in Chromium è un `AbortError`
+ * altrove è un errore generico, e il testo è l'unica cosa che si somiglia.
+ */
+async function spiega(errore) {
+    const indizio = `${errore?.name ?? ''} ${errore?.message ?? ''}`.toLowerCase();
+
+    if (indizio.includes('push service')) {
+        // La causa quasi certa quando c'è Brave, che spegne di serie il
+        // servizio push di Google — l'unico che Chromium sappia usare.
+        if (await siamoSuBrave()) {
+            return 'Brave tiene spento il servizio di push, e senza quello non riesce a '
+                + 'iscriversi.\nAccendi «Use Google services for push messaging» in '
+                + 'brave://settings/privacy, riavvia il browser e riprova.\n'
+                + 'In alternativa usa Firefox, che ha un servizio suo e non ha bisogno di niente.';
+        }
+
+        return 'Il browser non è riuscito a registrarsi al suo servizio di push.\n'
+            + 'Di solito è la rete che lo blocca — una rete aziendale, un proxy, un filtro DNS — '
+            + 'oppure il servizio del browser è disattivato nelle sue impostazioni sulla privacy.\n'
+            + 'Da un\'altra rete o con un altro browser di solito funziona.';
+    }
+
+    if (errore?.name === 'NotAllowedError') {
+        return 'Le notifiche sono bloccate per questo sito. Sbloccale dalle impostazioni del '
+            + 'browser (il lucchetto accanto all\'indirizzo) e riprova.';
+    }
+
+    if (errore?.name === 'NotSupportedError') {
+        return 'Questo browser non sa iscriversi alle push in un modo che il portale possa usare. '
+            + 'Prova con Firefox o con Chrome aggiornato.';
+    }
+
+    return errore?.message
+        ? `Attivazione non riuscita: ${errore.message}`
+        : 'Attivazione non riuscita.';
+}
+
+function abbonati(registrazione, chiavePubblica) {
+    // `userVisibleOnly` non è una scelta: Chrome rifiuta le iscrizioni che non
+    // promettono di mostrare *sempre* qualcosa all'utente.
+    return registrazione.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: aByte(chiavePubblica),
+    });
+}
+
 /**
  * Chiede il permesso e iscrive **questo** dispositivo.
  *
@@ -74,12 +138,28 @@ export async function iscrivi(chiavePubblica) {
     // senza di lui non c'è nessuno che possa ricevere la push.
     const registrazione = await navigator.serviceWorker.ready;
 
-    // `userVisibleOnly` non è una scelta: Chrome rifiuta le iscrizioni che non
-    // promettono di mostrare *sempre* qualcosa all'utente.
-    const iscrizione = await registrazione.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: aByte(chiavePubblica),
-    });
+    let iscrizione;
+
+    try {
+        iscrizione = await abbonati(registrazione, chiavePubblica);
+    } catch (e) {
+        // **Un'iscrizione vecchia con un'altra chiave del server blocca quella
+        // nuova**, e il browser non la sostituisce da sé: succede se le chiavi
+        // VAPID sono state rigenerate, o se il dispositivo era iscritto a
+        // un'altra installazione sullo stesso indirizzo. Si disdice e si
+        // riprova una volta sola: al secondo fallimento c'è un altro motivo.
+        if (e?.name !== 'InvalidStateError') throw new Error(await spiega(e));
+
+        const vecchia = await registrazione.pushManager.getSubscription();
+
+        if (vecchia) await vecchia.unsubscribe();
+
+        try {
+            iscrizione = await abbonati(registrazione, chiavePubblica);
+        } catch (secondo) {
+            throw new Error(await spiega(secondo));
+        }
+    }
 
     return {
         endpoint: iscrizione.endpoint,
