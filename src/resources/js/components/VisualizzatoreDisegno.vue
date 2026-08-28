@@ -2094,6 +2094,15 @@ function zoom(fattore) {
                                 @click="chiediNome('gruppo')">+ salva</button>
                     </div>
 
+                    <!-- Il nome si chiede qui, sotto il titolo della sezione a
+                         cui appartiene: in fondo al pannello, dopo tre elenchi,
+                         non si capisce più che cosa si sta battezzando. -->
+                    <form v-if="battesimo?.tipo === 'gruppo'" class="battesimo" @submit.prevent="confermaNome">
+                        <input v-model="battesimo.nome" :placeholder="segnaposto" maxlength="60" autofocus />
+                        <button class="btn btn-sm">Salva</button>
+                        <button type="button" class="btn btn-light btn-sm" @click="battesimo = null">Annulla</button>
+                    </form>
+
                     <p v-if="!gruppi.length" class="muted vuoto">
                         Accendi i livelli che ti servono e salvali con un nome.
                     </p>
@@ -2119,6 +2128,15 @@ function zoom(fattore) {
                                 @click="chiediNome('inquadratura')">+ salva</button>
                     </div>
 
+                    <!-- Il nome si chiede qui, sotto il titolo della sezione a
+                         cui appartiene: in fondo al pannello, dopo tre elenchi,
+                         non si capisce più che cosa si sta battezzando. -->
+                    <form v-if="battesimo?.tipo === 'inquadratura'" class="battesimo" @submit.prevent="confermaNome">
+                        <input v-model="battesimo.nome" :placeholder="segnaposto" maxlength="60" autofocus />
+                        <button class="btn btn-sm">Salva</button>
+                        <button type="button" class="btn btn-light btn-sm" @click="battesimo = null">Annulla</button>
+                    </form>
+
                     <p v-if="!inquadrature.length" class="muted vuoto">
                         Inquadra un particolare e salvalo per ritrovarlo.
                     </p>
@@ -2143,6 +2161,15 @@ function zoom(fattore) {
                         <button v-if="conAppunti" class="aggiungi" title="Un PDF con cantiere, tavola e firma"
                                 :disabled="esportando" @click="esportaPdf">↓ PDF</button>
                     </div>
+
+                    <!-- Il nome si chiede qui, sotto il titolo della sezione a
+                         cui appartiene: in fondo al pannello, dopo tre elenchi,
+                         non si capisce più che cosa si sta battezzando. -->
+                    <form v-if="battesimo?.tipo === 'lucido'" class="battesimo" @submit.prevent="confermaNome">
+                        <input v-model="battesimo.nome" :placeholder="segnaposto" maxlength="60" autofocus />
+                        <button class="btn btn-sm">Salva</button>
+                        <button type="button" class="btn btn-light btn-sm" @click="battesimo = null">Annulla</button>
+                    </form>
 
                     <p v-if="!fogli.length" class="muted vuoto">
                         Apri il disegno per prendere appunti.
@@ -2183,13 +2210,6 @@ function zoom(fattore) {
 
                     <p v-if="salvataggio" class="muted vuoto">{{ salvataggio }}</p>
                 </div>
-
-                <form v-if="battesimo" class="battesimo" @submit.prevent="confermaNome">
-                    <input v-model="battesimo.nome" :placeholder="segnaposto"
-                           maxlength="60" autofocus />
-                    <button class="btn btn-sm">Salva</button>
-                    <button type="button" class="btn btn-light btn-sm" @click="battesimo = null">Annulla</button>
-                </form>
 
                 <p v-if="!livelli.length && !caricamento" class="muted vuoto">
                     Questo disegno non ha livelli con qualcosa dentro.
@@ -2420,7 +2440,7 @@ function zoom(fattore) {
 .foglio .quanti { font-size: .72rem; }
 .foglio .interruttore { font-size: .8rem; }
 
-.battesimo { display: flex; gap: 4px; padding: 8px 12px 0; }
+.battesimo { display: flex; gap: 4px; padding: 4px 0 6px; }
 .battesimo input { flex: 1; min-width: 0; padding: 4px 7px; font-size: .82rem; }
 
 /* Schermo intero: il visualizzatore prende tutto, e la tela con lui. */
