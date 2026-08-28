@@ -31,6 +31,21 @@ class GeneratoreIcs
             'CALSCALE:GREGORIAN',
             'METHOD:PUBLISH',
             'X-WR-CALNAME:'.$this->esc($this->titoloCalendario($gantt)),
+            // **Ogni quanto ripassare a prendere il calendario.**
+            //
+            // Senza queste due righe ogni programma sceglie da sé, e sceglie
+            // largo: Nextcloud, per esempio, riscarica una sottoscrizione una
+            // volta alla settimana. Su un cantiere una settimana è un'era —
+            // le date si spostano in giornata — e chi guarda il proprio
+            // calendario vedrebbe il programma di sette giorni fa senza avere
+            // modo di accorgersene.
+            //
+            // Sono due perché nessuno le legge tutte e due: `REFRESH-INTERVAL`
+            // è quella di RFC 7986, `X-PUBLISHED-TTL` è la vecchia
+            // convenzione di Outlook, e i programmi in giro si dividono fra le
+            // due. Restano un suggerimento: chi le ignora fa come crede.
+            'REFRESH-INTERVAL;VALUE=DURATION:PT1H',
+            'X-PUBLISHED-TTL:PT1H',
         ];
 
         foreach ($lavorazioni as $lavorazione) {
