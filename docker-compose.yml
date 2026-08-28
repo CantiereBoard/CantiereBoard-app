@@ -46,6 +46,11 @@ services:
     build:
       context: .
       dockerfile: docker/php/Dockerfile
+    # Il nome dell'immagine è scritto qui e non lasciato dedurre, perché `app` e
+    # `scheduler` devono usare **la stessa**: vedi il commento su `scheduler`.
+    # È comunque il nome che Compose avrebbe scelto da sé (`<progetto>-app`),
+    # quindi le installazioni esistenti non si accorgono di niente.
+    image: cantiereboard-app
     container_name: bcse_app
     restart: unless-stopped
     working_dir: /var/www/html
@@ -84,9 +89,20 @@ services:
   # `promemoria:invia`. Condivide immagine e volumi con `app`, cambia solo il
   # comando; le attività pianificate sono in src/routes/console.php.
   scheduler:
-    build:
-      context: .
-      dockerfile: docker/php/Dockerfile
+    # **La stessa immagine di `app`, non una copia che le somiglia.**
+    #
+    # Prima qui c'era un blocco `build:` identico a quello di `app`. Per Compose
+    # sono due immagini distinte, e `docker compose build app` ne rifaceva una
+    # sola: dopo un aggiornamento di PHP l'applicazione girava sulla versione
+    # nuova e lo scheduler restava indietro sulla vecchia, in silenzio, per
+    # sempre — è già successo. Riusare il nome dell'immagine rende la cosa
+    # impossibile: `build app` aggiorna proprio quella che lo scheduler monta,
+    # e `up -d` lo ricrea da sé.
+    #
+    # Su un'installazione nuova non serve costruire prima: `app` porta il
+    # blocco `build:`, quindi `docker compose up -d` costruisce l'immagine e la
+    # trova già pronta quando tocca allo scheduler.
+    image: cantiereboard-app
     container_name: bcse_scheduler
     restart: unless-stopped
     working_dir: /var/www/html

@@ -342,14 +342,30 @@ Per un backup completo copia `data/` a stack fermo (`docker compose down`).
 Un rilascio ordinario, dopo un `git pull`:
 
 ```bash
-# 1. il bundle, se sono cambiati file .vue/.js/.css
-docker compose run --rm --no-deps node sh -c "npm install && npm run build"
+# 1. l'immagine, se è cambiato il Dockerfile (PHP, estensioni, LibreDWG)
+docker compose build app
 
-# 2. i container, se sono cambiati Dockerfile o docker-compose.yml
+# 2. il bundle, se sono cambiati file .vue/.js/.css
+docker compose run --rm --no-deps node sh -c "npm ci && npm run build"
+
+# 3. i container, se sono cambiati immagine o docker-compose.yml
 docker compose up -d
 
-# 3. le migrazioni — SEMPRE, e vedi sotto perché
+# 4. le migrazioni — SEMPRE, e vedi sotto perché
 docker compose exec app php artisan migrate --force
+```
+
+`npm ci` e non `npm install`: installa esattamente il lockfile e non lo
+riscrive, così sul server non resta un file modificato che al `git pull`
+successivo blocca tutto.
+
+Il passo 1 vale **anche per lo scheduler**, che monta la stessa immagine di
+`app`: quando ne aveva una propria, un aggiornamento di PHP lasciava indietro
+lo scheduler senza dirlo a nessuno. Per esserne sicuri:
+
+```bash
+docker compose exec app php -v
+docker compose exec scheduler php -v      # deve dire la stessa cosa
 ```
 
 > **Il passo 3 non è ridondante.** Le migrazioni girano nell'entrypoint, cioè
@@ -365,6 +381,13 @@ docker compose exec app php artisan migrate --force
 > ```bash
 > docker compose exec app php artisan migrate:status | grep -i pending
 > ```
+
+Dopo un aggiornamento dell'immagine, `dwg2dxf` va ricompilato insieme a lei e
+vale la pena chiederglielo:
+
+```bash
+docker compose exec app dwg2dxf --version
+```
 
 Altre due cose che si dimenticano:
 
