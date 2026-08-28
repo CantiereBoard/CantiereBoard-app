@@ -2009,61 +2009,68 @@ function zoom(fattore) {
         </div>
 
         <div class="area" :class="{ 'in-misura': strumento !== null, 'con-penna': conInchiostro }">
-            <div class="tela" ref="tela"></div>
+            <!-- Tutto quello che si disegna sopra la tavola sta **dentro la
+                 tela**, non accanto: sono elementi posizionati, e un elemento
+                 posizionato copre quelli che non lo sono — il pannello dei
+                 livelli compreso. Gli appunti finivano sopra gli interruttori.
+                 Dentro la tela il ritaglio li tiene dove devono stare, e le
+                 coordinate non cambiano: la tela comincia dove comincia la
+                 tavola. -->
+            <div class="tela" ref="tela">
+                <!-- Gli appunti: un SVG sopra la tela, come il metro e per la
+                     stessa ragione. I punti sono in coordinate del disegno e a
+                     portarli a schermo ci pensa una matrice sola sul gruppo,
+                     così trascinare la tavola non rifà il conto su ogni punto. -->
+                <svg v-if="(trattiVisibili.length || tratto) && trasformazione" class="lucido">
+                    <g :transform="trasformazione">
+                        <path
+                            v-for="t in trattiVisibili"
+                            :key="t.chiave"
+                            :d="t.tracciato"
+                            :stroke="t.colore"
+                            :stroke-width="t.spessore"
+                            fill="none"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        />
 
-            <!-- Gli appunti: un SVG sopra la tela, come il metro e per la
-                 stessa ragione. I punti sono in coordinate del disegno e a
-                 portarli a schermo ci pensa una matrice sola sul gruppo, così
-                 trascinare la tavola non rifà il conto su ogni punto. -->
-            <svg v-if="(trattiVisibili.length || tratto) && trasformazione" class="lucido">
-                <g :transform="trasformazione">
-                    <path
-                        v-for="t in trattiVisibili"
-                        :key="t.chiave"
-                        :d="t.tracciato"
-                        :stroke="t.colore"
-                        :stroke-width="t.spessore"
-                        fill="none"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                    />
+                        <!-- Il tratto in corso sta fuori dall'elenco: cambia a
+                             ogni fotogramma, e rifare per lui anche tutti gli
+                             altri sarebbe lavoro buttato mentre la mano si muove. -->
+                        <path
+                            v-if="tratto"
+                            :d="tratto.tracciato"
+                            :stroke="tratto.colore"
+                            :stroke-width="tratto.spessore"
+                            fill="none"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        />
+                    </g>
+                </svg>
 
-                    <!-- Il tratto in corso sta fuori dall'elenco: cambia a ogni
-                         fotogramma, e rifare per lui anche tutti gli altri
-                         sarebbe lavoro buttato proprio mentre la mano si muove. -->
-                    <path
-                        v-if="tratto"
-                        :d="tratto.tracciato"
-                        :stroke="tratto.colore"
-                        :stroke-width="tratto.spessore"
-                        fill="none"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                    />
-                </g>
-            </svg>
+                <!-- Il metro si disegna sopra la tela, non dentro la scena: in
+                     WebGL una linea è spessa un pixel e basta, mentre qui il
+                     tratto ha lo spessore che serve e il numero resta leggibile
+                     a ogni ingrandimento. -->
+                <svg v-if="segmento || segnoAggancio" class="metro">
+                    <template v-if="segmento">
+                        <line :x1="segmento.a.x" :y1="segmento.a.y" :x2="segmento.b.x" :y2="segmento.b.y"
+                              class="tratto-sotto" />
+                        <line :x1="segmento.a.x" :y1="segmento.a.y" :x2="segmento.b.x" :y2="segmento.b.y"
+                              class="tratto" />
+                        <circle :cx="segmento.a.x" :cy="segmento.a.y" r="4" class="estremo" />
+                        <circle :cx="segmento.b.x" :cy="segmento.b.y" r="4" class="estremo" />
+                    </template>
 
-            <!-- Il metro si disegna sopra la tela, non dentro la scena: in WebGL
-                 una linea è spessa un pixel e basta, mentre qui il tratto ha lo
-                 spessore che serve e il numero resta leggibile a ogni
-                 ingrandimento. -->
-            <svg v-if="segmento || segnoAggancio" class="metro">
-                <template v-if="segmento">
-                    <line :x1="segmento.a.x" :y1="segmento.a.y" :x2="segmento.b.x" :y2="segmento.b.y"
-                          class="tratto-sotto" />
-                    <line :x1="segmento.a.x" :y1="segmento.a.y" :x2="segmento.b.x" :y2="segmento.b.y"
-                          class="tratto" />
-                    <circle :cx="segmento.a.x" :cy="segmento.a.y" r="4" class="estremo" />
-                    <circle :cx="segmento.b.x" :cy="segmento.b.y" r="4" class="estremo" />
-                </template>
+                    <rect v-if="segnoAggancio" :x="segnoAggancio.x - 5" :y="segnoAggancio.y - 5"
+                          width="10" height="10" class="aggancio" />
+                </svg>
 
-                <rect v-if="segnoAggancio" :x="segnoAggancio.x - 5" :y="segnoAggancio.y - 5"
-                      width="10" height="10" class="aggancio" />
-            </svg>
-
-            <div v-if="segmento && distanza !== null" class="etichetta-misura"
-                 :style="{ left: `${segmento.meta.x}px`, top: `${segmento.meta.y}px` }">
-                {{ misuraScritta }}
+                <div v-if="segmento && distanza !== null" class="etichetta-misura"
+                     :style="{ left: `${segmento.meta.x}px`, top: `${segmento.meta.y}px` }">
+                    {{ misuraScritta }}
+                </div>
             </div>
 
             <div v-if="caricamento || errore" class="velo">
@@ -2256,17 +2263,26 @@ function zoom(fattore) {
     background: #fff;
 }
 
-.tela { flex: 1; min-width: 0; }
+/* Riferimento per gli strati che ci stanno sopra — appunti, metro, etichetta —
+   e ritaglio che impedisce loro di sconfinare sul pannello dei livelli. */
+.tela { flex: 1; min-width: 0; position: relative; overflow: hidden; }
 
 /* Il mirino dice che si sta misurando: senza, il primo clic sembra non fare
    niente finché non se ne fa un secondo. */
 .area.in-misura .tela { cursor: crosshair; }
 
+/* Gli strati sopra la tavola.
+ *
+ * Lo `z-index` non è decorativo: la tela di WebGL la crea la libreria e finisce
+ * **dopo** questi nell'ordine del documento, quindi senza ci disegna sopra e
+ * l'inchiostro sparisce. Il numero della misura sta sopra l'inchiostro, perché
+ * è la cosa che si deve leggere. */
 .metro {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
+    z-index: 2;
     /* Non deve rubare il puntatore: sotto ci si sposta e si ingrandisce. */
     pointer-events: none;
 }
@@ -2280,6 +2296,7 @@ function zoom(fattore) {
 
 .etichetta-misura {
     position: absolute;
+    z-index: 3;
     transform: translate(-50%, -140%);
     background: var(--rosso);
     color: #fff;
@@ -2361,6 +2378,7 @@ function zoom(fattore) {
     inset: 0;
     width: 100%;
     height: 100%;
+    z-index: 1;
     pointer-events: none;
 }
 
