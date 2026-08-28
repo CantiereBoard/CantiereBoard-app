@@ -18,7 +18,13 @@ class MansioneController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        // Ordine per organizzazione e poi per nome: per chi sta dentro un solo
+        // tenant è l'ordine alfabetico di prima, per il superadmin — che
+        // attraversa i confini — tiene insieme le mansioni di uno stesso studio
+        // invece di alternare i due elenchi voce per voce.
         $mansioni = Mansione::withCount(['imprese', 'artigiani'])
+            ->with('organization:id,nome')
+            ->orderBy('organization_id')
             ->orderBy('nome')
             ->get();
 
@@ -31,7 +37,7 @@ class MansioneController extends Controller
 
         $mansione = Mansione::create(['nome' => $data['nome']]);
 
-        return response()->json($this->riga($mansione->loadCount(['imprese', 'artigiani'])), 201);
+        return response()->json($this->riga($mansione->load('organization:id,nome')->loadCount(['imprese', 'artigiani'])), 201);
     }
 
     public function update(Request $request, Mansione $mansione): JsonResponse
@@ -40,7 +46,7 @@ class MansioneController extends Controller
 
         $mansione->update(['nome' => $data['nome']]);
 
-        return response()->json($this->riga($mansione->loadCount(['imprese', 'artigiani'])));
+        return response()->json($this->riga($mansione->load('organization:id,nome')->loadCount(['imprese', 'artigiani'])));
     }
 
     public function destroy(Mansione $mansione): JsonResponse
@@ -59,9 +65,13 @@ class MansioneController extends Controller
             'nome' => [
                 'required', 'string', 'max:255',
                 // Unica dentro l'organizzazione: due "Idraulico" nello stesso
-                // elenco renderebbero il filtro ambiguo.
+                // elenco renderebbero il filtro ambiguo. L'organizzazione è
+                // quella della mansione e non di chi la scrive: il superadmin
+                // rinomina anche quelle di altri studi, e controllando le
+                // proprie lascerebbe passare un doppione là dove il vincolo del
+                // database poi lo rifiuta.
                 Rule::unique('mansioni', 'nome')
-                    ->where('organization_id', $request->user()->organization_id)
+                    ->where('organization_id', $esistente?->organization_id ?? $request->user()->organization_id)
                     ->ignore($esistente?->id),
             ],
         ]);
@@ -74,6 +84,10 @@ class MansioneController extends Controller
             'nome' => $mansione->nome,
             'imprese_count' => $mansione->imprese_count ?? 0,
             'artigiani_count' => $mansione->artigiani_count ?? 0,
+            // Serve solo al superadmin, che vede l'elenco di tutte le
+            // organizzazioni: senza il nome accanto, le mansioni di partenza
+            // replicate per ogni studio sembrano scritte più volte.
+            'organizzazione' => $mansione->organization?->only(['id', 'nome']),
         ];
     }
 }

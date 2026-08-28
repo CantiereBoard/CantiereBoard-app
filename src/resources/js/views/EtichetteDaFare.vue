@@ -1,7 +1,8 @@
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
+import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
 
 /**
  * Le etichette delle cose da fare in studio, come le vede un amministratore.
@@ -21,10 +22,18 @@ const COLORI = ['#4a7788', '#2f6f4f', '#8a5a2b', '#7a3e6c', '#b4462f', '#3d5a99'
 
 // Il superadmin vede l'elenco di tutte le organizzazioni, perché amministra
 // l'installazione: senza il nome dello studio accanto, le sei etichette di
-// partenza replicate per ogni tenant sembrano sei etichette scritte due volte.
+// partenza replicate per ogni tenant sembrano sei etichette scritte due volte,
+// e senza il filtro vanno cercate a occhio in mezzo a quelle degli altri.
 const auth = useAuthStore();
+const organizzazione = ref(null);
 
 const etichette = ref([]);
+
+// Il filtro riceve sempre l'elenco intero: è da lì che ricava gli studi fra
+// cui scegliere, e da una lista già tagliata ne vedrebbe uno solo.
+const visibili = computed(() => (organizzazione.value === null
+    ? etichette.value
+    : etichette.value.filter((e) => e.organizzazione?.id === organizzazione.value)));
 const caricamento = ref(true);
 const form = ref(null);
 const salvando = ref(false);
@@ -101,7 +110,9 @@ async function elimina(e) {
 
         <div v-if="caricamento" class="empty">Caricamento…</div>
 
-        <div v-else class="card" style="padding:0;">
+        <FiltroOrganizzazione v-else v-model="organizzazione" :voci="etichette" />
+
+        <div v-if="!caricamento" class="card" style="padding:0;">
             <table>
                 <thead>
                     <tr>
@@ -112,7 +123,7 @@ async function elimina(e) {
                     </tr>
                 </thead>
                 <tbody>
-                    <tr v-for="e in etichette" :key="e.id">
+                    <tr v-for="e in visibili" :key="e.id">
                         <td>
                             <span class="etichetta" :style="{ background: e.colore }">
                                 <span v-if="e.icona">{{ e.icona }}</span> {{ e.nome }}
@@ -127,10 +138,13 @@ async function elimina(e) {
                             <button class="btn btn-danger btn-sm" @click="elimina(e)">Elimina</button>
                         </td>
                     </tr>
-                    <tr v-if="!etichette.length">
+                    <tr v-if="!visibili.length">
                         <td :colspan="auth.isSuperadmin ? 4 : 3" class="empty">
-                            Nessuna etichetta. Creane qualcuna — telefonata, mail, disegno —
-                            e compariranno fra le cose da fare in studio.
+                            <template v-if="etichette.length">Nessuna etichetta in questa organizzazione.</template>
+                            <template v-else>
+                                Nessuna etichetta. Creane qualcuna — telefonata, mail, disegno —
+                                e compariranno fra le cose da fare in studio.
+                            </template>
                         </td>
                     </tr>
                 </tbody>

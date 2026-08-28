@@ -1,8 +1,23 @@
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import api from '../lib/api';
+import { useAuthStore } from '../stores/auth';
+import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
+
+// Il superadmin vede l'elenco di tutte le organizzazioni, perché amministra
+// l'installazione: senza il nome dello studio accanto, le mansioni di partenza
+// replicate per ogni tenant sembrano scritte più volte, e senza il filtro
+// vanno cercate a occhio in mezzo a quelle degli altri.
+const auth = useAuthStore();
+const organizzazione = ref(null);
 
 const mansioni = ref([]);
+
+// Il filtro riceve sempre l'elenco intero: è da lì che ricava gli studi fra
+// cui scegliere, e da una lista già tagliata ne vedrebbe uno solo.
+const visibili = computed(() => (organizzazione.value === null
+    ? mansioni.value
+    : mansioni.value.filter((m) => m.organizzazione?.id === organizzazione.value)));
 const caricamento = ref(true);
 const form = ref(null);
 const salvando = ref(false);
@@ -72,14 +87,24 @@ async function elimina(m) {
 
         <div v-if="caricamento" class="empty">Caricamento…</div>
 
-        <div v-else class="card" style="padding:0;">
+        <FiltroOrganizzazione v-else v-model="organizzazione" :voci="mansioni" />
+
+        <div v-if="!caricamento" class="card" style="padding:0;">
             <table>
                 <thead>
-                    <tr><th>Mansione</th><th>Imprese</th><th>Artigiani</th><th aria-label="Azioni"></th></tr>
+                    <tr>
+                        <th>Mansione</th>
+                        <th v-if="auth.isSuperadmin">Organizzazione</th>
+                        <th>Imprese</th><th>Artigiani</th>
+                        <th aria-label="Azioni"></th>
+                    </tr>
                 </thead>
                 <tbody>
-                    <tr v-for="m in mansioni" :key="m.id">
+                    <tr v-for="m in visibili" :key="m.id">
                         <td><strong>{{ m.nome }}</strong></td>
+                        <td v-if="auth.isSuperadmin" data-label="Organizzazione">
+                            {{ m.organizzazione?.nome ?? '—' }}
+                        </td>
                         <td data-label="Imprese">{{ m.imprese_count }}</td>
                         <td data-label="Artigiani">{{ m.artigiani_count }}</td>
                         <td style="text-align:right; white-space:nowrap;">
@@ -87,8 +112,11 @@ async function elimina(m) {
                             <button class="btn btn-danger btn-sm" @click="elimina(m)">Elimina</button>
                         </td>
                     </tr>
-                    <tr v-if="!mansioni.length">
-                        <td colspan="4" class="empty">Nessuna mansione. Creane una per cominciare a etichettare.</td>
+                    <tr v-if="!visibili.length">
+                        <td :colspan="auth.isSuperadmin ? 5 : 4" class="empty">
+                            <template v-if="mansioni.length">Nessuna mansione in questa organizzazione.</template>
+                            <template v-else>Nessuna mansione. Creane una per cominciare a etichettare.</template>
+                        </td>
                     </tr>
                 </tbody>
             </table>
