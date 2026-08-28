@@ -1,6 +1,7 @@
 <script setup>
 import { ref, onMounted } from 'vue';
 import api from '../lib/api';
+import { useAuthStore } from '../stores/auth';
 
 /**
  * Le etichette delle cose da fare in studio, come le vede un amministratore.
@@ -17,6 +18,11 @@ const ICONE = ['📞', '✉️', '📐', '🏛', '💶', '📋', '🔍', '🖨',
 
 /** Colori distinguibili anche di fianco, in una riga di etichette piccole. */
 const COLORI = ['#4a7788', '#2f6f4f', '#8a5a2b', '#7a3e6c', '#b4462f', '#3d5a99', '#6b6f2f', '#4d4f57'];
+
+// Il superadmin vede l'elenco di tutte le organizzazioni, perché amministra
+// l'installazione: senza il nome dello studio accanto, le sei etichette di
+// partenza replicate per ogni tenant sembrano sei etichette scritte due volte.
+const auth = useAuthStore();
 
 const etichette = ref([]);
 const caricamento = ref(true);
@@ -98,7 +104,12 @@ async function elimina(e) {
         <div v-else class="card" style="padding:0;">
             <table>
                 <thead>
-                    <tr><th>Etichetta</th><th>In uso su</th><th aria-label="Azioni"></th></tr>
+                    <tr>
+                        <th>Etichetta</th>
+                        <th v-if="auth.isSuperadmin">Organizzazione</th>
+                        <th>In uso su</th>
+                        <th aria-label="Azioni"></th>
+                    </tr>
                 </thead>
                 <tbody>
                     <tr v-for="e in etichette" :key="e.id">
@@ -107,6 +118,9 @@ async function elimina(e) {
                                 <span v-if="e.icona">{{ e.icona }}</span> {{ e.nome }}
                             </span>
                         </td>
+                        <td v-if="auth.isSuperadmin" data-label="Organizzazione">
+                            {{ e.organizzazione?.nome ?? '—' }}
+                        </td>
                         <td data-label="In uso su">{{ e.usi }} {{ e.usi === 1 ? 'voce' : 'voci' }}</td>
                         <td style="text-align:right; white-space:nowrap;">
                             <button class="btn btn-light btn-sm" @click="modifica(e)">Modifica</button>
@@ -114,7 +128,7 @@ async function elimina(e) {
                         </td>
                     </tr>
                     <tr v-if="!etichette.length">
-                        <td colspan="3" class="empty">
+                        <td :colspan="auth.isSuperadmin ? 4 : 3" class="empty">
                             Nessuna etichetta. Creane qualcuna — telefonata, mail, disegno —
                             e compariranno fra le cose da fare in studio.
                         </td>
