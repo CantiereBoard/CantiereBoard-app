@@ -4,7 +4,7 @@
 
 | Livello | Tecnologia |
 |---------|-----------|
-| API | Laravel 12, PHP 8.2, autenticazione a token Sanctum |
+| API | Laravel 12, PHP 8.4, autenticazione a token Sanctum |
 | Frontend | Vue 3 (`<script setup>`), vue-router, Pinia, nessuna libreria di componenti |
 | Database | MariaDB 10.11 |
 | Infrastruttura | Docker Compose: `web` (nginx), `app` (PHP-FPM), `db`, `node` (Vite, solo in sviluppo) |

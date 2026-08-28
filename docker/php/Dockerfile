@@ -19,7 +19,7 @@
 #
 # Se un giorno lo si volesse togliere: senza `dwg2dxf` il modulo continua a
 # funzionare con i file DXF, che si esportano da qualunque CAD.
-FROM php:8.2-fpm AS libredwg
+FROM php:8.4-fpm AS libredwg
 
 ARG LIBREDWG_VERSIONE=0.14
 ARG LIBREDWG_SHA256=cb6ee0b078c6d9e0f09d66f1feac33ba6342df88ae544e9f9335fab475218351
@@ -52,7 +52,7 @@ RUN curl -fsSLO "https://github.com/LibreDWG/libredwg/releases/download/${LIBRED
 # ============================================================================
 # L'immagine vera
 # ============================================================================
-FROM php:8.2-fpm
+FROM php:8.4-fpm
 
 # Il convertitore DWG → DXF del modulo disegni: un binario solo, senza la
 # libreria e senza gli strumenti di compilazione che sono serviti a farlo.
