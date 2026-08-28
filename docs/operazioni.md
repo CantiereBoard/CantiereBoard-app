@@ -288,6 +288,44 @@ Due cose che nelle icone non sono estetica:
   diventano tre pixel grigi indistinguibili, e quello che deve restare
   riconoscibile in una fila di schede è la C arancione.
 
+## Le versioni dello stack, e fino a quando reggono
+
+Tutto quello che il progetto usa è **fissato a una versione**, nel
+[docker-compose.yml](../docker-compose.yml) e nel
+[Dockerfile](../docker/php/Dockerfile): niente `latest`, così un rilascio non
+cambia da sotto senza che nessuno lo abbia chiesto. Il prezzo è che le versioni
+invecchiano da sole, e che qualcuno deve guardare la tabella ogni tanto.
+
+| Componente | Fissato a | Supportato fino a | Note |
+|---|---|---|---|
+| PHP | 8.4 | dicembre 2028 | è il processo esposto: qui la scadenza conta davvero |
+| Laravel | 12 | segue il proprio ciclo | `composer.lock` fissa la minor |
+| MariaDB | 10.11 LTS | febbraio 2028 | **non aggiornare per abitudine**: è l'unico che rompendosi si porta via dati |
+| nginx | 1.28 (stabile) | ramo con sole patch critiche | dietro il reverse proxy, non esposto direttamente |
+| Node | 22 LTS | aprile 2027 | solo compilazione: non gira in produzione |
+| vite | 8 | — | dal 8 usa rolldown al posto di esbuild |
+
+`composer.json` dichiara `"php": "^8.2"` e non `^8.4`, e non è una svista:
+quello è il **pavimento**, la versione minima con cui l'applicazione gira.
+Quella con cui gira *davvero* la dice l'immagine, ed è l'unica che conta per la
+sicurezza.
+
+### Come si aggiorna, e in che ordine
+
+Uno per volta, con lo stack di prova montato, e un commit per componente. Un
+`composer update` e un `npm audit fix --force` lanciati insieme su un progetto
+che si considera finito scambiano uno stato funzionante con uno ignoto, e la
+rottura si scopre mesi dopo senza più il ricordo di cosa era cambiato.
+
+L'ordine è quello della colonna «supportato fino a»: prima quello che scade,
+non quello che è più vecchio. Node e vite erano più indietro di PHP, ma
+riguardano solo la compilazione — quel container vive dieci secondi, gira sul
+server e macina soltanto i propri sorgenti.
+
+Quando si tocca PHP va rifatta l'immagine, e con essa **si ricompila LibreDWG**:
+è nello stesso Dockerfile e il binario dev'essere buono per la base nuova.
+`dwg2dxf --version` è il controllo che lo dice in un secondo.
+
 ## Backup
 
 Tutti i dati persistenti stanno nella cartella `data/`, esclusa da git:

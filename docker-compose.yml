@@ -135,7 +135,7 @@ services:
       - bcse
 
   node:
-    image: node:18-alpine
+    image: node:22-alpine
     container_name: bcse_node
     # Solo sviluppo: il dev server Vite rigenera public/hot e manda l'app in
     # modalità HMR. In produzione NON avviarlo (usa gli asset compilati).
