@@ -36,6 +36,40 @@ onMounted(async () => {
 
 const mostraRitardi = computed(() => dati.value?.preferenze?.mostra_lavorazioni_in_ritardo !== false);
 
+const qualcunoSpento = computed(() => (dati.value?.elenco_cantieri ?? []).some((c) => !c.acceso));
+
+/**
+ * Accende e spegne un cantiere sul calendario e fra le cose da fare.
+ *
+ * Il pulsante cambia subito e la pagina si ricarica dopo: aspettare il giro
+ * completo per vedere l'interruttore muoversi fa premere due volte, e la
+ * seconda pressione rimette le cose com'erano.
+ *
+ * Si mandano gli **spenti** perché è così che il server li conserva: un
+ * cantiere condiviso domani si accende da solo invece di restare invisibile.
+ */
+async function commutaCantiere(cantiere) {
+    const spenti = new Set(dati.value?.preferenze?.cantieri_spenti ?? []);
+
+    if (cantiere.acceso) spenti.add(cantiere.id);
+    else spenti.delete(cantiere.id);
+
+    cantiere.acceso = !cantiere.acceso;
+
+    await salvaCantieriSpenti([...spenti]);
+}
+
+async function accendiTuttiICantieri() {
+    (dati.value?.elenco_cantieri ?? []).forEach((c) => { c.acceso = true; });
+
+    await salvaCantieriSpenti([]);
+}
+
+async function salvaCantieriSpenti(spenti) {
+    await api.put('/profilo/preferenze', { cantieri_spenti: spenti });
+    await carica();
+}
+
 /**
  * La preferenza si salva sull'utente e vale su ogni dispositivo.
  *
@@ -120,6 +154,29 @@ const tuttoAPosto = computed(() => {
                 </small>
             </span>
         </label>
+
+        <!-- Un interruttore per cantiere. Sta qui, in cima e sempre visibile,
+             perché è guardando la pagina che ci si accorge che quel cantiere
+             fermo da tre mesi sta coprendo gli altri. Compare da due cantieri
+             in su: con uno solo, spegnerlo vorrebbe dire svuotare la pagina. -->
+        <div v-if="dati && dati.elenco_cantieri && dati.elenco_cantieri.length > 1" class="filtro-cantieri">
+            <span class="muted didascalia">Sul calendario e fra le cose da fare:</span>
+
+            <button
+                v-for="c in dati.elenco_cantieri"
+                :key="c.id"
+                class="cantiere"
+                :class="{ spento: !c.acceso }"
+                :title="c.acceso
+                    ? `Togli «${c.nome}» dal calendario e dalle cose da fare`
+                    : `Rimetti «${c.nome}» sul calendario e fra le cose da fare`"
+                @click="commutaCantiere(c)"
+            >{{ c.acceso ? '👁' : '🚫' }} {{ c.nome }}</button>
+
+            <button v-if="qualcunoSpento" class="tutti" @click="accendiTuttiICantieri">
+                Mostrali tutti
+            </button>
+        </div>
 
         <div v-if="caricando" class="empty">Caricamento…</div>
 
@@ -336,6 +393,47 @@ const tuttoAPosto = computed(() => {
 </template>
 
 <style scoped>
+/* Gli interruttori dei cantieri: pastiglie che si leggono a colpo d'occhio,
+   perché quello che conta è vedere *quali* sono spenti, non quanti. */
+.filtro-cantieri {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 10px 0 4px;
+}
+
+.filtro-cantieri .didascalia { font-size: .82rem; }
+
+.filtro-cantieri .cantiere {
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: #fff;
+    padding: 3px 10px;
+    font: inherit;
+    font-size: .84rem;
+    cursor: pointer;
+}
+
+.filtro-cantieri .cantiere:hover { border-color: var(--primary); }
+
+/* Spento si vede senza leggere: sbiadito e barrato, come i livelli spenti di
+   un disegno. */
+.filtro-cantieri .cantiere.spento {
+    color: #9aa3ad;
+    background: #f4f6f8;
+    text-decoration: line-through;
+}
+
+.filtro-cantieri .tutti {
+    border: 0;
+    background: none;
+    color: var(--primary);
+    font: inherit;
+    font-size: .82rem;
+    cursor: pointer;
+}
+
 /* Il calendario si prende tutta la larghezza della pagina, che ormai non ha
    più un tetto; il resto di questa pagina no, e il tetto se lo mette da sé.
    Non è un residuo: qui sotto ci sono elenchi e testo, e un elenco largo due

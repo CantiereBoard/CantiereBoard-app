@@ -36,6 +36,18 @@ use Illuminate\Support\Facades\DB;
  * un numero, è la settimana — e risponde a una domanda che dalla scheda di un
  * cantiere alla volta non si può fare.
  *
+ * ## Spegnere un cantiere
+ *
+ * Chi segue dieci commesse ne ha quasi sempre due o tre vive e le altre ferme,
+ * e il calendario di una settimana con dentro tutto non si legge più. Ogni
+ * persona può quindi **spegnere** i cantieri che non la riguardano adesso: la
+ * scelta è sua, sta nelle preferenze dell'utente e vale su ogni dispositivo.
+ *
+ * Tocca il calendario e le cose da fare, cioè i due riquadri in cui i cantieri
+ * compaiono per nome. Documenti, promemoria e ritardi restano interi di
+ * proposito: sono scadenze, e una scadenza che passa inosservata perché quel
+ * cantiere era stato spento sarebbe un danno, non una comodità.
+ *
  * Ogni riquadro dipende dal modulo che lo alimenta: chi non ha la sicurezza non
  * vede i documenti, chi non ha il gantt non vede le lavorazioni. Le cose da
  * fare non appartengono a nessun modulo e ci sono sempre.
@@ -56,24 +68,42 @@ class MiaDashboardController extends Controller
         $cantieri = Cantiere::visibiliA($utente)->attivi()->pluck('nome', 'id');
         $idCantieri = $cantieri->keys()->all();
 
+        // I cantieri spenti da questa persona. Restano fuori dal calendario e
+        // dalle cose da fare, che sono i due riquadri in cui i cantieri si
+        // elencano per nome e in cui uno solo, con dentro mezz'anno di lavoro,
+        // copre tutti gli altri.
+        $spenti = $this->cantieriSpenti($utente);
+        $accesi = array_values(array_filter($idCantieri, fn ($id) => ! in_array((int) $id, $spenti, true)));
+
         return response()->json([
             'cantieri' => $cantieri->count(),
+            // L'elenco serve a disegnare gli interruttori: uno per cantiere,
+            // con dentro lo stato in cui si trova adesso.
+            'elenco_cantieri' => $cantieri
+                ->map(fn (string $nome, $id) => [
+                    'id' => (int) $id,
+                    'nome' => $nome,
+                    'acceso' => ! in_array((int) $id, $spenti, true),
+                ])
+                ->values()
+                ->all(),
             'documenti' => in_array('sicurezza', $moduli, true)
                 ? $this->documenti($utente, $idCantieri)
                 : null,
-            'da_fare' => $this->daFare($utente, $idCantieri, $cantieri),
+            'da_fare' => $this->daFare($utente, $accesi, $cantieri),
             'promemoria' => $this->promemoria($utente, $idCantieri),
             'lavorazioni' => in_array('gantt', $moduli, true)
                 ? $this->lavorazioni($idCantieri, $utente)
                 : null,
             'settimana' => in_array('gantt', $moduli, true)
-                ? $this->settimana($idCantieri, $cantieri)
+                ? $this->settimana($accesi, $cantieri)
                 : null,
             // Le scelte che l'utente ha fatto su questa pagina viaggiano con i
             // dati: l'interruttore dev'essere già nella posizione giusta al
             // primo disegno, non spostarcisi dopo una seconda richiesta.
             'preferenze' => [
                 'mostra_lavorazioni_in_ritardo' => $this->mostraRitardi($utente),
+                'cantieri_spenti' => $spenti,
             ],
         ]);
     }
@@ -396,6 +426,22 @@ class MiaDashboardController extends Controller
         }
 
         return $mappa;
+    }
+
+    /**
+     * I cantieri che questa persona ha spento sulla propria dashboard.
+     *
+     * Si conservano gli **spenti** e non gli accesi: così un cantiere condiviso
+     * domani compare da solo, invece di restare invisibile finché qualcuno non
+     * si accorge che manca. Vedi `PreferenzeController`.
+     *
+     * @return array<int, int>
+     */
+    private function cantieriSpenti(User $utente): array
+    {
+        $spenti = $utente->preferenza('cantieri_spenti', []);
+
+        return is_array($spenti) ? array_values(array_map('intval', $spenti)) : [];
     }
 
     /**

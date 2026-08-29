@@ -1372,3 +1372,50 @@ negarla vorrebbe dire che chi ha preso l'appunto non se lo può portare via.
 dice quali fogli esistono su ogni tavola, di chi sono e di quando: quello che il
 server sa dire senza disegnare. L'immagine con sopra i tratti se la porta via chi
 guarda, dal visualizzatore.
+
+
+---
+
+## D49 — Sulla dashboard si spengono i cantieri, e si conservano gli spenti
+
+**2026-08-29 · accettata** — estende [D38](#d38--la-pagina-iniziale-è-di-una-persona-non-di-un-modulo) e [D39](#d39--le-preferenze-personali-stanno-in-un-json-e-le-chiavi-le-sa-il-codice)
+
+Ogni persona può togliere dalla propria dashboard i cantieri che non la
+riguardano adesso. La scelta sta in `users.preferenze`, chiave
+`cantieri_spenti`, e vale su ogni dispositivo.
+
+**Perché serve.** Chi segue dieci commesse ne ha due o tre vive e le altre
+ferme. Il calendario dei sette giorni e le cose da fare mettono insieme tutto, e
+basta un cantiere grosso perché copra gli altri: la pagina che doveva dire «cosa
+faccio adesso» diventa quella che si smette di guardare. È lo stesso motivo per
+cui esiste l'interruttore delle lavorazioni in ritardo, applicato all'altro asse.
+
+**Si conservano gli spenti, non gli accesi.** Sembra lo stesso elenco letto al
+contrario, e non lo è: la differenza si vede il giorno in cui un collega
+condivide un cantiere nuovo. Con l'elenco degli accesi quel cantiere resterebbe
+invisibile finché qualcuno non si accorge che manca — cioè quando ormai è tardi.
+Con gli spenti il valore predefinito è «si vede tutto», e resta scritta soltanto
+la scelta esplicita di togliere qualcosa.
+
+Ne segue anche che gli id restano scritti quando il cantiere sparisce dalla
+vista — archiviato, o condivisione revocata: se un domani torna, torna spento
+com'era stato lasciato. Ripulire l'elenco a ogni lettura sarebbe stato più
+ordinato e avrebbe buttato via una scelta della persona.
+
+**Tocca il calendario e le cose da fare, non le scadenze.** Sono i due riquadri
+in cui i cantieri compaiono per nome, e quelli che si allungano. Documenti in
+scadenza, promemoria e lavorazioni in ritardo restano interi di proposito: sono
+avvisi con una data, e una scadenza che passa inosservata perché quel cantiere
+era stato spento sarebbe un danno, non una comodità. Spegnere serve a togliere
+rumore, non a smettere di essere avvisati.
+
+**Un pulsante per cantiere, non un elenco da spuntare.** Si preme quello che dà
+fastidio, lì dove lo si sta vedendo. Uno spento si riconosce senza leggere —
+sbiadito e barrato, come i livelli spenti di un disegno — e «Mostrali tutti»
+compare solo quando serve. Gli interruttori compaiono da due cantieri in su:
+con uno solo, spegnerlo vorrebbe dire svuotare la pagina.
+
+**Il pulsante cambia subito, la pagina si ricarica dopo.** Aspettare il giro
+completo del server per vedere l'interruttore muoversi fa premere due volte, e
+la seconda pressione rimette le cose com'erano. Il filtro vero lo applica
+comunque il server: così le query non partono nemmeno per i cantieri spenti.

@@ -18,12 +18,32 @@ use Illuminate\Http\Request;
  */
 class PreferenzeController extends Controller
 {
-    /** chiave => regola di validazione del valore. */
+    /** chiave => regole di validazione del valore. */
     private const AMMESSE = [
         // Nella dashboard: mostrare o no le lavorazioni già scadute e non
         // ancora finite. Chi lavora su piani lunghi le ha sempre lì e le
         // considera rumore; chi segue commesse brevi le vuole in faccia.
-        'mostra_lavorazioni_in_ritardo' => 'boolean',
+        'mostra_lavorazioni_in_ritardo' => ['boolean'],
+
+        // I cantieri che questa persona ha **spento** sulla propria dashboard.
+        //
+        // Si conservano gli spenti e non gli accesi, e la differenza si vede il
+        // giorno in cui qualcuno condivide un cantiere nuovo: con l'elenco
+        // degli accesi resterebbe invisibile finché non ci si accorge che
+        // manca, cioè quando ormai è tardi. Con gli spenti il valore
+        // predefinito è «si vede tutto», e resta scritta solo la scelta di
+        // toglierne qualcuno.
+        //
+        // Gli id restano anche quando quel cantiere sparisce dalla vista — è
+        // archiviato, o la condivisione è stata tolta: se un domani torna, torna
+        // spento com'era stato lasciato. Il tetto serve solo a impedire che un
+        // client scriva lì dentro quanto gli pare.
+        'cantieri_spenti' => ['array', 'max:500'],
+    ];
+
+    /** Regole per gli elementi delle preferenze che sono elenchi. */
+    private const AMMESSI_ELEMENTI = [
+        'cantieri_spenti' => ['integer'],
     ];
 
     public function index(Request $request): JsonResponse
@@ -33,9 +53,17 @@ class PreferenzeController extends Controller
 
     public function update(Request $request): JsonResponse
     {
-        $dati = $request->validate(
-            collect(self::AMMESSE)->mapWithKeys(fn ($regola, $chiave) => [$chiave => ['sometimes', $regola]])->all()
-        );
+        $regole = [];
+
+        foreach (self::AMMESSE as $chiave => $suo) {
+            $regole[$chiave] = ['sometimes', ...$suo];
+        }
+
+        foreach (self::AMMESSI_ELEMENTI as $chiave => $suo) {
+            $regole["{$chiave}.*"] = $suo;
+        }
+
+        $dati = $request->validate($regole);
 
         $utente = $request->user();
 
