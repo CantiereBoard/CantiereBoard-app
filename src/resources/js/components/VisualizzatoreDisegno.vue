@@ -555,8 +555,14 @@ let fotogrammaChiesto = 0;
 const salvataggio = ref('');
 const esportando = ref(false);
 const condividendo = ref(false);
-/** Deciso una volta all'avvio: non cambia mentre si guarda un disegno. */
-const puoCondividere = sannoCondividere();
+/**
+ * Il messaggio della condivisione, mostrato **nella barra**.
+ *
+ * Quello del pannello non basta: sul telefono il pannello dei livelli è quasi
+ * sempre chiuso, ed è proprio lì che la condivisione si usa. Si spegne da solo,
+ * perché è la cronaca di un gesto e non uno stato.
+ */
+const annuncio = ref('');
 
 /**
  * Chi scrive, mentre la penna è in mano: il **dito** o lo **stilo**.
@@ -1384,25 +1390,6 @@ function fogliVisibili() {
 }
 
 /**
- * Questo dispositivo sa mandare file alle sue applicazioni?
- *
- * Si prova con un file finto: `navigator.share` esiste anche dove i file non si
- * possono allegare — su parecchi browser da scrivania si condivide solo un
- * indirizzo — e un pulsante che apre un foglio di condivisione senza
- * l'immagine sarebbe peggio di nessun pulsante. Dove la risposta è no il
- * pulsante non compare affatto, e restano i due scaricamenti, che lì funzionano.
- */
-function sannoCondividere() {
-    try {
-        const prova = new File([new Uint8Array(1)], 'prova.png', { type: 'image/png' });
-
-        return Boolean(navigator.canShare?.({ files: [prova] }) && navigator.share);
-    } catch (e) {
-        return false;
-    }
-}
-
-/**
  * Manda l'istantanea alle applicazioni del telefono: mail, WhatsApp, quello
  * che c'è.
  *
@@ -1414,25 +1401,39 @@ function sannoCondividere() {
  * Si condivide **quello che si vede**: l'inquadratura corrente e i fogli accesi
  * in questo momento, esattamente come nell'immagine che si scarica.
  */
+let spegniAnnuncio = 0;
+
+function annuncia(testo) {
+    annuncio.value = testo;
+    salvataggio.value = testo;
+
+    window.clearTimeout(spegniAnnuncio);
+    spegniAnnuncio = window.setTimeout(() => { annuncio.value = ''; }, 6000);
+}
+
 function condividi() {
     if (!vista?.HasRenderer() || condividendo.value) return;
 
     salvataggio.value = '';
+    annuncio.value = '';
 
     let file;
 
     try {
         file = immagineComeFile(`${nomeSicuro()}.png`);
     } catch (e) {
-        salvataggio.value = 'Non riesco a comporre l\'immagine.';
+        annuncia('Non riesco a comporre l\'immagine.');
 
         return;
     }
 
     if (!navigator.canShare?.({ files: [file] })) {
-        // Il dispositivo ci ha ripensato: meglio scaricare che non fare niente.
+        // Qui non si condividono file — succede su parecchi browser da
+        // scrivania, dove `share` esiste ma accetta solo un indirizzo. Si
+        // scarica, che è l'equivalente sensato, e lo si dice: un pulsante che
+        // fa una cosa diversa da quella che promette va almeno spiegato.
         scarica(componiImmagine(), `${nomeSicuro()}.png`);
-        salvataggio.value = 'Questo dispositivo non condivide file: immagine scaricata.';
+        annuncia('Questo browser non condivide file: immagine scaricata.');
 
         return;
     }
@@ -1447,10 +1448,12 @@ function condividi() {
         // dice di cosa si tratta senza doverlo scrivere a mano.
         text: descrizioneCondivisa(),
     })
-        .then(() => { salvataggio.value = 'Immagine condivisa.'; })
+        .then(() => { annuncia('Immagine condivisa.'); })
         .catch((e) => {
             // Chi chiude il foglio di condivisione non ha sbagliato niente.
-            if (e?.name !== 'AbortError') salvataggio.value = 'Condivisione non riuscita.';
+            if (e?.name === 'AbortError') return;
+
+            annuncia('Condivisione non riuscita.');
         })
         .finally(() => { condividendo.value = false; });
 }
@@ -2128,15 +2131,21 @@ function zoom(fattore) {
 
             <!-- Sta nella barra e non fra gli scaricamenti del pannello perché
                  in cantiere è l'azione principale, e il pannello sul telefono
-                 spesso è chiuso. Compare solo dove il dispositivo sa davvero
-                 allegare un file: vedi `sannoCondividere`. -->
+                 spesso è chiuso.
+                 **C'è sempre**, anche dove il dispositivo non sa allegare file.
+                 Il primo tentativo lo nascondeva in quel caso — corretto in
+                 teoria, e in pratica un pulsante che non si trova: da un
+                 portatile Linux non compariva, e chi lo cercava non aveva modo
+                 di sapere perché. Dove condividere non si può, si scarica, e la
+                 barra lo dice. -->
             <button
-                v-if="puoCondividere"
                 class="btn btn-light btn-sm"
                 :disabled="condividendo || caricamento"
                 title="Manda quello che vedi — tavola e appunti accesi — con mail, WhatsApp o quello che hai"
                 @click="condividi"
             >{{ condividendo ? 'Condivido…' : '📤 Condividi' }}</button>
+
+            <span v-if="annuncio" class="muted annuncio">{{ annuncio }}</span>
 
             <button class="btn btn-light btn-sm" @click="commutaSchermoIntero"
                     :title="aSchermoIntero ? 'Esci da schermo intero' : 'Schermo intero'">
@@ -2527,6 +2536,11 @@ function zoom(fattore) {
    primo tratto su un tablet porterebbe via la pagina invece del segno. */
 .area.con-penna .tela { cursor: crosshair; touch-action: none; }
 .area.con-penna :deep(canvas) { touch-action: none; }
+
+/* L'esito della condivisione si legge nella barra: sul telefono il pannello
+   dove sta l'altro messaggio è quasi sempre chiuso. In grigio e non in rosso:
+   «immagine scaricata» non è un errore, è quello che è successo. */
+.annuncio { font-size: .85rem; max-width: 22ch; }
 
 .unita-misura select {
     padding: 2px 6px;

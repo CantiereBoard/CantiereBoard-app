@@ -368,12 +368,13 @@ chat piena di allegati.
 
 Due dettagli che sembrano cavilli e non lo sono:
 
-- Il pulsante **compare solo dove il dispositivo sa allegare un file davvero**.
-  `navigator.share` esiste anche dove si condivide il solo indirizzo — su
-  parecchi browser da scrivania — e un foglio di condivisione che si apre senza
-  l'immagine è peggio di nessun pulsante. La prova si fa con un file finto,
-  perché la domanda «sai condividere?» ha risposta diversa da «sai condividere
-  *un file*?».
+- Il pulsante **c'è sempre**, anche dove il browser non sa allegare file — su
+  parecchi browser da scrivania `navigator.share` esiste ma accetta solo un
+  indirizzo. Il primo tentativo lo nascondeva in quel caso: corretto in teoria,
+  e in pratica un pulsante che non si trova, senza modo di sapere perché.
+  Adesso dove condividere non si può si **scarica**, e la barra dice che è
+  successo quello. La verifica si fa al momento del clic con il file vero, non
+  prima con uno finto.
 - La composizione dell'immagine è **tutta sincrona**. `navigator.share` vuole
   essere chiamato mentre il tocco vale ancora, e basta un `await` di troppo
   prima — `canvas.toBlob`, che sarebbe la via naturale — perché Safari lo
