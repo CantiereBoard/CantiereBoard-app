@@ -355,7 +355,32 @@ lavoro per una cosa che su un appunto non serve. Quello che si vuole quasi sempr
 è togliere la freccia sbagliata, e quella se ne va con un tocco. Accanto c'è
 *Annulla*, che toglie l'ultimo tratto: sbagliare una riga a mano libera è normale.
 
-**Si portano via come immagine.** Il PNG è quello che si vede, appunti compresi.
+**Si mandano a chi serve, dal telefono.** Il pulsante *Condividi* nella barra
+passa l'istantanea — l'inquadratura corrente con sopra i fogli accesi — alle
+applicazioni del dispositivo: mail, WhatsApp, quello che c'è. È il gesto del
+cantiere: si inquadra il particolare, ci si scrive sopra e lo si manda
+all'impresa mentre si è ancora lì davanti, senza passare da «scarica» e poi
+cercare il file nella galleria con il telefono in una mano sola.
+
+Il file arriva col nome del **cantiere** davanti a quello della tavola, che
+scaricando non servirebbe ma condividendo sì: dall'altra parte finisce in una
+chat piena di allegati.
+
+Due dettagli che sembrano cavilli e non lo sono:
+
+- Il pulsante **compare solo dove il dispositivo sa allegare un file davvero**.
+  `navigator.share` esiste anche dove si condivide il solo indirizzo — su
+  parecchi browser da scrivania — e un foglio di condivisione che si apre senza
+  l'immagine è peggio di nessun pulsante. La prova si fa con un file finto,
+  perché la domanda «sai condividere?» ha risposta diversa da «sai condividere
+  *un file*?».
+- La composizione dell'immagine è **tutta sincrona**. `navigator.share` vuole
+  essere chiamato mentre il tocco vale ancora, e basta un `await` di troppo
+  prima — `canvas.toBlob`, che sarebbe la via naturale — perché Safari lo
+  rifiuti dicendo che nessuno gliel'ha chiesto. Il base64 si decodifica a mano:
+  qualche millisecondo su mezzo megabyte, e il gesto resta attaccato al clic.
+
+**Si portano via anche come file.** Il PNG è quello che si vede, appunti compresi.
 Il PDF è la stessa immagine con sopra il cartiglio — cantiere, tavola, quali
 fogli sono accesi, chi ha esportato e quando — ed è quello che si allega a una
 mail: uno screenshot, fra sei mesi, non dice più su quale tavola era stato preso.

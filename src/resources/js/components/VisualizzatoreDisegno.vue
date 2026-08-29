@@ -554,6 +554,9 @@ let spessoreVivo = 0;
 let fotogrammaChiesto = 0;
 const salvataggio = ref('');
 const esportando = ref(false);
+const condividendo = ref(false);
+/** Deciso una volta all'avvio: non cambia mentre si guarda un disegno. */
+const puoCondividere = sannoCondividere();
 
 /**
  * Chi scrive, mentre la penna è in mano: il **dito** o lo **stilo**.
@@ -1284,6 +1287,17 @@ function eliminaFoglio(foglio) {
  * dopo, il browser lo ha già buttato via e resterebbe un rettangolo nero.
  */
 function componiImmagine() {
+    return componiTela().toDataURL('image/png');
+}
+
+/**
+ * La tela con sopra tutto: la tavola come si sta guardando e gli appunti accesi.
+ *
+ * Separata da chi la consegna — un file da scaricare, un allegato da
+ * condividere, l'immagine dentro un PDF — perché comporla è la stessa identica
+ * cosa in tutti e tre i casi.
+ */
+function componiTela() {
     vista.Render();
 
     const tela = vista.GetCanvas();
@@ -1345,12 +1359,127 @@ function componiImmagine() {
         }
     }
 
-    return fuori.toDataURL('image/png');
+    return fuori;
+}
+
+/**
+ * La stessa immagine, come file da allegare.
+ *
+ * **Tutto sincrono, e non è un vezzo.** `navigator.share` vuole essere chiamato
+ * mentre il tocco dell'utente vale ancora: basta un `await` di troppo prima —
+ * `canvas.toBlob`, per dire, che sarebbe la via naturale — e Safari lo rifiuta
+ * dicendo che nessuno gliel'ha chiesto. Decodificare il base64 a mano costa
+ * qualche millisecondo su mezzo megabyte e tiene il gesto attaccato al clic.
+ */
+function immagineComeFile(nome) {
+    const grezzo = window.atob(componiImmagine().split(',')[1]);
+    const byte = Uint8Array.from(grezzo, (c) => c.charCodeAt(0));
+
+    return new File([byte], nome, { type: 'image/png' });
 }
 
 /** I nomi dei fogli accesi: finiscono nel cartiglio del PDF. */
 function fogliVisibili() {
     return fogli.value.filter((f) => f.visibile && f.tratti.length).map((f) => f.nome);
+}
+
+/**
+ * Questo dispositivo sa mandare file alle sue applicazioni?
+ *
+ * Si prova con un file finto: `navigator.share` esiste anche dove i file non si
+ * possono allegare — su parecchi browser da scrivania si condivide solo un
+ * indirizzo — e un pulsante che apre un foglio di condivisione senza
+ * l'immagine sarebbe peggio di nessun pulsante. Dove la risposta è no il
+ * pulsante non compare affatto, e restano i due scaricamenti, che lì funzionano.
+ */
+function sannoCondividere() {
+    try {
+        const prova = new File([new Uint8Array(1)], 'prova.png', { type: 'image/png' });
+
+        return Boolean(navigator.canShare?.({ files: [prova] }) && navigator.share);
+    } catch (e) {
+        return false;
+    }
+}
+
+/**
+ * Manda l'istantanea alle applicazioni del telefono: mail, WhatsApp, quello
+ * che c'è.
+ *
+ * È quello che serve in cantiere: si inquadra il particolare, ci si scrive
+ * sopra e lo si manda all'impresa mentre si è ancora lì davanti. Passare da
+ * «scarica» e poi cercare il file nella galleria sono tre passaggi in più con
+ * il telefono in una mano sola.
+ *
+ * Si condivide **quello che si vede**: l'inquadratura corrente e i fogli accesi
+ * in questo momento, esattamente come nell'immagine che si scarica.
+ */
+function condividi() {
+    if (!vista?.HasRenderer() || condividendo.value) return;
+
+    salvataggio.value = '';
+
+    let file;
+
+    try {
+        file = immagineComeFile(`${nomeSicuro()}.png`);
+    } catch (e) {
+        salvataggio.value = 'Non riesco a comporre l\'immagine.';
+
+        return;
+    }
+
+    if (!navigator.canShare?.({ files: [file] })) {
+        // Il dispositivo ci ha ripensato: meglio scaricare che non fare niente.
+        scarica(componiImmagine(), `${nomeSicuro()}.png`);
+        salvataggio.value = 'Questo dispositivo non condivide file: immagine scaricata.';
+
+        return;
+    }
+
+    condividendo.value = true;
+
+    // Niente `await` prima di qui: vedi `immagineComeFile`.
+    navigator.share({
+        files: [file],
+        title: nomeSicuro(),
+        // Il testo lo ignorano quasi tutti quando c'è un file, ma dove passa
+        // dice di cosa si tratta senza doverlo scrivere a mano.
+        text: descrizioneCondivisa(),
+    })
+        .then(() => { salvataggio.value = 'Immagine condivisa.'; })
+        .catch((e) => {
+            // Chi chiude il foglio di condivisione non ha sbagliato niente.
+            if (e?.name !== 'AbortError') salvataggio.value = 'Condivisione non riuscita.';
+        })
+        .finally(() => { condividendo.value = false; });
+}
+
+/**
+ * Il nome che il file si porta dietro.
+ *
+ * Il cantiere davanti al nome della tavola, che scaricando non servirebbe — il
+ * file finisce accanto al disegno — ma condividendo sì: dall'altra parte arriva
+ * in una chat piena di allegati, e «Pianta piano terra» da solo non dice di
+ * quale cantiere si parli.
+ *
+ * Il seguito «appunti» solo se ce ne sono davvero: condividere l'inquadratura
+ * nuda è un uso legittimo, e chiamarla appunti sarebbe una bugia piccola ma
+ * fastidiosa per chi la riceve.
+ */
+function nomeSicuro() {
+    const parti = [props.disegno.cantiere?.nome, props.disegno.nome].filter(Boolean).join(' - ');
+    const pulito = parti.replace(/[\\/:*?"<>|]+/g, '').trim() || 'disegno';
+
+    return fogliVisibili().length ? `${pulito} - appunti` : pulito;
+}
+
+function descrizioneCondivisa() {
+    const accesi = fogliVisibili();
+
+    return accesi.length
+        ? `${props.disegno.nome} — appunti: ${accesi.join(', ')}`
+        : props.disegno.nome;
 }
 
 function esportaImmagine() {
@@ -1996,6 +2125,18 @@ function zoom(fattore) {
             </span>
 
             <span v-else class="muted separatore">Trascina per spostarti, rotella o due dita per ingrandire.</span>
+
+            <!-- Sta nella barra e non fra gli scaricamenti del pannello perché
+                 in cantiere è l'azione principale, e il pannello sul telefono
+                 spesso è chiuso. Compare solo dove il dispositivo sa davvero
+                 allegare un file: vedi `sannoCondividere`. -->
+            <button
+                v-if="puoCondividere"
+                class="btn btn-light btn-sm"
+                :disabled="condividendo || caricamento"
+                title="Manda quello che vedi — tavola e appunti accesi — con mail, WhatsApp o quello che hai"
+                @click="condividi"
+            >{{ condividendo ? 'Condivido…' : '📤 Condividi' }}</button>
 
             <button class="btn btn-light btn-sm" @click="commutaSchermoIntero"
                     :title="aSchermoIntero ? 'Esci da schermo intero' : 'Schermo intero'">
