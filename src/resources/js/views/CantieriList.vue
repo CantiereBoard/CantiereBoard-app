@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../lib/api';
+import FiguraCantiere from '../components/FiguraCantiere.vue';
 import { useAuthStore } from '../stores/auth';
 import FiltriElenco from '../components/FiltriElenco.vue';
 
@@ -16,7 +17,13 @@ const saving = ref(false);
 const form = ref(blank());
 
 function blank() {
-    return { nome: '', codice: '', indirizzo: '', comune: '', committente: '', committente_email: '', direttore_lavori_nome: '', direttore_lavori_email: '', data_inizio: '', stato: 'progettazione' };
+    return {
+        nome: '', codice: '', indirizzo: '', comune: '',
+        committente: '', committente_email: '',
+        direttore_lavori_nome: '', direttore_lavori_email: '',
+        csp_nome: '', csp_email: '', cse_nome: '', cse_email: '',
+        data_inizio: '', stato: 'progettazione',
+    };
 }
 
 
@@ -123,9 +130,20 @@ async function salva() {
                     <div><label>Committente</label><input v-model="form.committente" /></div>
                     <div><label>Email committente</label><input v-model="form.committente_email" type="email" /></div>
                 </div>
-                <div class="form-row">
-                    <div><label>Direttore lavori</label><input v-model="form.direttore_lavori_nome" /></div>
-                    <div><label>Email direttore lavori</label><input v-model="form.direttore_lavori_email" type="email" /></div>
+                <!-- Le tre figure del cantiere. Ognuna si compila a mano o si
+                     prende da un utente dell'organizzazione: il coordinatore è
+                     spesso un esterno, il direttore lavori spesso un collega. -->
+                <div class="form-row tre">
+                    <FiguraCantiere etichetta="Direttore lavori"
+                                    v-model:nome="form.direttore_lavori_nome"
+                                    v-model:email="form.direttore_lavori_email" />
+                    <FiguraCantiere etichetta="CSP — coordinatore per la progettazione"
+                                    v-model:nome="form.csp_nome"
+                                    v-model:email="form.csp_email" />
+                    <FiguraCantiere etichetta="CSE — coordinatore per l'esecuzione"
+                                    aiuto="Può essere la stessa persona del CSP."
+                                    v-model:nome="form.cse_nome"
+                                    v-model:email="form.cse_email" />
                 </div>
                 <div class="form-row">
                     <div><label>Data inizio</label><input v-model="form.data_inizio" type="date" /></div>
@@ -139,3 +157,11 @@ async function salva() {
         </div>
     </div>
 </template>
+
+<style scoped>
+/* Le tre figure del cantiere stanno in fila su uno schermo largo e in colonna
+   su un telefono: sono tre riquadri di tre campi, e affiancarli a forza li
+   renderebbe illeggibili. */
+.form-row.tre { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; align-items: start; }
+@media (max-width: 900px) { .form-row.tre { grid-template-columns: 1fr; } }
+</style>

@@ -1419,3 +1419,42 @@ con uno solo, spegnerlo vorrebbe dire svuotare la pagina.
 completo del server per vedere l'interruttore muoversi fa premere due volte, e
 la seconda pressione rimette le cose com'erano. Il filtro vero lo applica
 comunque il server: così le query non partono nemmeno per i cantieri spenti.
+
+
+---
+
+## D50 — CSP e CSE stanno sul cantiere come nome ed email, e l'elenco utenti li compila
+
+**2026-08-29 · accettata** — estende [D40](#d40--il-progetto-si-chiama-cantiereboard-gli-identificatori-restano-quelli)
+
+Il cantiere porta i due coordinatori della sicurezza — CSP per la progettazione,
+CSE per l'esecuzione — nella stessa forma in cui portava già il direttore
+lavori: quattro colonne, `csp_nome`, `csp_email`, `cse_nome`, `cse_email`. Per
+tutte e tre le figure un elenco a tendina propone gli utenti
+dell'organizzazione e riempie i due campi.
+
+**Perché sul cantiere e non altrove.** Sono figure di legge — le nomina il
+committente quando in cantiere c'è più di un'impresa — e su un cantiere si
+cercano per nome tutti i giorni: il CSE è chi va convocato quando succede
+qualcosa, il CSP è chi ha scritto il piano che si sta applicando. Prima l'unico
+recapito scritto era il direttore lavori, e gli altri due restavano in testa a
+qualcuno o in una mail vecchia.
+
+**Nome ed email, non una relazione con `users`.** Il coordinatore è spesso un
+professionista esterno che un account qui non ce l'ha e non lo avrà mai; e
+quando invece è un collega, quello che serve è comunque il suo recapito. Una
+chiave esterna avrebbe portato con sé la domanda «e se quell'utente viene
+eliminato?» in cambio di niente, e due rappresentazioni della stessa cosa —
+quella collegata e quella scritta a mano — che poi divergono.
+
+**La tendina riempie i campi, non li lega.** È un aiuto a scrivere, non un
+riferimento: dopo aver scelto si può correggere il nome e lasciare l'email, o il
+contrario, ed è un uso normale — il collega che fa da CSE ha spesso una PEC
+diversa dall'indirizzo con cui accede. Ne segue che **dopo la scelta la tendina
+torna vuota**: non è uno stato, è un gesto, e lasciarla sul nome scelto
+racconterebbe una bugia appena si corregge un campo a mano.
+
+**CSP e CSE sono due campi anche quando sono la stessa persona**, che sui
+cantieri piccoli è il caso più comune. La legge le tiene distinte, e chi le
+compila uguali lo sta dicendo apposta: unirle in un campo solo avrebbe
+risparmiato due colonne e reso impossibile dire che sono due.

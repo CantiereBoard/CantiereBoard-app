@@ -9,6 +9,7 @@ import { useAuthStore } from '../stores/auth';
 import { useRoute, useRouter } from 'vue-router';
 import PianificazioneCantiere from './PianificazioneCantiere.vue';
 import DisegniCantiere from './DisegniCantiere.vue';
+import FiguraCantiere from '../components/FiguraCantiere.vue';
 import CoseDaFare from '../components/CoseDaFare.vue';
 
 const auth = useAuthStore();
@@ -820,6 +821,8 @@ async function apriModificaCantiere() {
         nome: c.nome, codice: c.codice, indirizzo: c.indirizzo, comune: c.comune,
         committente: c.committente, committente_email: c.committente_email,
         direttore_lavori_nome: c.direttore_lavori_nome, direttore_lavori_email: c.direttore_lavori_email,
+        csp_nome: c.csp_nome, csp_email: c.csp_email,
+        cse_nome: c.cse_nome, cse_email: c.cse_email,
         descrizione: c.descrizione,
         data_inizio: c.data_inizio ? c.data_inizio.slice(0, 10) : '',
         data_fine_presunta: c.data_fine_presunta ? c.data_fine_presunta.slice(0, 10) : '',
@@ -1012,6 +1015,22 @@ async function eliminaVerbale(v) {
                             {{ cantiere.direttore_lavori_nome }}
                             <a v-if="cantiere.direttore_lavori_email" :href="`mailto:${cantiere.direttore_lavori_email}`"
                                class="muted">{{ cantiere.direttore_lavori_email }}</a>
+                        </dd>
+                    </div>
+                    <div v-if="cantiere.csp_nome">
+                        <dt>CSP</dt>
+                        <dd>
+                            {{ cantiere.csp_nome }}
+                            <a v-if="cantiere.csp_email" :href="`mailto:${cantiere.csp_email}`"
+                               class="muted">{{ cantiere.csp_email }}</a>
+                        </dd>
+                    </div>
+                    <div v-if="cantiere.cse_nome">
+                        <dt>CSE</dt>
+                        <dd>
+                            {{ cantiere.cse_nome }}
+                            <a v-if="cantiere.cse_email" :href="`mailto:${cantiere.cse_email}`"
+                               class="muted">{{ cantiere.cse_email }}</a>
                         </dd>
                     </div>
                     <div v-if="cantiere.data_inizio || cantiere.data_fine_presunta">
@@ -1824,9 +1843,19 @@ async function eliminaVerbale(v) {
                     <div><label>Committente</label><input v-model="modificaCantiere.committente" /></div>
                     <div><label>Email committente</label><input v-model="modificaCantiere.committente_email" type="email" /></div>
                 </div>
-                <div class="form-row">
-                    <div><label>Direttore lavori</label><input v-model="modificaCantiere.direttore_lavori_nome" /></div>
-                    <div><label>Email direttore lavori</label><input v-model="modificaCantiere.direttore_lavori_email" type="email" /></div>
+                <!-- Le tre figure del cantiere: a mano, o prese da un utente
+                     dell'organizzazione. Vedi FiguraCantiere. -->
+                <div class="form-row tre">
+                    <FiguraCantiere etichetta="Direttore lavori"
+                                    v-model:nome="modificaCantiere.direttore_lavori_nome"
+                                    v-model:email="modificaCantiere.direttore_lavori_email" />
+                    <FiguraCantiere etichetta="CSP — coordinatore per la progettazione"
+                                    v-model:nome="modificaCantiere.csp_nome"
+                                    v-model:email="modificaCantiere.csp_email" />
+                    <FiguraCantiere etichetta="CSE — coordinatore per l'esecuzione"
+                                    aiuto="Può essere la stessa persona del CSP."
+                                    v-model:nome="modificaCantiere.cse_nome"
+                                    v-model:email="modificaCantiere.cse_email" />
                 </div>
                 <div class="form-row">
                     <div><label>Data inizio</label><input type="date" v-model="modificaCantiere.data_inizio" /></div>
@@ -1990,6 +2019,11 @@ async function eliminaVerbale(v) {
 </template>
 
 <style scoped>
+/* Le tre figure del cantiere: in fila su uno schermo largo, in colonna su un
+   telefono. Sono tre riquadri di tre campi, affiancarli a forza li renderebbe
+   illeggibili. */
+.form-row.tre { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; align-items: start; }
+@media (max-width: 900px) { .form-row.tre { grid-template-columns: 1fr; } }
 /* --- Riepilogo del cantiere --- */
 
 .dati {

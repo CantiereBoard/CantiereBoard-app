@@ -80,6 +80,18 @@
                     <dd>{{ $cantiere->direttore_lavori_nome }} <span class="muted">{{ $cantiere->direttore_lavori_email }}</span></dd>
                 </div>
             @endif
+            @if ($cantiere->csp_nome)
+                <div>
+                    <dt>CSP</dt>
+                    <dd>{{ $cantiere->csp_nome }} <span class="muted">{{ $cantiere->csp_email }}</span></dd>
+                </div>
+            @endif
+            @if ($cantiere->cse_nome)
+                <div>
+                    <dt>CSE</dt>
+                    <dd>{{ $cantiere->cse_nome }} <span class="muted">{{ $cantiere->cse_email }}</span></dd>
+                </div>
+            @endif
             @if ($cantiere->data_inizio || $cantiere->data_fine_presunta)
                 <div>
                     <dt>Durata prevista</dt>

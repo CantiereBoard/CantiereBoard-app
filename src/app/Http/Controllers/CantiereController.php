@@ -419,6 +419,13 @@ class CantiereController extends Controller
             'committente_email' => ['nullable', 'email', 'max:255'],
             'direttore_lavori_nome' => ['nullable', 'string', 'max:255'],
             'direttore_lavori_email' => ['nullable', 'email', 'max:255'],
+            // I due coordinatori della sicurezza. Nome ed email come il
+            // direttore lavori, e per la stessa ragione: sono spesso
+            // professionisti esterni che un account qui non ce l'hanno.
+            'csp_nome' => ['nullable', 'string', 'max:255'],
+            'csp_email' => ['nullable', 'email', 'max:255'],
+            'cse_nome' => ['nullable', 'string', 'max:255'],
+            'cse_email' => ['nullable', 'email', 'max:255'],
             'descrizione' => ['nullable', 'string'],
             'data_inizio' => ['nullable', 'date'],
             'data_fine_presunta' => ['nullable', 'date'],
