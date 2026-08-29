@@ -94,13 +94,23 @@ class VerbaleController extends Controller
 
     /**
      * Costruisce la lista (unica, valida) dei destinatari del verbale.
+     *
+     * Committente, direttore lavori e **CSE**, più le imprese presenti e gli
+     * indirizzi aggiunti a mano su quel verbale.
+     *
+     * Il CSE c'è perché il verbale racconta cosa è successo in cantiere, ed è
+     * esattamente la materia di cui il coordinatore per l'esecuzione risponde:
+     * saperlo dopo, o non saperlo, è il modo in cui le cose si perdono. Il
+     * **CSP no**: il suo lavoro finisce con il piano, e riempirgli la casella
+     * di verbali quotidiani lo abituerebbe a non leggerli. Se in un caso serve,
+     * si aggiunge a mano fra gli indirizzi extra — che esistono per questo.
      */
     protected function destinatari(Verbale $verbale): array
     {
         $cantiere = $verbale->cantiere;
 
         $indirizzi = array_merge(
-            [$cantiere->committente_email, $cantiere->direttore_lavori_email],
+            [$cantiere->committente_email, $cantiere->direttore_lavori_email, $cantiere->cse_email],
             $verbale->impresePresenti->pluck('email')->all(),
             $verbale->email_extra ?? [],
         );

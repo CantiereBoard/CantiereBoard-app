@@ -48,6 +48,14 @@
             <td>{{ $verbale->cantiere->direttore_lavori_nome }}</td>
         </tr>
         @endif
+        {{-- Il CSE e non il CSP: il verbale racconta l'esecuzione, ed è la
+             materia di cui risponde il coordinatore per l'esecuzione. --}}
+        @if($verbale->cantiere->cse_nome)
+        <tr>
+            <td class="label">CSE</td>
+            <td>{{ $verbale->cantiere->cse_nome }}</td>
+        </tr>
+        @endif
         @if(!empty($verbale->tags))
         <tr>
             <td class="label">Tag</td>

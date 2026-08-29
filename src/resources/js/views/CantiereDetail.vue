@@ -1792,7 +1792,7 @@ async function eliminaVerbale(v) {
                 <div class="form-field">
                     <label>Destinatari aggiuntivi (email)</label>
                     <p class="muted" style="margin:0 0 6px; font-size:.82rem;">
-                        Il verbale, all'invio, va a committente, direttore lavori e imprese presenti. Qui puoi aggiungere altri indirizzi.
+                        Il verbale, all'invio, va a committente, direttore lavori, CSE e imprese presenti. Qui puoi aggiungere altri indirizzi — il CSP, per esempio, che di norma non lo riceve.
                     </p>
                     <div style="margin-bottom:6px;">
                         <span v-for="e in verbale.email_extra" :key="e" class="pill" style="margin:0 4px 4px 0; display:inline-block;">
