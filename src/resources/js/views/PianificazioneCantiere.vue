@@ -367,7 +367,7 @@ async function fissaInizio() {
     dataInizioScelta.value = '';
     avviso.value = data.lavorazioni_spostate > 0
         ? `Diagramma collocato nel tempo: ${data.lavorazioni_spostate} lavorazioni hanno ora date reali.`
-        : 'Diagramma collocato nel tempo.';
+        : 'Programma collocato nel tempo.';
 
     await caricaLavorazioni();
 }
@@ -382,7 +382,7 @@ async function salvaRinomina() {
 }
 
 async function eliminaDiagramma(g) {
-    if (!confirm(`Eliminare il diagramma "${g.nome}" e tutte le sue lavorazioni?`)) return;
+    if (!confirm(`Eliminare il programma "${g.nome}" e tutte le sue lavorazioni?`)) return;
 
     await api.delete(`/gantt/${g.id}`);
     diagrammi.value = diagrammi.value.filter((d) => d.id !== g.id);
@@ -542,7 +542,7 @@ async function riordina(ordine) {
 async function rendiRelativo() {
     const avvertimento = attivo.value.pubblico
         ? 'Il calendario pubblico verrà revocato e il suo indirizzo azzerato: chi lo aveva sottoscritto smetterà di ricevere aggiornamenti. Procedere?'
-        : 'Il diagramma tornerà a contare i giorni dal primo, senza date di calendario. Le lavorazioni non si spostano. Procedere?';
+        : 'Il programma tornerà a contare i giorni dal primo, senza date di calendario. Le lavorazioni non si spostano. Procedere?';
 
     if (!confirm(avvertimento)) return;
 
@@ -550,8 +550,8 @@ async function rendiRelativo() {
 
     Object.assign(attivo.value, data.gantt, { token_pubblico: null });
     avviso.value = data.feed_revocato
-        ? 'Diagramma riportato a giorni relativi. Il calendario pubblico è stato revocato.'
-        : 'Diagramma riportato a giorni relativi.';
+        ? 'Programma riportato a giorni relativi. Il calendario pubblico è stato revocato.'
+        : 'Programma riportato a giorni relativi.';
 
     await caricaLavorazioni();
 }
@@ -736,13 +736,14 @@ async function apriDalCalendario(evento) {
     <div v-else-if="cantiere" :class="{ 'con-pannello': dialogo }">
         <div class="toolbar" style="margin-bottom:14px;">
             <p class="subtitle" style="margin:0;">
-                Diagrammi di Gantt e lavorazioni di questo cantiere.
+                I programmi dei lavori di questo cantiere: le lavorazioni con le
+                loro date, da guardare come diagramma, elenco o calendario.
             </p>
-            <button v-if="auth.canWrite" class="btn btn-sm" @click="apriCreazione">+ Nuovo diagramma</button>
+            <button v-if="auth.canWrite" class="btn btn-sm" @click="apriCreazione">+ Nuovo programma</button>
         </div>
 
         <div v-if="!diagrammi.length" class="card empty">
-            Questo cantiere non ha ancora diagrammi.
+            Questo cantiere non ha ancora un programma dei lavori.
             <template v-if="auth.canWrite">Creane uno per iniziare a pianificare le lavorazioni.</template>
         </div>
 
@@ -880,7 +881,7 @@ async function apriDalCalendario(evento) {
                      si fanno al diagramma nel suo insieme — come si chiama e a
                      chi lo si fa vedere — invece che alle lavorazioni dentro. -->
                 <div v-if="auth.canWrite" class="ambito in-fondo">
-                    <span class="titolo-ambito">Questo diagramma</span>
+                    <span class="titolo-ambito">Questo programma</span>
                     <div class="zoom">
                         <button class="btn btn-light btn-sm"
                                 @click="rinomina = attivo; nuovoNome = attivo.nome">Rinomina</button>
@@ -1164,10 +1165,10 @@ async function apriDalCalendario(evento) {
             </form>
         </div>
 
-        <!-- Nuovo diagramma -->
+        <!-- Nuovo programma dei lavori -->
         <div v-if="nuovo" class="modal-backdrop" @click.self="nuovo = null">
             <form class="modal" @submit.prevent="creaDiagramma">
-                <h3>Nuovo diagramma</h3>
+                <h3>Nuovo programma dei lavori</h3>
 
                 <div class="form-field">
                     <label>Nome *</label>
