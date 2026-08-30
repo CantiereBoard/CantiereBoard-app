@@ -131,6 +131,11 @@ function messaggioDi(e) {
                 </p>
 
                 <ul class="colonne-attese">
+                    <li>
+                        <strong>Livello</strong> — <code>1</code> lavorazione, <code>2</code>
+                        sotto-lavorazione della prima riga di livello 1 che sta sopra.
+                        Vuoto vale 1
+                    </li>
                     <li><strong>Lavorazione</strong> — il nome</li>
                     <li><strong>Descrizione</strong> — il testo lungo, finisce nelle note</li>
                     <li><strong>Inizio</strong> e <strong>Fine</strong> — senza fine dura un giorno</li>
@@ -140,8 +145,8 @@ function messaggioDi(e) {
 
                 <p class="muted">
                     Se non sai come impostarlo, <strong>esporta</strong> il computo di un
-                    diagramma qualsiasi: quel file è esattamente ciò che si può
-                    reimportare.
+                    programma qualsiasi: quel file è esattamente ciò che si può
+                    reimportare, sotto-lavorazioni comprese.
                 </p>
 
                 <div class="form-field">

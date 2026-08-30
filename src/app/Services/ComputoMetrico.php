@@ -54,12 +54,23 @@ class ComputoMetrico
         'fine' => ['fine', 'datafine', 'al', 'datatermine', 'termine', 'scadenza'],
         'costo' => ['costo', 'importo', 'prezzo', 'totale', 'valore', 'importototale'],
         'assegnatario' => ['impresaoartigiano', 'impresaartigiano', 'impresa', 'artigiano', 'esecutore', 'assegnatario', 'ditta', 'fornitore'],
+        'livello' => ['livello', 'liv', 'lv', 'annidamento', 'sottovoce', 'sottolavorazione'],
     ];
 
-    /** Le colonne dell'export, nell'ordine. */
+    /**
+     * Le colonne dell'export, nell'ordine.
+     *
+     * `Livello` sta per prima perché è quella che dà la forma al file: 1 è una
+     * lavorazione, 2 una sotto-lavorazione della prima riga di livello 1 che le
+     * sta sopra. Con la colonna davanti il rientro si vede aprendo il file, e
+     * chi lo compila capisce cosa deve scriverci senza istruzioni.
+     */
     private const INTESTAZIONI = [
-        'Lavorazione', 'Descrizione', 'Inizio', 'Fine', 'Costo', 'Impresa o artigiano',
+        'Livello', 'Lavorazione', 'Descrizione', 'Inizio', 'Fine', 'Costo', 'Impresa o artigiano',
     ];
+
+    /** Il separatore con cui *si esportava* l'annidamento prima della colonna. */
+    private const VECCHIO_SEPARATORE = '›';
 
     // --- Lettura -----------------------------------------------------------
 
@@ -196,14 +207,46 @@ class ComputoMetrico
     /**
      * Il computo di un diagramma, nello stesso formato che si può reimportare.
      *
-     * Le sotto-lavorazioni escono con il nome del padre davanti: in un file
-     * piatto l'annidamento andrebbe perso, e «Intonaci › Rasatura» dice ancora
-     * a chi legge da dove viene quella voce.
+     * Le sotto-lavorazioni escono con il **loro** nome e un 2 nella colonna
+     * `Livello`: appartengono alla prima riga di livello 1 che sta sopra, come
+     * in un indice.
+     *
+     * Prima uscivano come «Intonaci › Rasatura», e non tornavano indietro:
+     * reimportando quel file la voce diventava una lavorazione di primo livello
+     * chiamata «Intonaci › Rasatura». Oltre a essere un giro che non si
+     * chiudeva, obbligava a riscrivere il nome del padre su ogni figlio e a
+     * digitare un carattere che sulla tastiera non c'è.
      */
     public function esporta(Gantt $gantt): string
     {
         $lavorazioni = $gantt->lavorazioni()->with('assegnatario')->get();
         $perId = $lavorazioni->keyBy('id');
+
+        // **L'ordine è il formato.** Con il livello in colonna, una figlia
+        // appartiene alla prima riga di livello 1 che le sta sopra: se le righe
+        // uscissero nel puro ordine del diagramma una figlia potrebbe finire
+        // sotto la madre sbagliata. Si riordina quindi in modo esplicito —
+        // ogni madre seguita dalle sue figlie — che è poi l'ordine in cui il
+        // piano si legge a schermo.
+        $ordinate = collect();
+
+        foreach ($lavorazioni->whereNull('parent_id') as $madre) {
+            $ordinate->push($madre);
+
+            foreach ($lavorazioni->where('parent_id', $madre->id) as $figlia) {
+                $ordinate->push($figlia);
+            }
+        }
+
+        // Una figlia la cui madre non è in questo diagramma non esiste, ma se
+        // esistesse sparirebbe in silenzio: meglio in fondo che persa.
+        foreach ($lavorazioni as $l) {
+            if (! $ordinate->contains('id', $l->id)) {
+                $ordinate->push($l);
+            }
+        }
+
+        $lavorazioni = $ordinate;
 
         $flusso = fopen('php://temp', 'r+');
         fputcsv($flusso, self::INTESTAZIONI, ';');
@@ -213,7 +256,8 @@ class ComputoMetrico
             $assegnatario = $l->assegnatario;
 
             fputcsv($flusso, [
-                $padre ? "{$padre->nome} › {$l->nome}" : $l->nome,
+                $padre ? 2 : 1,
+                $l->nome,
                 $l->note,
                 $l->data_inizio?->format('d/m/Y'),
                 $l->isMilestone() ? null : $l->data_fine?->format('d/m/Y'),
@@ -264,11 +308,20 @@ class ComputoMetrico
         $creata = 0;
         $assegnate = 0;
 
+        // L'ultima voce di primo livello vista: è la madre delle righe di
+        // livello 2 che la seguono, come in un indice. Una riga di livello 2
+        // che non ne abbia una sopra diventa di primo livello — è un file
+        // scritto male, e perderla in silenzio sarebbe peggio.
+        $madre = null;
+
         foreach ($righe as $riga) {
             $scelta = $riga['assegnatario'] === null ? null : ($risolti[$riga['assegnatario']] ?? null);
 
+            $figlia = ($riga['livello'] ?? 1) >= 2 && $madre !== null;
+
             $lavorazione = new Lavorazione([
                 'gantt_id' => $gantt->id,
+                'parent_id' => $figlia ? $madre->id : null,
                 'nome' => $riga['nome'],
                 'note' => $riga['descrizione'],
                 'data_inizio' => $riga['inizio'],
@@ -284,6 +337,10 @@ class ComputoMetrico
             ]);
 
             $lavorazione->save();
+
+            if (! $figlia) {
+                $madre = $lavorazione;
+            }
 
             $creata++;
             $assegnate += $scelta === null ? 0 : 1;
@@ -385,6 +442,53 @@ class ComputoMetrico
      * @param  array<int, string>  $problemi
      * @return array<string, mixed>|null
      */
+    /**
+     * Il nome vero della voce e a che livello sta.
+     *
+     * Il livello lo dice la colonna `Livello`: 1 lavorazione, 2
+     * sotto-lavorazione. Vuoto vale 1, che è il caso di chiunque arrivi con un
+     * computo piatto fatto altrove.
+     *
+     * **Si riconosce anche il vecchio formato.** Fino a ieri le
+     * sotto-lavorazioni uscivano come «Intonaci › Rasatura», e reimportando quel
+     * file tornavano indietro come voci di primo livello con un nome assurdo:
+     * era un giro che si apriva e non si chiudeva. I file esportati allora
+     * esistono, quindi il separatore si legge ancora — se c'è, quello che sta
+     * dopo l'ultimo è il nome e la voce è di secondo livello. Tollerante in
+     * lettura, rigido in scrittura: vedi D35.
+     *
+     * @return array{0: string, 1: int}
+     */
+    private function nomeELivello(string $nome, ?string $livello): array
+    {
+        // Il separatore vecchio, o il maggiore che qualcuno scrive al suo posto.
+        foreach ([self::VECCHIO_SEPARATORE, '>'] as $separatore) {
+            $pezzi = explode($separatore, $nome);
+
+            if (count($pezzi) > 1) {
+                return [trim((string) array_pop($pezzi)), 2];
+            }
+        }
+
+        if ($livello === null || trim($livello) === '') {
+            return [$nome, 1];
+        }
+
+        // Qualunque cosa dica «più in basso di uno» vale 2: i numeri veri, ma
+        // anche la crocetta di chi ha capito la colonna e non la sintassi.
+        $numero = (int) filter_var($livello, FILTER_SANITIZE_NUMBER_INT);
+
+        if ($numero >= 2) {
+            return [$nome, 2];
+        }
+
+        if ($numero === 0 && preg_match('/^(x|si|sì|s|v)$/iu', trim($livello)) === 1) {
+            return [$nome, 2];
+        }
+
+        return [$nome, 1];
+    }
+
     private function riga(array $valori, array $colonne, int $numero, array &$problemi): ?array
     {
         $grezzo = [];
@@ -399,6 +503,8 @@ class ComputoMetrico
 
             return null;
         }
+
+        [$nome, $livello] = $this->nomeELivello($grezzo['nome'], $grezzo['livello']);
 
         $inizio = $this->data($grezzo['inizio']);
         $fine = $this->data($grezzo['fine']);
@@ -424,7 +530,8 @@ class ComputoMetrico
 
         return [
             'riga' => $numero,
-            'nome' => mb_substr($grezzo['nome'], 0, 255),
+            'nome' => mb_substr($nome, 0, 255),
+            'livello' => $livello,
             'descrizione' => $grezzo['descrizione'],
             'inizio' => $inizio,
             'fine' => $fine,

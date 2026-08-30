@@ -804,6 +804,24 @@ scoprirebbe settimane dopo. Il sistema **propone** l'abbinamento più somigliant
 (sopra il 70%, altrimenti tace) e l'importazione non parte finché ogni nome non
 ha una risposta — anche «non assegnare a nessuno», ma esplicita.
 
+**L'annidamento è una colonna, non un nome composto.** Le sotto-lavorazioni
+uscivano come «Intonaci › Rasatura» e non tornavano indietro: reimportando quel
+file la voce diventava una lavorazione di primo livello con quel nome assurdo —
+un giro che si apriva e non si chiudeva, cioè proprio la promessa che questa
+decisione fa. Obbligava anche a riscrivere il nome della madre su ogni figlia e
+a digitare un carattere che sulla tastiera non c'è.
+
+Oggi c'è una colonna `Livello`: `1` è una lavorazione, `2` una sotto-lavorazione
+della prima riga di livello 1 che le sta sopra, come in un indice. Nessun nome
+ripetuto, nessun simbolo da cercare, e la struttura si vede aprendo il file.
+Ne segue che **l'ordine delle righe è parte del formato**, e l'esportazione lo
+garantisce scrivendo ogni madre seguita dalle sue figlie.
+
+I file esportati con il vecchio separatore continuano a leggersi — `›` e anche
+il `>` che qualcuno scriveva al suo posto — perché esistono e sono già nelle
+cartelle di qualcuno: tollerante in lettura, rigido in scrittura, come tutto il
+resto di questo formato.
+
 **Perché il file si manda due volte.** L'importazione ha due passi: prima si
 guarda, poi si scrive. Il file viaggia in entrambi. Costa una rilettura e compra
 che il server resti l'unico a interpretarlo: rimandare indietro le righe già
