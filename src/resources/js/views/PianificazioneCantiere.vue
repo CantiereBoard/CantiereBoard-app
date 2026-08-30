@@ -342,11 +342,34 @@ function apriCreazione() {
     };
 }
 
-async function creaDiagramma() {
-    const { data } = await api.post(`/cantieri/${props.id}/gantt`, nuovo.value);
-    diagrammi.value.push(data);
-    attivoId.value = data.id;
-    nuovo.value = null;
+const creando = ref(false);
+
+/**
+ * Crea il programma e, se richiesto, apre subito il caricamento del computo.
+ *
+ * Le due strade sono un pulsante ciascuna e non una casella da spuntare: sono
+ * due intenzioni diverse — «comincio da zero» e «ho già il computo» — e chi ha
+ * il file lo sa prima di aprire il dialogo.
+ */
+async function creaDiagramma(conComputo = false) {
+    if (creando.value) return;
+
+    creando.value = true;
+
+    try {
+        const { data } = await api.post(`/cantieri/${props.id}/gantt`, nuovo.value);
+
+        diagrammi.value.push(data);
+        attivoId.value = data.id;
+        nuovo.value = null;
+
+        // Il programma esiste già: il computo entra dentro questo, che è appena
+        // stato creato e quindi è vuoto — nessun rischio di sovrapporlo a un
+        // piano scritto a mano.
+        importazione.value = conComputo;
+    } finally {
+        creando.value = false;
+    }
 }
 
 /**
@@ -858,21 +881,19 @@ async function apriDalCalendario(evento) {
                     </div>
                 </div>
 
-                <!-- Dentro e fuori nello stesso posto: sono lo stesso formato
-                     nelle due direzioni, e chi ha appena esportato un computo
-                     per correggerlo lo reimporta da qui. -->
+                <!-- Solo in uscita. Il computo si carica creando il programma:
+                     un file di lavorazioni rovesciato dentro un piano già
+                     scritto non è quasi mai quello che si vuole, e averlo qui a
+                     portata di clic lo faceva sembrare un'operazione ordinaria. -->
                 <div class="ambito">
-                    <span class="titolo-ambito">Esporta e importa</span>
+                    <span class="titolo-ambito">Esporta</span>
                     <div class="zoom">
                         <button v-if="vista === 'diagramma'" class="btn btn-light btn-sm"
                                 title="Esporta il diagramma come immagine"
                                 @click="apriEsportazione">🖼 Immagine</button>
                         <button class="btn btn-light btn-sm"
-                                title="Scarica le lavorazioni come computo CSV"
+                                title="Scarica le lavorazioni come computo CSV, reimportabile"
                                 @click="esportaComputo">📄 Computo</button>
-                        <button v-if="auth.canWrite" class="btn btn-light btn-sm"
-                                title="Aggiungi lavorazioni da un computo CSV"
-                                @click="importazione = true">📥 Importa computo</button>
                     </div>
                 </div>
 
@@ -1170,6 +1191,11 @@ async function apriDalCalendario(evento) {
             <form class="modal" @submit.prevent="creaDiagramma">
                 <h3>Nuovo programma dei lavori</h3>
 
+                <p class="muted" style="margin-top:0;">
+                    Le lavorazioni, con le loro date e i loro importi. Lo stesso programma
+                    si guarda poi come diagramma, come elenco o sul calendario.
+                </p>
+
                 <div class="form-field">
                     <label>Nome *</label>
                     <input v-model="nuovo.nome" required autofocus placeholder="Programma lavori" />
@@ -1205,9 +1231,21 @@ async function apriDalCalendario(evento) {
                     </label>
                 </div>
 
+                <!-- L'importazione sta qui e non fra le opzioni di un programma
+                     già fatto: un computo si carica quando si comincia, non a
+                     metà. Fra le opzioni restava a portata di clic e invitava a
+                     rovesciare un secondo computo dentro un piano già scritto,
+                     che non è quasi mai quello che si vuole. -->
+                <p class="muted parti-da">
+                    Hai già un computo? Crea il programma e caricalo subito: le
+                    lavorazioni entrano da lì.
+                </p>
+
                 <div class="modal-actions">
                     <button type="button" class="btn btn-light" @click="nuovo = null">Annulla</button>
-                    <button class="btn">Crea</button>
+                    <button type="button" class="btn btn-light" :disabled="creando"
+                            @click="creaDiagramma(true)">Crea e carica un computo</button>
+                    <button class="btn" :disabled="creando">Crea</button>
                 </div>
             </form>
         </div>
