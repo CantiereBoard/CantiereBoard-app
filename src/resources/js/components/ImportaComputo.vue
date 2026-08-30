@@ -126,8 +126,7 @@ function messaggioDi(e) {
             <template v-if="passo === 'scelta'">
                 <p class="muted" style="margin-top:0;">
                     Un file CSV con una riga per lavorazione. La prima riga deve contenere
-                    le intestazioni; servono solo quelle che ti interessano, e l'unica
-                    indispensabile è il nome.
+                    le intestazioni, e servono solo le colonne che ti interessano.
                 </p>
 
                 <ul class="colonne-attese">
@@ -136,9 +135,16 @@ function messaggioDi(e) {
                         sotto-lavorazione della prima riga di livello 1 che sta sopra.
                         Vuoto vale 1
                     </li>
-                    <li><strong>Lavorazione</strong> — il nome</li>
+                    <!-- L'unica senza la quale la riga non esiste: si vede,
+                         invece di stare scritto in una frase sopra che si legge
+                         una volta e si dimentica. -->
+                    <li class="obbligatoria">
+                        <strong>Lavorazione</strong> — il nome
+                        <span class="pill">obbligatoria</span>
+                    </li>
                     <li><strong>Descrizione</strong> — il testo lungo, finisce nelle note</li>
-                    <li><strong>Inizio</strong> e <strong>Fine</strong> — senza fine dura un giorno</li>
+                    <li><strong>Inizio</strong> — il giorno in cui comincia</li>
+                    <li><strong>Fine</strong> — se manca, la lavorazione dura un giorno</li>
                     <li><strong>Costo</strong> — l'importo</li>
                     <li><strong>Impresa o artigiano</strong> — chi la esegue, per nome</li>
                 </ul>
@@ -278,6 +284,29 @@ function messaggioDi(e) {
 
 .colonne-attese { margin: 0 0 14px; padding-left: 20px; font-size: 14px; }
 .colonne-attese li { padding: 2px 0; }
+
+/* La sola colonna senza la quale la riga non esiste. Si distingue con il colore
+   e con una parola, non solo con il grassetto: il grassetto ce l'hanno tutte,
+   perché tutte hanno un nome di colonna. */
+.colonne-attese li.obbligatoria {
+    color: var(--testo, #1c2733);
+    background: #fff8e6;
+    border-left: 3px solid var(--arancione, #f79009);
+    margin-left: -20px;
+    padding: 4px 8px 4px 17px;
+    border-radius: 0 6px 6px 0;
+    list-style: none;
+}
+
+.colonne-attese li.obbligatoria .pill {
+    background: var(--arancione, #f79009);
+    color: #fff;
+    font-size: .72rem;
+    padding: 1px 7px;
+    border-radius: 999px;
+    margin-left: 6px;
+    vertical-align: 1px;
+}
 
 .riassunto { margin: 0 0 6px; font-size: 15px; }
 

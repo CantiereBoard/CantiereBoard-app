@@ -1237,14 +1237,15 @@ async function apriDalCalendario(evento) {
                      rovesciare un secondo computo dentro un piano già scritto,
                      che non è quasi mai quello che si vuole. -->
                 <p class="muted parti-da">
-                    Hai già un computo? Crea il programma e caricalo subito: le
-                    lavorazioni entrano da lì.
+                    Hai il computo in un file CSV? Crea il programma e <strong>importa</strong>
+                    il file subito dopo: le lavorazioni vengono create da lì, con le loro
+                    date e i loro importi.
                 </p>
 
                 <div class="modal-actions">
                     <button type="button" class="btn btn-light" @click="nuovo = null">Annulla</button>
                     <button type="button" class="btn btn-light" :disabled="creando"
-                            @click="creaDiagramma(true)">Crea e carica un computo</button>
+                            @click="creaDiagramma(true)">Crea e importa un computo</button>
                     <button class="btn" :disabled="creando">Crea</button>
                 </div>
             </form>
