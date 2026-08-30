@@ -351,7 +351,10 @@ const creando = ref(false);
  * due intenzioni diverse — «comincio da zero» e «ho già il computo» — e chi ha
  * il file lo sa prima di aprire il dialogo.
  */
-async function creaDiagramma(conComputo = false) {
+/** Quale dei due pulsanti ha inviato il modulo. */
+const conComputo = ref(false);
+
+async function creaDiagramma() {
     if (creando.value) return;
 
     creando.value = true;
@@ -366,7 +369,11 @@ async function creaDiagramma(conComputo = false) {
         // Il programma esiste già: il computo entra dentro questo, che è appena
         // stato creato e quindi è vuoto — nessun rischio di sovrapporlo a un
         // piano scritto a mano.
-        importazione.value = conComputo;
+        importazione.value = conComputo.value;
+    } catch (e) {
+        // Senza questo il rifiuto del server finiva solo nella console del
+        // browser: il dialogo restava aperto, immobile, senza dire perché.
+        avviso.value = e.response?.data?.message || 'Non riesco a creare il programma.';
     } finally {
         creando.value = false;
     }
@@ -1242,11 +1249,18 @@ async function apriDalCalendario(evento) {
                     date e i loro importi.
                 </p>
 
+                <!-- Tutti e due inviano il modulo, e a distinguerli è una
+                     bandierina. Il secondo era `type="button"`: saltava la
+                     validazione del browser, partiva con il nome vuoto e il
+                     server rispondeva 422 — un pulsante che non fa niente e non
+                     dice niente. Il campo è `required`, e chi invia lo scopre
+                     prima di uscire dalla pagina. -->
                 <div class="modal-actions">
                     <button type="button" class="btn btn-light" @click="nuovo = null">Annulla</button>
-                    <button type="button" class="btn btn-light" :disabled="creando"
-                            @click="creaDiagramma(true)">Crea e importa un computo</button>
-                    <button class="btn" :disabled="creando">Crea</button>
+                    <button type="submit" class="btn btn-light" :disabled="creando"
+                            @click="conComputo = true">Crea e importa un computo</button>
+                    <button type="submit" class="btn" :disabled="creando"
+                            @click="conComputo = false">Crea</button>
                 </div>
             </form>
         </div>
