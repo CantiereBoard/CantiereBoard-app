@@ -2,7 +2,7 @@
 import { ref, computed, watch, onMounted } from 'vue';
 import QrcodeVue from 'qrcode.vue';
 import api from '../lib/api';
-import { formatData as fmtData, formatEuro } from '../lib/format';
+import { formatData as fmtData, formatDataOra as fmtDataOra, formatEuro } from '../lib/format';
 import StatoDot from '../components/StatoDot.vue';
 import ShareModal from '../components/ShareModal.vue';
 import { useAuthStore } from '../stores/auth';
@@ -881,6 +881,10 @@ function apriVerbale(v, readonly) {
         imprese_presenti: v.imprese_presenti.map((i) => i.id),
         artigiani_presenti: v.artigiani_presenti.map((a) => a.id),
         stato: v.stato, readonly: readonly || v.stato === 'inviato',
+        // Chi l'ha ricevuto davvero: l'elenco lo fissa il server al momento
+        // dell'invio, e da lì in poi è un fatto, non una previsione.
+        destinatari: [...(v.destinatari || [])],
+        inviato_at: v.inviato_at,
     };
 }
 
@@ -1789,7 +1793,24 @@ async function eliminaVerbale(v) {
                     </div>
                 </div>
 
-                <div class="form-field">
+                <!-- A chi è arrivato. Non è la lista di chi *dovrebbe*
+                     riceverlo — quella cambia se cambiano i contatti del
+                     cantiere — ma quella fissata all'invio: un verbale mandato
+                     è un fatto, e sapere a chi è andato fa parte del fatto. -->
+                <div v-if="verbale.destinatari?.length" class="form-field">
+                    <label>Inviato a</label>
+                    <p class="muted" style="margin:0 0 6px; font-size:.82rem;">
+                        {{ verbale.destinatari.length }}
+                        {{ verbale.destinatari.length === 1 ? 'destinatario' : 'destinatari' }}<template
+                            v-if="verbale.inviato_at">, il {{ fmtDataOra(verbale.inviato_at) }}</template>.
+                    </p>
+                    <div>
+                        <span v-for="e in verbale.destinatari" :key="e" class="pill"
+                              style="margin:0 4px 4px 0; display:inline-block;">{{ e }}</span>
+                    </div>
+                </div>
+
+                <div v-if="!verbale.readonly" class="form-field">
                     <label>Destinatari aggiuntivi (email)</label>
                     <p class="muted" style="margin:0 0 6px; font-size:.82rem;">
                         Il verbale, all'invio, va a committente, direttore lavori, CSE e imprese presenti. Qui puoi aggiungere altri indirizzi — il CSP, per esempio, che di norma non lo riceve.

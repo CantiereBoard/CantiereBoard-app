@@ -89,6 +89,16 @@
     <h2>Contenuto</h2>
     <div class="contenuto">{{ $verbale->contenuto ?: '—' }}</div>
 
+    {{-- A chi è arrivato. L'elenco è quello fissato al momento dell'invio, non
+         quello che si ricaverebbe oggi dai contatti del cantiere: un verbale
+         mandato è un fatto, e i contatti nel frattempo cambiano. Su un verbale
+         è la parte che conta quanto il contenuto — dice chi era tenuto a
+         sapere. --}}
+    @if(!empty($verbale->destinatari))
+        <h2>Inviato a</h2>
+        <p class="contenuto">{{ implode(', ', $verbale->destinatari) }}</p>
+    @endif
+
     <div class="footer">
         Verbale generato il {{ $verbale->inviato_at?->format('d/m/Y H:i') ?? now()->format('d/m/Y H:i') }} · CantiereBoard
     </div>

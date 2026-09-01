@@ -27,7 +27,12 @@ class Verbale extends Model
     ];
 
     protected $casts = [
-        'data_verbale' => 'date',
+        // `date:Y-m-d` e non il semplice `date`: la data di un verbale è un
+        // giorno, senza ora e senza fuso. Serializzata come data-e-ora finiva
+        // in JSON come `2026-08-29T22:00:00Z` — il giorno prima, per via del
+        // fuso — e un campo `<input type="date">` non sa leggerla e resta
+        // vuoto. Nel dettaglio del verbale la data spariva per questo.
+        'data_verbale' => 'date:Y-m-d',
         'tags' => 'array',
         'email_extra' => 'array',
         'destinatari' => 'array',
