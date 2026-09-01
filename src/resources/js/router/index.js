@@ -8,6 +8,7 @@ import Organizzazioni from '../views/Organizzazioni.vue';
 import MansioniView from '../views/Mansioni.vue';
 import EtichetteDaFare from '../views/EtichetteDaFare.vue';
 import Archivio from '../views/Archivio.vue';
+import CambiaPassword from '../views/CambiaPassword.vue';
 import MiaDashboard from '../views/MiaDashboard.vue';
 import Notifiche from '../views/Notifiche.vue';
 import Moduli from '../views/Moduli.vue';
@@ -39,6 +40,9 @@ const routes = [
     // La pagina iniziale è personale e non appartiene a nessun modulo: esiste
     // per chiunque, anche per chi ha solo il gantt.
     { path: '/', name: 'home', component: MiaDashboard },
+    // Ci si arriva per scelta, o perché il sistema chiede di rifare la
+    // password: nel secondo caso la guardia qui sotto non lascia uscire.
+    { path: '/cambia-password', name: 'cambia-password', component: CambiaPassword },
     { path: '/moduli', name: 'moduli', component: Moduli },
     // Le notifiche non appartengono a un modulo: nascono dalla pianificazione,
     // ma una già recapitata deve restare leggibile anche se quel modulo viene
@@ -115,6 +119,13 @@ router.beforeEach(async (to) => {
 
     if (to.name === 'login' && auth.isAuthenticated) {
         return rottaIniziale();
+    }
+
+    // **Password da rifare: non si va da nessun'altra parte.** Il server la
+    // pensa allo stesso modo e risponde 423 a tutto il resto (vedi
+    // EnsurePasswordAggiornata): questa è la cortesia, quella è la regola.
+    if (auth.isAuthenticated && auth.user?.deve_cambiare_password && to.name !== 'cambia-password') {
+        return { name: 'cambia-password' };
     }
 
     // Rotte riservate agli amministratori

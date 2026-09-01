@@ -1476,3 +1476,56 @@ racconterebbe una bugia appena si corregge un campo a mano.
 cantieri piccoli è il caso più comune. La legge le tiene distinte, e chi le
 compila uguali lo sta dicendo apposta: unirle in un campo solo avrebbe
 risparmiato due colonne e reso impossibile dire che sono due.
+
+
+---
+
+## D51 — Una sola regola per le password, e tutti ci ripassano una volta
+
+**2026-08-30 · accettata**
+
+La regola sta in [`App\Regole\PasswordSicura`](../src/app/Regole/PasswordSicura.php)
+e vale ovunque: almeno dodici caratteri, maiuscole, minuscole e numeri, e non
+dev'essere una password già comparsa in una fuga di dati nota. Una migrazione
+accende `users.deve_cambiare_password` su **ogni utente esistente**, che alla
+prossima entrata passa da una schermata e ne sceglie una nuova.
+
+**Tre regole diventano una.** Prima la stessa domanda aveva tre risposte: otto
+caratteri nell'anagrafica utenti, otto nel primo accesso, dodici nel comando che
+crea l'amministratore. Tre regole per lo stesso fatto sono un modo garantito per
+averne una debole senza accorgersene, e la più debole è quella che conta —
+è la strada che un attaccante prende.
+
+**Dodici caratteri, ma niente simboli obbligatori.** La lunghezza è l'unica cosa
+che cresce in fretta contro chi prova a indovinare. Obbligare al simbolo produce
+`Password1!`: una password prevedibile che passa ogni controllo di composizione.
+Chi vuole usarli fa bene, costringere no.
+
+**Il controllo che vale più di tutti** è quello sulle fughe di dati: `Password123`
+rispetta ogni regola di composizione ed è in cima a ogni elenco trapelato.
+Laravel manda **cinque caratteri** dell'hash SHA-1 a Have I Been Pwned, che
+risponde con tutti gli hash che cominciano così: la password non esce di qui,
+nemmeno cifrata. Se il servizio non risponde la regola **passa** — un server
+senza rete non deve impedire a nessuno di cambiare la propria password.
+
+**Perché tutti e non solo i nuovi.** Le password in uso sono hash: non si può
+sapere quali fossero deboli, ed è tutto il senso di conservarle così. L'unica
+risposta onesta è chiederlo a tutti una volta. Chi ne aveva già una robusta
+riscriverà qualcosa di equivalente e non ci perderà niente; chi ne aveva una
+debole è il motivo per cui si fa.
+
+**Il blocco sta nel server, non nell'interfaccia.** Nascondere le pagine lato
+client è una cortesia: un client vecchio o costruito a mano continuerebbe a
+lavorare come prima. Il middleware risponde `423` a tutto tranne tre cose —
+sapere chi si è, cambiare la password, uscire. Nessuno dev'essere costretto a
+scegliere una password per poter chiudere la sessione.
+
+**Cambiare la propria password chiede quella di adesso.** Un token rubato o una
+sessione lasciata aperta su un computer altrui permetterebbero altrimenti di
+cambiare la serratura: è la domanda che distingue l'utente da chi si trova la
+sua sessione davanti.
+
+**I messaggi di quella schermata sono in italiano**, e sono gli unici. Il resto
+dell'applicazione mostra ancora la validazione in inglese: qui si è tradotto
+perché è l'unica schermata da cui passa **ogni** persona che usa il programma, e
+«The given password has appeared in a data leak» non dice niente a nessuno.

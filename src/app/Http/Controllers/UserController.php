@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\Ruolo;
 use App\Models\Organization;
 use App\Models\User;
+use App\Regole\PasswordSicura;
 use App\Support\Moduli;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -74,7 +75,7 @@ class UserController extends Controller
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             // Facoltativa: senza, l'utente riceve un invito e se la sceglie da
             // sé. È la strada da preferire — vedi sotto.
-            'password' => ['nullable', 'string', Password::min(8)],
+            'password' => ['nullable', 'string', PasswordSicura::regola()],
             'role' => ['required', Rule::in($this->ruoliAssegnabili($richiedente))],
             'moduli' => ['array'],
             'moduli.*' => ['string', Rule::in($this->moduliConcedibili($richiedente))],
@@ -125,7 +126,7 @@ class UserController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
-            'password' => ['nullable', 'string', Password::min(8)],
+            'password' => ['nullable', 'string', PasswordSicura::regola()],
             'role' => ['sometimes', Rule::in($this->ruoliAssegnabili($richiedente))],
             'moduli' => ['sometimes', 'array'],
             'moduli.*' => ['string', Rule::in($this->moduliConcedibili($richiedente))],

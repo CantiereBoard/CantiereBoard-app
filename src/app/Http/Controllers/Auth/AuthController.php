@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\AuditEvento;
 use App\Models\User;
+use App\Regole\PasswordSicura;
 use App\Support\Moduli;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -94,6 +95,11 @@ class AuthController extends Controller
             'is_admin' => $user->amministra(),
             'is_superadmin' => $user->isSuperadmin(),
             'can_write' => $user->puoScrivere(),
+            // L'interfaccia deve saperlo subito: chi deve cambiare la password
+            // non vede altro finché non l'ha fatto, e il server lo impedisce
+            // comunque (vedi EnsurePasswordAggiornata).
+            'deve_cambiare_password' => (bool) $user->deve_cambiare_password,
+            'regole_password' => PasswordSicura::spiegazione(),
             'organization' => $user->organization === null ? null : [
                 'id' => $user->organization->id,
                 'nome' => $user->organization->nome,

@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Enums\Ruolo;
 use App\Models\Organization;
 use App\Models\User;
+use App\Regole\PasswordSicura;
 use App\Support\Moduli;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Hash;
@@ -54,7 +55,7 @@ class AdminCrea extends Command
             ['email' => $email, 'password' => $password, 'ruolo' => $ruolo->value],
             [
                 'email' => ['required', 'email', Rule::unique('users', 'email')->ignore($esistente?->id)],
-                'password' => ['required', 'min:12'],
+                'password' => ['required', PasswordSicura::regola()],
                 'ruolo' => ['required', Rule::in([Ruolo::Superadmin->value, Ruolo::Admin->value])],
             ]
         );

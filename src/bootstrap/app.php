@@ -35,6 +35,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'module' => \App\Http\Middleware\EnsureModuleIsEnabled::class,
             // Nega qualunque scrittura agli utenti di sola lettura.
             'scrittura' => \App\Http\Middleware\EnsureUserCanWrite::class,
+            // Blocca tutto a chi deve ancora scegliere una password nuova.
+            'password-aggiornata' => \App\Http\Middleware\EnsurePasswordAggiornata::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

@@ -22,6 +22,7 @@ use App\Http\Controllers\MiaDashboardController;
 use App\Http\Controllers\NotaCantiereController;
 use App\Http\Controllers\NotificheController;
 use App\Http\Controllers\OrganizationController;
+use App\Http\Controllers\PasswordPropriaController;
 use App\Http\Controllers\PreferenzeController;
 use App\Http\Controllers\PraticaEdiliziaController;
 use App\Http\Controllers\PreventivoController;
@@ -61,7 +62,7 @@ Route::post('/password/imposta', [PasswordController::class, 'imposta']);
 // Il middleware 'scrittura' vale per tutto il gruppo autenticato: nega in
 // blocco POST/PUT/DELETE agli utenti di sola lettura, così un permesso
 // dimenticato su una singola rotta non diventa una falla.
-Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
+Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(function () {
 
     // =====================================================================
     // Base: sempre disponibile a chiunque sia autenticato
@@ -79,6 +80,10 @@ Route::middleware(['auth:sanctum', 'scrittura'])->group(function () {
     // Telegram, …). Il parametro si chiama {canale} e non {canali_notifica}
     // perché il binding lo cerca per nome nella firma del controller.
     // Come questo utente vuole vedere l'applicazione.
+    // La propria password. Fuori dal blocco di chi deve cambiarla, ovviamente:
+    // è l'unica cosa che gli resta da fare.
+    Route::put('profilo/password', PasswordPropriaController::class);
+
     Route::get('profilo/preferenze', [PreferenzeController::class, 'index']);
     Route::put('profilo/preferenze', [PreferenzeController::class, 'update']);
 
