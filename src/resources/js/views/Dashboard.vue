@@ -43,7 +43,7 @@ function vaiAlCantiere(id) {
 
 <template>
     <div>
-        <h1>Dashboard</h1>
+        <h1>Scadenze documenti</h1>
         <p class="subtitle">Riepilogo dello stato documentale di tutti i cantieri.</p>
 
         <div v-if="loading" class="empty">Caricamento…</div>
@@ -106,9 +106,9 @@ function vaiAlCantiere(id) {
                         <tr v-for="c in data.cantieri" :key="c.id" @click="vaiAlCantiere(c.id)" style="cursor:pointer;">
                             <td><strong>{{ c.nome }}</strong></td>
                             <td data-label="Stato"><span class="pill">{{ c.stato }}</span></td>
-                            <td data-label="Validi">{{ c.riepilogo.validi }}</td>
-                            <td data-label="Scaduti"><span :style="c.riepilogo.scaduti ? 'color:var(--arancione);font-weight:700' : ''">{{ c.riepilogo.scaduti }}</span></td>
-                            <td data-label="Mancanti"><span :style="c.riepilogo.mancanti_obbligatori ? 'color:var(--rosso);font-weight:700' : ''">{{ c.riepilogo.mancanti_obbligatori }}</span></td>
+                            <td data-label="Validi" :class="{ vuota: !c.riepilogo.validi }">{{ c.riepilogo.validi }}</td>
+                            <td data-label="Scaduti" :class="{ vuota: !c.riepilogo.scaduti }"><span :style="c.riepilogo.scaduti ? 'color:var(--arancione);font-weight:700' : ''">{{ c.riepilogo.scaduti }}</span></td>
+                            <td data-label="Mancanti" :class="{ vuota: !c.riepilogo.mancanti_obbligatori }"><span :style="c.riepilogo.mancanti_obbligatori ? 'color:var(--rosso);font-weight:700' : ''">{{ c.riepilogo.mancanti_obbligatori }}</span></td>
                             <td data-label="Esito">
                                 <span v-if="c.riepilogo.in_regola" class="badge badge-verde">In regola</span>
                                 <span v-else class="badge badge-rosso">Da sistemare</span>
