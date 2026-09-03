@@ -1584,3 +1584,45 @@ resterebbe da mantenere a ogni scrittura.
 caricate: rifare il giro sul server metterebbe un'attesa di rete fra il tocco e
 il risultato di un gesto che si ripete spesso. A parità vince l'ordine in cui
 sono state scritte, così le righe non si rimescolano sotto gli occhi.
+
+---
+
+## D53 — Gli indirizzi dentro un testo scritto a mano si toccano, e si stampano a pezzi
+
+**2026-09-03 · accettata**
+
+Nel testo di una cosa da fare e in quello dei suoi commenti gli indirizzi —
+`http(s)://…`, `www.…`, le mail — diventano collegamenti cliccabili. Vale nella
+scheda del cantiere, nella pagina iniziale e nella scheda esportata.
+
+**Perché.** Su una cosa da fare l'indirizzo ci finisce spesso: il portale della
+pratica, la mail del committente, il documento condiviso. Finché resta scritto
+in chiaro va selezionato e incollato a mano, che è esattamente il lavoro che la
+voce dovrebbe far risparmiare — e col telefono in mano selezionare mezza riga di
+URL è peggio che riscriverla.
+
+**Il testo si spezza, non si riscrive in HTML.** La via breve sarebbe sostituire
+gli indirizzi con dei `<a>` e stampare il risultato con `v-html`. Ma quel testo
+lo scrivono le persone: con `v-html` chiunque potrebbe scrivere una cosa da fare
+che esegue codice nel browser di un collega, e le cose da fare si vedono su
+tutti i cantieri condivisi. `spezzaConLink()` restituisce invece **pezzi** —
+testo semplice e collegamenti — e a stamparli è Vue con la sua escatura. Lato
+PHP `App\Support\Testo` fa la stessa cosa passando ogni pezzo da `e()` prima di
+concatenarlo: la scheda esportata si apre a mano, fuori dall'applicazione, e non
+deve poter contenere uno script scritto da un utente.
+
+**Solo tre schemi.** Il riconoscimento produce `http`, `https` e `mailto`, e
+niente altro: nessun testo può quindi diventare un `javascript:`. I domini nudi
+restano fuori — «vedi art. 26 D.Lgs.81» diventerebbe un link a un sito che non
+esiste — e la punteggiatura finale non entra nell'indirizzo, tranne la parentesi
+chiusa che ha la sua aperta dentro l'URL: certi portali le usano davvero.
+
+**Due implementazioni, non una.** Le stesse regole stanno in
+`resources/js/lib/collegamenti.js` e in `App\Support\Testo` perché i due posti
+stampano in due linguaggi diversi. Vanno cambiate insieme, ed è scritto in
+entrambe.
+
+**Il clic sul link non spunta la voce.** Il testo sta dentro la `<label>` della
+casella, e cliccarlo chiude la voce: è comodo e resta così. Un collegamento è
+però contenuto interattivo, e il browser non gira il clic alla casella — provato
+in Chromium, non dedotto dalla specifica.

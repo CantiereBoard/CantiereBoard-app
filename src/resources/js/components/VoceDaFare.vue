@@ -3,6 +3,7 @@ import { ref, computed } from 'vue';
 import api from '../lib/api';
 import { usaFoto, daTelefono } from '../lib/foto';
 import { PRIORITA, priorita as descrivi } from '../lib/priorita';
+import TestoConLink from './TestoConLink.vue';
 
 /**
  * Una voce dell'elenco «da fare», con i suoi commenti.
@@ -201,7 +202,7 @@ function quando(iso) {
                 <span v-if="suaPriorita" class="priorita" :class="suaPriorita.classe">
                     {{ suaPriorita.nome }}
                 </span>
-                {{ voce.testo }}
+                <TestoConLink :testo="voce.testo" />
                 <!-- Le etichette accanto al testo e non sotto: dicono che
                      genere di lavoro è, e serve saperlo mentre si legge la
                      voce, non dopo. -->
@@ -288,7 +289,7 @@ function quando(iso) {
         <!-- La discussione: quello che si è visto in cantiere, giorno per giorno -->
         <div v-if="apertaDiscussione" class="discussione">
             <div v-for="c in voce.commenti" :key="c.id" class="commento">
-                <div class="commento-testo">{{ c.testo }}</div>
+                <div class="commento-testo"><TestoConLink :testo="c.testo" /></div>
 
                 <div class="commento-piede">
                     <small class="muted">

@@ -26,6 +26,11 @@
         h1 { margin: 0 0 4px; font-size: 1.6rem; }
         h2 { margin: 0 0 12px; font-size: 1.1rem; }
         .muted { color: #6b7280; }
+        /* I collegamenti dentro il testo di una voce. Sottolineati e con un
+           colore che si vede anche stampato: un archivio si legge tanto a
+           schermo quanto su carta, e sulla carta il link resta almeno leggibile
+           come indirizzo. */
+        a { color: #1f3a5f; overflow-wrap: anywhere; }
         dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 24px; margin: 0; }
         dt { font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; color: #6b7280; }
         dd { margin: 2px 0 0; }
@@ -348,7 +353,11 @@
                 @foreach ($coseDaFare as $cosa)
                     <tr>
                         <td>
-                            {{ $cosa->testo }}
+                            {{-- Gli indirizzi si toccano anche qui: chi apre
+                                 l'archivio ritrova la stessa voce che vedeva a
+                                 schermo, link compresi. Il testo passa da `e()`
+                                 pezzo per pezzo dentro `Testo`. --}}
+                            {!! \App\Support\Testo::conCollegamenti($cosa->testo) !!}
                             {{-- Le etichette come nell'applicazione, colore compreso:
                                  chi apre l'archivio ritrova la stessa lista che
                                  vedeva a schermo. --}}

@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import { formatData } from '../lib/format';
+import TestoConLink from '../components/TestoConLink.vue';
 
 /**
  * La pagina che risponde a «cosa devo fare adesso».
@@ -255,7 +256,7 @@ const tuttoAPosto = computed(() => {
                             <span class="pallino rosso"></span>
                             <div class="corpo">
                                 <strong>
-                                    {{ c.testo }}
+                                    <TestoConLink :testo="c.testo" />
                                     <span v-for="e in c.etichette" :key="e.id"
                                           class="etichetta" :style="{ background: e.colore }">
                                         <span v-if="e.icona">{{ e.icona }}</span> {{ e.nome }}
