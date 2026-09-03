@@ -326,6 +326,31 @@ Quando si tocca PHP va rifatta l'immagine, e con essa **si ricompila LibreDWG**:
 è nello stesso Dockerfile e il binario dev'essere buono per la base nuova.
 `dwg2dxf --version` è il controllo che lo dice in un secondo.
 
+## Compressione delle risposte
+
+`docker/nginx/default.conf` accende `gzip`. L'immagine ufficiale di nginx lo
+lascia commentato, quindi finora non si comprimeva niente — e la differenza non
+e' cosmetica, e' misurata su questo stack:
+
+| | senza | con |
+|---|---|---|
+| DXF di una tavola (6,5 MB) | 6 773 430 B | 523 475 B |
+| bundle JavaScript | 302 260 B | 100 358 B |
+| risposta JSON dell'API | 720 B | 337 B |
+
+Il DXF e' testo con i codici di gruppo ripetuti a ogni entita': si comprime
+tredici volte. In cantiere, con la rete del telefono, e' la parte piu' visibile
+del tempo che ci vuole ad aprire una tavola.
+
+I tipi sono elencati a mano perche' `application/dxf` non compare in nessuna
+lista predefinita. Restano fuori i formati **gia' compressi** — DWG, PDF,
+immagini, lo ZIP dell'archivio: ricomprimerli costa CPU e non toglie un byte.
+`gzip_proxied any` serve perche' le risposte dell'API arrivano da PHP-FPM, cioe'
+da un server a monte, e senza quello nginx le lascerebbe passare intatte.
+
+Se davanti c'e' Nginx Proxy Manager, non cambia niente: una risposta gia'
+codificata gli passa attraverso senza essere compressa due volte.
+
 ## Backup
 
 Tutti i dati persistenti stanno nella cartella `data/`, esclusa da git:
@@ -353,6 +378,10 @@ docker compose up -d
 
 # 4. le migrazioni — SEMPRE, e vedi sotto perché
 docker compose exec app php artisan migrate --force
+
+# 5. nginx, se è cambiato docker/nginx/default.conf (è un bind mount:
+#    non basta `up -d`, che vede il container già in piedi e lo lascia stare)
+docker compose restart web
 ```
 
 `npm ci` e non `npm install`: installa esattamente il lockfile e non lo
