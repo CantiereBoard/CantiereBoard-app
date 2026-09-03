@@ -199,6 +199,20 @@ cantiere, non fra gli utenti con cui il cantiere è già condiviso: si assegna
 spesso a un collega che ci andrà domani. Lo cambia chiunque veda il cantiere,
 come la spunta.
 
+### Priorità delle cose da fare
+
+`cose_da_fare.priorita` vale `alta`, `media` o `bassa` e dice **quanto conta**.
+Come le etichette vale **solo per l'ambito studio** — il controller la rifiuta su
+una voce di cantiere — e per la stessa ragione: sul posto l'ordine lo decide il
+giro che si sta facendo, alla scrivania arrivano insieme le voci di dieci
+cantieri e la domanda è quale prendere adesso.
+
+Chi non sceglie scrive una voce a priorità **media**: se il valore di partenza
+fosse il più urgente, la pagina iniziale — che elenca le sole voci alte e conta
+le altre — si riempirebbe di roba che nessuno ha mai giudicato tale. Sulla scheda
+del cantiere si vedono tutte, con il colore addosso, e l'elenco si ordina per
+priorità o per incaricato. Vedi D52.
+
 ### Etichette delle cose da fare
 
 `etichette_da_fare` dice **che genere di lavoro** è una cosa da fare in studio:

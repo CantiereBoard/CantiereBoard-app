@@ -37,7 +37,35 @@ class CosaDaFare extends Model
 
     public const STUDIO = 'studio';
 
-    protected $fillable = ['cantiere_id', 'ambito', 'user_id', 'assegnato_a', 'testo', 'fatto_il', 'fatto_da', 'foto_path', 'foto_nome'];
+    /**
+     * Quanto conta, e solo per le voci di studio.
+     *
+     * Tre livelli e non cinque: con cinque nessuno usa quelli di mezzo, e gli
+     * ultimi due diventano sinonimi da discutere ogni volta. Tre si scelgono
+     * senza pensarci e restano confrontabili fra persone diverse.
+     */
+    public const ALTA = 'alta';
+
+    public const MEDIA = 'media';
+
+    public const BASSA = 'bassa';
+
+    /**
+     * Dalla più importante alla meno: l'ordine in cui si guardano, non quello
+     * alfabetico che metterebbe «alta» accanto a «bassa».
+     */
+    public const PRIORITA = [self::ALTA, self::MEDIA, self::BASSA];
+
+    /**
+     * Quella di chi non sceglie.
+     *
+     * Non «alta»: se il valore di partenza fosse il più urgente, la dashboard —
+     * che mostra solo le alte — si riempirebbe di voci che nessuno ha mai
+     * giudicato urgenti, e smetterebbe di dire qualcosa.
+     */
+    public const PRIORITA_PREDEFINITA = self::MEDIA;
+
+    protected $fillable = ['cantiere_id', 'ambito', 'priorita', 'user_id', 'assegnato_a', 'testo', 'fatto_il', 'fatto_da', 'foto_path', 'foto_nome'];
 
     protected $casts = ['fatto_il' => 'datetime'];
 
@@ -91,6 +119,32 @@ class CosaDaFare extends Model
             'cosa_da_fare_id',
             'etichetta_da_fare_id',
         )->orderBy('nome');
+    }
+
+    /**
+     * Le voci di studio con priorità alta: quelle che la dashboard mostra.
+     *
+     * Il confronto è sulla stringa e non sul posto nell'elenco `PRIORITA`
+     * perché è così che sta scritto nel database, e una riga vecchia con la
+     * colonna a nulla — se mai ne restasse una — non è alta.
+     */
+    public function scopeUrgenti(Builder $query): Builder
+    {
+        return $query->where('ambito', self::STUDIO)->where('priorita', self::ALTA);
+    }
+
+    /**
+     * Quanto conta, come numero: 0 è la più urgente.
+     *
+     * Serve a ordinare — in SQL l'ordine alfabetico metterebbe «alta» e
+     * «bassa» vicine — e a una voce di cantiere, che priorità non ne ha,
+     * risponde con l'ultimo posto invece che con un errore.
+     */
+    public function pesoPriorita(): int
+    {
+        $posto = array_search($this->priorita, self::PRIORITA, true);
+
+        return $posto === false ? count(self::PRIORITA) : $posto;
     }
 
     public function scopeDaFare(Builder $query): Builder

@@ -31,6 +31,11 @@ use Illuminate\Support\Facades\DB;
  * conteggi generali e niente grafici: un numero che non chiede un'azione
  * occupa spazio e insegna a non guardare la pagina.
  *
+ * Delle cose da fare in studio si elencano per lo stesso motivo solo quelle a
+ * **priorità alta**: l'elenco completo è quello della scheda del cantiere, e
+ * portarlo qui trasformerebbe la risposta a «cosa faccio adesso» nell'inventario
+ * di tutto l'arretrato.
+ *
  * L'unica eccezione è il **calendario dei sette giorni**, che non segnala
  * niente: fa vedere cosa si muove questa settimana su tutti i cantieri. Non è
  * un numero, è la settimana — e risponde a una domanda che dalla scheda di un
@@ -175,6 +180,18 @@ class MiaDashboardController extends Controller
      * questa pagina si guarda alla scrivania — e quelle di cantiere contate:
      * servono sul posto, e da qui basta sapere quante ce ne sono e dove.
      *
+     * ## Solo le alte
+     *
+     * Delle voci di studio si elencano solo quelle a **priorità alta**. Questa
+     * pagina esiste per rispondere a «cosa devo fare adesso», e un elenco che
+     * contiene anche le cose da fare quando capita risponde invece a «cosa c'è
+     * in totale»: le due domande hanno la stessa forma e non lo stesso uso, e
+     * quella che vince è sempre la seconda, perché è più lunga.
+     *
+     * Le altre non spariscono, si contano: chi le ha scritte deve vedere che
+     * sono ancora lì, o la prossima la scriverà alta per sicurezza — e allora
+     * torniamo all'elenco di prima con un giro in più.
+     *
      * @param  array<int, int>  $idCantieri
      * @return array<string, mixed>
      */
@@ -190,10 +207,16 @@ class MiaDashboardController extends Controller
         $studio = $aperte->where('ambito', CosaDaFare::STUDIO);
         $cantiere = $aperte->where('ambito', CosaDaFare::CANTIERE);
 
+        // Il filtro si fa qui e non in SQL: le voci aperte dei cantieri
+        // visibili sono già state lette per contare quelle di cantiere, e una
+        // seconda query direbbe la stessa cosa pagandola due volte.
+        $urgenti = $studio->where('priorita', CosaDaFare::ALTA);
+
         return [
-            'studio' => $studio->take(self::PER_RIQUADRO)->map(fn (CosaDaFare $c) => [
+            'studio' => $urgenti->take(self::PER_RIQUADRO)->map(fn (CosaDaFare $c) => [
                 'id' => $c->id,
                 'testo' => $c->testo,
+                'priorita' => $c->priorita,
                 'cantiere' => $nomiCantieri[$c->cantiere_id] ?? null,
                 'cantiere_id' => $c->cantiere_id,
                 'autore' => $c->autore?->name,
@@ -209,7 +232,11 @@ class MiaDashboardController extends Controller
                     'colore' => $e->colore,
                 ])->all(),
             ])->values()->all(),
-            'studio_totale' => $studio->count(),
+            'studio_totale' => $urgenti->count(),
+            // Quelle che non sono alte: un numero, non un elenco. Serve a dire
+            // «ci sono, non le hai perse», che è tutto quello che da qui c'è
+            // bisogno di sapere.
+            'studio_altre' => $studio->count() - $urgenti->count(),
             // Di quelle di cantiere basta sapere quante e su quali cantieri:
             // l'elenco vero si legge sul posto, dalla scheda del cantiere.
             'cantiere_totale' => $cantiere->count(),

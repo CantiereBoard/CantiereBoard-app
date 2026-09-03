@@ -35,6 +35,12 @@
         .numero { text-align: right; white-space: nowrap; }
         .pallino { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
         .etichetta { display: inline-block; padding: 1px 8px; border-radius: 999px; color: #fff; font-size: .72rem; font-weight: 600; }
+        /* La priorità di una cosa da fare in studio, con gli stessi colori
+           dell'applicazione: chi apre l'archivio ritrova quello che vedeva. */
+        .priorita { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: .72rem; font-weight: 600; white-space: nowrap; }
+        .priorita-alta { background: #fbe5e3; color: #d6342c; }
+        .priorita-media { background: #fcefd9; color: #e8870b; }
+        .priorita-bassa { background: #eef0f2; color: #5d6873; }
         .nota { border-top: 1px solid #f1f4f7; padding: 10px 0; }
         .nota-testo { white-space: pre-line; }
         .piede { font-size: .8rem; color: #9aa5b1; text-align: center; }
@@ -337,7 +343,7 @@
         <div class="scheda">
             <h2>Da fare</h2>
             <table>
-                <thead><tr><th>Voce</th><th>Dove</th><th>Assegnata a</th><th>Stato</th></tr></thead>
+                <thead><tr><th>Voce</th><th>Dove</th><th>Priorità</th><th>Assegnata a</th><th>Stato</th></tr></thead>
                 <tbody>
                 @foreach ($coseDaFare as $cosa)
                     <tr>
@@ -353,6 +359,15 @@
                             @endforeach
                         </td>
                         <td data-label="Dove">{{ $cosa->ambito === 'studio' ? 'in studio' : 'in cantiere' }}</td>
+                        {{-- Solo le voci di studio ne hanno una: in cantiere
+                             l'ordine lo decide il giro che si sta facendo. --}}
+                        <td data-label="Priorità">
+                            @if ($cosa->priorita)
+                                <span class="priorita priorita-{{ $cosa->priorita }}">{{ ucfirst($cosa->priorita) }}</span>
+                            @else
+                                <span class="muted">—</span>
+                            @endif
+                        </td>
                         <td data-label="Assegnata a">
                             {{ $cosa->incaricato?->name ?? '—' }}
                         </td>

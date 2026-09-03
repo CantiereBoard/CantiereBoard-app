@@ -127,6 +127,9 @@ const tuttoAPosto = computed(() => {
 
     return !(d.documenti?.scaduti.length || d.documenti?.in_scadenza.length)
         && !d.da_fare.studio.length
+        // Anche quelle non urgenti: sono poche righe più giù, e dire «tutto a
+        // posto» sopra un numero diverso da zero sarebbe una smentita.
+        && !d.da_fare.studio_altre
         && !d.da_fare.cantiere_totale
         && !d.promemoria.length
         && !d.lavorazioni?.in_ritardo.length;
@@ -234,17 +237,22 @@ const tuttoAPosto = computed(() => {
                 </section>
 
                 <!-- Da fare in studio: le cose che si fanno da qui -->
-                <section v-if="dati.da_fare.studio.length || dati.da_fare.cantiere_totale" class="card">
+                <section v-if="dati.da_fare.studio.length || dati.da_fare.studio_altre || dati.da_fare.cantiere_totale" class="card">
                     <h2>
                         Da fare in studio
-                        <span v-if="dati.da_fare.studio_totale" class="badge badge-grigio">
+                        <span v-if="dati.da_fare.studio_totale" class="badge badge-rosso">
                             {{ dati.da_fare.studio_totale }}
                         </span>
                     </h2>
 
+                    <!-- Solo le voci a priorità alta: questa pagina risponde a
+                         «cosa faccio adesso», e l'elenco intero risponderebbe a
+                         un'altra domanda coprendo la prima. -->
+                    <p class="muted spiega">Le voci a priorità alta, su tutti i cantieri accesi.</p>
+
                     <ul v-if="dati.da_fare.studio.length" class="elenco">
                         <li v-for="c in dati.da_fare.studio" :key="c.id">
-                            <span class="pallino grigio"></span>
+                            <span class="pallino rosso"></span>
                             <div class="corpo">
                                 <strong>
                                     {{ c.testo }}
@@ -264,7 +272,18 @@ const tuttoAPosto = computed(() => {
                             </router-link>
                         </li>
                     </ul>
-                    <p v-else class="muted" style="margin:0;">Niente da fare in studio.</p>
+                    <p v-else class="muted" style="margin:0;">Niente di urgente da fare in studio.</p>
+
+                    <!-- Le altre non spariscono, si contano: chi le ha scritte
+                         deve vedere che sono ancora lì, o la prossima la
+                         segnerà alta per sicurezza. -->
+                    <p v-if="dati.da_fare.studio_altre" class="muted in-cantiere">
+                        Ci {{ dati.da_fare.studio_altre === 1 ? 'è' : 'sono' }}
+                        <strong>{{ dati.da_fare.studio_altre }}</strong>
+                        {{ dati.da_fare.studio_altre === 1 ? 'altra voce' : 'altre voci' }}
+                        a priorità media o bassa: si {{ dati.da_fare.studio_altre === 1 ? 'legge' : 'leggono' }}
+                        dalla scheda «Da fare» del cantiere.
+                    </p>
 
                     <!-- Quelle di cantiere si leggono sul posto: da qui basta
                          sapere quante e dove. -->
@@ -513,6 +532,11 @@ h2 {
     font-weight: 600;
     vertical-align: middle;
 }
+
+/* Il pallino qui è rosso e non grigio come prima: nel riquadro ci sono solo
+   voci a priorità alta, e il colore è lo stesso che le segna nella scheda del
+   cantiere. */
+.spiega { margin: -6px 0 10px; font-size: .84rem; }
 
 .pallino {
     flex: 0 0 auto;

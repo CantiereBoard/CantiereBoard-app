@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import api from '../lib/api';
 import { daTelefono } from '../lib/foto';
 import VoceDaFare from './VoceDaFare.vue';
+import { PRIORITA, PRIORITA_PREDEFINITA, pesoPriorita } from '../lib/priorita';
 
 /**
  * Le cose da fare di un cantiere, divise in due elenchi.
@@ -19,6 +20,19 @@ const props = defineProps({
     cantiereId: { type: [Number, String], required: true },
 });
 
+/**
+ * I modi di ordinare un elenco.
+ *
+ * `scritte` non è «nessun ordine»: è quello in cui le voci sono state scritte,
+ * che su un cantiere racconta come sono andate le cose ed è il motivo per cui
+ * resta la scelta di partenza in cantiere.
+ */
+const ORDINI = {
+    scritte: 'come sono scritte',
+    priorita: 'priorità',
+    incaricato: 'assegnata a',
+};
+
 const AMBITI = [
     {
         chiave: 'cantiere',
@@ -26,13 +40,21 @@ const AMBITI = [
         spiegazione: 'Quello che si guarda sul posto. Ogni voce si può commentare '
             + 'sopralluogo per sopralluogo, con la foto di quel giorno.',
         invito: 'Controllare il parapetto al secondo piano…',
+        // Niente priorità: in cantiere l'ordine lo decide il giro che si sta
+        // facendo, non un'etichetta decisa alla scrivania.
+        ordini: ['scritte', 'incaricato'],
+        ordineIniziale: 'scritte',
     },
     {
         chiave: 'studio',
         titolo: '🗂 Da fare in studio',
-        spiegazione: 'Quello che si fa dalla scrivania. Compare anche nella tua '
-            + 'pagina iniziale, insieme a quello degli altri cantieri.',
+        spiegazione: 'Quello che si fa dalla scrivania. Nella tua pagina iniziale '
+            + 'compaiono le voci a priorità alta, di questo cantiere e degli altri.',
         invito: 'Mandare il POS aggiornato al committente…',
+        ordini: ['priorita', 'incaricato', 'scritte'],
+        // Le urgenti in cima appena si apre la scheda: una priorità che si vede
+        // solo dopo aver scelto un ordinamento è mezza funzione.
+        ordineIniziale: 'priorita',
     },
 ];
 
@@ -50,6 +72,14 @@ const etichetteScelte = ref([]);
 // non chiami nessuno.
 const utenti = ref([]);
 const incaricato = ref({ cantiere: '', studio: '' });
+
+// Quanto conta la prossima voce di studio. Parte da «media» come il server:
+// chi non ci pensa scrive una voce normale, non una urgente.
+const prioritaNuova = ref(PRIORITA_PREDEFINITA);
+
+// Come ordinare ciascuno dei due elenchi. Uno per ambito e non uno solo: le
+// due liste rispondono a domande diverse e si guardano in momenti diversi.
+const ordine = ref(Object.fromEntries(AMBITI.map((a) => [a.chiave, a.ordineIniziale])));
 const nuovaFoto = ref(null);
 const anteprima = ref('');
 const ambitoConFoto = ref(null);   // a quale dei due moduli appartiene la foto scelta
@@ -58,7 +88,41 @@ const errore = ref('');
 
 const telefono = daTelefono();
 
-const aperte = (ambito) => voci.value.filter((v) => !v.fatta && v.ambito === ambito);
+/**
+ * Le voci aperte di un elenco, nell'ordine scelto.
+ *
+ * L'ordinamento si fa qui e non sul server: le voci di un cantiere sono già
+ * tutte caricate, e chiederle di nuovo per riordinarle metterebbe un'attesa di
+ * rete fra il tocco e il risultato di un gesto che si ripete spesso.
+ *
+ * A parità — due voci con la stessa priorità, o assegnate alla stessa persona —
+ * vince l'ordine in cui sono state scritte: un ordinamento che a ogni tocco
+ * rimescola i pari fa perdere di vista la riga che si stava guardando.
+ */
+function aperte(ambito) {
+    const elenco = voci.value.filter((v) => !v.fatta && v.ambito === ambito);
+    const criterio = ordine.value[ambito];
+
+    if (criterio === 'priorita') {
+        return [...elenco].sort((a, b) => pesoPriorita(a.priorita) - pesoPriorita(b.priorita));
+    }
+
+    if (criterio === 'incaricato') {
+        // Le non assegnate in fondo: sono quelle di cui non si sa ancora chi le
+        // farà, e chi ordina per persona sta cercando le proprie.
+        //
+        // A parità di persona vince la priorità: chi raggruppa per incaricato
+        // sta guardando il carico di qualcuno, e la domanda che segue è sempre
+        // «e di queste, quale prima».
+        return [...elenco].sort((a, b) => (
+            (a.incaricato ?? '\uffff').localeCompare(b.incaricato ?? '\uffff', 'it')
+            || pesoPriorita(a.priorita) - pesoPriorita(b.priorita)
+        ));
+    }
+
+    return elenco;
+}
+
 const fatte = computed(() => voci.value.filter((v) => v.fatta));
 
 async function carica() {
@@ -133,11 +197,12 @@ async function aggiungi(ambito) {
             modulo.append('foto', nuovaFoto.value);
         }
 
-        // Solo in studio: il server rifiuta le etichette sulle voci di
-        // cantiere, e mandarle vuote qui eviterebbe il rifiuto ma non
+        // Solo in studio: il server rifiuta etichette e priorità sulle voci
+        // di cantiere, e mandarle vuote qui eviterebbe il rifiuto ma non
         // l'equivoco.
         if (ambito === 'studio') {
             for (const id of etichetteScelte.value) modulo.append('etichette[]', id);
+            modulo.append('priorita', prioritaNuova.value);
         }
 
         // Facoltativo: molte voci si scrivono per non dimenticarle, e chi le
@@ -238,6 +303,17 @@ function messaggioDi(e) {
                         <option value="">nessuno per ora</option>
                         <option v-for="u in utenti" :key="u.id" :value="u.id">{{ u.name }}</option>
                     </select>
+
+                    <!-- Solo in studio, e già su «Media»: la scelta è lì per
+                         chi vuole farla, non è un campo da compilare. -->
+                    <template v-if="ambito.chiave === 'studio'">
+                        <label for="priorita-nuova" class="muted">Priorità</label>
+                        <select id="priorita-nuova" v-model="prioritaNuova">
+                            <option v-for="p in PRIORITA" :key="p.chiave" :value="p.chiave">
+                                {{ p.pallino }} {{ p.nome }}
+                            </option>
+                        </select>
+                    </template>
                 </div>
 
                 <!-- Le etichette solo in studio, e solo se l'amministratore ne
@@ -262,19 +338,31 @@ function messaggioDi(e) {
                 Niente da fare {{ ambito.chiave === 'cantiere' ? 'in cantiere' : 'in studio' }} al momento.
             </p>
 
-            <ul v-else class="voci">
-                <VoceDaFare
-                    v-for="v in aperte(ambito.chiave)"
-                    :key="v.id"
-                    :voce="v"
-                    :cantiere-id="cantiereId"
-                    :etichette="etichette"
-                    :utenti="utenti"
-                    @commuta="commuta"
-                    @elimina="elimina"
-                    @aggiornata="aggiorna"
-                />
-            </ul>
+            <template v-else>
+                <!-- L'ordinamento sta sopra l'elenco che riordina, non in cima
+                     alla pagina: gli elenchi sono due e rispondono a domande
+                     diverse, e un comando solo per tutti e due li legherebbe. -->
+                <div class="ordinamento">
+                    <label :for="`ordine-${ambito.chiave}`" class="muted">Ordina per</label>
+                    <select :id="`ordine-${ambito.chiave}`" v-model="ordine[ambito.chiave]">
+                        <option v-for="o in ambito.ordini" :key="o" :value="o">{{ ORDINI[o] }}</option>
+                    </select>
+                </div>
+
+                <ul class="voci">
+                    <VoceDaFare
+                        v-for="v in aperte(ambito.chiave)"
+                        :key="v.id"
+                        :voce="v"
+                        :cantiere-id="cantiereId"
+                        :etichette="etichette"
+                        :utenti="utenti"
+                        @commuta="commuta"
+                        @elimina="elimina"
+                        @aggiornata="aggiorna"
+                    />
+                </ul>
+            </template>
         </div>
 
         <!-- Le fatte insieme, dei due ambiti: chiuse, ma non sparite. -->
@@ -316,8 +404,18 @@ function messaggioDi(e) {
 
 .come-pulsante { cursor: pointer; display: inline-flex; align-items: center; }
 
-.incarico { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.incarico { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .incarico select { width: auto; min-width: 180px; }
+
+.ordinamento {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 0;
+    border-top: 1px solid var(--border);
+}
+
+.ordinamento select { width: auto; padding: 3px 6px; font-size: 12.5px; }
 
 .etichette-scelta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 

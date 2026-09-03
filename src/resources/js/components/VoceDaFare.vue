@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue';
 import api from '../lib/api';
 import { usaFoto, daTelefono } from '../lib/foto';
+import { PRIORITA, priorita as descrivi } from '../lib/priorita';
 
 /**
  * Una voce dell'elenco «da fare», con i suoi commenti.
@@ -24,6 +25,17 @@ const props = defineProps({
 const emit = defineEmits(['commuta', 'elimina', 'aggiornata']);
 
 const base = computed(() => `/cantieri/${props.cantiereId}/cose-da-fare/${props.voce.id}`);
+
+/**
+ * Quanto conta questa voce, se conta.
+ *
+ * Solo in studio: in cantiere l'ordine lo decide il giro che si sta facendo, e
+ * una pastiglia in più su ogni riga sarebbe rumore su una schermata che si
+ * legge col telefono in mano.
+ */
+const suaPriorita = computed(() => (
+    props.voce.ambito === 'studio' ? descrivi(props.voce.priorita) : null
+));
 
 const { urls, inCorso, commuta: commutaFoto, dimentica } = usaFoto();
 const telefono = daTelefono();
@@ -120,6 +132,25 @@ async function assegna(evento) {
     }
 }
 
+/**
+ * Cambia quanto conta.
+ *
+ * Stessa rotta e stesso modo delle etichette e dell'incaricato — un campo per
+ * volta, salvato al tocco: una voce che diventa urgente lo diventa mentre si
+ * legge la lista, non aprendo un modulo da confermare.
+ *
+ * Non c'è un «senza priorità»: in studio le voci ne hanno sempre una delle tre,
+ * e una quarta casella vuota non sarebbe né più né meno urgente delle altre.
+ */
+async function cambiaPriorita(evento) {
+    try {
+        const { data } = await api.put(base.value, { priorita: evento.target.value });
+        emit('aggiornata', { ...data, commenti: props.voce.commenti });
+    } catch (e) {
+        errore.value = e.response?.data?.message || 'Priorità non salvata.';
+    }
+}
+
 async function eliminaCommento(commento) {
     if (!confirm('Eliminare questo commento?')) return;
 
@@ -161,10 +192,15 @@ function quando(iso) {
 </script>
 
 <template>
-    <li>
+    <li :class="suaPriorita ? `con-priorita bordo-${suaPriorita.chiave}` : null">
         <label class="riga">
             <input type="checkbox" :checked="voce.fatta" @change="emit('commuta', voce)" />
             <span class="testo">
+                <!-- Prima del testo, non dopo: quanto conta è la cosa che
+                     decide se leggere il resto adesso o dopo. -->
+                <span v-if="suaPriorita" class="priorita" :class="suaPriorita.classe">
+                    {{ suaPriorita.nome }}
+                </span>
                 {{ voce.testo }}
                 <!-- Le etichette accanto al testo e non sotto: dicono che
                      genere di lavoro è, e serve saperlo mentre si legge la
@@ -191,6 +227,15 @@ function quando(iso) {
                  dentro un modulo lo renderebbe più lungo della cosa da fare. -->
             <!-- Non su quelle fatte: lì la domanda «chi doveva farla» è già
                  stata risolta da «chi l'ha fatta». -->
+            <!-- Solo in studio e solo se aperta: su una voce fatta «quanto
+                 contava» non è più una domanda. -->
+            <label v-if="!voce.fatta && voce.ambito === 'studio'" class="incarico">
+                <span class="muted">❗</span>
+                <select :value="voce.priorita ?? 'media'" @change="cambiaPriorita">
+                    <option v-for="p in PRIORITA" :key="p.chiave" :value="p.chiave">{{ p.nome }}</option>
+                </select>
+            </label>
+
             <label v-if="!voce.fatta" class="incarico">
                 <span class="muted">👤</span>
                 <select :value="voce.assegnato_a ?? ''" @change="assegna">
@@ -306,6 +351,19 @@ function quando(iso) {
 <style scoped>
 li { padding: 10px 0; border-top: 1px solid var(--border); }
 li:last-child { border-bottom: 1px solid var(--border); }
+
+/* Una barra sul fianco, oltre alla pastiglia: scorrendo un elenco lungo il
+   colore si vede senza leggere, ed è quello che serve per capire dove finiscono
+   le urgenti e cominciano le altre. La parola resta perché il colore da solo
+   non basta a chi non lo distingue. */
+/* Classi proprie e non le `.priorita-*` della pastiglia: quelle portano anche
+   uno sfondo, e sulla riga intera colorerebbero tutto. */
+.con-priorita { padding-left: 10px; border-left: 3px solid transparent; }
+.con-priorita.bordo-alta { border-left-color: var(--rosso); }
+.con-priorita.bordo-media { border-left-color: var(--arancione); }
+.con-priorita.bordo-bassa { border-left-color: var(--grigio); }
+
+.testo .priorita { margin-right: 6px; }
 
 .riga { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 

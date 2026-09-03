@@ -166,6 +166,29 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #c6d4e8; border-c
 .badge-arancione { background: #fcefd9; color: var(--arancione); }
 .badge-grigio { background: #eef0f2; color: #5d6873; }
 
+/* La priorità di una cosa da fare in studio.
+   Ha una forma sua e non quella delle etichette a colori piene: le etichette
+   dicono *che genere* di lavoro è ed è l'amministratore a sceglierne il
+   colore, la priorità dice *quanto conta* ed è una scala fissa di tre. Se si
+   somigliassero, in fondo a una riga con due etichette la terza pastiglia si
+   leggerebbe come una terza etichetta. */
+.priorita {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 8px;
+    border-radius: 4px;
+    font-size: .68rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    vertical-align: middle;
+}
+
+.priorita-alta { background: #fbe5e3; color: var(--rosso); }
+.priorita-media { background: #fcefd9; color: var(--arancione); }
+.priorita-bassa { background: #eef0f2; color: #5d6873; }
+
 .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
 
 /* Modal */

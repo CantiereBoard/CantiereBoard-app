@@ -57,20 +57,23 @@ class CosaDaFareController extends Controller
         $dati = $request->validate([
             'testo' => ['required', 'string', 'max:500'],
             'ambito' => ['required', Rule::in([CosaDaFare::CANTIERE, CosaDaFare::STUDIO])],
+            'priorita' => ['nullable', Rule::in(CosaDaFare::PRIORITA)],
             'etichette' => ['array'],
             'etichette.*' => ['integer'],
             'assegnato_a' => ['nullable', 'integer'],
             'foto' => self::REGOLE_FOTO,
         ]);
 
-        // Etichette e incaricato si controllano **prima** di salvare: la voce
-        // è già scritta quando si arriva qui, e un rifiuto a metà lascerebbe
-        // nell'elenco una riga che l'utente crede non sia stata accettata.
+        // Etichette, priorità e incaricato si controllano **prima** di salvare:
+        // la voce è già scritta quando si arriva qui, e un rifiuto a metà
+        // lascerebbe nell'elenco una riga che l'utente crede non sia stata
+        // accettata.
         $etichette = $this->etichetteValide($dati['etichette'] ?? [], $dati['ambito']);
 
         $cosa = new CosaDaFare([
             'cantiere_id' => $cantiere->id,
             'ambito' => $dati['ambito'],
+            'priorita' => $this->prioritaValida($dati['priorita'] ?? null, $dati['ambito']),
             'user_id' => $request->user()->id,
             'assegnato_a' => $this->incaricato($dati['assegnato_a'] ?? null, $cantiere),
             'testo' => trim($dati['testo']),
@@ -105,10 +108,19 @@ class CosaDaFareController extends Controller
             'etichette' => ['sometimes', 'array'],
             'etichette.*' => ['integer'],
             'assegnato_a' => ['sometimes', 'nullable', 'integer'],
+            'priorita' => ['sometimes', 'nullable', Rule::in(CosaDaFare::PRIORITA)],
         ]);
 
         if (array_key_exists('etichette', $dati)) {
             $cosa->etichette()->sync($this->etichetteValide($dati['etichette'], $cosa->ambito));
+        }
+
+        // Cambiare quanto conta è il gesto per cui la priorità esiste: una voce
+        // scritta a fine giornata diventa la prima del mattino dopo, e
+        // riscriverla per dirlo perderebbe chi l'aveva segnata e quando.
+        if ($request->exists('priorita')) {
+            $cosa->priorita = $this->prioritaValida($dati['priorita'] ?? null, $cosa->ambito);
+            $cosa->save();
         }
 
         // `exists` e non `array_key_exists` sui dati validati: un incaricato
@@ -351,6 +363,33 @@ class CosaDaFareController extends Controller
         return $nostre;
     }
 
+    /**
+     * La priorità da salvare, dopo averla controllata contro l'ambito.
+     *
+     * **Solo in studio**, come le etichette: in cantiere l'ordine lo decide il
+     * giro che si sta facendo, e accettare una priorità in silenzio vorrebbe
+     * dire salvare un dato che nessuna schermata mostra.
+     *
+     * In studio invece una priorità c'è **sempre**: chi non sceglie scrive una
+     * voce «media». Lasciare che una voce di studio ne resti senza aggiungerebbe
+     * un quarto stato che non è né più né meno urgente degli altri tre — non si
+     * saprebbe dove metterlo ordinando, e la dashboard dovrebbe spiegarlo.
+     */
+    private function prioritaValida(?string $priorita, string $ambito): ?string
+    {
+        if ($ambito !== CosaDaFare::STUDIO) {
+            if ($priorita !== null) {
+                throw ValidationException::withMessages([
+                    'priorita' => 'La priorità vale solo per le cose da fare in studio.',
+                ]);
+            }
+
+            return null;
+        }
+
+        return $priorita ?? CosaDaFare::PRIORITA_PREDEFINITA;
+    }
+
     private function salvaFoto(Request $request, CosaDaFare $cosa): void
     {
         $foto = $request->file('foto');
@@ -396,6 +435,7 @@ class CosaDaFareController extends Controller
         return [
             'id' => $cosa->id,
             'ambito' => $cosa->ambito,
+            'priorita' => $cosa->priorita,
             'testo' => $cosa->testo,
             'fatta' => $cosa->isFatta(),
             'autore' => $cosa->autore?->name,

@@ -1529,3 +1529,58 @@ sua sessione davanti.
 dell'applicazione mostra ancora la validazione in inglese: qui si è tradotto
 perché è l'unica schermata da cui passa **ogni** persona che usa il programma, e
 «The given password has appeared in a data leak» non dice niente a nessuno.
+
+---
+
+## D52 — La priorità è delle cose da fare in studio, e la dashboard mostra solo le alte
+
+**2026-09-03 · accettata**
+
+`cose_da_fare.priorita` vale `alta`, `media` o `bassa` ed è compilata **solo
+sulle voci di studio**; sulle voci di cantiere resta nulla. La pagina iniziale
+elenca le sole voci alte e conta le altre; la scheda «Da fare» del cantiere le
+mostra tutte, con il colore addosso, e si può ordinare per priorità o per
+incaricato.
+
+**Perché solo in studio.** In cantiere l'elenco lo si guarda sul posto, e lì
+l'ordine lo decide il giro che si sta facendo: il parapetto del secondo piano si
+controlla quando si è al secondo piano, non perché qualcuno l'ha segnato
+urgente. Alla scrivania invece arrivano insieme le voci di dieci cantieri, e la
+domanda vera è quale prendere adesso. Chiedere la priorità anche in cantiere
+vorrebbe dire mettere una scelta davanti a chi scrive di corsa dal telefono: chi
+scrive di corsa lascia il valore predefinito, e una colonna piena di «media» non
+ordina niente facendo credere che qualcuno abbia deciso. È la stessa ragione per
+cui le etichette valgono solo in studio (vedi D46).
+
+**Tre livelli e non cinque.** Con cinque nessuno usa quelli di mezzo, e gli
+ultimi due diventano sinonimi da discutere ogni volta. Tre si scelgono senza
+pensarci — più importante del resto, normale, quando capita — e restano
+confrontabili fra persone diverse.
+
+**Il valore di partenza è «media», non «alta».** Se il predefinito fosse il più
+urgente, la dashboard si riempirebbe di voci che nessuno ha mai giudicato tali e
+smetterebbe di dire qualcosa. Le voci di studio già scritte quando la colonna è
+arrivata partono anch'esse da «media»: nessuno le aveva classificate, e metterle
+alte o basse vorrebbe dire decidere al posto loro.
+
+**Perché la dashboard ne mostra solo una parte.** La pagina iniziale risponde a
+«cosa devo fare adesso» (D38): un elenco che contiene anche le cose da fare
+quando capita risponde invece a «cosa c'è in totale», e fra due domande della
+stessa forma vince sempre la più lunga. Le altre però non spariscono, si
+**contano**: chi le ha scritte deve vedere che sono ancora lì, o la prossima la
+segnerà alta per sicurezza e in due settimane l'elenco torna quello di prima.
+
+**Una stringa e non un numero.** Come `ambito`: nel database si legge cosa vuol
+dire senza tenere a mente che 3 era «alta». L'ordine di importanza è una scelta
+di presentazione — sta in `CosaDaFare::PRIORITA` e in `lib/priorita.js` — e non
+vale la pena renderlo illeggibile nello schema.
+
+**Niente indice nuovo.** La dashboard filtra le alte fra le voci **già aperte
+dei cantieri visibili**, che l'indice `cose_da_fare_elenco` ha già ristretto a
+poche decine: un indice su `priorita` verrebbe scartato dal pianificatore e
+resterebbe da mantenere a ogni scrittura.
+
+**L'ordinamento si fa nel browser.** Le voci di un cantiere sono già tutte
+caricate: rifare il giro sul server metterebbe un'attesa di rete fra il tocco e
+il risultato di un gesto che si ripete spesso. A parità vince l'ordine in cui
+sono state scritte, così le righe non si rimescolano sotto gli occhi.
