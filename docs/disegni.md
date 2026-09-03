@@ -427,6 +427,47 @@ Sono limiti dichiarati di dxf-viewer, non difetti di questo modulo:
 - **DXF binario non supportato**: il caricamento lo riconosce e dice di
   riesportare in DXF ASCII.
 
+### Tavole pesanti, e come falliscono
+
+Aprire un disegno passa per quattro fasi, e il velo sopra la tela dice a quale
+si è: *Carico i caratteri*, *Scarico il disegno*, *Leggo il disegno*, *Preparo
+il disegno*. Le prime tre sono proporzionate al file; l'ultima è la
+costruzione della scena — ogni entità diventa geometria, ogni carattere di ogni
+quota diventa triangoli — e la libreria non la racconta: si sa solo quando
+finisce.
+
+**È lì che una tavola pesante si arena**, e da un tablet più che da un
+computer. Il lavoratore tiene insieme, nello stesso momento, il DXF come
+stringa (due byte per carattere), l'albero del file appena letto — spesso dieci
+volte il file — e i buffer della scena. Su un tablet da cantiere quel totale
+supera il tetto di memoria della schedina, il sistema uccide il lavoratore e
+non manda nemmeno un evento.
+
+Tre cose rendono quel caso sopportabile:
+
+- **Il Blob del file si libera appena la lettura è finita.** Lo scarichiamo noi
+  dall'API — serve il token, quindi non può essere un indirizzo statico — e
+  diventa un object URL che il lavoratore rilegge. Alla fase *Leggo il disegno*
+  la libreria ha già in mano tutto il testo, e da quel momento la nostra copia
+  è peso morto: si revoca lì, prima della fase che di memoria ne vuole tanta.
+- **Il velo mostra i secondi**, e dopo quindici dice che la tavola è pesante,
+  dopo quarantacinque che potrebbe non farcela e cosa fare — provarla da un
+  computer, o scaricare l'originale. Una scritta immobile non dice se aspettare
+  o ricaricare, ed è l'unica domanda che uno si fa in quel momento.
+- **Un lavoratore morto diventa un errore**, non un'attesa infinita. La
+  libreria ascolta `error` sul lavoratore ma poi non respinge le richieste in
+  attesa: `Array.from(this.requests.values)` senza le parentesi passa a
+  `Array.from` una funzione invece di un iteratore, e l'elenco che ne esce è
+  vuoto — la promessa di `Load` non si chiude mai. Il visualizzatore mette i
+  propri ascoltatori su `error` e `messageerror` e li fa correre insieme al
+  caricamento, così il guasto arriva a schermo.
+
+Quello che **non** risolve nulla di tutto questo è la lentezza in sé: una
+tavola che sul computer si apre in quaranta secondi, su un tablet può
+richiederne dieci volte tanti. Per quelle serve alleggerire il disegno a monte
+— purgare i blocchi non usati, staccare i riferimenti esterni, esportare in DXF
+solo lo spazio modello.
+
 ## Operazioni
 
 **Il binario.** Viene compilato in uno stadio a parte del

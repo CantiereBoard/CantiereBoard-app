@@ -40,6 +40,20 @@ const aSchermoIntero = ref(false);
 const battesimo = ref(null);
 const caricamento = ref(false);
 const avanzamento = ref('');
+
+/**
+ * Da quanti secondi dura la fase in corso.
+ *
+ * Serve a distinguere «lento» da «fermo», che è la differenza fra aspettare e
+ * ricaricare la pagina. Una scritta immobile non dice quale delle due sia, e
+ * l'ultima fase — la costruzione della scena — non può avere una percentuale:
+ * la libreria non la racconta, si sa solo quando finisce.
+ */
+const secondiDiFase = ref(0);
+let cronometro = 0;
+
+/** Con cosa far scoppiare un caricamento che il lavoratore ha abbandonato. */
+let respingiCaricamento = null;
 const errore = ref('');
 const livelli = ref([]);
 
@@ -98,8 +112,34 @@ const opzioni = {
     preserveDrawingBuffer: true,
 };
 
+/**
+ * Il lavoratore che legge il DXF, con i suoi guasti sorvegliati da noi.
+ *
+ * La libreria ascolta `error` sul lavoratore, ma quando arriva non riesce a
+ * respingere le richieste in attesa: `Array.from(this.requests.values)` senza
+ * le parentesi passa a `Array.from` una funzione invece di un iteratore, e
+ * l'elenco che ne esce è vuoto. La promessa di `Load` non si chiude più, e il
+ * disegno resta per sempre su «Preparo il disegno…» senza dire niente — che è
+ * il modo peggiore di fallire: chi guarda non sa se aspettare o ricaricare.
+ *
+ * Un lavoratore ucciso dal sistema per memoria esaurita — il caso del tablet
+ * con una tavola pesante — spesso non manda nemmeno `error`. Per quello, oltre
+ * a questo, c'è il cronometro: vedi `mostraAvanzamento`.
+ */
 function creaLavoratore() {
-    return new Worker(new URL('../lib/dxfWorker.js', import.meta.url), { type: 'module' });
+    const lavoratore = new Worker(new URL('../lib/dxfWorker.js', import.meta.url), { type: 'module' });
+
+    lavoratore.addEventListener('error', (e) => {
+        respingiCaricamento?.(new Error(e.message || 'lavoratore interrotto'));
+    });
+
+    // Un messaggio che non si riesce a deserializzare: succede quando la scena
+    // è troppo grande per essere trasferita.
+    lavoratore.addEventListener('messageerror', () => {
+        respingiCaricamento?.(new Error('scena troppo grande da trasferire'));
+    });
+
+    return lavoratore;
 }
 
 /** Gli ascoltatori della penna, in un posto solo: si tolgono come si mettono. */
@@ -181,6 +221,10 @@ async function carica() {
 
     caricamento.value = true;
     errore.value = '';
+    // Il cronometro parte da qui e non dalla prima fase della libreria: prima
+    // di lei c'è la nostra richiesta all'API, e se è quella a non tornare
+    // l'attesa sarebbe muta.
+    avviaCronometro();
     livelli.value = [];
     // I fogli di appunti sono di questa tavola: cambiando disegno se ne vanno
     // con lei, o i tratti della pianta finirebbero sopra la sezione.
@@ -189,20 +233,32 @@ async function carica() {
     azzeraMisura();
     indiceDaRifare = true;
 
+    // Il guasto del lavoratore corre insieme al caricamento: la libreria da sé
+    // non lo racconterebbe, e il disegno resterebbe fermo per sempre.
+    const guasto = new Promise((_, no) => { respingiCaricamento = no; });
+
     try {
-        const risposta = await api.get(`/disegni/${props.disegno.id}/dxf`, { responseType: 'blob' });
-
         liberaUrl();
-        urlDisegno = URL.createObjectURL(risposta.data);
 
-        await vista.Load({
-            url: urlDisegno,
-            // Senza un font il testo delle tavole non verrebbe disegnato
-            // affatto: quote e cartigli sparirebbero e resterebbero le linee.
-            fonts: [fontUrl],
-            progressCbk: mostraAvanzamento,
-            workerFactory: creaLavoratore,
-        });
+        // Il Blob non si tiene in una variabile: appena diventa un object URL
+        // l'unico riferimento è quello, e revocandolo il file si può liberare.
+        // Su una tavola da quaranta megabyte tenerne una copia in più decide se
+        // un tablet arriva in fondo o viene ucciso a metà.
+        urlDisegno = URL.createObjectURL(
+            (await api.get(`/disegni/${props.disegno.id}/dxf`, { responseType: 'blob' })).data
+        );
+
+        await Promise.race([
+            vista.Load({
+                url: urlDisegno,
+                // Senza un font il testo delle tavole non verrebbe disegnato
+                // affatto: quote e cartigli sparirebbero e resterebbero le linee.
+                fonts: [fontUrl],
+                progressCbk: mostraAvanzamento,
+                workerFactory: creaLavoratore,
+            }),
+            guasto,
+        ]);
 
         componiLivelli();
         // Dopo i livelli: la conversione delle coordinate ha bisogno
@@ -214,13 +270,26 @@ async function carica() {
     } catch (e) {
         errore.value = e.response?.status === 403
             ? 'Non hai accesso a questo disegno.'
-            : 'Non riesco a mostrare questo disegno.';
+            : 'Non riesco a mostrare questo disegno. Se è una tavola pesante, '
+                + 'questo dispositivo può non avere memoria per aprirla: prova da '
+                + 'un computer, o scarica il file originale.';
     } finally {
+        respingiCaricamento = null;
+        fermaCronometro();
         caricamento.value = false;
         avanzamento.value = '';
     }
 }
 
+/**
+ * La fase in corso, e da quanto dura.
+ *
+ * Il cronometro riparte a ogni fase: quello che conta non è quanto è aperta la
+ * pagina, ma se la fase in cui si è avanza. La costruzione della scena — la
+ * fase «preparo» — è la lunga, e su un tablet con una tavola da studio di
+ * progettazione può non finire affatto: allora la scritta lo dice, invece di
+ * restare immobile a far credere che il programma sia rotto.
+ */
 function mostraAvanzamento(fase) {
     avanzamento.value = {
         font: 'Carico i caratteri…',
@@ -228,6 +297,30 @@ function mostraAvanzamento(fase) {
         parse: 'Leggo il disegno…',
         prepare: 'Preparo il disegno…',
     }[fase] ?? '';
+
+    // Il file è arrivato e la libreria l'ha già letto tutto: il Blob da qui in
+    // poi è peso morto, e la fase che comincia adesso è quella che di memoria
+    // ne vuole tanta.
+    if (fase === 'parse') liberaUrl();
+
+    avviaCronometro();
+}
+
+function avviaCronometro() {
+    fermaCronometro();
+    secondiDiFase.value = 0;
+
+    const inizio = Date.now();
+
+    cronometro = window.setInterval(() => {
+        secondiDiFase.value = Math.round((Date.now() - inizio) / 1000);
+    }, 1000);
+}
+
+function fermaCronometro() {
+    window.clearInterval(cronometro);
+    cronometro = 0;
+    secondiDiFase.value = 0;
 }
 
 /**
@@ -2398,7 +2491,26 @@ function zoom(fattore) {
 
             <div v-if="caricamento || errore" class="velo">
                 <span v-if="errore" class="errore">{{ errore }}</span>
-                <span v-else class="muted">{{ avanzamento || 'Apro il disegno…' }}</span>
+                <template v-else>
+                    <span class="muted">
+                        {{ avanzamento || 'Apro il disegno…' }}
+                        <template v-if="secondiDiFase >= 5">{{ secondiDiFase }} s</template>
+                    </span>
+
+                    <!-- Una scritta immobile non dice se aspettare o ricaricare.
+                         Dopo un po' lo dice lei, e più tardi dice anche cosa
+                         fare: una tavola da studio di progettazione su un
+                         tablet può non farcela, e saperlo vale più che
+                         continuare a fissare la stessa riga. -->
+                    <small v-if="secondiDiFase >= 45" class="muted spiega-attesa">
+                        Sta durando molto. Se non finisce, questa tavola è troppo pesante per
+                        questo dispositivo: provala da un computer, oppure scarica il file
+                        originale dall'elenco dei disegni.
+                    </small>
+                    <small v-else-if="secondiDiFase >= 15" class="muted spiega-attesa">
+                        È una tavola pesante: sto ancora lavorando.
+                    </small>
+                </template>
             </div>
 
             <aside v-show="pannello" class="livelli">
@@ -2948,6 +3060,10 @@ function zoom(fattore) {
 .campo { display: flex; align-items: center; gap: 6px; }
 .campo select { width: auto; min-width: 150px; }
 
+/* La spiegazione dell'attesa sotto la fase, non accanto: è una frase, e di
+   fianco a «Preparo il disegno…» spingerebbe tutto fuori dal velo. */
+.spiega-attesa { display: block; max-width: 34em; margin-top: 8px; text-align: center; line-height: 1.45; }
+
 .battesimo { display: flex; gap: 4px; padding: 4px 0 6px; }
 .battesimo input { flex: 1; min-width: 0; padding: 4px 7px; font-size: .82rem; }
 
@@ -2972,8 +3088,13 @@ function zoom(fattore) {
     position: absolute;
     inset: 0;
     display: flex;
+    /* In colonna: sotto la fase ci va la spiegazione dell'attesa, e in riga
+       spingerebbe la fase fuori dal velo su uno schermo stretto. */
+    flex-direction: column;
     align-items: center;
     justify-content: center;
+    padding: 0 16px;
+    text-align: center;
     background: rgba(255, 255, 255, .85);
     pointer-events: none;
 }
