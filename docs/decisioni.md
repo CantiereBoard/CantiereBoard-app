@@ -1626,3 +1626,48 @@ entrambe.
 casella, e cliccarlo chiude la voce: è comodo e resta così. Un collegamento è
 però contenuto interattivo, e il browser non gira il clic alla casella — provato
 in Chromium, non dedotto dalla specifica.
+
+---
+
+## D54 — Condividere una tavola è una scelta fra strade, e una di queste è una cosa da fare
+
+**2026-09-03 · accettata**
+
+Il pulsante «Condividi» del visualizzatore non manda più direttamente al foglio
+del sistema operativo: apre un foglio proprio con l'anteprima di quello che si
+sta consegnando e tre strade — un'applicazione del dispositivo, il disco, o una
+**cosa da fare su questo cantiere con l'immagine allegata**, in cantiere o in
+studio.
+
+**Perché la cosa da fare.** Chi annota una tavola sul posto sta quasi sempre
+scoprendo un lavoro: «questo tramezzo non è come da progetto». Finora l'unico
+modo di non perderlo era mandarsi l'immagine in chat e riscrivere la voce a
+mano dalla scheda del cantiere — due passaggi, e in mezzo un'immagine che vive
+in una chat invece che sul cantiere. Qui la voce nasce dove nasce il problema,
+con addosso la prova di cos'è.
+
+**Perché un tocco in più prima delle app.** Il foglio del sistema non si può
+estendere: una voce nostra dentro quell'elenco non esiste. L'alternativa era un
+secondo pulsante nella barra, che in cantiere è già piena e si guarda con una
+mano sola. Un foglio che chiede «dove» costa un tocco e rende visibili strade
+che prima non c'erano — compreso lo scaricamento, che sui browser da scrivania
+era quello che il pulsante faceva di nascosto.
+
+**L'immagine si compone premendo «Condividi», non scegliendo.** Il foglio copre
+la tavola: comporla al momento della scelta consegnerebbe qualcosa che l'utente
+non ha più davanti. Per la stessa ragione il foglio la fa **vedere** — è
+l'unico modo di sapere cosa si sta mandando quando quello che si mandava è
+coperto.
+
+**Il gesto resta attaccato al clic.** `navigator.share` vuole essere chiamato
+mentre il tocco dell'utente vale ancora, e il clic sulla voce del foglio è
+quel tocco: dall'immagine già composta il file si costruisce in modo sincrono,
+senza `await` di mezzo, come faceva il pulsante prima (vedi
+`fileDaImmagine`). Se il dispositivo non sa allegare file la voce «con un'app»
+non c'è affatto, invece di promettere una cosa che non succede.
+
+**La voce va sul cantiere della tavola**, non su uno scelto a mano: l'immagine
+è di *quel* disegno, e una cosa da fare finita su un altro cantiere è un errore
+che nessuno ritrova. La priorità si chiede solo per lo studio, come in D52, e
+l'opzione non compare a chi ha accesso in sola lettura — il server la nega
+comunque, e un pulsante che risponde 403 è un difetto.

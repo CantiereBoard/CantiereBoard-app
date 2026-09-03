@@ -356,30 +356,41 @@ lavoro per una cosa che su un appunto non serve. Quello che si vuole quasi sempr
 *Annulla*, che toglie l'ultimo tratto: sbagliare una riga a mano libera è normale.
 
 **Si mandano a chi serve, dal telefono.** Il pulsante *Condividi* nella barra
-passa l'istantanea — l'inquadratura corrente con sopra i fogli accesi — alle
-applicazioni del dispositivo: mail, WhatsApp, quello che c'è. È il gesto del
-cantiere: si inquadra il particolare, ci si scrive sopra e lo si manda
-all'impresa mentre si è ancora lì davanti, senza passare da «scarica» e poi
-cercare il file nella galleria con il telefono in una mano sola.
+apre un foglio con l'anteprima dell'istantanea — l'inquadratura corrente con
+sopra i fogli accesi — e chiede dove mandarla:
+
+- **con un'app** del dispositivo: mail, WhatsApp, quello che c'è. È il gesto del
+  cantiere: si inquadra il particolare, ci si scrive sopra e lo si manda
+  all'impresa mentre si è ancora lì davanti, senza passare da «scarica» e poi
+  cercare il file nella galleria con il telefono in una mano sola;
+- **sul disco**, come PNG;
+- in una **cosa da fare** su questo cantiere, in cantiere o in studio, con
+  l'immagine allegata alla voce. Chi annota una tavola sul posto sta quasi
+  sempre scoprendo un lavoro — «questo tramezzo non è come da progetto» — e
+  finora l'unico modo di non perderlo era mandarsi l'immagine in chat e
+  riscrivere la voce a mano dalla scheda del cantiere. Vedi D54.
 
 Il file arriva col nome del **cantiere** davanti a quello della tavola, che
 scaricando non servirebbe ma condividendo sì: dall'altra parte finisce in una
 chat piena di allegati.
 
-Due dettagli che sembrano cavilli e non lo sono:
+Tre dettagli che sembrano cavilli e non lo sono:
 
-- Il pulsante **c'è sempre**, anche dove il browser non sa allegare file — su
-  parecchi browser da scrivania `navigator.share` esiste ma accetta solo un
-  indirizzo. Il primo tentativo lo nascondeva in quel caso: corretto in teoria,
-  e in pratica un pulsante che non si trova, senza modo di sapere perché.
-  Adesso dove condividere non si può si **scarica**, e la barra dice che è
-  successo quello. La verifica si fa al momento del clic con il file vero, non
-  prima con uno finto.
+- **L'immagine si compone premendo il pulsante**, non scegliendo la strada: il
+  foglio copre la tavola, e comporla dopo consegnerebbe qualcosa che l'utente
+  non ha più davanti. Per la stessa ragione il foglio la fa vedere.
+- La voce «con un'app» **non c'è affatto** dove il browser non sa allegare file
+  — su parecchi browser da scrivania `navigator.share` esiste ma accetta solo un
+  indirizzo — e resta lo scaricamento, che quel foglio rende visibile invece di
+  farlo di nascosto come prima. La domanda si fa con un file finto di un byte:
+  serve solo a etichettare le voci, e comporre mezzo megabyte per un sì o un no
+  sarebbe lavoro buttato.
 - La composizione dell'immagine è **tutta sincrona**. `navigator.share` vuole
-  essere chiamato mentre il tocco vale ancora, e basta un `await` di troppo
-  prima — `canvas.toBlob`, che sarebbe la via naturale — perché Safari lo
-  rifiuti dicendo che nessuno gliel'ha chiesto. Il base64 si decodifica a mano:
-  qualche millisecondo su mezzo megabyte, e il gesto resta attaccato al clic.
+  essere chiamato mentre il tocco vale ancora — e il tocco è il clic sulla voce
+  del foglio — e basta un `await` di troppo prima, `canvas.toBlob` che sarebbe
+  la via naturale, perché Safari lo rifiuti dicendo che nessuno gliel'ha
+  chiesto. Il base64 si decodifica a mano: qualche millisecondo su mezzo
+  megabyte, e il gesto resta attaccato al clic.
 
 **Si portano via anche come file.** Il PNG è quello che si vede, appunti compresi.
 Il PDF è la stessa immagine con sopra il cartiglio — cantiere, tavola, quali

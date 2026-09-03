@@ -4,6 +4,7 @@ import { DxfViewer } from 'dxf-viewer';
 import * as three from 'three';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
+import { PRIORITA, PRIORITA_PREDEFINITA } from '../lib/priorita';
 import fontUrl from '../../fonts/LiberationSans-Regular.ttf?url';
 
 /**
@@ -563,6 +564,21 @@ const condividendo = ref(false);
  * perché è la cronaca di un gesto e non uno stato.
  */
 const annuncio = ref('');
+
+/**
+ * Il foglio della condivisione: `null` quando è chiuso.
+ *
+ * Dentro ci sta **l'immagine composta nel momento in cui si è premuto il
+ * pulsante**, non quella di quando si scegliera: la finestra copre la tavola, e
+ * ricomporla dopo vorrebbe dire consegnare qualcosa che l'utente non ha più
+ * davanti agli occhi. Per questo il foglio la fa anche vedere.
+ *
+ * `{ immagine, nome, conApp, passo: 'scelta' | 'da-fare', compito, salvando, errore }`
+ */
+const condivisione = ref(null);
+
+/** Le persone dell'organizzazione: servono solo a chi apre «crea una cosa da fare». */
+const utenti = ref([]);
 
 /**
  * Chi scrive, mentre la penna è in mano: il **dito** o lo **stilo**.
@@ -1369,7 +1385,7 @@ function componiTela() {
 }
 
 /**
- * La stessa immagine, come file da allegare.
+ * Un'immagine già composta, come file da allegare.
  *
  * **Tutto sincrono, e non è un vezzo.** `navigator.share` vuole essere chiamato
  * mentre il tocco dell'utente vale ancora: basta un `await` di troppo prima —
@@ -1377,8 +1393,8 @@ function componiTela() {
  * dicendo che nessuno gliel'ha chiesto. Decodificare il base64 a mano costa
  * qualche millisecondo su mezzo megabyte e tiene il gesto attaccato al clic.
  */
-function immagineComeFile(nome) {
-    const grezzo = window.atob(componiImmagine().split(',')[1]);
+function fileDaImmagine(immagine, nome) {
+    const grezzo = window.atob(immagine.split(',')[1]);
     const byte = Uint8Array.from(grezzo, (c) => c.charCodeAt(0));
 
     return new File([byte], nome, { type: 'image/png' });
@@ -1411,39 +1427,95 @@ function annuncia(testo) {
     spegniAnnuncio = window.setTimeout(() => { annuncio.value = ''; }, 6000);
 }
 
-function condividi() {
+/**
+ * Apre il foglio della condivisione.
+ *
+ * Il pulsante non manda più direttamente alle applicazioni del telefono: da qui
+ * quello che si vede può prendere strade diverse — una chat, il disco, o una
+ * cosa da fare sul cantiere con l'immagine attaccata — e sono tutti modi di
+ * consegnare la stessa istantanea. Sceglierla prima è un tocco in più che
+ * evita di scoprire dopo che si voleva l'altra.
+ *
+ * L'immagine si compone **adesso**, mentre la tavola è ancora quella che
+ * l'utente sta guardando: la finestra la copre, e comporla al momento della
+ * scelta consegnerebbe qualcosa che non ha più davanti.
+ */
+function apriCondivisione() {
     if (!vista?.HasRenderer() || condividendo.value) return;
 
     salvataggio.value = '';
     annuncio.value = '';
 
-    let file;
+    let immagine;
 
     try {
-        file = immagineComeFile(`${nomeSicuro()}.png`);
+        immagine = componiImmagine();
     } catch (e) {
         annuncia('Non riesco a comporre l\'immagine.');
 
         return;
     }
 
-    if (!navigator.canShare?.({ files: [file] })) {
-        // Qui non si condividono file — succede su parecchi browser da
-        // scrivania, dove `share` esiste ma accetta solo un indirizzo. Si
-        // scarica, che è l'equivalente sensato, e lo si dice: un pulsante che
-        // fa una cosa diversa da quella che promette va almeno spiegato.
-        scarica(componiImmagine(), `${nomeSicuro()}.png`);
-        annuncia('Questo browser non condivide file: immagine scaricata.');
+    condivisione.value = {
+        immagine,
+        nome: nomeSicuro(),
+        // Se il dispositivo sa allegare file: su parecchi browser da scrivania
+        // `share` esiste ma accetta solo un indirizzo, e lì la voce racconta la
+        // verità invece di promettere una cosa che non succede.
+        conApp: puoAllegareFile(),
+        passo: 'scelta',
+        compito: null,
+        salvando: false,
+        errore: '',
+    };
+}
+
+/**
+ * Se questo dispositivo sa condividere un file.
+ *
+ * La domanda si fa con un file finto di un byte e non con l'immagine vera:
+ * serve solo a sapere come etichettare le voci del foglio, e comporre mezzo
+ * megabyte per una risposta sì/no sarebbe lavoro buttato.
+ */
+function puoAllegareFile() {
+    try {
+        const prova = new File([new Uint8Array(1)], 'prova.png', { type: 'image/png' });
+
+        return navigator.canShare?.({ files: [prova] }) === true;
+    } catch (e) {
+        return false;
+    }
+}
+
+/**
+ * Manda l'istantanea alle applicazioni del telefono: mail, WhatsApp, quello
+ * che c'è.
+ *
+ * È quello che serve in cantiere: si inquadra il particolare, ci si scrive
+ * sopra e lo si manda all'impresa mentre si è ancora lì davanti.
+ */
+function condividiConApp() {
+    const foglio = condivisione.value;
+
+    if (!foglio || condividendo.value) return;
+
+    let file;
+
+    try {
+        file = fileDaImmagine(foglio.immagine, `${foglio.nome}.png`);
+    } catch (e) {
+        foglio.errore = 'Non riesco a preparare il file.';
 
         return;
     }
 
+    condivisione.value = null;
     condividendo.value = true;
 
-    // Niente `await` prima di qui: vedi `immagineComeFile`.
+    // Niente `await` fra il clic e qui: vedi `fileDaImmagine`.
     navigator.share({
         files: [file],
-        title: nomeSicuro(),
+        title: foglio.nome,
         // Il testo lo ignorano quasi tutti quando c'è un file, ma dove passa
         // dice di cosa si tratta senza doverlo scrivere a mano.
         text: descrizioneCondivisa(),
@@ -1456,6 +1528,107 @@ function condividi() {
             annuncia('Condivisione non riuscita.');
         })
         .finally(() => { condividendo.value = false; });
+}
+
+/** L'immagine sul disco: la strada di sempre dove le applicazioni non ci sono. */
+function scaricaDallaCondivisione() {
+    const foglio = condivisione.value;
+
+    if (!foglio) return;
+
+    scarica(foglio.immagine, `${foglio.nome}.png`);
+    condivisione.value = null;
+    annuncia('Immagine scaricata.');
+}
+
+/**
+ * Passa al secondo passo: la cosa da fare a cui attaccare questa immagine.
+ *
+ * L'ambito parte da **cantiere**: da una tavola annotata sul posto nasce quasi
+ * sempre un controllo da fare lì — «questo parapetto non c'è» — e chi invece
+ * sta alla scrivania cambia una casella.
+ */
+function apriCosaDaFare() {
+    const foglio = condivisione.value;
+
+    if (!foglio) return;
+
+    foglio.passo = 'da-fare';
+    foglio.errore = '';
+    foglio.compito = {
+        ambito: 'cantiere',
+        testo: '',
+        priorita: PRIORITA_PREDEFINITA,
+        assegnato_a: '',
+    };
+
+    // Una volta sola: chi apre due volte il foglio non rifà la richiesta.
+    if (!utenti.value.length) {
+        api.get('/users')
+            .then(({ data }) => { utenti.value = data; })
+            // Senza l'elenco si scrive la voce e non si assegna a nessuno, che
+            // è comunque il caso più frequente: non vale un errore in faccia.
+            .catch(() => {});
+    }
+}
+
+/**
+ * Crea la cosa da fare con l'immagine allegata.
+ *
+ * Va sul cantiere della tavola e non su uno scelto a mano: l'immagine è di
+ * *questo* disegno, e una voce finita su un altro cantiere sarebbe un errore
+ * che nessuno ritrova.
+ */
+async function creaCosaDaFare() {
+    const foglio = condivisione.value;
+
+    if (!foglio?.compito || foglio.salvando) return;
+
+    const testo = foglio.compito.testo.trim();
+
+    if (!testo) return;
+
+    foglio.salvando = true;
+    foglio.errore = '';
+
+    try {
+        const file = fileDaImmagine(foglio.immagine, `${foglio.nome}.png`);
+
+        // Il limite è quello del server. Meglio dirlo qui, dove si può ancora
+        // stringere l'inquadratura, che farsi rifiutare l'invio in inglese.
+        if (file.size > 10 * 1024 * 1024) {
+            throw new Error('immagine troppo grande');
+        }
+
+        const modulo = new FormData();
+
+        modulo.append('testo', testo);
+        modulo.append('ambito', foglio.compito.ambito);
+        modulo.append('foto', file, file.name);
+
+        // La priorità solo in studio: il server la rifiuta sulle voci di
+        // cantiere, e mandarla vuota eviterebbe il rifiuto ma non l'equivoco.
+        if (foglio.compito.ambito === 'studio') {
+            modulo.append('priorita', foglio.compito.priorita);
+        }
+
+        if (foglio.compito.assegnato_a) {
+            modulo.append('assegnato_a', foglio.compito.assegnato_a);
+        }
+
+        await api.post(`/cantieri/${props.disegno.cantiere_id}/cose-da-fare`, modulo);
+
+        condivisione.value = null;
+        annuncia(foglio.compito.ambito === 'studio'
+            ? 'Cosa da fare in studio creata, con l\'immagine allegata.'
+            : 'Cosa da fare in cantiere creata, con l\'immagine allegata.');
+    } catch (e) {
+        foglio.errore = e?.message === 'immagine troppo grande'
+            ? 'L\'immagine supera i 10 MB: stringi l\'inquadratura e riprova.'
+            : (e?.response?.data?.message || 'Non riesco a creare la cosa da fare.');
+    } finally {
+        foglio.salvando = false;
+    }
 }
 
 /**
@@ -2141,8 +2314,8 @@ function zoom(fattore) {
             <button
                 class="btn btn-light btn-sm"
                 :disabled="condividendo || caricamento"
-                title="Manda quello che vedi — tavola e appunti accesi — con mail, WhatsApp o quello che hai"
-                @click="condividi"
+                title="Manda quello che vedi — tavola e appunti accesi — a un'app, sul disco o in una cosa da fare"
+                @click="apriCondivisione"
             >{{ condividendo ? 'Condivido…' : '📤 Condividi' }}</button>
 
             <span v-if="annuncio" class="muted annuncio">{{ annuncio }}</span>
@@ -2391,6 +2564,102 @@ function zoom(fattore) {
                 </ul>
             </aside>
         </div>
+
+        <!-- Il foglio della condivisione.
+             Sta **dentro** il contenitore del visualizzatore e non in fondo
+             alla pagina: a schermo intero il browser mostra solo questo
+             elemento, e una finestra appesa altrove non comparirebbe. -->
+        <div v-if="condivisione" class="modal-backdrop" @click.self="condivisione = null">
+            <div class="modal">
+                <h3>Condividi quello che vedi</h3>
+
+                <!-- L'immagine si fa vedere: la finestra copre la tavola, e
+                     senza anteprima si consegnerebbe alla cieca. È anche quella
+                     vera — composta premendo il pulsante, non ricomposta ora. -->
+                <img :src="condivisione.immagine" class="anteprima-condivisa"
+                     alt="L'immagine che stai per condividere" />
+
+                <template v-if="condivisione.passo === 'scelta'">
+                    <div class="scelte">
+                        <button v-if="condivisione.conApp" type="button" class="scelta" @click="condividiConApp">
+                            <strong>📤 Con un'app</strong>
+                            <small class="muted">Mail, WhatsApp, quello che hai sul dispositivo.</small>
+                        </button>
+
+                        <button type="button" class="scelta" @click="scaricaDallaCondivisione">
+                            <strong>⬇ Scarica l'immagine</strong>
+                            <small v-if="condivisione.conApp" class="muted">Un PNG, fra i tuoi scaricamenti.</small>
+                            <small v-else class="muted">Questo browser non sa allegare file: resta il disco.</small>
+                        </button>
+
+                        <!-- Solo a chi può scrivere: una cosa da fare è un dato
+                             del cantiere, e il server la nega alla sola lettura. -->
+                        <button v-if="auth.canWrite" type="button" class="scelta" @click="apriCosaDaFare">
+                            <strong>✅ Crea una cosa da fare</strong>
+                            <small class="muted">Su questo cantiere, con l'immagine allegata.</small>
+                        </button>
+                    </div>
+
+                    <div class="modal-actions">
+                        <button type="button" class="btn btn-light" @click="condivisione = null">Chiudi</button>
+                    </div>
+                </template>
+
+                <form v-else class="compito" @submit.prevent="creaCosaDaFare">
+                    <!-- I due elenchi non si guardano nello stesso momento: uno
+                         sul posto col telefono in mano, l'altro alla scrivania.
+                         Sono lì entrambi perché da una tavola annotata nasce
+                         tanto un controllo in cantiere quanto una telefonata. -->
+                    <div class="ambiti">
+                        <label class="ambito" :class="{ scelto: condivisione.compito.ambito === 'cantiere' }">
+                            <input v-model="condivisione.compito.ambito" type="radio" value="cantiere" />
+                            🏗 Da fare in cantiere
+                        </label>
+                        <label class="ambito" :class="{ scelto: condivisione.compito.ambito === 'studio' }">
+                            <input v-model="condivisione.compito.ambito" type="radio" value="studio" />
+                            🗂 Da fare in studio
+                        </label>
+                    </div>
+
+                    <label for="compito-testo" class="muted">Cosa c'è da fare</label>
+                    <input id="compito-testo" v-model="condivisione.compito.testo" maxlength="500"
+                           :placeholder="condivisione.compito.ambito === 'cantiere'
+                               ? 'Controllare il parapetto come nell\'appunto…'
+                               : 'Mandare all\'impresa il particolare segnato…'" />
+
+                    <div class="campi">
+                        <!-- La priorità solo in studio, come nella scheda del
+                             cantiere: sul posto l'ordine lo decide il giro. -->
+                        <label v-if="condivisione.compito.ambito === 'studio'" class="campo">
+                            <span class="muted">Priorità</span>
+                            <select v-model="condivisione.compito.priorita">
+                                <option v-for="p in PRIORITA" :key="p.chiave" :value="p.chiave">
+                                    {{ p.pallino }} {{ p.nome }}
+                                </option>
+                            </select>
+                        </label>
+
+                        <label class="campo">
+                            <span class="muted">Assegna a</span>
+                            <select v-model="condivisione.compito.assegnato_a">
+                                <option value="">nessuno per ora</option>
+                                <option v-for="u in utenti" :key="u.id" :value="u.id">{{ u.name }}</option>
+                            </select>
+                        </label>
+                    </div>
+
+                    <p v-if="condivisione.errore" class="error">{{ condivisione.errore }}</p>
+
+                    <div class="modal-actions">
+                        <button type="button" class="btn btn-light" :disabled="condivisione.salvando"
+                                @click="condivisione.passo = 'scelta'">Indietro</button>
+                        <button class="btn" :disabled="!condivisione.compito.testo.trim() || condivisione.salvando">
+                            {{ condivisione.salvando ? 'Creo…' : 'Crea con l\'immagine' }}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
     </div>
 </template>
 
@@ -2612,6 +2881,72 @@ function zoom(fattore) {
 
 .foglio .quanti { font-size: .72rem; }
 .foglio .interruttore { font-size: .8rem; }
+
+/* --- Il foglio della condivisione ------------------------------------- */
+
+/* L'anteprima: alta quanto basta a riconoscere l'inquadratura, non a studiarla
+   — la tavola vera sta dietro, e questa serve solo a confermare che si sta
+   consegnando quello che si crede. */
+.anteprima-condivisa {
+    display: block;
+    width: 100%;
+    max-height: 220px;
+    object-fit: contain;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 14px;
+}
+
+.scelte { display: flex; flex-direction: column; gap: 8px; }
+
+/* Voci alte e con la loro spiegazione sotto, non pulsanti in fila: si scelgono
+   col dito in cantiere, e «Con un'app» accanto a «Crea una cosa da fare» sono
+   due cose troppo diverse per stare su una riga sola. */
+.scelta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    padding: 11px 13px;
+    text-align: left;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    cursor: pointer;
+    font: inherit;
+}
+
+.scelta:hover { border-color: var(--primary); background: #f7f9fc; }
+.scelta strong { font-size: .95rem; }
+.scelta small { font-size: .8rem; }
+
+.compito { display: flex; flex-direction: column; gap: 8px; }
+.compito > input { width: 100%; }
+
+.ambiti { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.ambito {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    cursor: pointer;
+    font-size: .88rem;
+    /* La pastiglia non si spezza in tre righe: se non ci sta, va a capo
+       intera. `flex-wrap` sul contenitore fa il resto sul telefono. */
+    white-space: nowrap;
+    flex: 0 0 auto;
+}
+
+/* Lo scelto si vede senza dover cercare quale pallino è pieno. */
+.ambito.scelto { border-color: var(--primary); background: #eef3fa; font-weight: 600; }
+
+.campi { display: flex; flex-wrap: wrap; gap: 12px; }
+.campo { display: flex; align-items: center; gap: 6px; }
+.campo select { width: auto; min-width: 150px; }
 
 .battesimo { display: flex; gap: 4px; padding: 4px 0 6px; }
 .battesimo input { flex: 1; min-width: 0; padding: 4px 7px; font-size: .82rem; }

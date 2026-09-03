@@ -75,8 +75,14 @@ class DisegnoController extends Controller
         // I lucidi arrivano con il disegno e non con l'elenco: sono i tratti
         // veri e propri, cioè migliaia di coordinate, e servono solo a chi la
         // tavola la sta aprendo per guardarla.
+        //
+        // Il cantiere è due colonne, e serve al visualizzatore: il nome del
+        // file che si condivide lo mette davanti a quello della tavola, perché
+        // dall'altra parte arriva in una chat piena di allegati e «Pianta piano
+        // terra» da solo non dice di quale cantiere si parli. Finora la
+        // relazione non veniva caricata e quel nome restava sempre fuori.
         return response()->json($disegno->load([
-            'utente:id,name', 'gruppi', 'inquadrature', 'lucidi.utente:id,name',
+            'cantiere:id,nome', 'utente:id,name', 'gruppi', 'inquadrature', 'lucidi.utente:id,name',
         ]));
     }
 
