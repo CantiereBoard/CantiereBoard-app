@@ -112,6 +112,33 @@ return [
     ],
 
     /*
+    | I verbali di cantiere: la riunione, la visita del committente, quello che
+    | ci si e' detti e chi c'era.
+    |
+    | Sono cosa diversa dai verbali di sopralluogo del modulo sicurezza, e non
+    | per pignoleria: quelli rispondono al coordinatore e parlano di rischi,
+    | questi raccontano l'andamento dei lavori e vanno al committente e alle
+    | imprese. Chi cerca l'uno non sta cercando l'altro, e un elenco solo da
+    | filtrare ogni volta sarebbe lavoro in piu' per tutti e due. Chi ha
+    | entrambi i moduli vede due schede.
+    |
+    | Il verbale di cantiere puo' riprendere punti dalla lista note della
+    | commessa: e' il taccuino dove le cose si appuntano man mano, e la riunione
+    | e' il momento in cui si tirano le somme. Il punto arriva con dentro chi
+    | l'aveva scritto e quando, e nel verbale si vede che viene da li'.
+    */
+    'verbali' => [
+        'nome' => 'Verbali di cantiere',
+        'descrizione' => "Verbali di riunione e di visita sui cantieri, con foto e punti ripresi dalle note. Distinti dai verbali di sopralluogo della sicurezza.",
+        'icona' => '📋',
+        'edition' => 'community',
+        'core' => false,
+        // Come il gantt e i disegni: nessuna pagina propria, i verbali si
+        // scrivono dentro il cantiere di cui parlano.
+        'rotta' => 'cantieri',
+    ],
+
+    /*
     | Il registro di quello che succede nell'organizzazione: chi ha creato,
     | modificato o eliminato cosa, e quando ciascuno si e' fatto vivo l'ultima
     | volta.

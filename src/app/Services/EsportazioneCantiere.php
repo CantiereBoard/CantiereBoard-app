@@ -8,6 +8,7 @@ use App\Models\Document;
 use App\Models\Gantt;
 use App\Models\Lavorazione;
 use App\Models\User;
+use App\Models\Verbale;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Log;
@@ -102,7 +103,17 @@ class EsportazioneCantiere
         // l'archivio per elencarlo, e lo sa solo dopo averli aggiunti.
         if (in_array('sicurezza', $moduli, true)) {
             $this->aggiungiDocumenti($zip, $radice, $cantiere);
-            $this->aggiungiVerbali($zip, $radice, $cantiere);
+        }
+
+        // I verbali sono di due specie e appartengono a due moduli diversi: si
+        // esporta quello che il cantiere usa davvero, non l'una per l'altra.
+        $specie = array_values(array_filter(
+            [Verbale::SICUREZZA, Verbale::CANTIERE],
+            fn (string $tipo) => in_array(Verbale::MODULO[$tipo], $moduli, true),
+        ));
+
+        if ($specie !== []) {
+            $this->aggiungiVerbali($zip, $radice, $cantiere, $specie);
         }
 
         $this->aggiungiFotoDaFare($zip, $radice, $cantiere);
@@ -301,15 +312,22 @@ class EsportazioneCantiere
      * non inviato è un appunto, e in un fascicolo consegnato a terzi la
      * differenza conta.
      */
-    private function aggiungiVerbali(ZipArchive $zip, string $radice, Cantiere $cantiere): void
+    private function aggiungiVerbali(ZipArchive $zip, string $radice, Cantiere $cantiere, array $specie): void
     {
+        // Foto e punti dalle note servono al PDF: senza il `with()` sarebbero
+        // due query per verbale, e senza del tutto il PDF uscirebbe monco.
         $verbali = $cantiere->verbali()
-            ->with(['impresePresenti', 'artigianiPresenti', 'creatore'])
+            ->whereIn('tipo', $specie)
+            ->with(['impresePresenti', 'artigianiPresenti', 'creatore', 'foto', 'puntiNota'])
             ->orderBy('data_verbale')
             ->get();
 
         foreach ($verbali as $verbale) {
-            $nome = 'verbale-'.($verbale->data_verbale?->format('Y-m-d') ?? 'senza-data')
+            // La specie nel nome del file: in un fascicolo consegnato a terzi,
+            // un verbale di riunione e uno di sopralluogo non si confondono.
+            $specie = $verbale->isDiCantiere() ? 'cantiere' : 'sopralluogo';
+
+            $nome = "verbale-{$specie}-".($verbale->data_verbale?->format('Y-m-d') ?? 'senza-data')
                 .($verbale->isInviato() ? '' : '-bozza').'.pdf';
 
             try {
@@ -324,7 +342,39 @@ class EsportazioneCantiere
 
             $percorso = $this->percorsoLibero("{$radice}/verbali", $nome);
             $zip->addFromString($percorso, $pdf);
-            $this->allegati[$percorso] = $verbale->titolo ?: 'verbale di sopralluogo';
+            $this->allegati[$percorso] = $verbale->titolo
+                ?: ($verbale->isDiCantiere() ? 'verbale di cantiere' : 'verbale di sopralluogo');
+        }
+
+        $this->aggiungiFotoVerbali($zip, $radice, $verbali);
+    }
+
+    /**
+     * Le foto allegate ai verbali, come sono state caricate.
+     *
+     * Nel PDF ci sono già, rimpicciolite per stare in una pagina e in una mail.
+     * Qui vanno gli **originali**: l'archivio del cantiere è quello che si
+     * consegna, e una foto di un difetto rimpicciolita è una foto in cui quel
+     * difetto forse non si vede più.
+     *
+     * @param  \Illuminate\Database\Eloquent\Collection<int, \App\Models\Verbale>  $verbali
+     */
+    private function aggiungiFotoVerbali(ZipArchive $zip, string $radice, $verbali): void
+    {
+        foreach ($verbali as $verbale) {
+            foreach ($verbale->foto as $foto) {
+                $giorno = $verbale->data_verbale?->format('Y-m-d') ?? 'senza-data';
+
+                $this->aggiungiFile(
+                    $zip,
+                    "{$radice}/verbali/foto",
+                    // Il numero davanti al nome: nel PDF la foto è «Foto 2», e
+                    // chi apre la cartella deve ritrovare quella.
+                    "{$giorno}-foto-{$foto->ordine}-".($foto->nome ?: 'foto.jpg'),
+                    $foto->path,
+                    trim(($foto->didascalia ?: '').' — verbale del '.$giorno, ' —'),
+                );
+            }
         }
     }
 

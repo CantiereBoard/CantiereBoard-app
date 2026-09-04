@@ -23,7 +23,58 @@ async function carica() {
     tipi.value = data.tipi;
     canali.value = data.canali;
 }
-onMounted(carica);
+
+// --- Il testo della mail con cui partono i verbali ----------------------
+
+/**
+ * Una sezione per specie di verbale, e solo per chi ha il modulo che la
+ * riguarda: chi non fa sicurezza non deve trovarsi qui una casella per una mail
+ * che non manderà mai. L'elenco lo decide il server, che i moduli li conosce.
+ */
+const testiVerbale = ref(null);       // { sezioni, segnaposti, modificabile }
+const bozzeTesto = ref({});           // quello che si sta scrivendo, per tipo
+const salvandoTesto = ref(null);      // il tipo in salvataggio
+
+async function caricaTestiVerbale() {
+    try {
+        const { data } = await api.get('/impostazioni/verbali');
+        testiVerbale.value = data;
+        // Il campo parte dal testo salvato, non dal predefinito: chi non ha
+        // ancora scritto niente vede il campo vuoto e la spiegazione che dice
+        // cosa succede lasciandolo così.
+        bozzeTesto.value = Object.fromEntries(data.sezioni.map((s) => [s.tipo, s.corpo]));
+    } catch (e) {
+        testiVerbale.value = null;
+    }
+}
+
+async function salvaTestoVerbale(sezione) {
+    salvandoTesto.value = sezione.tipo;
+
+    try {
+        const { data } = await api.put('/impostazioni/verbali', {
+            tipo: sezione.tipo,
+            corpo: bozzeTesto.value[sezione.tipo] ?? '',
+        });
+        testiVerbale.value = data;
+        bozzeTesto.value = Object.fromEntries(data.sezioni.map((s) => [s.tipo, s.corpo]));
+        avviso.value = { testo: 'Testo della mail salvato.', tipo: 'ok' };
+    } catch (e) {
+        avviso.value = { testo: e.response?.data?.message || 'Non riesco a salvare il testo.', tipo: 'errore' };
+    } finally {
+        salvandoTesto.value = null;
+    }
+}
+
+/** Riporta il campo al testo predefinito, senza salvarlo: si guarda e si decide. */
+function riprendiPredefinito(sezione) {
+    bozzeTesto.value[sezione.tipo] = sezione.predefinito;
+}
+
+onMounted(() => {
+    carica();
+    caricaTestiVerbale();
+});
 
 function schemaDi(canale) {
     return tipi.value.find((t) => t.chiave === canale.tipo) ?? null;
@@ -201,10 +252,112 @@ function quando(iso) {
                 notte con un promemoria che serviva.
             </p>
         </div>
+
+        <!-- ============ Il testo della mail dei verbali ============ -->
+        <!-- Una sezione per specie di verbale, e solo per chi ha il modulo che
+             la riguarda: l'elenco lo decide il server, che i moduli li conosce. -->
+        <div v-for="sezione in (testiVerbale?.sezioni ?? [])" :key="sezione.tipo"
+             class="card" style="max-width:680px;">
+            <h2 style="margin-top:0;">Mail dei {{ sezione.nome.toLowerCase() }}</h2>
+            <p class="muted" style="margin-top:0;">
+                È il testo che accompagna il PDF quando qualcuno preme «invia». Vale per
+                tutto lo studio: la stessa mail, chiunque la mandi — altrimenti allo
+                stesso cantiere arrivano tre messaggi scritti in tre modi e chi li legge
+                non capisce se parlano della stessa cosa.
+            </p>
+
+            <div class="form-field">
+                <label :for="`corpo-${sezione.tipo}`">Testo della mail</label>
+                <textarea
+                    :id="`corpo-${sezione.tipo}`"
+                    v-model="bozzeTesto[sezione.tipo]"
+                    :disabled="!testiVerbale.modificabile"
+                    rows="9"
+                    maxlength="5000"
+                    :placeholder="sezione.predefinito"
+                ></textarea>
+                <small class="muted">
+                    <template v-if="!sezione.corpo">
+                        Vuoto: si usa il testo predefinito, quello che vedi in grigio.
+                    </template>
+                    <template v-else>
+                        Svuotandolo si torna al testo predefinito.
+                    </template>
+                </small>
+            </div>
+
+            <!-- I segnaposti. Si cliccano per copiarli? No: si leggono e si
+                 battono. Sono tredici parole, e un pulsante «copia» per ognuna
+                 riempirebbe la pagina di pulsanti per risparmiare due secondi. -->
+            <div class="form-field">
+                <label>Dati variabili</label>
+                <p class="muted" style="margin:0 0 6px; font-size:.85rem;">
+                    Scrivili nel testo così come sono: al momento dell'invio diventano i
+                    dati di quel verbale. Uno battuto male resta scritto com'è, così te ne
+                    accorgi dall'anteprima invece che da una mail già partita.
+                </p>
+                <ul class="segnaposti">
+                    <li v-for="s in (testiVerbale?.segnaposti ?? [])" :key="s.chiave">
+                        <code>{{ s.segnaposto }}</code>
+                        <span class="muted">{{ s.spiegazione }}</span>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="form-field">
+                <label>Come verrà</label>
+                <p class="muted" style="margin:0 0 6px; font-size:.85rem;">
+                    Con dei dati d'esempio: le impostazioni si aprono anche quando di
+                    verbali non ce n'è ancora nessuno, ed è proprio allora che uno scrive
+                    il testo.
+                </p>
+                <div class="anteprima-mail">{{ sezione.anteprima }}</div>
+            </div>
+
+            <div v-if="testiVerbale.modificabile" class="modal-actions" style="justify-content:flex-start;">
+                <button class="btn" :disabled="salvandoTesto === sezione.tipo"
+                        @click="salvaTestoVerbale(sezione)">
+                    {{ salvandoTesto === sezione.tipo ? 'Salvataggio…' : 'Salva' }}
+                </button>
+                <button class="btn btn-light" @click="riprendiPredefinito(sezione)">
+                    Riprendi il testo predefinito
+                </button>
+            </div>
+
+            <p v-else class="muted nota">
+                Lo cambia un amministratore: è la voce dello studio verso committenti e
+                imprese, e un testo che ognuno riscrive a modo suo farebbe arrivare allo
+                stesso cantiere tre mail diverse. Qui lo puoi leggere, perché è quello che
+                parte a tuo nome quando premi «invia».
+            </p>
+        </div>
     </div>
 </template>
 
 <style scoped>
+.segnaposti { list-style: none; margin: 0; padding: 0; }
+.segnaposti li { display: flex; gap: 10px; align-items: baseline; padding: 2px 0; font-size: .86rem; }
+.segnaposti code {
+    background: #eef1f5;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: .82rem;
+    white-space: nowrap;
+    flex: 0 0 auto;
+}
+
+/* L'anteprima si legge come una mail, quindi con i suoi a capo: il testo è
+   scritto a mano e gli a capo sono parte di come è scritto. */
+.anteprima-mail {
+    white-space: pre-wrap;
+    line-height: 1.55;
+    background: #f7f9fc;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-size: .9rem;
+}
+
 .elenco-canali {
     list-style: none;
     margin: 0;

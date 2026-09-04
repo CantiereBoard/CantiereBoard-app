@@ -25,11 +25,32 @@ class Organization extends Model
         'slug',
         'piano',
         'attiva',
+        'impostazioni',
     ];
 
     protected $casts = [
         'attiva' => 'boolean',
+        'impostazioni' => 'array',
     ];
+
+    /**
+     * Un'impostazione dello studio, con il suo ripiego.
+     *
+     * Come `User::preferenza()`, ma per le cose che riguardano come lo studio
+     * si presenta invece di come una persona lavora: il testo della mail dei
+     * verbali, per esempio, che dev'essere lo stesso chiunque prema «invia».
+     */
+    public function impostazione(string $chiave, mixed $predefinito = null): mixed
+    {
+        return ($this->impostazioni ?? [])[$chiave] ?? $predefinito;
+    }
+
+    /** Cambia una sola impostazione lasciando le altre dove sono. */
+    public function impostaChiave(string $chiave, mixed $valore): void
+    {
+        $this->impostazioni = array_merge($this->impostazioni ?? [], [$chiave => $valore]);
+        $this->save();
+    }
 
     public function utenti(): HasMany
     {

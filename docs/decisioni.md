@@ -1729,3 +1729,67 @@ danno risultati diversi.
 **Cosa resta fuori dalla portata di tutto questo.** Una tavola con centomila
 entità è lenta perché è grande, e lì il tempo sta nella lettura del file: non
 c'è trucco, si alleggerisce il disegno a monte.
+
+---
+
+## D56 — I verbali sono di due specie sulla stessa tabella, con le foto numerate e i punti dalle note
+
+**2026-09-04 · accettata**
+
+Nasce il modulo `verbali` (verbali di cantiere), distinto dai verbali di
+sopralluogo del modulo `sicurezza`. Le due specie vivono sulla stessa tabella,
+distinte da `verbali.tipo`. Tutti e due portano **foto numerate** richiamate nel
+testo; i soli verbali di cantiere possono riprendere **punti dalla lista note**.
+Il corpo della mail che li accompagna lo scrive lo studio nelle impostazioni,
+con dei segnaposti.
+
+**Perché due specie e non un elenco solo con un'etichetta.** Un verbale di
+sopralluogo risponde al coordinatore e parla di rischi; un verbale di cantiere
+racconta l'andamento dei lavori e va al committente e alle imprese. Chi cerca
+l'uno non sta cercando l'altro, e un elenco unico da filtrare ogni volta sarebbe
+lavoro in più per tutti e due. È la stessa ragione di D37 per le due liste di
+cose da fare.
+
+**Perché una tabella e non due.** La forma è identica — data, presenti, testo,
+foto, destinatari, PDF che parte per mail — e due tabelle identiche vorrebbero
+dire due controller, due PDF e due punti da aggiornare ogni volta, con la
+certezza che uno resterebbe indietro. La prova è che le foto sono arrivate su
+tutte e due insieme perché il posto era uno. `tipo` è una stringa come
+`cose_da_fare.ambito`: un verbale di consegna, un domani, è un valore in più e
+non una colonna.
+
+**Il modulo lo controlla il controller.** Quale modulo serva dipende dal tipo
+della riga, che una regola sulle rotte non può guardare: le rotte stanno fuori
+dai gruppi `module:` e `VerbaleController::assicuraAccesso()` fa i tre controlli
+per intero — il cantiere si vede, il cantiere usa quel modulo, e chi guarda ce
+l'ha. Il terzo è quello che di norma farebbe il middleware, e senza si
+leggerebbero i sopralluoghi avendo solo i verbali di cantiere.
+
+**Il CSE riceve i sopralluoghi e non le riunioni**, e i verbali di cantiere non
+compaiono nella pagina pubblica: quell'indirizzo si gira a chiunque e nasce per
+lo stato documentale della sicurezza, mentre una riunione parla di tempi,
+varianti e prezzi. Le ragioni per esteso stanno in [verbali.md](verbali.md).
+
+**I punti dalle note si copiano, non si collegano soltanto.** Le note si
+eliminano — è come sono fatte — e un verbale già mandato che perdesse i suoi
+punti non direbbe più quello che diceva. `punti_nota_verbale` conserva testo,
+autore e data, e `nota_id` resta accanto per sapere da dove venivano. È la stessa
+scelta di `verbali.destinatari`, che conserva l'elenco di allora invece di
+ricavarlo oggi dai contatti.
+
+**Le foto sono numerate e stanno in fondo, due per riga.** Il testo le richiama
+con `[foto 2]`, come un verbale su carta. Una foto a pagina intera per dodici
+volte fa un documento da quattordici pagine che nessuno scorre; e un elenco di
+foto senza richiami, con dodici scatti, non dice più a quale punto del verbale
+si riferiscano. Di ogni foto si tengono **due file**: l'originale, che è la
+prova e che l'archivio restituisce tale e quale, e una copia a 1500 px per il
+PDF — perché dodici scatti da telefono in un allegato fanno sessanta megabyte
+che nessun server di posta accetta.
+
+**Il testo della mail sta sull'organizzazione**, non sull'utente: è la voce
+dello studio verso committenti e imprese, e deve essere lo stesso chiunque prema
+«invia». Lo legge chiunque, lo cambia un amministratore. I segnaposti
+`{{cantiere}}` e simili si scrivono senza sapere niente, si leggono nel testo
+anche da spenti e non possono rompersi; uno sconosciuto **resta scritto com'è**,
+così chi l'ha battuto male se ne accorge dall'anteprima invece che da una mail
+partita.

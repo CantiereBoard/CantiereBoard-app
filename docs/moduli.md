@@ -88,6 +88,16 @@ Route::middleware('module:sicurezza')->group(function () {
 Se il modulo non è attivo la richiesta muore con un 403 prima di raggiungere il
 controller. Questa è la barriera vera.
 
+**Quando il middleware non basta.** I verbali sono di due specie sulla stessa
+tabella e sulle stesse rotte: quelli di sopralluogo appartengono a `sicurezza`,
+quelli di cantiere a `verbali`. Quale modulo serva dipende dal `tipo` della
+singola riga, che una regola sulle rotte non può guardare, e le rotte stanno
+quindi fuori dai gruppi. Il controllo lo fa il controller —
+`VerbaleController::assicuraAccesso()` — e fa i tre controlli per intero: il
+cantiere si vede, il cantiere usa quel modulo, **e chi sta guardando ce l'ha**.
+Quel terzo è quello che di norma farebbe il middleware, e dimenticarlo
+lascerebbe leggere i sopralluoghi a chi ha solo i verbali di cantiere.
+
 ### Lato frontend
 
 Ogni rotta dichiara il modulo che le serve:
@@ -153,3 +163,4 @@ Nel menu, le voci di un modulo stanno dentro `v-if="auth.hasModule('...')"`.
 | `sicurezza` | Sicurezza cantieri | community | ✅ completo |
 | `gantt` | Pianificazione e Gantt | community | ✅ utilizzabile; mancano trascinamento e vista calendario — vedi [port-buntgant.md](port-buntgant.md) |
 | `disegni` | Disegni | community | ✅ utilizzabile in sola visualizzazione — vedi [disegni.md](disegni.md) |
+| `verbali` | Verbali di cantiere | community | ✅ completo — vedi [verbali.md](verbali.md) |

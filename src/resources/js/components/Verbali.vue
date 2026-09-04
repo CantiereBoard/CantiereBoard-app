@@ -1,0 +1,699 @@
+<script setup>
+import { ref, computed, onMounted } from 'vue';
+import api from '../lib/api';
+import { formatData, formatDataOra } from '../lib/format';
+import { usaFoto } from '../lib/foto';
+
+/**
+ * I verbali di un cantiere, di una specie sola.
+ *
+ * Lo stesso componente serve i **verbali di sopralluogo** (modulo sicurezza) e
+ * i **verbali di cantiere** (modulo verbali): la forma è la stessa — una data,
+ * chi c'era, un testo, le foto, i destinatari — e cambia chi li legge e perché.
+ * Due componenti identici resterebbero identici finché qualcuno non aggiorna
+ * solo uno dei due.
+ *
+ * Quello che cambia davvero è dentro `SPECIE`, e sono poche righe: come si
+ * chiamano, cosa suggerisce il campo vuoto, e se si possono riprendere punti
+ * dalla lista note — che ha senso in una riunione di cantiere e non in un
+ * sopralluogo sulla sicurezza.
+ */
+const props = defineProps({
+    cantiereId: { type: [Number, String], required: true },
+    tipo: { type: String, required: true },
+    // Le imprese e gli artigiani associati al cantiere: arrivano già caricati
+    // con il cantiere, e richiederli di nuovo sarebbe una query per niente.
+    imprese: { type: Array, default: () => [] },
+    artigiani: { type: Array, default: () => [] },
+});
+
+const SPECIE = {
+    sicurezza: {
+        titolo: 'Verbali di sopralluogo',
+        spiegazione: 'Quello che si è visto in cantiere. All\'invio va a committente, '
+            + 'direttore lavori, CSE e imprese presenti.',
+        vuoto: 'Nessun verbale. Creane uno per registrare un sopralluogo.',
+        esempioTitolo: 'Es. Sopralluogo settimanale',
+        conNote: false,
+    },
+    cantiere: {
+        titolo: 'Verbali di cantiere',
+        spiegazione: 'La riunione, la visita, quello che ci si è detti. All\'invio va a '
+            + 'committente, direttore lavori e imprese presenti — il CSE no: '
+            + 'quella è materia dei sopralluoghi.',
+        vuoto: 'Nessun verbale. Creane uno per registrare una riunione o una visita.',
+        esempioTitolo: 'Es. Riunione di coordinamento',
+        conNote: true,
+    },
+};
+
+const specie = computed(() => SPECIE[props.tipo] ?? SPECIE.sicurezza);
+
+const verbali = ref([]);
+const verbale = ref(null);      // il form aperto, null = chiuso
+const note = ref([]);           // le note del cantiere, per i punti da riprendere
+const tagInput = ref('');
+const emailInput = ref('');
+const salvando = ref(false);
+const inviando = ref(false);
+const caricandoFoto = ref(false);
+const errore = ref('');
+
+/** Il riferimento alla textarea del contenuto: serve a infilarci i richiami. */
+const areaContenuto = ref(null);
+
+/**
+ * Le anteprime delle foto.
+ *
+ * Le foto non stanno a un indirizzo pubblico: si prendono dall'API con il
+ * token e diventano object URL, che vanno revocati a mano — se ne occupa
+ * `usaFoto`. Qui si caricano **tutte** aprendo il verbale, e non a richiesta
+ * come nelle cose da fare: il numero della foto è quello con cui la si richiama
+ * nel testo, e sceglierlo senza vedere le foto è indovinare. Il server manda la
+ * copia rimpicciolita, quindi sono qualche centinaio di kilobyte l'una.
+ */
+const { urls: anteprime, commuta: caricaAnteprima, dimentica: scordaAnteprima } = usaFoto();
+
+function mostraAnteprime(id, foto) {
+    for (const f of foto) {
+        if (!anteprime.value[f.id]) caricaAnteprima(f.id, `/verbali/${id}/foto/${f.id}`);
+    }
+}
+
+const etichettaImpresa = (i) => i.ragione_sociale || i.label || `impresa ${i.id}`;
+const etichettaArtigiano = (a) => (a.label || `${a.cognome ?? ''} ${a.nome ?? ''}`).trim() || `artigiano ${a.id}`;
+
+async function carica() {
+    try {
+        const { data } = await api.get(`/cantieri/${props.cantiereId}/verbali`, { params: { tipo: props.tipo } });
+        verbali.value = data;
+    } catch (e) {
+        // Chi non ha il modulo su questo cantiere non deve vedere un errore
+        // rosso: la scheda semplicemente non ha niente da mostrargli.
+        verbali.value = [];
+    }
+}
+
+async function caricaNote() {
+    if (!specie.value.conNote) return;
+
+    try {
+        note.value = (await api.get(`/cantieri/${props.cantiereId}/note`)).data;
+    } catch (e) {
+        note.value = [];
+    }
+}
+
+onMounted(() => {
+    carica();
+    caricaNote();
+});
+
+function vuoto() {
+    return {
+        id: null,
+        data_verbale: new Date().toISOString().slice(0, 10),
+        titolo: '',
+        contenuto: '',
+        tags: [],
+        email_extra: [],
+        imprese_presenti: [],
+        artigiani_presenti: [],
+        punti_nota: [],
+        foto: [],
+        stato: 'bozza',
+        readonly: false,
+        destinatari: [],
+        inviato_at: null,
+    };
+}
+
+function nuovo() {
+    tagInput.value = '';
+    emailInput.value = '';
+    errore.value = '';
+    verbale.value = vuoto();
+    // Le note possono essere cambiate da quando si è aperta la scheda: chi apre
+    // un verbale per riprenderle vuole quelle di adesso.
+    caricaNote();
+}
+
+function apri(v, soloLettura) {
+    tagInput.value = '';
+    emailInput.value = '';
+    errore.value = '';
+
+    verbale.value = {
+        id: v.id,
+        data_verbale: v.data_verbale,
+        titolo: v.titolo || '',
+        contenuto: v.contenuto || '',
+        tags: [...(v.tags || [])],
+        email_extra: [...(v.email_extra || [])],
+        imprese_presenti: (v.imprese_presenti || []).map((i) => i.id),
+        artigiani_presenti: (v.artigiani_presenti || []).map((a) => a.id),
+        punti_nota: (v.punti_nota || []).map((p) => p.nota_id).filter((id) => id !== null),
+        foto: [...(v.foto || [])],
+        // I punti come sono stati salvati: sono l'istantanea, e su un verbale
+        // inviato è l'unica cosa che resta se la nota è stata cancellata.
+        punti_salvati: [...(v.punti_nota || [])],
+        stato: v.stato,
+        readonly: soloLettura || v.stato === 'inviato',
+        // Chi l'ha ricevuto davvero: l'elenco lo fissa il server al momento
+        // dell'invio, e da lì in poi è un fatto, non una previsione.
+        destinatari: [...(v.destinatari || [])],
+        inviato_at: v.inviato_at,
+    };
+
+    mostraAnteprime(v.id, v.foto || []);
+    caricaNote();
+}
+
+function aggiungiTag() {
+    const t = tagInput.value.trim();
+    if (t && !verbale.value.tags.includes(t)) verbale.value.tags.push(t);
+    tagInput.value = '';
+}
+
+function rimuoviTag(t) {
+    verbale.value.tags = verbale.value.tags.filter((x) => x !== t);
+}
+
+function aggiungiEmail() {
+    const e = emailInput.value.trim();
+    if (e && !verbale.value.email_extra.includes(e)) verbale.value.email_extra.push(e);
+    emailInput.value = '';
+}
+
+function rimuoviEmail(e) {
+    verbale.value.email_extra = verbale.value.email_extra.filter((x) => x !== e);
+}
+
+/**
+ * Mette o toglie un punto ripreso dalle note.
+ *
+ * L'ordine è quello in cui si scelgono, non quello della lista: chi prepara una
+ * riunione mette i punti nell'ordine in cui vuole trattarli.
+ */
+function commutaPunto(id) {
+    const scelti = verbale.value.punti_nota;
+
+    verbale.value.punti_nota = scelti.includes(id)
+        ? scelti.filter((x) => x !== id)
+        : [...scelti, id];
+}
+
+const notePerId = computed(() => Object.fromEntries(note.value.map((n) => [n.id, n])));
+
+/** I punti scelti, nell'ordine in cui saranno nel verbale. */
+const puntiScelti = computed(() => (verbale.value?.punti_nota ?? [])
+    .map((id) => notePerId.value[id])
+    .filter(Boolean));
+
+function payload() {
+    const v = verbale.value;
+    const corpo = {
+        tipo: props.tipo,
+        data_verbale: v.data_verbale,
+        titolo: v.titolo || null,
+        contenuto: v.contenuto || null,
+        tags: v.tags,
+        email_extra: v.email_extra,
+        imprese_presenti: v.imprese_presenti,
+        artigiani_presenti: v.artigiani_presenti,
+    };
+
+    // I punti solo dove hanno senso: il server li rifiuta su un sopralluogo, e
+    // mandarli vuoti eviterebbe il rifiuto ma non l'equivoco.
+    if (specie.value.conNote) corpo.punti_nota = v.punti_nota;
+
+    return corpo;
+}
+
+async function salvaBozza() {
+    salvando.value = true;
+    errore.value = '';
+
+    try {
+        const salvato = verbale.value.id
+            ? (await api.put(`/verbali/${verbale.value.id}`, payload())).data
+            : (await api.post(`/cantieri/${props.cantiereId}/verbali`, payload())).data;
+
+        await carica();
+
+        // Il form resta aperto sul verbale appena creato: senza, chi ha appena
+        // scritto una bozza per allegarci le foto dovrebbe riaprirla a mano.
+        apri(salvato, false);
+    } catch (e) {
+        errore.value = messaggioDi(e);
+    } finally {
+        salvando.value = false;
+    }
+}
+
+async function chiudiSalvando() {
+    await salvaBozza();
+    if (!errore.value) verbale.value = null;
+}
+
+async function salvaEInvia() {
+    if (!confirm('Inviare il verbale? Verrà salvato e inviato ai destinatari, e non sarà più modificabile.')) return;
+
+    inviando.value = true;
+    errore.value = '';
+
+    try {
+        let id = verbale.value.id;
+
+        if (!id) {
+            const { data } = await api.post(`/cantieri/${props.cantiereId}/verbali`, payload());
+            id = data.id;
+        }
+
+        await api.post(`/verbali/${id}/invia`, payload());
+        verbale.value = null;
+        await carica();
+    } catch (e) {
+        errore.value = messaggioDi(e);
+    } finally {
+        inviando.value = false;
+    }
+}
+
+async function elimina(v) {
+    if (!confirm('Eliminare questo verbale? Se ne vanno anche le sue foto.')) return;
+
+    try {
+        await api.delete(`/verbali/${v.id}`);
+        await carica();
+    } catch (e) {
+        errore.value = messaggioDi(e);
+    }
+}
+
+// --- Foto ---------------------------------------------------------------
+
+async function aggiungiFoto(evento) {
+    const file = evento.target.files?.[0];
+    evento.target.value = '';
+
+    if (!file || !verbale.value?.id) return;
+
+    caricandoFoto.value = true;
+    errore.value = '';
+
+    try {
+        const modulo = new FormData();
+        modulo.append('foto', file);
+
+        const { data } = await api.post(`/verbali/${verbale.value.id}/foto`, modulo);
+        verbale.value.foto = data.foto;
+        mostraAnteprime(verbale.value.id, data.foto);
+        await carica();
+    } catch (e) {
+        errore.value = messaggioDi(e);
+    } finally {
+        caricandoFoto.value = false;
+    }
+}
+
+async function salvaDidascalia(foto) {
+    try {
+        const { data } = await api.put(`/verbali/${verbale.value.id}/foto/${foto.id}`, {
+            didascalia: foto.didascalia || null,
+        });
+        verbale.value.foto = data.foto;
+    } catch (e) {
+        errore.value = messaggioDi(e);
+    }
+}
+
+async function eliminaFoto(foto) {
+    if (!confirm(`Eliminare la foto ${foto.ordine}? Le foto dopo di lei cambiano numero, `
+        + 'e i richiami già scritti nel testo vanno controllati.')) return;
+
+    try {
+        const { data } = await api.delete(`/verbali/${verbale.value.id}/foto/${foto.id}`);
+        scordaAnteprima(foto.id);
+        verbale.value.foto = data.foto;
+        await carica();
+    } catch (e) {
+        errore.value = messaggioDi(e);
+    }
+}
+
+/**
+ * Infila «[foto N]» nel testo, dove sta il cursore.
+ *
+ * È il richiamo che nel PDF resta scritto lì mentre la foto sta in fondo,
+ * numerata: è come sono fatti i verbali su carta, e regge anche con dodici
+ * foto. Scriverlo a mano si può — è solo testo — ma il pulsante evita di
+ * sbagliare numero.
+ */
+function inserisciRichiamo(foto) {
+    const area = areaContenuto.value;
+    const marca = `[foto ${foto.ordine}]`;
+    const testo = verbale.value.contenuto ?? '';
+
+    if (!area) {
+        verbale.value.contenuto = `${testo}${marca}`;
+
+        return;
+    }
+
+    const da = area.selectionStart ?? testo.length;
+    const a = area.selectionEnd ?? da;
+
+    verbale.value.contenuto = testo.slice(0, da) + marca + testo.slice(a);
+
+    // Il cursore resta dopo il richiamo, così si continua a scrivere.
+    requestAnimationFrame(() => {
+        area.focus();
+        area.setSelectionRange(da + marca.length, da + marca.length);
+    });
+}
+
+function messaggioDi(e) {
+    const errori = e.response?.data?.errors;
+
+    return errori
+        ? Object.values(errori).flat().join(' ')
+        : (e.response?.data?.message || 'Operazione non riuscita.');
+}
+</script>
+
+<template>
+    <div class="card">
+        <div class="toolbar" style="margin-bottom:6px;">
+            <h3 style="margin:0;">{{ specie.titolo }}</h3>
+            <button class="btn btn-sm" @click="nuovo">+ Nuovo verbale</button>
+        </div>
+
+        <p class="muted" style="margin:0 0 10px; font-size:.86rem;">{{ specie.spiegazione }}</p>
+
+        <p v-if="errore && !verbale" class="error">{{ errore }}</p>
+
+        <div v-if="!verbali.length" class="muted" style="font-size:.9rem; padding:4px 2px;">
+            {{ specie.vuoto }}
+        </div>
+
+        <ul v-else class="elenco-verbali">
+            <li v-for="v in verbali" :key="v.id">
+                <div class="testa">
+                    <strong>{{ formatData(v.data_verbale) }}</strong>
+                    <span v-if="v.titolo"> · {{ v.titolo }}</span>
+                    <span :class="v.stato === 'inviato' ? 'badge badge-verde' : 'badge badge-grigio'" style="margin-left:8px;">
+                        {{ v.stato === 'inviato' ? 'Inviato' : 'Bozza' }}
+                    </span>
+
+                    <div class="segni">
+                        <span v-for="t in (v.tags || [])" :key="t" class="pill">{{ t }}</span>
+                        <span v-if="v.foto?.length" class="pill">📷 {{ v.foto.length }}</span>
+                        <span v-if="v.punti_nota?.length" class="pill">📝 {{ v.punti_nota.length }} dalle note</span>
+                    </div>
+                </div>
+
+                <div style="white-space:nowrap;">
+                    <button v-if="v.stato !== 'inviato'" class="btn btn-light btn-sm" @click="apri(v, false)">Modifica</button>
+                    <button v-else class="btn btn-light btn-sm" @click="apri(v, true)">Vedi</button>
+                    <button class="btn btn-danger btn-sm" @click="elimina(v)">Elimina</button>
+                </div>
+            </li>
+        </ul>
+    </div>
+
+    <!-- Il verbale: creazione, modifica o sola lettura -->
+    <div v-if="verbale" class="modal-backdrop" @click.self="verbale = null">
+        <form class="modal" style="max-width:700px; max-height:90vh; overflow:auto;" @submit.prevent="chiudiSalvando">
+            <h3>
+                {{ verbale.readonly ? specie.titolo.replace(/^Verbali/, 'Verbale') : (verbale.id ? 'Modifica verbale' : 'Nuovo verbale') }}
+            </h3>
+
+            <div class="form-row">
+                <div>
+                    <label>Data verbale *</label>
+                    <input type="date" v-model="verbale.data_verbale" :disabled="verbale.readonly" required />
+                </div>
+                <div>
+                    <label>Titolo (facoltativo)</label>
+                    <input v-model="verbale.titolo" :disabled="verbale.readonly" :placeholder="specie.esempioTitolo" />
+                </div>
+            </div>
+
+            <div class="form-field">
+                <label>Presenti in cantiere</label>
+                <div class="due-colonne">
+                    <div>
+                        <div class="muted colonnina">Imprese</div>
+                        <div v-if="!imprese.length" class="muted piccolo">Nessuna impresa associata.</div>
+                        <label v-for="i in imprese" :key="i.id" class="spunta">
+                            <input type="checkbox" :value="i.id" v-model="verbale.imprese_presenti" :disabled="verbale.readonly" />
+                            {{ etichettaImpresa(i) }}
+                        </label>
+                    </div>
+                    <div>
+                        <div class="muted colonnina">Artigiani</div>
+                        <div v-if="!artigiani.length" class="muted piccolo">Nessun artigiano associato.</div>
+                        <label v-for="a in artigiani" :key="a.id" class="spunta">
+                            <input type="checkbox" :value="a.id" v-model="verbale.artigiani_presenti" :disabled="verbale.readonly" />
+                            {{ etichettaArtigiano(a) }}
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-field">
+                <label>Contenuto del verbale</label>
+                <textarea ref="areaContenuto" v-model="verbale.contenuto" :disabled="verbale.readonly"
+                          rows="8" placeholder="Scrivi qui il verbale…"></textarea>
+                <p v-if="verbale.foto.length && !verbale.readonly" class="muted piccolo" style="margin:4px 0 0;">
+                    Con «↳ [foto n]», più sotto, infili il richiamo a una foto dove sta il cursore.
+                </p>
+            </div>
+
+            <!-- ---------- I punti presi dalle note ---------- -->
+            <div v-if="specie.conNote" class="form-field">
+                <label>Punti dalla lista note</label>
+                <p class="muted piccolo" style="margin:0 0 6px;">
+                    Le note del cantiere sono il taccuino dove le cose si appuntano man mano;
+                    la riunione è dove si tirano le somme. Un punto ripreso qui arriva nel
+                    verbale con chi l'aveva scritto e quando, e si vede che viene da lì.
+                </p>
+
+                <template v-if="verbale.readonly">
+                    <p v-if="!verbale.punti_salvati?.length" class="muted piccolo">Nessun punto ripreso dalle note.</p>
+                    <div v-for="p in verbale.punti_salvati" :key="p.id" class="punto">
+                        <div class="punto-testo">{{ p.testo }}</div>
+                        <small class="muted">
+                            Dalla lista note · {{ p.autore ?? 'utente eliminato' }}
+                            <template v-if="p.scritta_il"> · {{ formatData(p.scritta_il) }}</template>
+                        </small>
+                    </div>
+                </template>
+
+                <template v-else>
+                    <p v-if="!note.length" class="muted piccolo">
+                        Su questo cantiere non ci sono note da riprendere.
+                    </p>
+
+                    <ul v-else class="note-scelta">
+                        <li v-for="n in note" :key="n.id">
+                            <label class="spunta">
+                                <input type="checkbox" :checked="verbale.punti_nota.includes(n.id)"
+                                       @change="commutaPunto(n.id)" />
+                                <span>
+                                    <span class="punto-testo">{{ n.testo }}</span>
+                                    <small class="muted">
+                                        {{ n.autore ?? 'utente eliminato' }}
+                                        <template v-if="n.creata_il"> · {{ formatData(n.creata_il) }}</template>
+                                    </small>
+                                </span>
+                            </label>
+                        </li>
+                    </ul>
+
+                    <p v-if="puntiScelti.length" class="muted piccolo" style="margin:8px 0 0;">
+                        Nel verbale finiranno in quest'ordine:
+                        <template v-for="(p, i) in puntiScelti" :key="p.id">{{ i + 1 }}.
+                            {{ p.testo.slice(0, 40) }}{{ p.testo.length > 40 ? '…' : '' }}<template
+                                v-if="i < puntiScelti.length - 1">, </template></template>
+                    </p>
+                </template>
+            </div>
+
+            <!-- ---------- Le foto ---------- -->
+            <div class="form-field">
+                <label>Foto</label>
+
+                <p v-if="!verbale.id" class="muted piccolo">
+                    Salva la bozza per poter allegare le foto: hanno bisogno di un verbale a cui stare.
+                </p>
+
+                <template v-else>
+                    <p class="muted piccolo" style="margin:0 0 6px;">
+                        Nel PDF stanno in fondo, numerate e due per riga. Il numero è quello con cui
+                        le richiami nel testo.
+                    </p>
+
+                    <div v-if="!verbale.foto.length" class="muted piccolo">Nessuna foto allegata.</div>
+
+                    <div v-for="f in verbale.foto" :key="f.id" class="foto">
+                        <img v-if="anteprime[f.id]" :src="anteprime[f.id]" :alt="`Foto ${f.ordine}`" />
+                        <div v-else class="foto-attesa">…</div>
+                        <div class="foto-corpo">
+                            <strong class="piccolo">Foto {{ f.ordine }}</strong>
+                            <input v-model="f.didascalia" :disabled="verbale.readonly"
+                                   maxlength="255" placeholder="Didascalia (facoltativa)"
+                                   @change="salvaDidascalia(f)" />
+                            <div v-if="!verbale.readonly" class="foto-azioni">
+                                <button type="button" class="btn btn-light btn-sm" @click="inserisciRichiamo(f)">
+                                    ↳ [foto {{ f.ordine }}]
+                                </button>
+                                <button type="button" class="btn btn-danger btn-sm" @click="eliminaFoto(f)">Elimina</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <label v-if="!verbale.readonly" class="btn btn-light btn-sm come-pulsante" style="margin-top:8px;">
+                        {{ caricandoFoto ? 'Carico…' : '📷 Aggiungi foto' }}
+                        <input type="file" accept="image/*" class="nascosto" :disabled="caricandoFoto" @change="aggiungiFoto" />
+                    </label>
+                </template>
+            </div>
+
+            <div class="form-field">
+                <label>Tag</label>
+                <div style="margin-bottom:6px;">
+                    <span v-for="t in verbale.tags" :key="t" class="pill" style="margin:0 4px 4px 0; display:inline-block;">
+                        {{ t }}<a v-if="!verbale.readonly" href="#" @click.prevent="rimuoviTag(t)" style="margin-left:4px;">×</a>
+                    </span>
+                    <span v-if="!verbale.tags.length" class="muted piccolo">Nessun tag.</span>
+                </div>
+                <div v-if="!verbale.readonly" style="display:flex; gap:8px;">
+                    <input v-model="tagInput" @keydown.enter.prevent="aggiungiTag" placeholder="Aggiungi un tag e premi Invio" />
+                    <button type="button" class="btn btn-light" @click="aggiungiTag">Aggiungi</button>
+                </div>
+            </div>
+
+            <!-- A chi è arrivato. Non è la lista di chi *dovrebbe* riceverlo —
+                 quella cambia se cambiano i contatti del cantiere — ma quella
+                 fissata all'invio: un verbale mandato è un fatto, e sapere a
+                 chi è andato fa parte del fatto. -->
+            <div v-if="verbale.destinatari?.length" class="form-field">
+                <label>Inviato a</label>
+                <p class="muted piccolo" style="margin:0 0 6px;">
+                    {{ verbale.destinatari.length }}
+                    {{ verbale.destinatari.length === 1 ? 'destinatario' : 'destinatari' }}<template
+                        v-if="verbale.inviato_at">, il {{ formatDataOra(verbale.inviato_at) }}</template>.
+                </p>
+                <div>
+                    <span v-for="e in verbale.destinatari" :key="e" class="pill"
+                          style="margin:0 4px 4px 0; display:inline-block;">{{ e }}</span>
+                </div>
+            </div>
+
+            <div v-if="!verbale.readonly" class="form-field">
+                <label>Destinatari aggiuntivi (email)</label>
+                <p class="muted piccolo" style="margin:0 0 6px;">{{ specie.spiegazione }}</p>
+                <div style="margin-bottom:6px;">
+                    <span v-for="e in verbale.email_extra" :key="e" class="pill" style="margin:0 4px 4px 0; display:inline-block;">
+                        {{ e }}<a href="#" @click.prevent="rimuoviEmail(e)" style="margin-left:4px;">×</a>
+                    </span>
+                    <span v-if="!verbale.email_extra.length" class="muted piccolo">Nessun indirizzo aggiuntivo.</span>
+                </div>
+                <div style="display:flex; gap:8px;">
+                    <input v-model="emailInput" type="email" @keydown.enter.prevent="aggiungiEmail" placeholder="nome@dominio.it" />
+                    <button type="button" class="btn btn-light" @click="aggiungiEmail">Aggiungi</button>
+                </div>
+            </div>
+
+            <p v-if="errore" class="error">{{ errore }}</p>
+
+            <div class="modal-actions">
+                <button type="button" class="btn btn-light" @click="verbale = null">
+                    {{ verbale.readonly ? 'Chiudi' : 'Annulla' }}
+                </button>
+                <template v-if="!verbale.readonly">
+                    <button type="button" class="btn btn-light" :disabled="salvando || inviando" @click="salvaBozza">
+                        {{ salvando ? 'Salvataggio…' : 'Salva' }}
+                    </button>
+                    <button type="submit" class="btn btn-light" :disabled="salvando || inviando">Salva e chiudi</button>
+                    <button type="button" class="btn" :disabled="salvando || inviando" @click="salvaEInvia">
+                        {{ inviando ? 'Invio…' : 'Salva e invia' }}
+                    </button>
+                </template>
+            </div>
+        </form>
+    </div>
+</template>
+
+<style scoped>
+.elenco-verbali { list-style: none; margin: 0; padding: 0; }
+
+.elenco-verbali li {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 10px 2px;
+    border-bottom: 1px solid #f0f2f5;
+}
+
+.testa { flex: 1; min-width: 200px; }
+.segni { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px; }
+
+.piccolo { font-size: .82rem; }
+.colonnina { font-size: .8rem; margin-bottom: 4px; }
+.due-colonne { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+.spunta { font-weight: 400; display: flex; align-items: flex-start; gap: 6px; margin: 2px 0; }
+.spunta input { width: auto; margin-top: 3px; flex: 0 0 auto; }
+
+/* Un punto ripreso dalle note: la barra sul fianco dice che viene da un'altra
+   parte, esattamente come nel PDF. */
+.punto { border-left: 3px solid var(--grigio); padding: 2px 0 2px 8px; margin: 0 0 8px; }
+.punto-testo { display: block; white-space: pre-line; line-height: 1.45; }
+
+.note-scelta { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; }
+.note-scelta li { padding: 5px 0; border-bottom: 1px solid #f1f4f7; }
+
+.foto {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 8px 0;
+    border-bottom: 1px solid #f1f4f7;
+}
+
+.foto img,
+.foto-attesa {
+    width: 110px;
+    height: 84px;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    flex: 0 0 auto;
+}
+
+.foto-attesa { display: flex; align-items: center; justify-content: center; color: #9aa3ad; }
+
+.foto-corpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.foto-azioni { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* L'input vero resta nascosto ma raggiungibile: il pulsante è la sua <label>,
+   che funziona anche da tastiera senza JavaScript di mezzo. */
+.nascosto {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.come-pulsante { cursor: pointer; display: inline-flex; align-items: center; }
+
+@media (max-width: 640px) {
+    .due-colonne { grid-template-columns: 1fr; }
+}
+</style>

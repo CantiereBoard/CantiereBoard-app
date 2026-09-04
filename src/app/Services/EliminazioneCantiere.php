@@ -29,6 +29,7 @@ class EliminazioneCantiere
         $this->fileDeiDocumenti($cantiere);
         $this->fileDelleCoseDaFare($cantiere);
         $this->fileDeiDisegni($cantiere);
+        $this->fileDeiVerbali($cantiere);
 
         $cantiere->delete();
     }
@@ -72,6 +73,24 @@ class EliminazioneCantiere
         foreach ($cantiere->disegni as $disegno) {
             $this->cancella($disegno->file_path);
             $this->cancella($disegno->dxf_path);
+        }
+    }
+
+    /**
+     * Ogni foto di un verbale ne lascia due: l'originale caricato e la copia
+     * rimpicciolita che finisce nel PDF.
+     *
+     * Le righe se ne vanno da sole con la foreign key sul verbale; i file no,
+     * quelli li conosce solo PHP.
+     */
+    private function fileDeiVerbali(Cantiere $cantiere): void
+    {
+        foreach ($cantiere->verbali()->with('foto')->get() as $verbale) {
+            foreach ($verbale->foto as $foto) {
+                foreach ($foto->file() as $percorso) {
+                    $this->cancella($percorso);
+                }
+            }
         }
     }
 

@@ -31,6 +31,7 @@ use App\Http\Controllers\PubCantiereController;
 use App\Http\Controllers\PubGanttController;
 use App\Http\Controllers\RicercaController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\ImpostazioniVerbaleController;
 use App\Http\Controllers\VerbaleController;
 use Illuminate\Support\Facades\Route;
 
@@ -269,6 +270,35 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
     // Il lato documentale del cantiere: cosa serve, cosa manca, cosa scade.
     // =====================================================================
 
+    // Il testo base della mail con cui partono i verbali, uno per specie.
+    // Lo legge chiunque — parte a suo nome quando preme «invia» — e lo cambia
+    // un amministratore: e' la voce dello studio verso committenti e imprese.
+    Route::get('impostazioni/verbali', [ImpostazioniVerbaleController::class, 'index']);
+    Route::put('impostazioni/verbali', [ImpostazioniVerbaleController::class, 'update']);
+
+    // --- Verbali ----------------------------------------------------------
+    //
+    // Fuori dai gruppi dei moduli, e non per svista: i verbali sono di due
+    // specie — di sopralluogo, che appartengono alla sicurezza, e di cantiere,
+    // che appartengono al modulo `verbali` — e quale modulo serva dipende dal
+    // `tipo` della singola riga, che il middleware non può guardare. Il
+    // controllo lo fa il controller, che il tipo ce l'ha davanti: vedi
+    // `VerbaleController::assicuraAccesso()`.
+    Route::get('cantieri/{cantiere}/verbali', [VerbaleController::class, 'index']);
+    Route::post('cantieri/{cantiere}/verbali', [VerbaleController::class, 'store']);
+    Route::put('verbali/{verbale}', [VerbaleController::class, 'update']);
+    Route::delete('verbali/{verbale}', [VerbaleController::class, 'destroy']);
+    Route::post('verbali/{verbale}/invia', [VerbaleController::class, 'invia']);
+
+    // Le foto di un verbale: si caricano, si descrivono, si riordinano, si
+    // guardano dopo il controllo di accesso — come le foto delle cose da fare,
+    // e per la stessa ragione: una foto di cantiere ritrae persone e stati dei
+    // luoghi, e non sta a un indirizzo che chiunque può provare.
+    Route::post('verbali/{verbale}/foto', [VerbaleController::class, 'caricaFoto']);
+    Route::put('verbali/{verbale}/foto/{foto}', [VerbaleController::class, 'aggiornaFoto']);
+    Route::delete('verbali/{verbale}/foto/{foto}', [VerbaleController::class, 'eliminaFoto']);
+    Route::get('verbali/{verbale}/foto/{foto}', [VerbaleController::class, 'scaricaFoto']);
+
     Route::middleware('module:sicurezza')->group(function () {
 
         // Riepilogo di scadenze e documenti mancanti su tutti i cantieri
@@ -283,13 +313,6 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
         Route::delete('cantieri/{cantiere}/token-pubblico', [CantiereController::class, 'revocaToken']);
 
         Route::apiResource('document-types', DocumentTypeController::class);
-
-        // Verbali di sopralluogo
-        Route::get('cantieri/{cantiere}/verbali', [VerbaleController::class, 'index']);
-        Route::post('cantieri/{cantiere}/verbali', [VerbaleController::class, 'store']);
-        Route::put('verbali/{verbale}', [VerbaleController::class, 'update']);
-        Route::delete('verbali/{verbale}', [VerbaleController::class, 'destroy']);
-        Route::post('verbali/{verbale}/invia', [VerbaleController::class, 'invia']);
 
         // Documenti e allegati
         Route::post('documents', [DocumentController::class, 'store']);

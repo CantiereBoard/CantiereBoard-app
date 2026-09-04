@@ -4,20 +4,60 @@ namespace App\Http\Controllers;
 
 use App\Mail\VerbaleInviato;
 use App\Models\Cantiere;
+use App\Models\FotoVerbale;
+use App\Models\NotaCantiere;
+use App\Models\PuntoNotaVerbale;
 use App\Models\Verbale;
+use App\Services\FotoPerStampa;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
+/**
+ * I verbali di un cantiere, di due specie.
+ *
+ * Il **verbale di sopralluogo** appartiene al modulo sicurezza: racconta cosa
+ * si è visto quel giorno e risponde al coordinatore. Il **verbale di cantiere**
+ * appartiene al modulo `verbali`: è la riunione, la visita del committente,
+ * quello che ci si è detti. Sono due elenchi separati perché chi cerca l'uno
+ * non sta cercando l'altro.
+ *
+ * Un controller solo perché la forma è la stessa — data, presenti, testo, foto,
+ * destinatari, PDF che parte per mail — e due controller identici resterebbero
+ * identici finché qualcuno non aggiorna solo uno dei due.
+ *
+ * ## Il modulo lo controlla il controller, non il middleware
+ *
+ * Quale modulo serva dipende dal `tipo` della singola riga, che una regola sulle
+ * rotte non può guardare. `assicuraAccesso()` fa i tre controlli che servono:
+ * il cantiere si vede, il cantiere usa quel modulo, e chi sta guardando ce
+ * l'ha.
+ *
+ * ## Le foto non sono pubbliche
+ *
+ * Stanno sul disco `public` come i documenti — è lo stesso disco, non lo stesso
+ * significato — e si scaricano solo da qui, dopo il controllo di accesso. Una
+ * foto di cantiere ritrae persone e stati dei luoghi.
+ */
 class VerbaleController extends Controller
 {
+    /** Dove finiscono le foto dei verbali sul disco `public`. */
+    protected const CARTELLA_FOTO = 'verbali';
+
+    /** Foto da telefono: 10 MB coprono abbondantemente uno scatto moderno. */
+    protected const REGOLE_FOTO = ['required', 'image', 'max:10240'];
+
     public function index(Request $request, Cantiere $cantiere): JsonResponse
     {
-        $this->ensureVisible($cantiere, $request);
+        $tipo = $this->tipoRichiesto($request);
+        $this->assicuraAccesso($cantiere, $request, $tipo);
 
         $verbali = $cantiere->verbali()
-            ->with(['impresePresenti', 'artigianiPresenti', 'creatore:id,name'])
+            ->where('tipo', $tipo)
+            ->with(['impresePresenti', 'artigianiPresenti', 'creatore:id,name', 'foto', 'puntiNota'])
             ->orderByDesc('data_verbale')
             ->orderByDesc('id')
             ->get();
@@ -27,12 +67,14 @@ class VerbaleController extends Controller
 
     public function store(Request $request, Cantiere $cantiere): JsonResponse
     {
-        $this->ensureVisible($cantiere, $request);
+        $tipo = $this->tipoRichiesto($request);
+        $this->assicuraAccesso($cantiere, $request, $tipo);
 
-        $data = $this->validateData($request, $cantiere);
+        $data = $this->validateData($request, $cantiere, $tipo);
 
         $verbale = new Verbale([
             'cantiere_id' => $cantiere->id,
+            'tipo' => $tipo,
             'created_by' => $request->user()->id,
             'stato' => 'bozza',
         ]);
@@ -43,10 +85,10 @@ class VerbaleController extends Controller
 
     public function update(Request $request, Verbale $verbale): JsonResponse
     {
-        $this->ensureVisible($verbale->cantiere, $request);
+        $this->assicuraAccesso($verbale->cantiere, $request, $verbale->tipo);
         abort_if($verbale->isInviato(), 422, 'Un verbale inviato non è più modificabile.');
 
-        $data = $this->validateData($request, $verbale->cantiere);
+        $data = $this->validateData($request, $verbale->cantiere, $verbale->tipo);
         $this->applica($verbale, $data);
 
         return response()->json($this->conRelazioni($verbale));
@@ -54,7 +96,13 @@ class VerbaleController extends Controller
 
     public function destroy(Request $request, Verbale $verbale): JsonResponse
     {
-        $this->ensureVisible($verbale->cantiere, $request);
+        $this->assicuraAccesso($verbale->cantiere, $request, $verbale->tipo);
+
+        // I file non restano orfani sul disco: le righe se ne vanno da sole con
+        // la foreign key, i loro file no — quelli li conosce solo PHP.
+        foreach ($verbale->foto as $foto) {
+            Storage::disk('public')->delete($foto->file());
+        }
 
         $verbale->delete();
 
@@ -68,14 +116,14 @@ class VerbaleController extends Controller
      */
     public function invia(Request $request, Verbale $verbale): JsonResponse
     {
-        $this->ensureVisible($verbale->cantiere, $request);
+        $this->assicuraAccesso($verbale->cantiere, $request, $verbale->tipo);
         abort_if($verbale->isInviato(), 422, 'Il verbale è già stato inviato.');
 
         // L'invio implica il salvataggio automatico dei dati correnti.
-        $data = $this->validateData($request, $verbale->cantiere);
+        $data = $this->validateData($request, $verbale->cantiere, $verbale->tipo);
         $this->applica($verbale, $data);
 
-        $verbale->load(['cantiere', 'impresePresenti', 'artigianiPresenti', 'creatore']);
+        $verbale->load(['cantiere', 'impresePresenti', 'artigianiPresenti', 'creatore', 'foto', 'puntiNota']);
 
         $destinatari = $this->destinatari($verbale);
 
@@ -92,25 +140,130 @@ class VerbaleController extends Controller
         return response()->json($this->conRelazioni($verbale));
     }
 
+    // --- Foto -------------------------------------------------------------
+
+    /**
+     * Aggiunge una foto al verbale.
+     *
+     * Il numero glielo dà il sistema — l'ultimo più uno — perché è quello con
+     * cui il testo la richiama: sceglierlo a mano vorrebbe dire poter scrivere
+     * due «foto 3».
+     */
+    public function caricaFoto(Request $request, Verbale $verbale): JsonResponse
+    {
+        $this->assicuraAccesso($verbale->cantiere, $request, $verbale->tipo);
+        abort_if($verbale->isInviato(), 422, 'Un verbale inviato non è più modificabile.');
+
+        $dati = $request->validate([
+            'foto' => self::REGOLE_FOTO,
+            'didascalia' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $file = $request->file('foto');
+
+        $foto = new FotoVerbale([
+            'verbale_id' => $verbale->id,
+            'user_id' => $request->user()->id,
+            'ordine' => ((int) $verbale->foto()->max('ordine')) + 1,
+            'didascalia' => isset($dati['didascalia']) ? trim($dati['didascalia']) : null,
+            'path' => $file->store(self::CARTELLA_FOTO, 'public'),
+            'nome' => mb_substr($file->getClientOriginalName(), 0, 255),
+        ]);
+
+        // La copia per la stampa si prova a fare e non si pretende: senza, il
+        // PDF usa l'originale. Vedi `FotoPerStampa`.
+        $foto->path_stampa = app(FotoPerStampa::class)->prepara($file, self::CARTELLA_FOTO);
+        $foto->save();
+
+        return response()->json($this->conRelazioni($verbale), 201);
+    }
+
+    /** Cambia la didascalia di una foto. Il numero no: lo decide l'ordine. */
+    public function aggiornaFoto(Request $request, Verbale $verbale, FotoVerbale $foto): JsonResponse
+    {
+        $this->assicuraAccesso($verbale->cantiere, $request, $verbale->tipo);
+        $this->diQuestoVerbale($foto, $verbale);
+        abort_if($verbale->isInviato(), 422, 'Un verbale inviato non è più modificabile.');
+
+        $dati = $request->validate(['didascalia' => ['nullable', 'string', 'max:255']]);
+
+        $foto->didascalia = isset($dati['didascalia']) ? trim($dati['didascalia']) : null;
+        $foto->save();
+
+        return response()->json($this->conRelazioni($verbale));
+    }
+
+    /**
+     * Toglie una foto e rinumera quelle che restano.
+     *
+     * La rinumerazione è necessaria: se togliendo la seconda di quattro
+     * restassero 1, 3, 4, nel PDF comparirebbero tre foto numerate 1, 3 e 4 e
+     * il lettore cercherebbe la 2. I richiami già scritti nel testo però non si
+     * spostano da soli, e l'interfaccia lo dice prima di cancellare.
+     */
+    public function eliminaFoto(Request $request, Verbale $verbale, FotoVerbale $foto): JsonResponse
+    {
+        $this->assicuraAccesso($verbale->cantiere, $request, $verbale->tipo);
+        $this->diQuestoVerbale($foto, $verbale);
+        abort_if($verbale->isInviato(), 422, 'Un verbale inviato non è più modificabile.');
+
+        Storage::disk('public')->delete($foto->file());
+        $foto->delete();
+
+        foreach ($verbale->foto()->get() as $posto => $rimasta) {
+            $rimasta->update(['ordine' => $posto + 1]);
+        }
+
+        return response()->json($this->conRelazioni($verbale));
+    }
+
+    /**
+     * Guarda la foto, dopo il controllo di accesso.
+     *
+     * Di norma si consegna la **copia rimpicciolita**: chi apre un verbale con
+     * otto foto le vuole vedere tutte, e otto scatti da cinque megabyte sulla
+     * rete di un cantiere sono quaranta megabyte per otto anteprime. Con
+     * `?originale=1` si prende quella vera, che è quella che si è caricata.
+     */
+    public function scaricaFoto(Request $request, Verbale $verbale, FotoVerbale $foto): StreamedResponse
+    {
+        $this->assicuraAccesso($verbale->cantiere, $request, $verbale->tipo);
+        $this->diQuestoVerbale($foto, $verbale);
+
+        $percorso = $request->boolean('originale') ? $foto->path : $foto->perStampa();
+
+        abort_unless(Storage::disk('public')->exists($percorso), 404);
+
+        // `inline`: la foto si guarda, non si scarica. Chi la vuole salvare usa
+        // il menu del browser.
+        return Storage::disk('public')->response($percorso, $foto->nome ?: 'foto.jpg');
+    }
+
+    // --- Il resto ---------------------------------------------------------
+
     /**
      * Costruisce la lista (unica, valida) dei destinatari del verbale.
      *
-     * Committente, direttore lavori e **CSE**, più le imprese presenti e gli
-     * indirizzi aggiunti a mano su quel verbale.
+     * Committente, direttore lavori e — sui soli verbali di sopralluogo — il
+     * **CSE**, più le imprese presenti e gli indirizzi aggiunti a mano su quel
+     * verbale.
      *
-     * Il CSE c'è perché il verbale racconta cosa è successo in cantiere, ed è
-     * esattamente la materia di cui il coordinatore per l'esecuzione risponde:
-     * saperlo dopo, o non saperlo, è il modo in cui le cose si perdono. Il
-     * **CSP no**: il suo lavoro finisce con il piano, e riempirgli la casella
-     * di verbali quotidiani lo abituerebbe a non leggerli. Se in un caso serve,
-     * si aggiunge a mano fra gli indirizzi extra — che esistono per questo.
+     * Il CSE c'è sul sopralluogo perché quel verbale racconta la sicurezza in
+     * cantiere, ed è esattamente la materia di cui il coordinatore per
+     * l'esecuzione risponde: saperlo dopo, o non saperlo, è il modo in cui le
+     * cose si perdono. Su un verbale di cantiere no: una riunione sui tempi e
+     * sulle varianti non è materia sua, e riempirgli la casella lo abituerebbe
+     * a non leggerli — che è il modo di non fargli arrivare quelli veri. Se in
+     * un caso serve, si aggiunge fra gli indirizzi extra, che esistono per
+     * questo. Il **CSP** non c'è mai: il suo lavoro finisce con il piano.
      */
     protected function destinatari(Verbale $verbale): array
     {
         $cantiere = $verbale->cantiere;
 
         $indirizzi = array_merge(
-            [$cantiere->committente_email, $cantiere->direttore_lavori_email, $cantiere->cse_email],
+            [$cantiere->committente_email, $cantiere->direttore_lavori_email],
+            $verbale->isDiCantiere() ? [] : [$cantiere->cse_email],
             $verbale->impresePresenti->pluck('email')->all(),
             $verbale->email_extra ?? [],
         );
@@ -133,19 +286,69 @@ class VerbaleController extends Controller
 
         $verbale->impresePresenti()->sync($data['imprese_presenti'] ?? []);
         $verbale->artigianiPresenti()->sync($data['artigiani_presenti'] ?? []);
+
+        if (array_key_exists('punti_nota', $data)) {
+            $this->sincronizzaPunti($verbale, $data['punti_nota'] ?? []);
+        }
+    }
+
+    /**
+     * Rifà i punti presi dalle note, nell'ordine in cui sono stati scelti.
+     *
+     * Il testo si **ricopia** ogni volta: finché il verbale è una bozza, una
+     * nota corretta nel frattempo deve arrivare aggiornata. Dall'invio in poi
+     * il verbale non si tocca più, e la copia resta quella — che è il punto di
+     * averla. Vedi `PuntoNotaVerbale`.
+     *
+     * @param  list<int>  $idNote
+     */
+    protected function sincronizzaPunti(Verbale $verbale, array $idNote): void
+    {
+        $verbale->puntiNota()->delete();
+
+        if ($idNote === []) {
+            return;
+        }
+
+        $note = NotaCantiere::with('autore:id,name')
+            ->where('cantiere_id', $verbale->cantiere_id)
+            ->whereIn('id', $idNote)
+            ->get()
+            ->keyBy('id');
+
+        $ordine = 0;
+
+        // Si scorre l'elenco arrivato, non quello del database: l'ordine in cui
+        // l'utente ha scelto i punti è l'ordine in cui vuole leggerli.
+        foreach ($idNote as $id) {
+            $nota = $note->get($id);
+
+            if ($nota === null) {
+                continue;
+            }
+
+            PuntoNotaVerbale::create([
+                'verbale_id' => $verbale->id,
+                'nota_id' => $nota->id,
+                'ordine' => ++$ordine,
+                'testo' => $nota->testo,
+                'autore' => $nota->autore?->name,
+                'scritta_il' => $nota->created_at,
+            ]);
+        }
     }
 
     protected function conRelazioni(Verbale $verbale): Verbale
     {
-        return $verbale->fresh(['impresePresenti', 'artigianiPresenti', 'creatore:id,name']);
+        return $verbale->fresh(['impresePresenti', 'artigianiPresenti', 'creatore:id,name', 'foto', 'puntiNota']);
     }
 
-    protected function validateData(Request $request, Cantiere $cantiere): array
+    protected function validateData(Request $request, Cantiere $cantiere, string $tipo): array
     {
         $impreseIds = $cantiere->imprese()->pluck('imprese.id')->all();
         $artigianiIds = $cantiere->artigiani()->pluck('artigiani.id')->all();
 
-        return $request->validate([
+        $regole = [
             'titolo' => ['nullable', 'string', 'max:255'],
             'data_verbale' => ['required', 'date'],
             'contenuto' => ['nullable', 'string'],
@@ -157,12 +360,58 @@ class VerbaleController extends Controller
             'imprese_presenti.*' => [Rule::in($impreseIds)],
             'artigiani_presenti' => ['nullable', 'array'],
             'artigiani_presenti.*' => [Rule::in($artigianiIds)],
-        ]);
+        ];
+
+        // I punti dalle note solo sui verbali di cantiere: su un sopralluogo
+        // accettarli in silenzio vorrebbe dire salvare un dato che nessuna
+        // schermata mostra.
+        if ($tipo === Verbale::CANTIERE) {
+            $regole['punti_nota'] = ['sometimes', 'array'];
+            $regole['punti_nota.*'] = ['integer'];
+        }
+
+        return $request->validate($regole);
     }
 
-    protected function ensureVisible(Cantiere $cantiere, Request $request): void
+    /** La specie di verbale su cui si sta lavorando. */
+    protected function tipoRichiesto(Request $request): string
+    {
+        $tipo = $request->input('tipo', Verbale::SICUREZZA);
+
+        abort_unless(
+            in_array($tipo, [Verbale::SICUREZZA, Verbale::CANTIERE], true),
+            422,
+            'Specie di verbale sconosciuta.'
+        );
+
+        return $tipo;
+    }
+
+    /**
+     * I tre controlli che servono: il cantiere si vede, il cantiere usa quel
+     * modulo, e chi sta guardando ce l'ha.
+     *
+     * Il terzo di solito lo farebbe il middleware `module:`, ma qui il modulo
+     * dipende dal tipo del verbale e le rotte sono comuni: se non si facesse
+     * qui, chi ha solo il modulo verbali potrebbe leggere quelli di sicurezza.
+     */
+    protected function assicuraAccesso(Cantiere $cantiere, Request $request, string $tipo): void
     {
         abort_unless($cantiere->isVisibleTo($request->user()), 403, 'Cantiere non accessibile.');
-        abort_unless($cantiere->usaModulo('sicurezza'), 403, 'La sicurezza non è in uso su questo cantiere.');
+
+        $modulo = Verbale::MODULO[$tipo];
+        $nome = $tipo === Verbale::CANTIERE ? 'I verbali di cantiere non sono' : 'La sicurezza non è';
+
+        abort_unless($cantiere->usaModulo($modulo), 403, "{$nome} in uso su questo cantiere.");
+        abort_unless(in_array($modulo, $request->user()->moduliAttivi(), true), 403, 'Modulo non attivo.');
+    }
+
+    /**
+     * La foto dev'essere di questo verbale: senza il controllo, l'id di una
+     * foto altrui passato a una rotta a cui si ha accesso la cancellerebbe.
+     */
+    protected function diQuestoVerbale(FotoVerbale $foto, Verbale $verbale): void
+    {
+        abort_unless($foto->verbale_id === $verbale->id, 404);
     }
 }

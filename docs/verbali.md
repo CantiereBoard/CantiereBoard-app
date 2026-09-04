@@ -1,0 +1,150 @@
+# Verbali
+
+Un verbale è il documento che dice **cosa è stato detto, da chi e quando**, e
+che parte per mail a chi era tenuto a saperlo. In CantiereBoard ce ne sono di
+due specie, e non è una distinzione formale.
+
+| | Verbale di sopralluogo | Verbale di cantiere |
+|---|---|---|
+| Modulo | `sicurezza` | `verbali` |
+| Di cosa parla | quello che si è visto in cantiere | la riunione, la visita, quello che ci si è detti |
+| A chi va | committente, DL, **CSE**, imprese presenti | committente, DL, imprese presenti |
+| Punti dalle note | no | sì |
+| Foto | sì | sì |
+| Pagina pubblica | sì, se inviato | **no** |
+
+Chi ha entrambi i moduli vede due schede sul cantiere. Chi cerca l'uno non sta
+cercando l'altro: un elenco solo da filtrare ogni volta sarebbe lavoro in più
+per tutti e due.
+
+## Una tabella sola, una colonna in più
+
+`verbali.tipo` vale `sicurezza` o `cantiere`. Due tabelle identiche vorrebbero
+dire due controller, due PDF e due punti da aggiornare ogni volta, con la
+certezza che uno dei due resterebbe indietro — e infatti le foto sono arrivate
+su tutti e due insieme perché il posto era uno.
+
+È una stringa e non un booleano `di_sicurezza`: il giorno che servisse un
+verbale di consegna o di fine lavori si aggiunge un valore invece di una
+colonna. La stessa scelta di `cose_da_fare.ambito`.
+
+**Il modulo lo controlla il controller.** Le rotte sono comuni e il modulo
+dipende dal tipo della riga: vedi [moduli.md](moduli.md), sezione *Lato API*.
+
+## Il CSE riceve i sopralluoghi, non le riunioni
+
+Un verbale di sopralluogo racconta la sicurezza in cantiere, ed è esattamente la
+materia di cui risponde il coordinatore per l'esecuzione: saperlo dopo, o non
+saperlo, è il modo in cui le cose si perdono.
+
+Su un verbale di cantiere no. Una riunione su tempi, varianti e prezzi non è
+materia sua, e riempirgli la casella lo abituerebbe a non leggerli — che è il
+modo di non fargli arrivare quelli veri. Se in un caso serve, si aggiunge fra
+gli indirizzi extra, che esistono per questo. Il **CSP** non c'è mai: il suo
+lavoro finisce con il piano.
+
+Per la stessa ragione i verbali di cantiere **non** compaiono nella pagina
+pubblica del cantiere: quell'indirizzo si gira a chiunque e nasce per mostrare
+lo stato documentale della sicurezza.
+
+## I punti ripresi dalle note
+
+Le note del cantiere sono il taccuino dove le cose si appuntano man mano; la
+riunione è il momento in cui si tirano le somme. Un verbale di cantiere può
+quindi **riprendere** una o più note, che arrivano nel verbale con il loro
+testo, chi le aveva scritte e quando — e con scritto che vengono da lì, perché
+non sono state decise in riunione e chi legge ha diritto di saperlo.
+
+L'ordine è quello in cui si scelgono, non quello della lista: chi prepara una
+riunione mette i punti nell'ordine in cui vuole trattarli.
+
+**Il testo si copia, non si collega soltanto.** Le note si eliminano — è come
+sono fatte: non si correggono, si cancellano e se ne scrive un'altra — e un
+verbale già mandato che perdesse i suoi punti diventerebbe un documento che non
+dice più quello che diceva. `punti_nota_verbale` conserva quindi l'istantanea, e
+`nota_id` resta accanto (con `nullOnDelete`) per sapere da quale riga veniva.
+
+Finché il verbale è una **bozza** l'istantanea si rifà a ogni salvataggio: una
+nota corretta nel frattempo deve arrivare aggiornata. Dall'invio in poi il
+verbale non si tocca più, ed è il punto di avere la copia.
+
+## Le foto
+
+Valgono su tutte e due le specie. Ogni foto ha un **numero** e una didascalia, e
+il numero è quello con cui il testo la richiama: «il parapetto manca sul lato
+nord `[foto 1]`». Nel PDF il richiamo resta scritto dov'è e le foto stanno in
+fondo, **due per riga**, numerate. È come sono fatti i verbali di sopralluogo su
+carta, e regge anche quando le foto sono dodici — mentre una foto a pagina
+intera per dodici volte fa un documento da quattordici pagine che nessuno scorre
+fino in fondo.
+
+Il richiamo si infila con un pulsante accanto alla foto, che lo scrive dove sta
+il cursore. Scriverlo a mano si può — è solo testo — ma il pulsante evita di
+sbagliare numero.
+
+**Togliendo una foto le altre si rinumerano**: se togliendo la seconda di quattro
+restassero 1, 3 e 4, il lettore cercherebbe la 2. I richiami già scritti nel
+testo però non si spostano da soli, e l'interfaccia lo dice prima di cancellare.
+
+### Due file per foto
+
+L'originale è quello che si è caricato: è la prova, e l'archivio del cantiere lo
+restituisce tale e quale. `path_stampa` è la copia rimpicciolita (lato massimo
+1500 px, JPEG) che finisce nel PDF e nelle anteprime.
+
+Non è un'ottimizzazione facoltativa: uno scatto da telefono è cinque megabyte, e
+dodici scatti dentro un PDF spedito per mail sono sessanta megabyte che nessun
+server di posta accetta. Sulla pagina quella foto occupa otto centimetri, dove a
+200 dpi bastano seicento pixel.
+
+`FotoPerStampa` raddrizza anche l'orientamento EXIF: in cantiere si scatta in
+verticale, e senza quello nel verbale la foto si ritroverebbe coricata. Se la
+copia non si riesce a fare — niente GD, formato che non si sa leggere — resta
+`null` e si stampa l'originale: un allegato pesante è un fastidio, un verbale
+senza le sue foto è un danno.
+
+Chi cancella una foto cancella **due** file. Vale per l'eliminazione della
+singola foto, del verbale e del cantiere intero (`EliminazioneCantiere`).
+
+## Il testo della mail
+
+Il corpo della mail che accompagna il PDF lo scrive lo studio, in
+**Impostazioni**, con una sezione per specie di verbale — e ciascuna visibile
+solo a chi ha il modulo che la riguarda.
+
+Sta sull'**organizzazione** (`organizations.impostazioni`) e non sull'utente:
+quel testo è la voce dello studio verso committenti e imprese, e deve essere lo
+stesso chiunque prema «invia», altrimenti lo stesso cantiere riceve tre mail
+scritte in tre modi. Lo legge chiunque — parte a suo nome — e lo cambia un
+amministratore, come per mansioni ed etichette.
+
+I dati che cambiano si scrivono come segnaposti: `{{cantiere}}`,
+`{{data_verbale}}`, `{{imprese_presenti}}` e gli altri, elencati nella pagina
+con la loro spiegazione e un'anteprima. Un segnaposto **sconosciuto resta
+scritto com'è** invece di sparire: chi batte `{{cantiere_nome}}` lo vede
+nell'anteprima e si corregge, invece di ritrovarsi una riga monca in una mail
+già partita.
+
+Un testo svuotato torna al predefinito: una mail con solo un allegato finisce
+nello spam e non dice nemmeno di cosa si tratta.
+
+La sostituzione produce **testo semplice**; a farlo diventare HTML — con
+l'escatura e i ritorni a capo — ci pensa la vista. Quel testo lo batte una
+persona, e i valori che ci finiscono dentro li battono altre persone ancora.
+
+## Nell'archivio del cantiere
+
+Nello ZIP finiscono un PDF per verbale — con la specie nel nome, e `-bozza` se
+non è stato inviato — e le foto **originali** in `verbali/foto/`, con il numero
+davanti al nome così che chi apre la cartella ritrovi la «Foto 2» del PDF.
+
+## Previsto, non ancora fatto
+
+**Allegare a un verbale gli appunti presi sopra un disegno.** Oggi un appunto su
+una tavola si può condividere o portarsi via come immagine o PDF (vedi
+[disegni.md](disegni.md)), ma non attaccare a un verbale: chi vuole farlo esporta
+l'immagine e la ricarica come foto, che funziona ed è un giro. La strada naturale
+è la stessa del foglio di condivisione — una voce «allega a un verbale» accanto
+alle altre — con l'immagine composta dal browser che diventa una foto del
+verbale, e il richiamo `[foto n]` che ne segue le regole. Chiesto da Fosco il
+2026-09-04.

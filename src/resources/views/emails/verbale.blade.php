@@ -1,21 +1,43 @@
+{{--
+    La mail che accompagna il verbale.
+
+    Il corpo lo scrive lo studio nelle impostazioni, con i segnaposti gia'
+    sostituiti da `TestoMailVerbale`. Qui si stampa **escato**: quel testo lo
+    batte una persona, e i valori che ci finiscono dentro — nomi di imprese,
+    titoli di verbali — li battono altre persone ancora.
+
+    Sotto restano le imprese presenti, che nel corpo possono esserci o no
+    secondo come lo studio ha scritto il testo, ma che chi riceve la mail
+    guarda per prime.
+--}}
 <!DOCTYPE html>
 <html lang="it">
 <head><meta charset="utf-8"></head>
 <body style="font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color:#1c2733; background:#f4f6f9; margin:0; padding:24px;">
     <div style="max-width:560px; margin:0 auto; background:#fff; border:1px solid #e2e6ec; border-radius:12px; overflow:hidden;">
         <div style="background:#0F2231; color:#dfe6ee; padding:16px 22px; font-weight:700;">
-            🦺 CantiereBoard
+            {{ $verbale->isDiCantiere() ? '📋' : '🦺' }} CantiereBoard
         </div>
         <div style="padding:22px;">
-            <h2 style="margin:0 0 6px; font-size:18px; color:#0F2231;">Verbale di cantiere</h2>
-            <p style="margin:0 0 16px; color:#44505d;">
-                In allegato il verbale del cantiere <strong>{{ $verbale->cantiere->nome }}</strong>
-                in data <strong>{{ $verbale->data_verbale->format('d/m/Y') }}</strong>@if($verbale->titolo) — {{ $verbale->titolo }}@endif.
-            </p>
+            <h2 style="margin:0 0 12px; font-size:18px; color:#0F2231;">
+                {{ $verbale->isDiCantiere() ? 'Verbale di cantiere' : 'Verbale di sopralluogo' }}
+            </h2>
+
+            <div style="margin:0 0 16px; color:#44505d; line-height:1.55;">
+                {!! nl2br(e($corpo)) !!}
+            </div>
 
             @if($verbale->impresePresenti->isNotEmpty())
                 <p style="margin:0 0 4px; color:#6b7785; font-size:13px;"><strong>Imprese presenti:</strong>
                     {{ $verbale->impresePresenti->pluck('ragione_sociale')->join(', ') }}
+                </p>
+            @endif
+
+            @if($verbale->foto->isNotEmpty())
+                <p style="margin:8px 0 0; color:#6b7785; font-size:13px;">
+                    Il verbale allegato contiene
+                    <strong>{{ $verbale->foto->count() }}</strong>
+                    {{ $verbale->foto->count() === 1 ? 'foto' : 'foto' }}.
                 </p>
             @endif
 

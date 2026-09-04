@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Cantiere;
 use App\Models\Document;
+use App\Models\Verbale;
 use App\Services\DocumentChecklistService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Storage;
@@ -17,9 +18,17 @@ class PubCantiereController extends Controller
 
         $payload = $this->soloDocumentiDisponibili($service->perCantiere($cantiere));
 
-        // Verbali pubblici: solo quelli inviati, ordinati per data (più recenti
-        // prima), con titolo, contenuto, tag e presenze.
+        // Verbali pubblici: solo quelli **di sopralluogo** e solo quelli
+        // inviati, ordinati per data (più recenti prima), con titolo,
+        // contenuto, tag e presenze.
+        //
+        // I verbali di cantiere restano fuori, e non per dimenticanza: questa
+        // pagina si apre con un indirizzo che si gira a chiunque, e nasce per
+        // mostrare lo stato documentale della sicurezza. Una riunione di
+        // cantiere parla di tempi, varianti e prezzi — roba che riguarda il
+        // committente e le imprese, non chi ha in mano il collegamento.
         $payload['verbali'] = $cantiere->verbali()
+            ->where('tipo', Verbale::SICUREZZA)
             ->where('stato', 'inviato')
             ->with(['impresePresenti:id,ragione_sociale', 'artigianiPresenti:id,nome,cognome'])
             ->orderByDesc('data_verbale')

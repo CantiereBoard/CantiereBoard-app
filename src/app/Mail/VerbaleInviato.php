@@ -3,6 +3,7 @@
 namespace App\Mail;
 
 use App\Models\Verbale;
+use App\Services\TestoMailVerbale;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
@@ -31,7 +32,11 @@ class VerbaleInviato extends Mailable
             replyTo: $autore?->email
                 ? [new Address($autore->email, $autore->name)]
                 : [],
-            subject: "Verbale cantiere {$this->verbale->cantiere->nome} — {$data}",
+            // L'oggetto dice di che verbale si tratta: chi riceve sia i
+            // sopralluoghi sia le riunioni li distingue senza aprirli.
+            subject: $this->verbale->isDiCantiere()
+                ? "Verbale di cantiere {$this->verbale->cantiere->nome} — {$data}"
+                : "Verbale di sopralluogo {$this->verbale->cantiere->nome} — {$data}",
         );
     }
 
@@ -39,14 +44,20 @@ class VerbaleInviato extends Mailable
     {
         return new Content(
             view: 'emails.verbale',
-            with: ['verbale' => $this->verbale],
+            with: [
+                'verbale' => $this->verbale,
+                // Il corpo lo scrive lo studio nelle impostazioni, con i
+                // segnaposti già sostituiti. Vedi `TestoMailVerbale`.
+                'corpo' => app(TestoMailVerbale::class)->componi($this->verbale),
+            ],
         );
     }
 
     public function attachments(): array
     {
         $pdf = Pdf::loadView('pdf.verbale', ['verbale' => $this->verbale]);
-        $nome = 'verbale-' . $this->verbale->data_verbale->format('Y-m-d') . '.pdf';
+        $specie = $this->verbale->isDiCantiere() ? 'cantiere' : 'sopralluogo';
+        $nome = "verbale-{$specie}-".$this->verbale->data_verbale->format('Y-m-d').'.pdf';
 
         return [
             Attachment::fromData(fn () => $pdf->output(), $nome)

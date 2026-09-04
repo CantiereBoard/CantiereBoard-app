@@ -2,7 +2,7 @@
 import { ref, computed, watch, onMounted } from 'vue';
 import QrcodeVue from 'qrcode.vue';
 import api from '../lib/api';
-import { formatData as fmtData, formatDataOra as fmtDataOra, formatEuro } from '../lib/format';
+import { formatData as fmtData, formatEuro } from '../lib/format';
 import StatoDot from '../components/StatoDot.vue';
 import ShareModal from '../components/ShareModal.vue';
 import { useAuthStore } from '../stores/auth';
@@ -11,6 +11,7 @@ import PianificazioneCantiere from './PianificazioneCantiere.vue';
 import DisegniCantiere from './DisegniCantiere.vue';
 import FiguraCantiere from '../components/FiguraCantiere.vue';
 import CoseDaFare from '../components/CoseDaFare.vue';
+import Verbali from '../components/Verbali.vue';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -93,6 +94,10 @@ const schede = computed(() => [
     { chiave: 'note', etichetta: '📝 Note', attiva: true },
     { chiave: 'da-fare', etichetta: '✅ Da fare', attiva: true },
     { chiave: 'sicurezza', etichetta: '🦺 Sicurezza', attiva: usa('sicurezza') },
+    // I verbali di cantiere hanno una scheda loro e non stanno con quelli di
+    // sopralluogo: sono due elenchi che si guardano in momenti diversi e per
+    // ragioni diverse. Vedi il modulo `verbali` in config/modules.php.
+    { chiave: 'verbali', etichetta: '📋 Verbali', attiva: usa('verbali') },
     { chiave: 'pianificazione', etichetta: '📅 Pianificazione', attiva: usa('gantt') },
     { chiave: 'disegni', etichetta: '📐 Disegni', attiva: usa('disegni') },
     { chiave: 'impostazioni', etichetta: '⚙️ Impostazioni', attiva: puoConfigurare.value || puoEliminare.value },
@@ -307,7 +312,7 @@ async function ricarica() {
 
 /** Tutto ciò che dipende dai moduli scelti per questo cantiere. */
 async function caricaDipendentiDaiModuli() {
-    await Promise.all([loadChecklist(), loadVerbali()]);
+    await loadChecklist();
 }
 
 async function loadAnagrafiche() {
@@ -841,112 +846,6 @@ async function salvaCantiere() {
     }
 }
 
-// ---- Verbali ----
-const verbali = ref([]);
-const verbale = ref(null);      // form del verbale in modifica/creazione, null = chiuso
-const tagInput = ref('');
-const emailInput = ref('');
-const salvandoVerbale = ref(false);
-const inviandoVerbale = ref(false);
-
-// Imprese/artigiani associati al cantiere (opzioni per le presenze)
-const impreseDelCantiere = computed(() => (checklist.value?.sezioni || []).filter((s) => s.tipo === 'impresa').map((s) => s.entita));
-const artigianiDelCantiere = computed(() => (checklist.value?.sezioni || []).filter((s) => s.tipo === 'artigiano').map((s) => s.entita));
-
-async function loadVerbali() {
-    // Come la checklist: serve il modulo sull'utente **e** sul cantiere.
-    if (!usa('sicurezza')) {
-        verbali.value = [];
-        return;
-    }
-
-    verbali.value = await senzaVeto(api.get(`/cantieri/${props.id}/verbali`)) ?? [];
-}
-
-function blankVerbale() {
-    return {
-        id: null, data_verbale: new Date().toISOString().slice(0, 10), titolo: '',
-        contenuto: '', tags: [], email_extra: [],
-        imprese_presenti: [], artigiani_presenti: [], stato: 'bozza', readonly: false,
-    };
-}
-
-function nuovoVerbale() { tagInput.value = ''; emailInput.value = ''; verbale.value = blankVerbale(); }
-
-function apriVerbale(v, readonly) {
-    tagInput.value = ''; emailInput.value = '';
-    verbale.value = {
-        id: v.id, data_verbale: v.data_verbale, titolo: v.titolo || '',
-        contenuto: v.contenuto || '', tags: [...(v.tags || [])], email_extra: [...(v.email_extra || [])],
-        imprese_presenti: v.imprese_presenti.map((i) => i.id),
-        artigiani_presenti: v.artigiani_presenti.map((a) => a.id),
-        stato: v.stato, readonly: readonly || v.stato === 'inviato',
-        // Chi l'ha ricevuto davvero: l'elenco lo fissa il server al momento
-        // dell'invio, e da lì in poi è un fatto, non una previsione.
-        destinatari: [...(v.destinatari || [])],
-        inviato_at: v.inviato_at,
-    };
-}
-
-function aggiungiTag() {
-    const t = tagInput.value.trim();
-    if (t && !verbale.value.tags.includes(t)) verbale.value.tags.push(t);
-    tagInput.value = '';
-}
-function rimuoviTag(t) { verbale.value.tags = verbale.value.tags.filter((x) => x !== t); }
-
-function aggiungiEmail() {
-    const e = emailInput.value.trim();
-    if (e && !verbale.value.email_extra.includes(e)) verbale.value.email_extra.push(e);
-    emailInput.value = '';
-}
-function rimuoviEmail(e) { verbale.value.email_extra = verbale.value.email_extra.filter((x) => x !== e); }
-
-function payloadVerbale() {
-    const v = verbale.value;
-    return {
-        data_verbale: v.data_verbale, titolo: v.titolo || null, contenuto: v.contenuto || null,
-        tags: v.tags, email_extra: v.email_extra,
-        imprese_presenti: v.imprese_presenti, artigiani_presenti: v.artigiani_presenti,
-    };
-}
-
-async function salvaBozza() {
-    salvandoVerbale.value = true;
-    try {
-        if (verbale.value.id) await api.put(`/verbali/${verbale.value.id}`, payloadVerbale());
-        else await api.post(`/cantieri/${props.id}/verbali`, payloadVerbale());
-        verbale.value = null;
-        await loadVerbali();
-    } finally {
-        salvandoVerbale.value = false;
-    }
-}
-
-async function salvaEInvia() {
-    if (!confirm('Inviare il verbale? Verrà salvato e inviato ai destinatari, e non sarà più modificabile.')) return;
-    inviandoVerbale.value = true;
-    try {
-        let id = verbale.value.id;
-        if (!id) {
-            const { data } = await api.post(`/cantieri/${props.id}/verbali`, payloadVerbale());
-            id = data.id;
-        }
-        await api.post(`/verbali/${id}/invia`, payloadVerbale());
-        verbale.value = null;
-        await loadVerbali();
-    } catch (e) {
-        alert(e.response?.data?.message || 'Invio non riuscito.');
-    } finally {
-        inviandoVerbale.value = false;
-    }
-}
-
-async function eliminaVerbale(v) {
-    if (!confirm('Eliminare questo verbale?')) return;
-    await api.delete(`/verbali/${v.id}`);
-    await loadVerbali();
-}
 
 </script>
 
@@ -1385,6 +1284,18 @@ async function eliminaVerbale(v) {
              a chi va dritto in Pianificazione. -->
         <CoseDaFare v-if="scheda === 'da-fare'" :cantiere-id="props.id" />
 
+        <!-- ====================== VERBALI ======================= -->
+        <!-- v-if e non v-show, come le cose da fare: il componente chiede i
+             propri verbali quando viene montato, e con v-show li chiederebbe
+             anche a chi va dritto in Pianificazione. -->
+        <Verbali
+            v-if="scheda === 'verbali'"
+            tipo="cantiere"
+            :cantiere-id="props.id"
+            :imprese="cantiere.imprese || []"
+            :artigiani="cantiere.artigiani || []"
+        />
+
         <!-- ==================== IMPOSTAZIONI ==================== -->
         <!-- Moduli, archiviazione ed eliminazione: cose che si fanno una volta
              ogni tanto e che non devono stare fra i piedi mentre si lavora. -->
@@ -1479,7 +1390,7 @@ async function eliminaVerbale(v) {
                 </p>
                 <ul class="muted elenco-perdite">
                     <li>i suoi <strong>documenti propri</strong>, con i file caricati;</li>
-                    <li>i <strong>verbali</strong> di sopralluogo;</li>
+                    <li>i <strong>verbali</strong> — di sopralluogo e di cantiere — con le loro foto;</li>
                     <li>i <strong>diagrammi di Gantt</strong> con tutte le lavorazioni;</li>
                     <li>le associazioni con imprese e artigiani, e le condivisioni.</li>
                 </ul>
@@ -1532,38 +1443,15 @@ async function eliminaVerbale(v) {
             </div>
         </div>
 
-        <!-- Verbali -->
-        <div class="card">
-            <div class="toolbar" style="margin-bottom:10px;">
-                <h3 style="margin:0;">Verbali</h3>
-                <button class="btn btn-sm" @click="nuovoVerbale">+ Nuovo verbale</button>
-            </div>
-
-            <div v-if="!verbali.length" class="muted" style="font-size:.9rem; padding:4px 2px;">
-                Nessun verbale. Creane uno per registrare un sopralluogo.
-            </div>
-
-            <ul v-else style="list-style:none; margin:0; padding:0;">
-                <li v-for="v in verbali" :key="v.id"
-                    style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:10px 2px; border-bottom:1px solid #f0f2f5;">
-                    <div style="flex:1; min-width:200px;">
-                        <strong>{{ fmtData(v.data_verbale) }}</strong>
-                        <span v-if="v.titolo"> · {{ v.titolo }}</span>
-                        <span :class="v.stato === 'inviato' ? 'badge badge-verde' : 'badge badge-grigio'" style="margin-left:8px;">
-                            {{ v.stato === 'inviato' ? 'Inviato' : 'Bozza' }}
-                        </span>
-                        <div v-if="v.tags && v.tags.length" style="margin-top:4px;">
-                            <span v-for="t in v.tags" :key="t" class="pill" style="margin-right:4px;">{{ t }}</span>
-                        </div>
-                    </div>
-                    <div style="white-space:nowrap;">
-                        <button v-if="v.stato !== 'inviato'" class="btn btn-light btn-sm" @click="apriVerbale(v, false)">Modifica</button>
-                        <button v-else class="btn btn-light btn-sm" @click="apriVerbale(v, true)">Vedi</button>
-                        <button class="btn btn-danger btn-sm" @click="eliminaVerbale(v)">Elimina</button>
-                    </div>
-                </li>
-            </ul>
-        </div>
+        <!-- I verbali di sopralluogo. Stessa scheda della sicurezza, perché
+             è di quella che parlano; il componente è lo stesso dei verbali di
+             cantiere e cambia solo la specie. -->
+        <Verbali
+            tipo="sicurezza"
+            :cantiere-id="props.id"
+            :imprese="cantiere.imprese || []"
+            :artigiani="cantiere.artigiani || []"
+        />
 
         <!-- Sezioni checklist -->
         <div v-for="(sezione, idx) in checklist.sezioni" :key="idx" class="card">
@@ -1738,105 +1626,6 @@ async function eliminaVerbale(v) {
                 <div class="modal-actions">
                     <button type="button" class="btn btn-light" @click="allegato = null">Annulla</button>
                     <button class="btn" :disabled="salvandoAllegato">{{ salvandoAllegato ? 'Caricamento…' : 'Carica allegato' }}</button>
-                </div>
-            </form>
-        </div>
-
-        <!-- Modale verbale (creazione / modifica / sola lettura) -->
-        <div v-if="verbale" class="modal-backdrop" @click.self="verbale = null">
-            <form class="modal" style="max-width:640px; max-height:90vh; overflow:auto;" @submit.prevent="salvaBozza">
-                <h3>{{ verbale.readonly ? 'Verbale' : (verbale.id ? 'Modifica verbale' : 'Nuovo verbale') }}</h3>
-
-                <div class="form-row">
-                    <div><label>Data verbale *</label><input type="date" v-model="verbale.data_verbale" :disabled="verbale.readonly" required /></div>
-                    <div><label>Titolo (facoltativo)</label><input v-model="verbale.titolo" :disabled="verbale.readonly" placeholder="Es. Sopralluogo settimanale" /></div>
-                </div>
-
-                <div class="form-field">
-                    <label>Presenti in cantiere</label>
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-                        <div>
-                            <div class="muted" style="font-size:.8rem; margin-bottom:4px;">Imprese</div>
-                            <div v-if="!impreseDelCantiere.length" class="muted" style="font-size:.82rem;">Nessuna impresa associata.</div>
-                            <label v-for="i in impreseDelCantiere" :key="i.id" style="font-weight:400; display:flex; align-items:center; gap:6px; margin:2px 0;">
-                                <input type="checkbox" :value="i.id" v-model="verbale.imprese_presenti" :disabled="verbale.readonly" style="width:auto;" />
-                                {{ i.label }}
-                            </label>
-                        </div>
-                        <div>
-                            <div class="muted" style="font-size:.8rem; margin-bottom:4px;">Artigiani</div>
-                            <div v-if="!artigianiDelCantiere.length" class="muted" style="font-size:.82rem;">Nessun artigiano associato.</div>
-                            <label v-for="a in artigianiDelCantiere" :key="a.id" style="font-weight:400; display:flex; align-items:center; gap:6px; margin:2px 0;">
-                                <input type="checkbox" :value="a.id" v-model="verbale.artigiani_presenti" :disabled="verbale.readonly" style="width:auto;" />
-                                {{ a.label }}
-                            </label>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="form-field">
-                    <label>Contenuto del verbale</label>
-                    <textarea v-model="verbale.contenuto" :disabled="verbale.readonly" rows="7" placeholder="Scrivi qui il verbale…"></textarea>
-                </div>
-
-                <div class="form-field">
-                    <label>Tag</label>
-                    <div style="margin-bottom:6px;">
-                        <span v-for="t in verbale.tags" :key="t" class="pill" style="margin:0 4px 4px 0; display:inline-block;">
-                            {{ t }}<a v-if="!verbale.readonly" href="#" @click.prevent="rimuoviTag(t)" style="margin-left:4px;">×</a>
-                        </span>
-                        <span v-if="!verbale.tags.length" class="muted" style="font-size:.82rem;">Nessun tag.</span>
-                    </div>
-                    <div v-if="!verbale.readonly" style="display:flex; gap:8px;">
-                        <input v-model="tagInput" @keydown.enter.prevent="aggiungiTag" placeholder="Aggiungi un tag e premi Invio" />
-                        <button type="button" class="btn btn-light" @click="aggiungiTag">Aggiungi</button>
-                    </div>
-                </div>
-
-                <!-- A chi è arrivato. Non è la lista di chi *dovrebbe*
-                     riceverlo — quella cambia se cambiano i contatti del
-                     cantiere — ma quella fissata all'invio: un verbale mandato
-                     è un fatto, e sapere a chi è andato fa parte del fatto. -->
-                <div v-if="verbale.destinatari?.length" class="form-field">
-                    <label>Inviato a</label>
-                    <p class="muted" style="margin:0 0 6px; font-size:.82rem;">
-                        {{ verbale.destinatari.length }}
-                        {{ verbale.destinatari.length === 1 ? 'destinatario' : 'destinatari' }}<template
-                            v-if="verbale.inviato_at">, il {{ fmtDataOra(verbale.inviato_at) }}</template>.
-                    </p>
-                    <div>
-                        <span v-for="e in verbale.destinatari" :key="e" class="pill"
-                              style="margin:0 4px 4px 0; display:inline-block;">{{ e }}</span>
-                    </div>
-                </div>
-
-                <div v-if="!verbale.readonly" class="form-field">
-                    <label>Destinatari aggiuntivi (email)</label>
-                    <p class="muted" style="margin:0 0 6px; font-size:.82rem;">
-                        Il verbale, all'invio, va a committente, direttore lavori, CSE e imprese presenti. Qui puoi aggiungere altri indirizzi — il CSP, per esempio, che di norma non lo riceve.
-                    </p>
-                    <div style="margin-bottom:6px;">
-                        <span v-for="e in verbale.email_extra" :key="e" class="pill" style="margin:0 4px 4px 0; display:inline-block;">
-                            {{ e }}<a v-if="!verbale.readonly" href="#" @click.prevent="rimuoviEmail(e)" style="margin-left:4px;">×</a>
-                        </span>
-                        <span v-if="!verbale.email_extra.length" class="muted" style="font-size:.82rem;">Nessun indirizzo aggiuntivo.</span>
-                    </div>
-                    <div v-if="!verbale.readonly" style="display:flex; gap:8px;">
-                        <input v-model="emailInput" type="email" @keydown.enter.prevent="aggiungiEmail" placeholder="nome@dominio.it" />
-                        <button type="button" class="btn btn-light" @click="aggiungiEmail">Aggiungi</button>
-                    </div>
-                </div>
-
-                <div class="modal-actions">
-                    <button type="button" class="btn btn-light" @click="verbale = null">{{ verbale.readonly ? 'Chiudi' : 'Annulla' }}</button>
-                    <template v-if="!verbale.readonly">
-                        <button type="submit" class="btn btn-light" :disabled="salvandoVerbale || inviandoVerbale">
-                            {{ salvandoVerbale ? 'Salvataggio…' : 'Salva bozza' }}
-                        </button>
-                        <button type="button" class="btn" @click="salvaEInvia" :disabled="salvandoVerbale || inviandoVerbale">
-                            {{ inviandoVerbale ? 'Invio…' : 'Salva e invia' }}
-                        </button>
-                    </template>
                 </div>
             </form>
         </div>

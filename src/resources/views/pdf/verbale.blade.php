@@ -17,11 +17,29 @@
         ul { margin: 4px 0; padding-left: 18px; }
         li { margin: 2px 0; }
         .footer { margin-top: 24px; color: #9aa3ad; font-size: 9px; border-top: 1px solid #e2e6ec; padding-top: 6px; }
+
+        /* Un punto ripreso dalla lista note. La barra sul fianco e la
+           provenienza scritta sotto servono a non far credere che sia stato
+           deciso in riunione: e' un appunto preso prima, da qualcun altro,
+           e chi legge il verbale ha diritto di saperlo. */
+        .punto { border-left: 3px solid #9aa3ad; padding: 2px 0 2px 8px; margin: 0 0 10px; }
+        .punto-testo { white-space: pre-wrap; line-height: 1.45; }
+        .punto-fonte { color: #6b7785; font-size: 9px; margin-top: 2px; }
+
+        /* Le foto: due per riga, con il numero con cui il testo le richiama.
+           La larghezza la decide `FotoVerbale::larghezzaInPagina()` foto per
+           foto, perche' una verticale da telefono larga mezza pagina sarebbe
+           alta il doppio del foglio. */
+        .foto { width: 50%; vertical-align: top; padding: 0 6px 12px 0; }
+        .foto img { border: 1px solid #e2e6ec; }
+        .foto-num { font-weight: 700; color: #0F2231; font-size: 10px; }
+        .foto-did { color: #44505d; font-size: 10px; }
+        .foto-manca { color: #9aa3ad; font-size: 10px; font-style: italic; }
     </style>
 </head>
 <body>
     <div class="header">
-        <h1>Verbale di cantiere</h1>
+        <h1>{{ $verbale->isDiCantiere() ? 'Verbale di cantiere' : 'Verbale di sopralluogo' }}</h1>
         <div class="sub">{{ $verbale->cantiere->nome }}@if($verbale->cantiere->codice) · {{ $verbale->cantiere->codice }}@endif</div>
     </div>
 
@@ -88,6 +106,64 @@
 
     <h2>Contenuto</h2>
     <div class="contenuto">{{ $verbale->contenuto ?: '—' }}</div>
+
+    {{-- I punti presi dalla lista note del cantiere.
+         Stanno in una sezione loro e dicono da dove vengono, con chi li aveva
+         scritti e quando: in un verbale conta tanto quello che si dice quanto
+         chi l'ha detto e in che momento. Il testo e' l'istantanea presa quando
+         il punto e' stato ripreso — la nota puo' essere stata cancellata nel
+         frattempo, e un verbale mandato deve continuare a dire quello che
+         diceva. --}}
+    @if($verbale->puntiNota->isNotEmpty())
+        <h2>Punti ripresi dalle note del cantiere</h2>
+
+        @foreach($verbale->puntiNota as $punto)
+            <div class="punto">
+                <div class="punto-testo">{{ $punto->testo }}</div>
+                <div class="punto-fonte">
+                    Dalla lista note del cantiere · {{ $punto->autore ?: 'utente eliminato' }}
+                    @if($punto->scritta_il) · {{ $punto->scritta_il->format('d/m/Y') }} @endif
+                </div>
+            </div>
+        @endforeach
+    @endif
+
+    {{-- Le foto, numerate come sono richiamate nel testo — «[foto 2]».
+         Due per riga e non a pagina intera: un verbale con dodici foto a
+         pagina piena diventa un documento da quattordici pagine che nessuno
+         scorre fino in fondo. --}}
+    @if($verbale->foto->isNotEmpty())
+        <h2>Foto</h2>
+
+        <table style="width:100%; border-collapse:collapse;">
+            @foreach($verbale->foto->chunk(2) as $riga)
+                <tr>
+                    @foreach($riga as $foto)
+                        <td class="foto">
+                            @php($immagine = $foto->dataUri())
+                            @if($immagine)
+                                <img src="{{ $immagine }}" style="width: {{ $foto->larghezzaInPagina() }}mm;" alt="Foto {{ $foto->ordine }}">
+                            @else
+                                {{-- Il file non c'e' piu'. Si dice, invece di
+                                     lasciare un buco: chi legge deve sapere che
+                                     una foto mancava, non credere che il
+                                     richiamo nel testo fosse sbagliato. --}}
+                                <div class="foto-manca">Foto non più disponibile.</div>
+                            @endif
+                            <div>
+                                <span class="foto-num">Foto {{ $foto->ordine }}</span>
+                                @if($foto->didascalia)<span class="foto-did"> — {{ $foto->didascalia }}</span>@endif
+                            </div>
+                        </td>
+                    @endforeach
+
+                    {{-- La cella vuota tiene la larghezza quando le foto sono
+                         dispari: senza, l'ultima si allarga a tutta pagina. --}}
+                    @if($riga->count() === 1)<td class="foto"></td>@endif
+                </tr>
+            @endforeach
+        </table>
+    @endif
 
     {{-- A chi è arrivato. L'elenco è quello fissato al momento dell'invio, non
          quello che si ricaverebbe oggi dai contatti del cantiere: un verbale

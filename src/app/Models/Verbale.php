@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Verbale extends Model
 {
@@ -13,8 +14,28 @@ class Verbale extends Model
 
     protected $table = 'verbali';
 
+    /**
+     * Di che specie è questo verbale. Finiscono nel database: non si cambiano.
+     *
+     * Due elenchi separati e non uno con un'etichetta: il verbale di
+     * sopralluogo risponde al coordinatore della sicurezza, quello di cantiere
+     * racconta una riunione o una visita. Chi cerca l'uno non sta cercando
+     * l'altro, e un elenco unico da filtrare ogni volta sarebbe lavoro in più
+     * per tutti e due.
+     */
+    public const SICUREZZA = 'sicurezza';
+
+    public const CANTIERE = 'cantiere';
+
+    /** Quale modulo dev'essere in uso sul cantiere per ciascuna specie. */
+    public const MODULO = [
+        self::SICUREZZA => 'sicurezza',
+        self::CANTIERE => 'verbali',
+    ];
+
     protected $fillable = [
         'cantiere_id',
+        'tipo',
         'titolo',
         'data_verbale',
         'contenuto',
@@ -44,6 +65,17 @@ class Verbale extends Model
         return $this->stato === 'inviato';
     }
 
+    public function isDiCantiere(): bool
+    {
+        return $this->tipo === self::CANTIERE;
+    }
+
+    /** Il modulo che questo verbale richiede sul cantiere. */
+    public function modulo(): string
+    {
+        return self::MODULO[$this->tipo] ?? self::MODULO[self::SICUREZZA];
+    }
+
     public function cantiere(): BelongsTo
     {
         return $this->belongsTo(Cantiere::class);
@@ -62,5 +94,29 @@ class Verbale extends Model
     public function artigianiPresenti(): BelongsToMany
     {
         return $this->belongsToMany(Artigiano::class, 'verbale_artigiano');
+    }
+
+    /**
+     * Le foto, nell'ordine in cui sono numerate.
+     *
+     * L'ordine non è un vezzo: il testo del verbale le richiama per numero —
+     * «[foto 2]» — e se cambiasse a ogni caricamento i richiami punterebbero
+     * altrove.
+     */
+    public function foto(): HasMany
+    {
+        return $this->hasMany(FotoVerbale::class)->orderBy('ordine')->orderBy('id');
+    }
+
+    /**
+     * I punti ripresi dalla lista note, nell'ordine in cui sono stati messi.
+     *
+     * Solo sui verbali di cantiere: in un verbale di sopralluogo le note del
+     * cantiere non c'entrano — quello racconta cosa si è visto quel giorno, non
+     * cosa era stato appuntato prima.
+     */
+    public function puntiNota(): HasMany
+    {
+        return $this->hasMany(PuntoNotaVerbale::class)->orderBy('ordine')->orderBy('id');
     }
 }
