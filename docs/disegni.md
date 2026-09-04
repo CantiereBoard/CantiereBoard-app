@@ -27,12 +27,24 @@ proprio quella su cui in cantiere qualcuno sta ancora lavorando.
 ## La catena, da DWG a schermo
 
 ```
-   DWG caricato ──► dwg2dxf ──► DXF grezzo ──► normalizzazione ──► DXF derivato
-   (o DXF caricato) ──────────────────────────────┘                    │
-                                                                       ▼
-   stato dei livelli ──────────────────► disegni.layers          visualizzatore
-   (letto durante la normalizzazione)      (database)              (browser)
+   DWG caricato ──► dwg2dxf ──► DXF grezzo ──┐
+   (o DXF caricato) ─────────────────────────┤
+                                             ▼
+                              normalizzazione dei livelli
+                                             │
+                                             ▼
+                              normalizzazione dei tratteggi
+                                             │
+                                             ▼
+   stato dei livelli ──► disegni.layers   DXF derivato ──► visualizzatore
+   (letto strada facendo)  (database)      (sul disco)        (browser)
 ```
+
+Le due normalizzazioni sono due passate e due classi: la prima
+(`TabellaLayerDxf`) accende i livelli e legge lo stato che avevano, la seconda
+(`TratteggiDxf`) rende pieni i tratteggi troppo fitti. Sono lavori diversi su
+cose diverse, e una passata in più su un file costa niente accanto a quello che
+fa risparmiare in apertura — vedi *Tavole pesanti* più sotto.
 
 Il DWG **non si legge nel browser**: è un formato proprietario di Autodesk, non
 documentato, e l'unica implementazione libera che sappia aprirlo è
@@ -462,11 +474,69 @@ Tre cose rendono quel caso sopportabile:
   propri ascoltatori su `error` e `messageerror` e li fa correre insieme al
   caricamento, così il guasto arriva a schermo.
 
-Quello che **non** risolve nulla di tutto questo è la lentezza in sé: una
-tavola che sul computer si apre in quaranta secondi, su un tablet può
-richiederne dieci volte tanti. Per quelle serve alleggerire il disegno a monte
-— purgare i blocchi non usati, staccare i riferimenti esterni, esportare in DXF
-solo lo spazio modello.
+### I tratteggi troppo fitti
+
+Su una tavola vera — 892 kB di DWG, **2 950 entità**, cioè piccola — l'apertura
+richiedeva settantadue secondi, e il tempo era tutto nella costruzione della
+scena. Togliendo un tipo di entità alla volta:
+
+| | costruzione |
+|---|---|
+| tutto | 67,2 s |
+| **senza HATCH** | **0,1 s** |
+| senza MTEXT, DIMENSION, TEXT, INSERT, archi… | 66–67 s |
+
+Gli 81 tratteggi valevano il **100%** del tempo. I peggiori cinque ne facevano
+52: motivo `CONCRETE3` a **scala 0,003**. `CONCRETE3` è fatto di 304 righe di
+motivo, e a quella scala il passo fra una riga e l'altra diventa 0,00015 unità
+di disegno: il visualizzatore genera **oltre un milione di segmenti per un solo
+tratteggio**.
+
+A quella densità le righe cadono a frazioni di pixel l'una dall'altra: quello
+che si vede è già una macchia piena. Per questo `TratteggiDxf` **rende pieno**
+ogni tratteggio che produrrebbe più di ventimila righe. Sulla stessa tavola:
+
+| | prima | dopo |
+|---|---|---|
+| costruzione della scena | 72,7 s | **0,5 s** |
+| apertura nel browser | 26,0 s | **2,0 s** |
+| pixel diversi fra le due rese | — | **45 su 525 096 (0,009%)** |
+
+La soglia è alta di proposito: un `ANSI31` a scala 1 su un muro produce
+qualche decina di righe e non viene toccato — provato con due tratteggi
+identici a scale diverse, dove passa solo quello assurdo. Ci cascano i casi in
+cui la scala del motivo è sbagliata di ordini di grandezza, che nascono da un
+disegno impostato in metri con i motivi pensati per i millimetri.
+
+Si riscrive **solo il file derivato**. Il DWG o il DXF caricato — quello che si
+riscarica per aprirlo in CAD — resta byte per byte quello che è. Le tavole già
+caricate si sistemano con `php artisan disegni:tratteggi` (`--prova` per vedere
+cosa cambierebbe).
+
+Quello che **non** risolve nulla di tutto questo è la lentezza di una tavola
+davvero grande: se le entità sono centomila e non tremila, il tempo è nella
+lettura del file e non c'è trucco. Per quelle serve alleggerire il disegno a
+monte — purgare i blocchi non usati, staccare i riferimenti esterni, esportare
+in DXF solo lo spazio modello.
+
+### Quando il disegno sta in un angolo del file
+
+La stessa tavola conteneva il fabbricato — largo novanta unità — e una cornice
+del foglio all'origine, a **tredicimila unità** di distanza. «Inquadra tutto»
+inquadrava tutto per davvero, e il disegno diventava un puntino: si apriva la
+tavola e sembrava vuota.
+
+All'apertura il visualizzatore guarda quindi **dove sta la geometria**: prende
+il primo e il novantanovesimo percentile dei vertici (su un campione di
+cinquantamila, che per due percentili basta e avanza) e, se l'ingombro totale è
+più di tre volte quello, inquadra la geometria invece del file. Percentili e
+non minimo e massimo: un pugno di entità sperdute sposta gli estremi e non
+sposta i percentili.
+
+Non si nasconde niente — accanto a *Tutto* compare *Tutto il file*, che fa
+quello che faceva prima. E su una tavola normale i due coincidono, quindi il
+secondo pulsante non c'è: una barra che in cantiere si guarda di sfuggita non
+deve avere due pulsanti che fanno la stessa cosa.
 
 ## Operazioni
 

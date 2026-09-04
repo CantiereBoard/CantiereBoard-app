@@ -1671,3 +1671,61 @@ non c'è affatto, invece di promettere una cosa che non succede.
 che nessuno ritrova. La priorità si chiede solo per lo studio, come in D52, e
 l'opzione non compare a chi ha accesso in sola lettura — il server la nega
 comunque, e un pulsante che risponde 403 è un difetto.
+
+---
+
+## D55 — Un tratteggio più fitto di un pixel si disegna pieno, e la tavola si inquadra dove sta
+
+**2026-09-04 · accettata**
+
+Nella preparazione del file di visualizzazione, un tratteggio che produrrebbe
+più di ventimila righe viene riscritto come riempimento pieno
+(`App\Services\TratteggiDxf`). All'apertura, il visualizzatore inquadra la
+**geometria** invece dell'ingombro del file quando i due differiscono di più di
+tre volte.
+
+**Il caso che le ha fatte nascere.** Una tavola da 892 kB e 2 950 entità — cioè
+piccola — ci metteva settantadue secondi ad aprirsi, e su un tablet non si
+apriva affatto. Togliendo un tipo di entità alla volta, gli 81 tratteggi
+valevano 67 secondi su 67: senza di loro la stessa scena si costruiva in un
+decimo di secondo. I colpevoli erano `CONCRETE3` a scala 0,003 — un motivo di
+304 righe che a quella scala ha un passo di 0,00015 unità di disegno, cioè
+**oltre un milione di segmenti per un solo tratteggio**.
+
+**Perché renderli pieni non è una resa.** A quella densità le righe cadono a
+frazioni di pixel l'una dall'altra: quello che si vede è già una macchia piena.
+Confrontando le due rese della stessa tavola, 45 pixel su 525 096 risultano
+diversi — lo 0,009%. Si spendevano settanta secondi per disegnare qualcosa di
+indistinguibile da un riempimento.
+
+**La soglia è alta di proposito.** Un `ANSI31` a scala 1 su un muro produce
+qualche decina di righe e non viene toccato. Ci cascano solo i casi in cui la
+scala del motivo è sbagliata di ordini di grandezza — un disegno impostato in
+metri con i motivi pensati per i millimetri — e sono esattamente quelli che
+bloccano l'apertura.
+
+**Si tocca solo il file derivato**, come per i livelli congelati di D-precedenti
+(`TabellaLayerDxf`): il DWG o il DXF caricato, quello che si riscarica per
+aprirlo in CAD, non viene nemmeno aperto. La distinzione fra «il documento» e
+«la sua vista» è la stessa di sempre, e vale la pena ribadirla perché è ciò che
+rende accettabile una trasformazione del genere.
+
+**Perché una passata a parte e non dentro `TabellaLayerDxf`.** Un tratteggio non
+si può decidere mentre lo si legge: la scala sta in fondo all'entità, dopo il
+contorno, e il numero di righe si sa solo avendo tutt'e due. Servirebbe un
+buffer dentro un metodo che oggi scrive riga per riga e non tiene niente in
+memoria. Due classi, due passate, due responsabilità — e una passata in più su
+un file costa niente accanto a settanta secondi.
+
+**L'inquadratura.** La stessa tavola aveva il fabbricato largo novanta unità e
+una cornice del foglio all'origine, a tredicimila unità: «inquadra tutto»
+inquadrava il vuoto. Adesso si guarda dove sta la geometria — primo e
+novantanovesimo percentile dei vertici, su un campione di cinquantamila — e si
+usa quello quando l'ingombro totale è più di tre volte più grande. Percentili e
+non estremi: un pugno di entità sperdute sposta i secondi e non i primi. Niente
+viene nascosto: accanto a *Tutto* compare *Tutto il file*, ma solo quando i due
+danno risultati diversi.
+
+**Cosa resta fuori dalla portata di tutto questo.** Una tavola con centomila
+entità è lenta perché è grande, e lì il tempo sta nella lettura del file: non
+c'è trucco, si alleggerisce il disegno a monte.

@@ -264,6 +264,12 @@ async function carica() {
         // Dopo i livelli: la conversione delle coordinate ha bisogno
         // dell'origine, che esiste solo a geometria in scena.
         componiFogli();
+
+        // La libreria ha appena inquadrato l'ingombro totale. Se il disegno sta
+        // tutto in un angolo di quell'ingombro, si riparte da dove sta lui:
+        // aprire una tavola e vedere il vuoto è come non averla aperta.
+        decidiInquadratura();
+        if (disegnoSparso.value) zoomEstensioni();
         // La libreria ricostruisce i propri comandi a ogni caricamento: quello
         // che la penna gli aveva tolto va tolto di nuovo.
         comandiDelVisualizzatore();
@@ -2232,7 +2238,126 @@ function numero(valore, decimali) {
 
 // --- Inquadratura ------------------------------------------------------
 
+/**
+ * Quanti vertici si guardano per capire dove sta il disegno.
+ *
+ * Non servono tutti: si cercano i due percentili, e cinquantamila campioni li
+ * danno con la stessa precisione di quattro milioni costando un decimo di
+ * secondo invece di dieci.
+ */
+const CAMPIONI = 50000;
+
+/**
+ * Quanto dev'essere più grande l'ingombro totale perché valga la pena
+ * ignorarne i bordi: tre volte in larghezza o in altezza.
+ *
+ * Sotto questa soglia il disegno è semplicemente un disegno, e ritagliargli via
+ * l'uno per cento vorrebbe dire nascondere roba buona.
+ */
+const QUANTO_SPARSO = 3;
+
+/** Il rettangolo dove sta davvero il disegno, in coordinate relative all'origine. */
+const estensioniUtili = ref(null);
+
+/**
+ * Dove sta la geometria, ignorando quello che se ne sta per conto suo lontano.
+ *
+ * Serve perché capita — ed è successo su una tavola vera — che un modello
+ * contenga il fabbricato largo novanta unità e una cornice del foglio a
+ * tredicimila unità di distanza. «Inquadra tutto» allora inquadra il vuoto, e
+ * il disegno diventa un puntino: si apre la tavola e sembra vuota.
+ *
+ * Il criterio è il primo e il novantanovesimo percentile dei vertici, non il
+ * minimo e il massimo: un pugno di entità sperdute sposta gli estremi e non
+ * sposta i percentili. Quello che resta fuori si vede lo stesso, con «tutto il
+ * file» — non si nasconde niente, si sceglie da dove cominciare a guardare.
+ */
+function estensioniDellaGeometria() {
+    const scena = vista?.GetScene();
+
+    if (!scena) return null;
+
+    const geometrie = [];
+    let vertici = 0;
+
+    scena.traverse((oggetto) => {
+        const posizioni = oggetto.geometry?.attributes?.position;
+
+        if (!posizioni || posizioni.itemSize !== 2 || posizioni.count === 0) return;
+
+        geometrie.push(posizioni);
+        vertici += posizioni.count;
+    });
+
+    if (vertici === 0) return null;
+
+    const passo = Math.max(1, Math.floor(vertici / CAMPIONI));
+    const xs = [];
+    const ys = [];
+
+    for (const posizioni of geometrie) {
+        for (let i = 0; i < posizioni.count; i += passo) {
+            xs.push(posizioni.getX(i));
+            ys.push(posizioni.getY(i));
+        }
+    }
+
+    if (xs.length < 20) return null;
+
+    xs.sort((a, b) => a - b);
+    ys.sort((a, b) => a - b);
+
+    const basso = Math.floor(xs.length * 0.01);
+    const alto = Math.ceil(xs.length * 0.99) - 1;
+
+    return {
+        minX: xs[basso], maxX: xs[alto],
+        minY: ys[basso], maxY: ys[alto],
+    };
+}
+
+/**
+ * Decide, una volta caricata la tavola, se conviene inquadrare la geometria
+ * invece dell'ingombro totale.
+ */
+function decidiInquadratura() {
+    estensioniUtili.value = null;
+
+    const limiti = vista?.GetBounds();
+    const origine = vista?.GetOrigin();
+    const utili = estensioniDellaGeometria();
+
+    if (!limiti || !origine || !utili) return;
+
+    const tuttoLargo = limiti.maxX - limiti.minX;
+    const tuttoAlto = limiti.maxY - limiti.minY;
+    const utileLargo = utili.maxX - utili.minX;
+    const utileAlto = utili.maxY - utili.minY;
+
+    if (utileLargo <= 0 || utileAlto <= 0) return;
+
+    const sparso = tuttoLargo > utileLargo * QUANTO_SPARSO || tuttoAlto > utileAlto * QUANTO_SPARSO;
+
+    if (sparso) estensioniUtili.value = utili;
+}
+
+/** C'è roba lontana dal disegno: allora i due modi di inquadrare sono diversi. */
+const disegnoSparso = computed(() => estensioniUtili.value !== null);
+
 function zoomEstensioni() {
+    const utili = estensioniUtili.value;
+
+    if (utili) {
+        vista.FitView(utili.minX, utili.maxX, utili.minY, utili.maxY);
+        vista.Render();
+
+        return;
+    }
+
+    zoomTuttoIlFile();
+}
+
+function zoomTuttoIlFile() {
     const limiti = vista?.GetBounds();
     const origine = vista?.GetOrigin();
 
@@ -2265,7 +2390,15 @@ function zoom(fattore) {
 <template>
     <div class="visualizzatore" ref="contenitore" :class="{ intero: aSchermoIntero }">
         <div class="barra">
-            <button class="btn btn-light btn-sm" @click="zoomEstensioni" title="Inquadra tutto il disegno">⤢ Tutto</button>
+            <button class="btn btn-light btn-sm" @click="zoomEstensioni"
+                    :title="disegnoSparso ? 'Inquadra dove sta il disegno' : 'Inquadra tutto il disegno'">⤢ Tutto</button>
+
+            <!-- Compare solo quando i due modi danno risultati diversi, cioè
+                 quando nel file c'è qualcosa di lontano dal disegno. Averlo
+                 sempre lì vorrebbe dire due pulsanti identici in una barra che
+                 in cantiere si guarda di sfuggita. -->
+            <button v-if="disegnoSparso" class="btn btn-light btn-sm" @click="zoomTuttoIlFile"
+                    title="Inquadra tutto quello che c'è nel file, anche lontano dal disegno">⤢⤢ Tutto il file</button>
             <button class="btn btn-light btn-sm" @click="zoom(1 / 1.4)" title="Ingrandisci">+</button>
             <button class="btn btn-light btn-sm" @click="zoom(1.4)" title="Rimpicciolisci">−</button>
 

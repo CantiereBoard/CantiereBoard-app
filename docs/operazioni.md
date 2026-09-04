@@ -326,6 +326,19 @@ Quando si tocca PHP va rifatta l'immagine, e con essa **si ricompila LibreDWG**:
 è nello stesso Dockerfile e il binario dev'essere buono per la base nuova.
 `dwg2dxf --version` è il controllo che lo dice in un secondo.
 
+## Tavole già caricate: i tratteggi
+
+Le tavole caricate **prima** di D55 hanno ancora i tratteggi originali nel file
+di visualizzazione, e restano lente. Si sistemano una volta sola:
+
+```bash
+docker compose exec app php artisan disegni:tratteggi --prova   # cosa cambierebbe
+docker compose exec app php artisan disegni:tratteggi           # per davvero
+```
+
+Tocca solo i file derivati; gli originali non vengono nemmeno aperti. Rieseguirlo
+non fa danni: la seconda volta non trova più niente da correggere.
+
 ## Compressione delle risposte
 
 `docker/nginx/default.conf` accende `gzip`. L'immagine ufficiale di nginx lo

@@ -9,6 +9,7 @@ use App\Models\Inquadratura;
 use App\Models\Lucido;
 use App\Services\ConversioneDwg;
 use App\Services\TabellaLayerDxf;
+use App\Services\TratteggiDxf;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -607,6 +608,13 @@ class DisegnoController extends Controller
             }
 
             $lettura = app(TabellaLayerDxf::class)->normalizza($origineAssoluta, $vistaAssoluta);
+
+            // I tratteggi si sistemano in una passata a parte, sul file già
+            // scritto: sono due lavori diversi — uno legge lo stato dei livelli,
+            // l'altro riscrive delle entità — e una passata in più su un file
+            // costa niente accanto ai settanta secondi che fa risparmiare in
+            // apertura. Vedi `TratteggiDxf`.
+            $this->sistemaTratteggi($vistaAssoluta);
         } catch (RuntimeException $e) {
             $disco->delete($percorsoVista);
 
@@ -618,5 +626,34 @@ class DisegnoController extends Controller
         }
 
         return [$percorsoVista, $lettura];
+    }
+
+    /**
+     * Rende pieni i tratteggi troppo fitti del file di visualizzazione.
+     *
+     * Si scrive accanto e si sostituisce: interrompersi a metà lascerebbe
+     * altrimenti una tavola monca al posto di una lenta, che è peggio.
+     *
+     * Un intoppo qui **non** fa fallire il caricamento: il disegno si vede lo
+     * stesso, solo più lentamente. Rifiutare la tavola per non essere riusciti a
+     * renderla più veloce sarebbe sproporzionato.
+     */
+    protected function sistemaTratteggi(string $vistaAssoluta): void
+    {
+        $accanto = $vistaAssoluta.'.tratteggi';
+
+        try {
+            $cambiati = app(TratteggiDxf::class)->normalizza($vistaAssoluta, $accanto);
+
+            if ($cambiati > 0) {
+                rename($accanto, $vistaAssoluta);
+            }
+        } catch (RuntimeException $e) {
+            // Niente: la tavola resta quella di prima.
+        } finally {
+            if (is_file($accanto)) {
+                @unlink($accanto);
+            }
+        }
     }
 }
