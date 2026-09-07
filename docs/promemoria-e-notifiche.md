@@ -373,6 +373,37 @@ azzera — quello che si sapeva riguardava la configurazione di prima.
   dell'applicazione, e negarlo a un utente in sola lettura significherebbe dargli
   una campanella che non si spegne mai.
 
+## Un cantiere condiviso si dice a chi lo riceve
+
+Condividere un cantiere con qualcuno gli manda un avviso sui suoi canali —
+l'email c'è sempre, più ntfy, Telegram e web push se li ha configurati.
+
+**Perché.** Senza, il cantiere compare nell'elenco di qualcuno che non ha motivo
+di guardarlo: chi condivide dà per scontato che l'altro lo veda, l'altro non sa
+che c'è, e la cosa si scopre giorni dopo per telefono.
+
+**Solo i cantieri.** Anche imprese e artigiani si condividono, e da lì non parte
+niente: è amministrazione dell'anagrafica, succede di continuo e non chiede
+niente a nessuno. Un avviso per ognuna insegnerebbe a ignorarli tutti, compresi
+quelli che contano. Il meccanismo è comunque generale — `ManagesEntitySharing`
+chiama `messaggioDiCondivisione()`, che di suo restituisce `null` — e chi ha
+qualcosa da dire lo dichiara, come fa `CantiereController`.
+
+**Solo la prima volta.** Ricondividere lo stesso cantiere per cambiare i
+permessi non rimanda niente: si guarda se l'utente c'era già **prima** di
+sincronizzare. E a se stessi non si manda niente, il caso di un amministratore
+che si aggiunge a un cantiere altrui.
+
+**Non fa fallire la condivisione.** Se il server di posta non risponde, il
+cantiere è comunque condiviso e resta scritto nel log. Annullare tutto per un
+avviso non partito vorrebbe dire che chi ha una casella rotta non può più
+condividere niente.
+
+**Non finisce nella campanella.** Quella oggi contiene le sole consegne dei
+promemoria (`promemoria_consegne`, con la foreign key sul promemoria), e
+generalizzarla è un'altra cosa: servirebbe una tabella di avvisi e un elenco che
+mette insieme due sorgenti. Se serve, si fa — ma è un lavoro suo.
+
 ## Il feed iCalendar
 
 Un diagramma pubblicato espone un feed `.ics` a un indirizzo non indovinabile:

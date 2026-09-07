@@ -3,9 +3,13 @@
 namespace App\Http\Controllers\Concerns;
 
 use App\Models\User;
+use App\Notifiche\Messaggio;
+use App\Notifiche\Notificatore;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Logica condivisa di condivisione di un'entità (cantiere/impresa/artigiano)
@@ -31,9 +35,16 @@ trait ManagesEntitySharing
             'capabilities.*' => ['in:'.implode(',', $entity::CAPABILITIES)],
         ]);
 
-        if ($entity->isOwner(User::findOrFail($data['user_id']))) {
+        $destinatario = User::findOrFail($data['user_id']);
+
+        if ($entity->isOwner($destinatario)) {
             return response()->json(['message' => 'Questo utente è il proprietario della risorsa.'], 422);
         }
+
+        // Se c'era già, questa chiamata sta cambiando i permessi e non
+        // condividendo: si guarda **prima** di sincronizzare, o l'avviso
+        // partirebbe a ogni ritocco.
+        $eraGiaDentro = $entity->utenti()->whereKey($destinatario->id)->exists();
 
         $entity->utenti()->syncWithoutDetaching([
             $data['user_id'] => [
@@ -42,7 +53,61 @@ trait ManagesEntitySharing
             ],
         ]);
 
+        if (! $eraGiaDentro) {
+            $this->avvisaDellaCondivisione($entity, $destinatario, $request->user());
+        }
+
         return response()->json(['message' => 'Risorsa condivisa con l\'utente.']);
+    }
+
+    /**
+     * Dice a chi riceve una condivisione che è successo.
+     *
+     * Senza, un cantiere condiviso compare nell'elenco di qualcuno che non ha
+     * motivo di guardarlo: chi condivide dà per scontato che l'altro lo veda,
+     * l'altro non sa che c'è, e la cosa si scopre giorni dopo per telefono.
+     *
+     * Va sui canali che la persona ha configurato — l'email c'è sempre — e non
+     * nella campanella, che oggi contiene i soli promemoria delle lavorazioni.
+     *
+     * **Non fa fallire la condivisione.** Se il server di posta non risponde,
+     * il cantiere è comunque condiviso: annullare tutto per un avviso non
+     * partito vorrebbe dire che chi ha una casella di posta rotta non può più
+     * condividere niente. Resta scritto nel log.
+     */
+    protected function avvisaDellaCondivisione(Model $entity, User $destinatario, User $chiCondivide): void
+    {
+        // A se stessi non si manda niente: capita a un amministratore che si
+        // aggiunge a un cantiere altrui, e sa benissimo di averlo fatto.
+        if ($destinatario->id === $chiCondivide->id) {
+            return;
+        }
+
+        $messaggio = $this->messaggioDiCondivisione($entity, $chiCondivide);
+
+        if ($messaggio === null) {
+            return;
+        }
+
+        try {
+            app(Notificatore::class)->inviaA($destinatario, $messaggio);
+        } catch (Throwable $e) {
+            Log::warning("[condivisione] avviso a {$destinatario->id} non riuscito: {$e->getMessage()}");
+        }
+    }
+
+    /**
+     * Il messaggio da mandare, o `null` per non mandare niente.
+     *
+     * Il valore predefinito è `null`: la condivisione di un'impresa o di un
+     * artigiano è amministrazione dell'anagrafica, succede spesso e non chiede
+     * niente a nessuno. Un avviso per ognuna insegnerebbe a ignorarli tutti,
+     * compresi quelli che contano. Chi ha qualcosa da dire lo dichiara — vedi
+     * `CantiereController`.
+     */
+    protected function messaggioDiCondivisione(Model $entity, User $chiCondivide): ?Messaggio
+    {
+        return null;
     }
 
     /**

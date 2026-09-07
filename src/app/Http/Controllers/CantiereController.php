@@ -7,9 +7,11 @@ use App\Models\Artigiano;
 use App\Models\Cantiere;
 use App\Models\Impresa;
 use App\Models\User;
+use App\Notifiche\Messaggio;
 use App\Services\DocumentChecklistService;
 use App\Services\EliminazioneCantiere;
 use App\Support\Moduli;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -370,6 +372,36 @@ class CantiereController extends Controller
     public function attachUtente(Request $request, Cantiere $cantiere): JsonResponse
     {
         return $this->attachUtenteTo($cantiere, $request);
+    }
+
+    /**
+     * Un cantiere condiviso si dice a chi lo riceve.
+     *
+     * È l'unica delle tre entità condivisibili che se lo merita: un cantiere è
+     * un lavoro da seguire, e chi lo riceve deve sapere che da adesso lo
+     * riguarda. Imprese e artigiani si condividono di continuo ed è
+     * amministrazione dell'anagrafica — un avviso per ognuna insegnerebbe a
+     * ignorarli tutti.
+     *
+     * Il collegamento è assoluto perché il messaggio esce di qui: finisce in una
+     * mail o in una notifica sul telefono, dove un indirizzo relativo non porta
+     * da nessuna parte.
+     */
+    protected function messaggioDiCondivisione(Model $entity, User $chiCondivide): ?Messaggio
+    {
+        if (! $entity instanceof Cantiere) {
+            return null;
+        }
+
+        $base = rtrim((string) config('app.url'), '/');
+
+        return new Messaggio(
+            titolo: "Cantiere condiviso: {$entity->nome}",
+            testo: "{$chiCondivide->name} ha condiviso con te il cantiere «{$entity->nome}»"
+                .($entity->indirizzo ? " ({$entity->indirizzo})" : '')
+                .'. Lo trovi fra i tuoi cantieri.',
+            link: $base === '' ? null : "{$base}/cantieri/{$entity->id}",
+        );
     }
 
     public function updateUtente(Request $request, Cantiere $cantiere, User $user): JsonResponse
