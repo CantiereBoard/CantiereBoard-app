@@ -46,6 +46,7 @@
         .priorita-alta { background: #fbe5e3; color: #d6342c; }
         .priorita-media { background: #fcefd9; color: #e8870b; }
         .priorita-bassa { background: #eef0f2; color: #5d6873; }
+        .descrizione-da-fare { margin-top: 3px; color: #44505d; font-size: .86rem; white-space: pre-line; line-height: 1.45; }
         .nota { border-top: 1px solid #f1f4f7; padding: 10px 0; }
         .nota-testo { white-space: pre-line; }
         .piede { font-size: .8rem; color: #9aa5b1; text-align: center; }
@@ -358,6 +359,12 @@
                                  schermo, link compresi. Il testo passa da `e()`
                                  pezzo per pezzo dentro `Testo`. --}}
                             {!! \App\Support\Testo::conCollegamenti($cosa->testo) !!}
+                            {{-- La descrizione sotto il titolo, come a schermo:
+                                 il titolo dice cosa fare, questa quello che chi
+                                 la fa deve sapere prima di partire. --}}
+                            @if ($cosa->descrizione)
+                                <div class="descrizione-da-fare">{!! \App\Support\Testo::conCollegamenti($cosa->descrizione) !!}</div>
+                            @endif
                             {{-- Le etichette come nell'applicazione, colore compreso:
                                  chi apre l'archivio ritrova la stessa lista che
                                  vedeva a schermo. --}}

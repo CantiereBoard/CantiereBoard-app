@@ -61,6 +61,17 @@ const AMBITI = [
 const voci = ref([]);
 const nuovo = ref({ cantiere: '', studio: '' });
 
+/**
+ * Il di più che non sta nel titolo: le istruzioni, il contesto, quello che chi
+ * la farà deve sapere prima di partire.
+ *
+ * Si apre solo se serve. La riga è quello che si scrive sempre; la descrizione
+ * quasi mai, e un'area di testo sempre aperta sotto ogni campo farebbe sembrare
+ * lungo un gesto che deve restare di due secondi.
+ */
+const descrizione = ref({ cantiere: '', studio: '' });
+const conDescrizione = ref({ cantiere: false, studio: false });
+
 // Le etichette dell'organizzazione, decise dall'amministratore. Servono solo
 // alle voci di studio: in cantiere conta dove sta il problema, e la voce lo
 // dice già da sé.
@@ -190,6 +201,9 @@ async function aggiungi(ambito) {
         modulo.append('testo', testo);
         modulo.append('ambito', ambito);
 
+        const dettaglio = descrizione.value[ambito].trim();
+        if (dettaglio) modulo.append('descrizione', dettaglio);
+
         // La foto vale per il modulo in cui è stata scelta: sceglierne una
         // sotto «cantiere» e vedersela finire su una voce di studio sarebbe
         // una sorpresa.
@@ -213,6 +227,8 @@ async function aggiungi(ambito) {
 
         voci.value.unshift(data);
         nuovo.value[ambito] = '';
+        descrizione.value[ambito] = '';
+        conDescrizione.value[ambito] = false;
         if (ambitoConFoto.value === ambito) togliFoto();
 
         // Le etichette scelte non si azzerano, a differenza del testo e della
@@ -297,7 +313,27 @@ function messaggioDi(e) {
                     </button>
                 </div>
 
+                <!-- La descrizione si apre solo se serve: il titolo è quello
+                     che si scrive sempre, questa quasi mai. -->
+                <div v-if="conDescrizione[ambito.chiave]" class="descrizione">
+                    <label :for="`descrizione-${ambito.chiave}`" class="muted">Descrizione</label>
+                    <textarea
+                        :id="`descrizione-${ambito.chiave}`"
+                        v-model="descrizione[ambito.chiave]"
+                        rows="3"
+                        maxlength="5000"
+                        :placeholder="ambito.chiave === 'cantiere'
+                            ? 'Il ponteggio va spostato prima; il materiale è già in cantiere…'
+                            : 'Riferimento pratica 2026/114, il committente aspetta risposta entro il 20…'"
+                    ></textarea>
+                </div>
+
                 <div class="incarico">
+                    <button type="button" class="btn btn-light btn-sm"
+                            @click="conDescrizione[ambito.chiave] = !conDescrizione[ambito.chiave]">
+                        {{ conDescrizione[ambito.chiave] ? '− Togli la descrizione' : '+ Descrizione' }}
+                    </button>
+
                     <label :for="`incaricato-${ambito.chiave}`" class="muted">Assegna a</label>
                     <select :id="`incaricato-${ambito.chiave}`" v-model="incaricato[ambito.chiave]">
                         <option value="">nessuno per ora</option>
@@ -403,6 +439,9 @@ function messaggioDi(e) {
 }
 
 .come-pulsante { cursor: pointer; display: inline-flex; align-items: center; }
+
+.descrizione { margin-top: 8px; }
+.descrizione textarea { width: 100%; resize: vertical; }
 
 .incarico { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .incarico select { width: auto; min-width: 180px; }

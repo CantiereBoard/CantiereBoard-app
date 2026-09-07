@@ -43,6 +43,15 @@ const telefono = daTelefono();
 
 const apertaDiscussione = ref(false);
 const aperteEtichette = ref(false);
+
+/**
+ * La descrizione in modifica: `null` quando non la si sta toccando.
+ *
+ * Si apre e si chiude come i commenti invece di essere un campo sempre
+ * modificabile: la descrizione si scrive una volta e si rilegge cento, e un'area
+ * di testo aperta sotto ogni voce trasformerebbe l'elenco in un modulo.
+ */
+const descrizioneInModifica = ref(null);
 const nuovoCommento = ref('');
 const fotoCommento = ref(null);
 const anteprima = ref('');
@@ -152,6 +161,26 @@ async function cambiaPriorita(evento) {
     }
 }
 
+function apriDescrizione() {
+    descrizioneInModifica.value = props.voce.descrizione ?? '';
+}
+
+/**
+ * Salva la descrizione, o la toglie.
+ *
+ * Stessa rotta di etichette, incaricato e priorità: un campo per volta, così
+ * chi cambia una cosa non deve rimandare le altre per non perderle.
+ */
+async function salvaDescrizione() {
+    try {
+        const { data } = await api.put(base.value, { descrizione: descrizioneInModifica.value.trim() || null });
+        descrizioneInModifica.value = null;
+        emit('aggiornata', { ...data, commenti: props.voce.commenti });
+    } catch (e) {
+        errore.value = e.response?.data?.message || 'Descrizione non salvata.';
+    }
+}
+
 async function eliminaCommento(commento) {
     if (!confirm('Eliminare questo commento?')) return;
 
@@ -213,6 +242,22 @@ function quando(iso) {
             </span>
         </label>
 
+        <!-- La descrizione sotto il titolo, non dentro: la riga si legge
+             scorrendo l'elenco, questa si legge quando ci si ferma su una voce.
+             Gli indirizzi ci sono cliccabili come nel resto. -->
+        <div v-if="voce.descrizione && descrizioneInModifica === null" class="descrizione">
+            <TestoConLink :testo="voce.descrizione" />
+        </div>
+
+        <form v-if="descrizioneInModifica !== null" class="descrizione-modifica" @submit.prevent="salvaDescrizione">
+            <textarea v-model="descrizioneInModifica" rows="3" maxlength="5000"
+                      placeholder="Quello che chi la farà deve sapere prima di partire…"></textarea>
+            <div class="azioni">
+                <button class="btn btn-sm">Salva</button>
+                <button type="button" class="btn btn-light btn-sm" @click="descrizioneInModifica = null">Annulla</button>
+            </div>
+        </form>
+
         <div class="piede">
             <small class="muted">
                 <template v-if="voce.fatta">
@@ -260,6 +305,11 @@ function quando(iso) {
                     📷 Foto
                     <input type="file" accept="image/*" class="nascosto" @change="fotoDellaVoce" />
                 </label>
+
+                <button v-if="!voce.fatta && descrizioneInModifica === null"
+                        class="btn btn-light btn-sm" @click="apriDescrizione">
+                    📄 {{ voce.descrizione ? 'Modifica descrizione' : 'Descrizione' }}
+                </button>
 
                 <button v-if="voce.ambito === 'studio' && etichette.length"
                         class="btn btn-light btn-sm"
@@ -373,6 +423,19 @@ li:last-child { border-bottom: 1px solid var(--border); }
 
 .testo { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
+/* Rientrata come il piede, così sta sotto il testo e non sotto la casella. */
+.descrizione {
+    margin: 4px 0 0 30px;
+    white-space: pre-line;
+    line-height: 1.5;
+    font-size: .92rem;
+    color: #44505d;
+}
+
+.descrizione-modifica { margin: 6px 0 0 30px; }
+.descrizione-modifica textarea { width: 100%; resize: vertical; }
+.descrizione-modifica .azioni { margin-top: 6px; }
+
 .piede {
     display: flex;
     align-items: center;
@@ -465,6 +528,7 @@ li:last-child { border-bottom: 1px solid var(--border); }
 
 @media (max-width: 640px) {
     .piede { padding-left: 0; }
+    .descrizione, .descrizione-modifica { margin-left: 0; }
     .etichette-scelta { margin-left: 0; }
     .foto { margin-left: 0; }
     .discussione { margin-left: 0; }

@@ -65,7 +65,7 @@ class CosaDaFare extends Model
      */
     public const PRIORITA_PREDEFINITA = self::MEDIA;
 
-    protected $fillable = ['cantiere_id', 'ambito', 'priorita', 'user_id', 'assegnato_a', 'testo', 'fatto_il', 'fatto_da', 'foto_path', 'foto_nome'];
+    protected $fillable = ['cantiere_id', 'ambito', 'priorita', 'user_id', 'assegnato_a', 'testo', 'descrizione', 'fatto_il', 'fatto_da', 'foto_path', 'foto_nome'];
 
     protected $casts = ['fatto_il' => 'datetime'];
 

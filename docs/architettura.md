@@ -55,7 +55,14 @@ falla, quindi la barriera è nel middleware o nello scope, non in un `if`.
   a chi ha un modulo solo come a chi li ha tutti.
 - **Cose da fare** (`cose_da_fare`): due liste con la spunta — in cantiere e in
   studio — con i loro commenti (`commenti_cosa_da_fare`) e una foto facoltativa
-  per voce e per commento.
+  per voce e per commento. Ogni voce ha un **titolo** (`testo`, una riga: è
+  quello che si legge scorrendo l'elenco) e una **descrizione** facoltativa
+  (`descrizione`, un paragrafo: le istruzioni, il contesto, quello che chi la
+  farà deve sapere prima di partire). Sono due campi e non uno perché finivano
+  altrimenti nel titolo — che diventava un paragrafo e rendeva l'elenco
+  illeggibile — oppure nel primo commento, che è un'altra cosa: i commenti sono
+  la storia della voce, e le istruzioni ci scivolano via man mano che la
+  discussione cresce.
 - **Canali di notifica** (`canali_notifica`): dove ogni utente vuole ricevere i
   propri avvisi.
 

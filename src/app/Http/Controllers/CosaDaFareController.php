@@ -56,6 +56,8 @@ class CosaDaFareController extends Controller
 
         $dati = $request->validate([
             'testo' => ['required', 'string', 'max:500'],
+            // La descrizione è un paragrafo, come una nota: stessa misura.
+            'descrizione' => ['nullable', 'string', 'max:5000'],
             'ambito' => ['required', Rule::in([CosaDaFare::CANTIERE, CosaDaFare::STUDIO])],
             'priorita' => ['nullable', Rule::in(CosaDaFare::PRIORITA)],
             'etichette' => ['array'],
@@ -77,6 +79,7 @@ class CosaDaFareController extends Controller
             'user_id' => $request->user()->id,
             'assegnato_a' => $this->incaricato($dati['assegnato_a'] ?? null, $cantiere),
             'testo' => trim($dati['testo']),
+            'descrizione' => $this->descrizione($dati['descrizione'] ?? null),
         ]);
 
         $this->salvaFoto($request, $cosa);
@@ -109,7 +112,17 @@ class CosaDaFareController extends Controller
             'etichette.*' => ['integer'],
             'assegnato_a' => ['sometimes', 'nullable', 'integer'],
             'priorita' => ['sometimes', 'nullable', Rule::in(CosaDaFare::PRIORITA)],
+            'descrizione' => ['sometimes', 'nullable', 'string', 'max:5000'],
         ]);
+
+        // Come per l'incaricato: `exists` e non `array_key_exists`, perché una
+        // descrizione cancellata arriva come `descrizione: null` ed è un caso
+        // che serve — «quel di più non serviva più» — da distinguere dal non
+        // averla mandata affatto.
+        if ($request->exists('descrizione')) {
+            $cosa->descrizione = $this->descrizione($dati['descrizione'] ?? null);
+            $cosa->save();
+        }
 
         if (array_key_exists('etichette', $dati)) {
             $cosa->etichette()->sync($this->etichetteValide($dati['etichette'], $cosa->ambito));
@@ -390,6 +403,21 @@ class CosaDaFareController extends Controller
         return $priorita ?? CosaDaFare::PRIORITA_PREDEFINITA;
     }
 
+    /**
+     * La descrizione da salvare: ripulita ai bordi, e nulla se non c'è.
+     *
+     * Una stringa vuota diventa `null` e non «»: nel database la differenza
+     * fra «non l'ha scritta» e «l'ha scritta vuota» non esiste, e tenere le due
+     * cose distinte vorrebbe dire ricordarsi di controllarle tutt'e due ogni
+     * volta che si decide se mostrarla.
+     */
+    private function descrizione(?string $testo): ?string
+    {
+        $pulito = trim((string) $testo);
+
+        return $pulito === '' ? null : $pulito;
+    }
+
     private function salvaFoto(Request $request, CosaDaFare $cosa): void
     {
         $foto = $request->file('foto');
@@ -437,6 +465,7 @@ class CosaDaFareController extends Controller
             'ambito' => $cosa->ambito,
             'priorita' => $cosa->priorita,
             'testo' => $cosa->testo,
+            'descrizione' => $cosa->descrizione,
             'fatta' => $cosa->isFatta(),
             'autore' => $cosa->autore?->name,
             'assegnato_a' => $cosa->assegnato_a,
