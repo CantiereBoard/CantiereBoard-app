@@ -24,6 +24,15 @@ const props = defineProps({
 const auth = useAuthStore();
 
 const cantiere = ref(null);
+
+/**
+ * Se su questo cantiere si parla di soldi.
+ *
+ * Spenta, spariscono gli importi delle lavorazioni e i preventivi a forfait:
+ * non tutti i cantieri passano dallo stesso ufficio. La scelta si fa nelle
+ * impostazioni del cantiere e vale per tutti quelli con cui è condiviso.
+ */
+const conEconomia = computed(() => cantiere.value?.gestione_economica !== false);
 // I preventivi a forfait del cantiere: servono al dialogo per dire «questa
 // lavorazione è compresa in quella cifra» invece di darle un prezzo suo.
 const preventivi = ref([]);
@@ -258,7 +267,7 @@ const attesoHaSenso = computed(() => attivo.value?.scala !== 'relativa');
  * Senza nemmeno uno, tre cifre a zero occupano mezza pagina per non dire
  * niente: il riquadro si riduce a una riga che spiega come farle comparire.
  */
-const conImporti = computed(() => piatte.value.some(
+const conImporti = computed(() => conEconomia.value && piatte.value.some(
     (l) => (l.importo !== null && l.importo !== undefined) || l.preventivo
 ));
 
@@ -286,25 +295,34 @@ const urlPagina = computed(() => (
 async function caricaTutto() {
     caricamento.value = true;
     try {
-        const [datiCantiere, datiDiagrammi, datiPreventivi, datiPratiche] = await Promise.all([
+        const [datiCantiere, datiDiagrammi, datiPratiche] = await Promise.all([
             api.get(`/cantieri/${props.id}`),
             api.get(`/cantieri/${props.id}/gantt`),
-            api.get(`/cantieri/${props.id}/preventivi`),
             api.get(`/cantieri/${props.id}/pratiche`),
         ]);
 
         cantiere.value = datiCantiere.data;
         diagrammi.value = datiDiagrammi.data;
         pratiche.value = datiPratiche.data;
-        // Solo l'elenco: il riepilogo degli importi vive nella scheda del
-        // cantiere, dove i forfait e le lavorazioni stanno insieme. Qui
-        // servono i preventivi come voci di un menu.
-        preventivi.value = datiPreventivi.data.preventivi.map((p) => ({
-            id: p.id,
-            oggetto: p.oggetto,
-            importo: p.importo,
-            fornitore: p.fornitore.nome,
-        }));
+
+        // I preventivi si chiedono **dopo** aver saputo se su questo cantiere
+        // si parla di soldi: dove la gestione economica è spenta il server
+        // risponde 403, ed è giusto — qui non si chiede nemmeno.
+        if (conEconomia.value) {
+            const datiPreventivi = await api.get(`/cantieri/${props.id}/preventivi`);
+
+            // Solo l'elenco: il riepilogo degli importi vive nella scheda del
+            // cantiere, dove i forfait e le lavorazioni stanno insieme. Qui
+            // servono i preventivi come voci di un menu.
+            preventivi.value = datiPreventivi.data.preventivi.map((p) => ({
+                id: p.id,
+                oggetto: p.oggetto,
+                importo: p.importo,
+                fornitore: p.fornitore.nome,
+            }));
+        } else {
+            preventivi.value = [];
+        }
 
         // Si apre sul primo diagramma: chi entra vuole vedere qualcosa, non
         // dover scegliere.
@@ -838,7 +856,10 @@ async function apriDalCalendario(evento) {
                     </p>
                 </div>
 
-                <p v-else class="muted senza-importi">
+                <!-- L'invito a mettere gli importi non compare dove la
+                     gestione economica è spenta: sarebbe un consiglio a usare
+                     una funzione che qualcuno ha deciso di non usare. -->
+                <p v-else-if="conEconomia" class="muted senza-importi">
                     💰 Nessuna lavorazione ha un importo. Indicandolo — aprendo una
                     lavorazione, o importando un computo — qui compaiono il valore
                     complessivo e quello maturato a oggi. In alternativa una lavorazione
@@ -979,6 +1000,7 @@ async function apriDalCalendario(evento) {
                     :scala="attivo.scala"
                     :data-zero="attivo.data_zero"
                     :modificabile="auth.canWrite"
+                    :con-importi="conEconomia"
                     @apri="apriEsistente"
                     @termina="segnaTerminata"
                 />
@@ -1000,6 +1022,7 @@ async function apriDalCalendario(evento) {
             <ImportaComputo
                 v-if="importazione"
                 :gantt-id="attivoId"
+                :con-economia="conEconomia"
                 @chiudi="importazione = false"
                 @importato="computoImportato"
             />
@@ -1316,6 +1339,7 @@ async function apriDalCalendario(evento) {
             :altre="piatte"
             :assegnatari="assegnatari"
             :preventivi="preventivi"
+            :con-economia="conEconomia"
             :scala="attivo?.scala"
             :data-zero="attivo?.data_zero"
             @salvata="dopoSalvataggio"

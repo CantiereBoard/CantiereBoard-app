@@ -329,7 +329,10 @@ class ComputoMetrico
                 // del dialogo, e due regole diverse sullo stesso fatto sarebbero
                 // una sorpresa.
                 'data_fine' => $riga['fine'] ?? $riga['inizio'],
-                'importo' => $riga['costo'],
+                // Sul cantiere dove la gestione economica è spenta le cifre
+                // del computo non entrano: si importano le lavorazioni, che
+                // sono il resto del foglio e servono lo stesso.
+                'importo' => $gantt->cantiere?->usaGestioneEconomica() === false ? null : $riga['costo'],
                 'confermata' => true,
                 'ordine' => ++$ordine,
                 'assegnatario_type' => $scelta['tipo'] ?? null,

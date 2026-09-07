@@ -233,6 +233,15 @@ class LavorazioneController extends Controller
             'assegnatario_id' => ['nullable', 'integer', 'required_with:assegnatario_type'],
         ]);
 
+        // Su un cantiere dove la gestione economica è spenta le cifre non si
+        // accettano affatto. L'interfaccia non le chiede nemmeno; questo è per
+        // un client vecchio o costruito a mano, che altrimenti scriverebbe
+        // importi destinati a ricomparire il giorno che si riaccende.
+        if (! $gantt->cantiere->usaGestioneEconomica()) {
+            $data['importo'] = null;
+            $data['preventivo_id'] = null;
+        }
+
         // Importo proprio e forfait sono alternative, e sommarli conterebbe due
         // volte gli stessi soldi — un errore che nel totale non si vede.
         // Chiederli entrambi è un errore di chi compila, e si dice.

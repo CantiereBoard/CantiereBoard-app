@@ -24,6 +24,10 @@ const props = defineProps({
     scala: { type: String, default: 'reale' },
     // Il giorno che vale "Giorno 1", per tradurre giorni in date e viceversa.
     dataZero: { type: String, default: null },
+    // Se su questo cantiere si parla di soldi. Spenta, il modulo non chiede né
+    // l'importo né il forfait: sono la stessa scelta, e mostrarne uno solo
+    // lascerebbe metà della questione aperta.
+    conEconomia: { type: Boolean, default: true },
 });
 
 const emit = defineEmits(['salvata', 'eliminata', 'chiudi']);
@@ -547,8 +551,12 @@ async function elimina() {
 
             <!-- Prezzo: o suo, o dentro un forfait. Un interruttore e non due
                  campi, perché compilarli tutti e due conterebbe due volte gli
-                 stessi soldi — e nel totale non si vedrebbe. -->
-            <div class="form-field">
+                 stessi soldi — e nel totale non si vedrebbe.
+
+                 Tutto il blocco sparisce dove la gestione economica del
+                 cantiere è spenta: lì di soldi non si parla, e un campo vuoto
+                 che nessuno compilerà è solo una domanda in più. -->
+            <div v-if="conEconomia" class="form-field">
                 <label class="con-commuta">
                     <span>Importo <span class="muted">(facoltativo)</span></span>
                     <span v-if="preventivi.length">

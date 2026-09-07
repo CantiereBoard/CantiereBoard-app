@@ -133,7 +133,12 @@ class EsportazioneCantiere
             'diagrammi' => $diagrammi,
             'note' => $cantiere->note,
             'pratiche' => $cantiere->praticheEdilizie,
-            'preventivi' => $cantiere->preventivi,
+            // Vuoti dove la gestione economica è spenta: la scheda non deve
+            // nemmeno poterli elencare.
+            'preventivi' => $cantiere->usaGestioneEconomica() ? $cantiere->preventivi : collect(),
+            // La scheda deve poter togliere le colonne dei soldi, non solo
+            // svuotarle: caselle vuote si leggono come dati mancanti.
+            'economia' => $cantiere->usaGestioneEconomica(),
             // Quanto valgono i lavori in tutto: forfait più lavorazioni fuori
             // dai forfait. È l'unico numero della scheda che attraversa i
             // diagrammi, e sta in cima perché è quello che si cerca per primo.
@@ -416,7 +421,12 @@ class EsportazioneCantiere
             // Su un cantiere dove di soldi non si è ancora parlato la sezione
             // non compare: tre zeri in fila non sono un'informazione, e in un
             // fascicolo consegnato a terzi si leggono come lavori a costo zero.
-            'valorizzato' => $importi['totale'] > 0 || $importi['preventivi'] > 0,
+            //
+            // E non compare affatto dove la gestione economica è spenta: lì è
+            // una scelta di chi tiene il cantiere, e un archivio che tira fuori
+            // le cifre nascoste a schermo tradirebbe proprio quella scelta.
+            'valorizzato' => $cantiere->usaGestioneEconomica()
+                && ($importi['totale'] > 0 || $importi['preventivi'] > 0),
         ];
     }
 
@@ -499,13 +509,19 @@ class EsportazioneCantiere
     /** @return array<string, mixed> */
     private function riga(Gantt $gantt, Lavorazione $l, int $livello): array
     {
-        $importo = $l->importo === null ? null : (float) $l->importo;
+        // Dove la gestione economica è spenta le cifre non escono nemmeno nel
+        // CSV: restano nel database, ma l'archivio è quello che si consegna, e
+        // consegnare quello che a schermo è nascosto sarebbe un tradimento
+        // della scelta di chi tiene il cantiere.
+        $economia = $gantt->cantiere?->usaGestioneEconomica() ?? true;
+
+        $importo = ($economia && $l->importo !== null) ? (float) $l->importo : null;
         $maturato = $importo === null ? null : $importo * $l->avanzamento / 100;
         $assegnatario = $l->assegnatario;
         // Una lavorazione a forfait non ha un importo suo e non ne avrà mai
         // uno: al posto della cifra va detto **dentro cosa** sta, o la casella
         // vuota si legge come «non lo sappiamo ancora», che è un'altra cosa.
-        $forfait = $l->preventivo?->oggetto;
+        $forfait = $economia ? $l->preventivo?->oggetto : null;
 
         return [
             'nome' => $l->nome,
@@ -519,8 +535,8 @@ class EsportazioneCantiere
             'avanzamento' => $l->avanzamento,
             'confermata' => $l->confermata ? 'sì' : 'da confermare',
             'note' => $l->note,
-            'importo' => $forfait === null ? $this->euro($importo) : 'a forfait',
-            'maturato' => $forfait === null ? $this->euro($maturato) : '—',
+            'importo' => $economia ? ($forfait === null ? $this->euro($importo) : 'a forfait') : '',
+            'maturato' => $economia ? ($forfait === null ? $this->euro($maturato) : '—') : '',
             'forfait' => $forfait,
             // I valori grezzi restano accanto a quelli formattati: servono ai
             // totali, e rifarli dalle stringhe sarebbe assurdo.

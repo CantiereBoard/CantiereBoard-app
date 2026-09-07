@@ -293,7 +293,12 @@
                 <thead>
                 <tr>
                     <th>Lavorazione</th><th>Assegnata a</th><th>Periodo</th>
-                    <th class="numero">Avanz.</th><th class="numero">Importo</th>
+                    <th class="numero">Avanz.</th>
+                    {{-- La colonna dei soldi sparisce dove la gestione
+                         economica è spenta: una colonna di caselle vuote fa
+                         credere che i dati manchino invece che non riguardare
+                         questo cantiere. --}}
+                    @if ($economia)<th class="numero">Importo</th>@endif
                 </tr>
                 </thead>
                 <tbody>
@@ -303,12 +308,13 @@
                         <td data-label="Assegnata a">{{ $riga['assegnatario'] ?? '—' }}</td>
                         <td data-label="Periodo">{{ $riga['periodo'] }}</td>
                         <td class="numero" data-label="Avanzamento">{{ $riga['avanzamento'] }}%</td>
-                        <td class="numero" data-label="Importo">{{ $riga['importo'] }}</td>
+                        @if ($economia)<td class="numero" data-label="Importo">{{ $riga['importo'] }}</td>@endif
                     </tr>
                 @endforeach
                 </tbody>
             </table>
 
+            @if ($economia)
             <p style="margin-bottom:0;">
                 <strong>Valore complessivo: {{ $piano['totale'] }}</strong>
                 · maturato a oggi: {{ $piano['maturato'] }}
@@ -327,6 +333,7 @@
                     </span>
                 @endif
             </p>
+            @endif
         </div>
     @endforeach
 

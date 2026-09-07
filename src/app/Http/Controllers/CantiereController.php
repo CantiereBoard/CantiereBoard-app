@@ -195,7 +195,7 @@ class CantiereController extends Controller
         abort_unless(
             $this->puoEliminare($cantiere, $request->user()),
             403,
-            'Solo il proprietario del cantiere può scegliere i moduli.'
+            'Solo il proprietario del cantiere può scegliere cosa ci si usa.'
         );
 
         $disponibili = array_values(array_intersect(
@@ -206,7 +206,15 @@ class CantiereController extends Controller
         $data = $request->validate([
             'moduli' => ['present', 'array'],
             'moduli.*' => ['string', Rule::in($disponibili)],
+            // La gestione economica sta qui e non fra i dati del cantiere:
+            // è una decisione della stessa famiglia — cosa si usa su questo
+            // cantiere — e la prende la stessa persona, il proprietario.
+            'gestione_economica' => ['sometimes', 'boolean'],
         ]);
+
+        if (array_key_exists('gestione_economica', $data)) {
+            $cantiere->gestione_economica = $data['gestione_economica'];
+        }
 
         // I moduli che l'utente non ha restano come stanno: non deve poterli
         // spegnere per gli altri senza nemmeno vederli.
@@ -220,6 +228,7 @@ class CantiereController extends Controller
                 $cantiere->moduliUsati(),
                 $request->user()->moduliAttivi()
             )),
+            'gestione_economica' => $cantiere->usaGestioneEconomica(),
         ]);
     }
 

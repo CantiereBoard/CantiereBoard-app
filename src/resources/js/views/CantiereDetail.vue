@@ -107,7 +107,20 @@ const schede = computed(() => [
 
 const puoConfigurare = computed(() => cantiere.value?.permessi?.configurare === true);
 const configurazione = ref(null);   // copia in modifica dell'elenco
+const economiaScelta = ref(true);   // la gestione economica, mentre si modifica
 const salvandoModuli = ref(false);
+
+/**
+ * Se su questo cantiere si parla di soldi.
+ *
+ * Spenta, spariscono i preventivi a forfait e gli importi delle lavorazioni.
+ * Non tutti i cantieri passano dallo stesso ufficio: chi segue i lavori per un
+ * condominio non gestisce le cifre, e un totale in euro in ogni schermata è
+ * rumore — o peggio, un numero mostrato a chi non doveva vederlo.
+ *
+ * Il valore mancante vale «accesa»: è quello dei cantieri di prima.
+ */
+const conEconomia = computed(() => cantiere.value?.gestione_economica !== false);
 
 /** Solo i moduli che chi sta guardando ha davvero: non si accende l'invisibile. */
 const moduliScegliibili = computed(
@@ -116,6 +129,7 @@ const moduliScegliibili = computed(
 
 function apriConfigurazione() {
     configurazione.value = [...moduliDelCantiere.value];
+    economiaScelta.value = conEconomia.value;
 }
 
 function commutaModulo(chiave) {
@@ -130,9 +144,11 @@ async function salvaModuli() {
     try {
         const { data } = await api.put(`/cantieri/${props.id}/moduli`, {
             moduli: configurazione.value,
+            gestione_economica: economiaScelta.value,
         });
 
         cantiere.value.moduli_usati = data.moduli_usati;
+        cantiere.value.gestione_economica = data.gestione_economica;
         configurazione.value = null;
 
         // Un modulo appena riacceso non ha ancora i suoi dati; uno appena
@@ -543,6 +559,15 @@ const fornitori = computed(() => [
 ]);
 
 async function loadPreventivi() {
+    // Spenta la gestione economica il server risponde 403, ed è giusto: qui non
+    // si chiede nemmeno, o ogni apertura della scheda lascerebbe un errore
+    // rosso in console per una funzione che qualcuno ha scelto di non usare.
+    if (!conEconomia.value) {
+        preventivi.value = [];
+
+        return;
+    }
+
     const { data } = await api.get(`/cantieri/${props.id}/preventivi`);
 
     preventivi.value = data.preventivi;
@@ -1017,7 +1042,7 @@ async function salvaCantiere() {
                  perché mette insieme due cose che nella pianificazione non
                  stanno insieme: le cifre pattuite e i prezzi delle singole
                  lavorazioni. -->
-            <div class="card">
+            <div v-if="conEconomia" class="card">
                 <div class="toolbar" style="margin-bottom:6px;">
                     <h3 style="margin:0;">Preventivi a forfait</h3>
                     <button
@@ -1321,6 +1346,9 @@ async function salvaCantiere() {
                         {{ m.icona }} {{ m.nome }} —
                         {{ moduliDelCantiere.includes(m.chiave) ? 'in uso' : 'non usato' }}
                     </span>
+                    <span class="pill" style="margin-right:6px;">
+                        💶 Gestione economica — {{ conEconomia ? 'in uso' : 'non usata' }}
+                    </span>
                 </template>
 
                 <template v-else>
@@ -1333,6 +1361,23 @@ async function salvaCantiere() {
                         <span>
                             <strong>{{ m.icona }} {{ m.nome }}</strong>
                             <small class="muted">{{ m.descrizione }}</small>
+                        </span>
+                    </label>
+
+                    <!-- La gestione economica sta con i moduli e non fra i dati
+                         del cantiere: è la stessa decisione — cosa si usa qui —
+                         e la prende la stessa persona. Non è però un modulo:
+                         non si concede a nessuno, e vive dentro la
+                         pianificazione che resta accesa. -->
+                    <label class="scelta-modulo">
+                        <input type="checkbox" v-model="economiaScelta" />
+                        <span>
+                            <strong>💶 Gestione economica e preventivi</strong>
+                            <small class="muted">
+                                Gli importi delle lavorazioni e i preventivi a forfait.
+                                Spenta, spariscono da tutte le schermate e dall'archivio
+                                esportato — i dati restano e riaccendendola tornano.
+                            </small>
                         </span>
                     </label>
 

@@ -1793,3 +1793,48 @@ dello studio verso committenti e imprese, e deve essere lo stesso chiunque prema
 anche da spenti e non possono rompersi; uno sconosciuto **resta scritto com'è**,
 così chi l'ha battuto male se ne accorge dall'anteprima invece che da una mail
 partita.
+
+---
+
+## D57 — La gestione economica si spegne per cantiere, e non è un modulo
+
+**2026-09-05 · accettata**
+
+Nelle impostazioni di un cantiere si può spegnere `gestione_economica`. Spenta,
+spariscono i **preventivi a forfait** e gli **importi delle lavorazioni** —
+dalle schermate, dal dialogo della lavorazione, dal riepilogo della
+pianificazione e dall'archivio esportato.
+
+**Perché non un modulo.** I moduli dicono *quali strumenti* si usano su un
+cantiere e si concedono a chi ne ha diritto: sono una faccenda di piano
+commerciale prima che d'uso. Questa è più fine — sta **dentro** la
+pianificazione, che resta accesa — e non si concede a nessuno: è una scelta di
+chi tiene quel cantiere. Farne un modulo avrebbe voluto dire una voce in più nel
+listino per una casella di spunta.
+
+**Perché serve.** Non tutti i cantieri passano dallo stesso ufficio. Un
+direttore lavori che segue il cantiere di un condominio non gestisce le cifre —
+le gestiscono l'impresa e il committente — e trovarsi in ogni schermata un
+totale in euro che non gli compete è rumore nel migliore dei casi; nel peggiore
+è un numero mostrato a chi non doveva vederlo. Su altri cantieri il preventivo è
+invece il punto.
+
+**Spegnere non cancella.** Gli importi e i preventivi restano nel database: si
+riaccende e si ritrova tutto. Il server però smette di accettarne di nuovi — i
+`preventivi` rispondono 403, e `LavorazioneController` azzera importo e forfait
+prima di salvare — altrimenti l'interfaccia direbbe una cosa e l'API un'altra, e
+le cifre scritte da un client vecchio ricomparirebbero il giorno che si
+riaccende. Per la stessa ragione il computo metrico importa le lavorazioni e non
+le loro cifre, e lo dice nell'anteprima invece di annunciare un valore
+complessivo che non verrebbe salvato.
+
+**Anche l'archivio.** La scheda esportata toglie la sezione «Importo dei
+lavori», i preventivi e la colonna degli importi; il CSV della pianificazione
+conserva le colonne — un'intestazione stabile serve a chi lo reimporta — ma le
+lascia vuote. Un archivio che tirasse fuori le cifre nascoste a schermo
+tradirebbe proprio la scelta di chi tiene il cantiere.
+
+**La colonna sparisce, non si svuota.** Nella tabella della scheda esportata la
+colonna «Importo» viene tolta invece che lasciata vuota: una colonna di caselle
+vuote si legge come «i dati mancano», che è un'altra cosa da «qui non se ne
+parla».

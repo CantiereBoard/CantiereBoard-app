@@ -42,6 +42,7 @@ class Cantiere extends Model
         'data_fine_presunta',
         'stato',
         'moduli',
+        'gestione_economica',
         'token_pubblico',
     ];
 
@@ -51,6 +52,7 @@ class Cantiere extends Model
         'data_fine_presunta' => 'date',
         // null = tutti i moduli disponibili; un elenco limita a quelli.
         'moduli' => 'array',
+        'gestione_economica' => 'boolean',
     ];
 
     public function imprese(): BelongsToMany
@@ -102,6 +104,22 @@ class Cantiere extends Model
     public function usaModulo(string $chiave): bool
     {
         return Moduli::isCore($chiave) || in_array($chiave, $this->moduliUsati(), true);
+    }
+
+    /**
+     * Se su questo cantiere si parla di soldi.
+     *
+     * Spenta, spariscono i preventivi a forfait e gli importi delle
+     * lavorazioni: non tutti i cantieri passano dallo stesso ufficio, e un
+     * totale in euro mostrato a chi non gli compete è rumore nel migliore dei
+     * casi. I dati restano dove sono — si riaccende e si ritrova tutto.
+     *
+     * Il valore nullo vale «accesa»: è quello dei cantieri creati prima che la
+     * scelta esistesse.
+     */
+    public function usaGestioneEconomica(): bool
+    {
+        return $this->gestione_economica !== false;
     }
 
     /**

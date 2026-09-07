@@ -17,6 +17,10 @@ import { formatEuro } from '../lib/format';
  */
 const props = defineProps({
     ganttId: { type: [Number, String], required: true },
+    // Se su questo cantiere si parla di soldi. Spenta, le lavorazioni si
+    // importano lo stesso — sono il resto del foglio — ma le cifre no, e non
+    // si annuncia un valore complessivo che poi non verrebbe salvato.
+    conEconomia: { type: Boolean, default: true },
 });
 
 const emit = defineEmits(['chiudi', 'importato']);
@@ -175,7 +179,11 @@ function messaggioDi(e) {
                 <p class="riassunto">
                     <strong>{{ analisi.righe.length }}</strong>
                     {{ analisi.righe.length === 1 ? 'lavorazione trovata' : 'lavorazioni trovate' }}
-                    <template v-if="totale">· valore complessivo {{ formatEuro(totale) }}</template>
+                    <template v-if="totale && conEconomia">· valore complessivo {{ formatEuro(totale) }}</template>
+                    <template v-else-if="totale">
+                        · gli importi non verranno importati: su questo cantiere la
+                        gestione economica è spenta
+                    </template>
                 </p>
 
                 <p class="muted" style="margin-top:0;">

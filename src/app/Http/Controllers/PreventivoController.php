@@ -134,9 +134,22 @@ class PreventivoController extends Controller
         }
     }
 
+    /**
+     * Il cantiere si vede, e su questo cantiere si parla di soldi.
+     *
+     * Il secondo controllo non è una ridondanza dell'interfaccia che nasconde i
+     * preventivi: senza, un client vecchio o costruito a mano continuerebbe a
+     * scriverne su un cantiere dove qualcuno ha deciso di non gestirli, e le
+     * cifre ricomparirebbero il giorno che si riaccende.
+     */
     private function visibile(Cantiere $cantiere, Request $request): void
     {
         abort_unless($cantiere->isVisibleTo($request->user()), 403, 'Cantiere non accessibile.');
+        abort_unless(
+            $cantiere->usaGestioneEconomica(),
+            403,
+            'La gestione economica non è attiva su questo cantiere.'
+        );
     }
 
     /**
