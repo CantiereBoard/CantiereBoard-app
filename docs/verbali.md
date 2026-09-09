@@ -83,6 +83,32 @@ Finché il verbale è una **bozza** l'istantanea si rifà a ogni salvataggio: un
 nota corretta nel frattempo deve arrivare aggiornata. Dall'invio in poi il
 verbale non si tocca più, ed è il punto di avere la copia.
 
+## I destinatari aggiuntivi si pescano dall'anagrafica
+
+All'invio il verbale va da sé a committente, direttore lavori, imprese presenti
+e — sui soli sopralluoghi — al CSE. Gli **indirizzi aggiuntivi** servono per
+tutti gli altri, e il caso vero è sempre lo stesso: l'impresa dei serramenti non
+era in riunione, quindi non si spunta fra i presenti, ma il verbale lo deve
+ricevere lo stesso. Oppure il CSP, che di norma non lo riceve.
+
+Il campo accetta un indirizzo qualunque battuto a mano **e** suggerisce quelli
+che il cantiere già conosce: committente, direttore lavori, CSP, CSE, le imprese
+e gli artigiani associati. Si filtra scrivendo, per nome, per ruolo o per
+indirizzo. Andarselo a cercare in un'altra scheda è il modo migliore per
+sbagliarlo.
+
+**Chi riceve comunque resta in elenco, ma spento**, con scritto «lo riceve
+già». Toglierlo lascerebbe a chiedersi dove sia finita l'impresa che si vede
+nell'anagrafica; mostrarlo attivo farebbe aggiungere due volte lo stesso
+indirizzo.
+
+L'elenco degli spenti **cambia mentre si compila**, ed è giusto: spuntando
+un'impresa fra i presenti il suo indirizzo diventa automatico e si spegne;
+togliendola torna disponibile. La regola è la stessa del server
+(`VerbaleController::destinatari()`), tradotta nel componente per poterla
+*mostrare* — ed è per questo che il CSE risulta spento su un sopralluogo e
+attivo su un verbale di cantiere.
+
 ## Le foto
 
 Valgono su tutte e due le specie. Ogni foto ha un **numero** e una didascalia, e

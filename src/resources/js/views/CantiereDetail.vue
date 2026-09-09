@@ -1317,8 +1317,7 @@ async function salvaCantiere() {
             v-if="scheda === 'verbali'"
             tipo="cantiere"
             :cantiere-id="props.id"
-            :imprese="cantiere.imprese || []"
-            :artigiani="cantiere.artigiani || []"
+            :cantiere="cantiere"
         />
 
         <!-- ==================== IMPOSTAZIONI ==================== -->
@@ -1494,8 +1493,7 @@ async function salvaCantiere() {
         <Verbali
             tipo="sicurezza"
             :cantiere-id="props.id"
-            :imprese="cantiere.imprese || []"
-            :artigiani="cantiere.artigiani || []"
+            :cantiere="cantiere"
         />
 
         <!-- Sezioni checklist -->

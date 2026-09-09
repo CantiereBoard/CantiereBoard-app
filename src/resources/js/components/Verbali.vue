@@ -21,11 +21,15 @@ import { usaFoto } from '../lib/foto';
 const props = defineProps({
     cantiereId: { type: [Number, String], required: true },
     tipo: { type: String, required: true },
-    // Le imprese e gli artigiani associati al cantiere: arrivano già caricati
-    // con il cantiere, e richiederli di nuovo sarebbe una query per niente.
-    imprese: { type: Array, default: () => [] },
-    artigiani: { type: Array, default: () => [] },
+    // Il cantiere per intero: arriva già caricato con le sue imprese, i suoi
+    // artigiani e i contatti dei tecnici, e da qui escono tre cose — chi si
+    // può spuntare come presente, chi riceverà il verbale, e la rubrica per
+    // l'autocompletamento dei destinatari aggiuntivi.
+    cantiere: { type: Object, default: () => ({}) },
 });
+
+const imprese = computed(() => props.cantiere.imprese ?? []);
+const artigiani = computed(() => props.cantiere.artigiani ?? []);
 
 const SPECIE = {
     sicurezza: {
@@ -59,6 +63,9 @@ const inviando = ref(false);
 const caricandoFoto = ref(false);
 const scaricando = ref(null);   // l'id del verbale il cui PDF si sta preparando
 const errore = ref('');
+
+/** Se il menu dei suggerimenti è aperto: si apre scrivendo e col tasto giù. */
+const suggerimentiAperti = ref(false);
 
 /** Il riferimento alla textarea del contenuto: serve a infilarci i richiami. */
 const areaContenuto = ref(null);
@@ -188,6 +195,113 @@ function aggiungiEmail() {
 
 function rimuoviEmail(e) {
     verbale.value.email_extra = verbale.value.email_extra.filter((x) => x !== e);
+}
+
+// --- La rubrica del cantiere -------------------------------------------
+
+/**
+ * Tutti gli indirizzi che il cantiere conosce: i tecnici e le anagrafiche.
+ *
+ * Serve perché il caso vero è questo: l'impresa dei serramenti non era in
+ * riunione — quindi non si spunta fra i presenti — ma il verbale lo deve
+ * ricevere lo stesso, e il suo indirizzo sta già nell'anagrafica. Batterlo a
+ * mano vuol dire andarselo a cercare in un'altra scheda e sbagliarlo.
+ */
+const rubrica = computed(() => {
+    const c = props.cantiere ?? {};
+
+    const tecnici = [
+        { nome: c.committente, ruolo: 'committente', email: c.committente_email },
+        { nome: c.direttore_lavori_nome, ruolo: 'direttore lavori', email: c.direttore_lavori_email },
+        { nome: c.csp_nome, ruolo: 'CSP', email: c.csp_email },
+        { nome: c.cse_nome, ruolo: 'CSE', email: c.cse_email },
+    ];
+
+    const voci = [
+        ...tecnici,
+        ...imprese.value.map((i) => ({ nome: etichettaImpresa(i), ruolo: 'impresa', email: i.email })),
+        ...artigiani.value.map((a) => ({ nome: etichettaArtigiano(a), ruolo: 'artigiano', email: a.email })),
+    ];
+
+    // Un contatto senza indirizzo non è un destinatario: nella rubrica di un
+    // verbale non ha niente da fare.
+    const validi = voci.filter((v) => typeof v.email === 'string' && v.email.includes('@'));
+
+    // Lo stesso indirizzo può stare su due righe dell'anagrafica — il
+    // direttore lavori che è anche il CSE, per dire. Una voce sola, o il menu
+    // offrirebbe due volte la stessa cosa.
+    const visti = new Set();
+
+    return validi.filter((v) => {
+        const chiave = v.email.trim().toLowerCase();
+
+        if (visti.has(chiave)) return false;
+
+        visti.add(chiave);
+
+        return true;
+    }).map((v) => ({ ...v, email: v.email.trim(), nome: v.nome || v.email.trim() }));
+});
+
+/**
+ * Chi riceverà il verbale comunque, senza bisogno di aggiungerlo.
+ *
+ * È la stessa regola del server (`VerbaleController::destinatari`), tradotta
+ * qui per poterla **mostrare**: chi è già dentro non si offre come aggiunta, e
+ * lo si dice invece di lasciarlo sparire dall'elenco senza spiegazione.
+ *
+ * Cambia mentre si spuntano i presenti, ed è giusto: togliendo un'impresa dai
+ * presenti il suo indirizzo torna disponibile fra le aggiunte.
+ */
+const giaDestinatari = computed(() => {
+    const c = props.cantiere ?? {};
+    const scelte = new Set(verbale.value?.imprese_presenti ?? []);
+
+    const indirizzi = [
+        c.committente_email,
+        c.direttore_lavori_email,
+        // Il CSE riceve i sopralluoghi e non le riunioni: vedi
+        // `VerbaleController::destinatari()`.
+        specie.value.conNote ? null : c.cse_email,
+        ...imprese.value.filter((i) => scelte.has(i.id)).map((i) => i.email),
+    ];
+
+    return new Set(indirizzi
+        .filter((e) => typeof e === 'string' && e.includes('@'))
+        .map((e) => e.trim().toLowerCase()));
+});
+
+/**
+ * I suggerimenti da mostrare mentre si scrive.
+ *
+ * Chi è già stato aggiunto a mano sparisce; chi riceve comunque resta, ma
+ * spento e con scritto perché — toglierlo lascerebbe l'utente a chiedersi dove
+ * sia finita l'impresa che vede nell'anagrafica.
+ */
+const suggerimenti = computed(() => {
+    if (!verbale.value) return [];
+
+    const cercato = emailInput.value.trim().toLowerCase();
+    const aggiunti = new Set((verbale.value.email_extra ?? []).map((e) => e.toLowerCase()));
+
+    return rubrica.value
+        .filter((v) => !aggiunti.has(v.email.toLowerCase()))
+        .filter((v) => cercato === ''
+            || v.email.toLowerCase().includes(cercato)
+            || v.nome.toLowerCase().includes(cercato)
+            || v.ruolo.toLowerCase().includes(cercato))
+        .map((v) => ({ ...v, gia: giaDestinatari.value.has(v.email.toLowerCase()) }));
+});
+
+function scegliDallaRubrica(voce) {
+    if (voce.gia) return;
+
+    if (!verbale.value.email_extra.includes(voce.email)) {
+        verbale.value.email_extra.push(voce.email);
+    }
+
+    emailInput.value = '';
+    suggerimentiAperti.value = false;
 }
 
 /**
@@ -647,9 +761,42 @@ function messaggioDi(e) {
                     </span>
                     <span v-if="!verbale.email_extra.length" class="muted piccolo">Nessun indirizzo aggiuntivo.</span>
                 </div>
-                <div style="display:flex; gap:8px;">
-                    <input v-model="emailInput" type="email" @keydown.enter.prevent="aggiungiEmail" placeholder="nome@dominio.it" />
-                    <button type="button" class="btn btn-light" @click="aggiungiEmail">Aggiungi</button>
+                <!-- Si scrive un indirizzo qualunque, oppure si pesca da chi il
+                     cantiere già conosce: l'impresa che non era in riunione ma
+                     che il verbale lo deve ricevere ha l'indirizzo in
+                     anagrafica, e andarselo a cercare in un'altra scheda è il
+                     modo migliore per sbagliarlo. -->
+                <div class="rubrica">
+                    <div class="riga-rubrica">
+                        <input
+                            v-model="emailInput"
+                            type="text"
+                            placeholder="nome@dominio.it, o cerca nell'anagrafica del cantiere"
+                            @focus="suggerimentiAperti = true"
+                            @input="suggerimentiAperti = true"
+                            @keydown.down.prevent="suggerimentiAperti = true"
+                            @keydown.esc="suggerimentiAperti = false"
+                            @keydown.enter.prevent="aggiungiEmail"
+                        />
+                        <button type="button" class="btn btn-light" @click="aggiungiEmail">Aggiungi</button>
+                    </div>
+
+                    <ul v-if="suggerimentiAperti && suggerimenti.length" class="suggerimenti">
+                        <li v-for="v in suggerimenti" :key="v.email" :class="{ spento: v.gia }">
+                            <button type="button" :disabled="v.gia" @click="scegliDallaRubrica(v)">
+                                <span class="chi">
+                                    <strong>{{ v.nome }}</strong>
+                                    <small class="muted">{{ v.ruolo }} · {{ v.email }}</small>
+                                </span>
+                                <small v-if="v.gia" class="muted perche">lo riceve già</small>
+                            </button>
+                        </li>
+                    </ul>
+
+                    <p v-if="suggerimentiAperti && !suggerimenti.length && rubrica.length" class="muted piccolo">
+                        Nessun contatto del cantiere corrisponde. L'indirizzo si può
+                        scrivere comunque a mano.
+                    </p>
                 </div>
             </div>
 
@@ -723,6 +870,56 @@ function messaggioDi(e) {
 }
 
 .foto-attesa { display: flex; align-items: center; justify-content: center; color: #9aa3ad; }
+
+/* --- La rubrica dei destinatari aggiuntivi --- */
+
+.rubrica { position: relative; }
+.riga-rubrica { display: flex; gap: 8px; }
+.riga-rubrica input { flex: 1; min-width: 0; }
+
+/* Sopra il resto del modulo e non in mezzo: un elenco che spinge giù i campi
+   fa saltare la pagina a ogni lettera battuta. */
+.suggerimenti {
+    position: absolute;
+    z-index: 5;
+    left: 0;
+    right: 0;
+    margin: 2px 0 0;
+    padding: 0;
+    list-style: none;
+    max-height: 220px;
+    overflow-y: auto;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 6px 18px rgba(15, 25, 40, .12);
+}
+
+.suggerimenti li + li { border-top: 1px solid #f1f4f7; }
+
+.suggerimenti button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    padding: 7px 10px;
+    border: 0;
+    background: none;
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+}
+
+.suggerimenti button:hover:not(:disabled) { background: #f7f9fc; }
+
+.chi { display: flex; flex-direction: column; min-width: 0; }
+.chi small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Chi riceve comunque resta in elenco ma spento, con scritto perché: toglierlo
+   lascerebbe a chiedersi dove sia finita l'impresa che si vede in anagrafica. */
+.suggerimenti .spento button { cursor: default; opacity: .55; }
+.perche { flex: 0 0 auto; }
 
 .foto-corpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .foto-azioni { display: flex; gap: 6px; flex-wrap: wrap; }
