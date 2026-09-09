@@ -290,6 +290,10 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
     Route::delete('verbali/{verbale}', [VerbaleController::class, 'destroy']);
     Route::post('verbali/{verbale}/invia', [VerbaleController::class, 'invia']);
 
+    // Il PDF del verbale, lo stesso che parte allegato alla mail: si scarica
+    // dall'elenco, bozze comprese — che lo dicono nel nome del file.
+    Route::get('verbali/{verbale}/pdf', [VerbaleController::class, 'pdf']);
+
     // Le foto di un verbale: si caricano, si descrivono, si riordinano, si
     // guardano dopo il controllo di accesso — come le foto delle cose da fare,
     // e per la stessa ragione: una foto di cantiere ritrae persone e stati dei

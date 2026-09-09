@@ -9,8 +9,10 @@ use App\Models\NotaCantiere;
 use App\Models\PuntoNotaVerbale;
 use App\Models\Verbale;
 use App\Services\FotoPerStampa;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -138,6 +140,52 @@ class VerbaleController extends Controller
         ]);
 
         return response()->json($this->conRelazioni($verbale));
+    }
+
+    /**
+     * Il PDF del verbale, lo stesso che parte allegato alla mail.
+     *
+     * Serve perché chi lo scrive vuole rileggerlo come lo riceverà chi lo
+     * riceve — e perché di un verbale già inviato la copia in PDF è il
+     * documento, mentre il modulo a schermo è solo il modo in cui è stato
+     * scritto. Finora si poteva avere solo dalla mail o scaricando l'archivio
+     * di tutto il cantiere: due giri per una pagina.
+     *
+     * **Anche le bozze**, che lo dicono nel nome del file: un verbale non
+     * inviato si stampa per portarselo in riunione, ed è proprio allora che
+     * serve. Consegnarne uno senza sapere che è una bozza sarebbe invece un
+     * guaio, e il nome è il posto dove si legge senza aprire.
+     */
+    public function pdf(Request $request, Verbale $verbale): Response
+    {
+        $this->assicuraAccesso($verbale->cantiere, $request, $verbale->tipo);
+
+        $verbale->load(['cantiere', 'impresePresenti', 'artigianiPresenti', 'creatore', 'foto', 'puntiNota']);
+
+        $pdf = Pdf::loadView('pdf.verbale', ['verbale' => $verbale]);
+
+        return $pdf->download($this->nomeFilePdf($verbale));
+    }
+
+    /**
+     * Il nome con cui il PDF arriva sul disco di chi lo scarica.
+     *
+     * Cantiere, specie e data: è quello che si legge nella cartella dei
+     * download fra venti file, e «verbale.pdf» non direbbe niente. Lo stesso
+     * criterio dell'archivio del cantiere, così i due combaciano.
+     */
+    protected function nomeFilePdf(Verbale $verbale): string
+    {
+        $specie = $verbale->isDiCantiere() ? 'cantiere' : 'sopralluogo';
+        $giorno = $verbale->data_verbale?->format('Y-m-d') ?? 'senza-data';
+
+        // I caratteri che i sistemi operativi non accettano nei nomi di file:
+        // il nome del cantiere lo scrive una persona e può contenerli.
+        $cantiere = trim(preg_replace('~[\\/:*?"<>|]+~', '', (string) $verbale->cantiere?->nome));
+
+        return trim("{$cantiere} - verbale {$specie} {$giorno}")
+            .($verbale->isInviato() ? '' : ' (bozza)')
+            .'.pdf';
     }
 
     // --- Foto -------------------------------------------------------------

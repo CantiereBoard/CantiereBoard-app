@@ -57,6 +57,7 @@ const emailInput = ref('');
 const salvando = ref(false);
 const inviando = ref(false);
 const caricandoFoto = ref(false);
+const scaricando = ref(null);   // l'id del verbale il cui PDF si sta preparando
 const errore = ref('');
 
 /** Il riferimento alla textarea del contenuto: serve a infilarci i richiami. */
@@ -291,6 +292,41 @@ async function elimina(v) {
     }
 }
 
+/**
+ * Scarica il PDF del verbale, quello che parte allegato alla mail.
+ *
+ * Passa dall'API con il token e non da un collegamento diretto: il verbale è di
+ * un cantiere, e un indirizzo che chiunque può provare non va bene. Il nome del
+ * file lo decide il server — è lì che si sa di che verbale si tratta e se è una
+ * bozza.
+ */
+async function scaricaPdf(v) {
+    scaricando.value = v.id;
+    errore.value = '';
+
+    try {
+        const risposta = await api.get(`/verbali/${v.id}/pdf`, { responseType: 'blob' });
+
+        const intestazione = risposta.headers['content-disposition'] ?? '';
+        const trovato = /filename[^;=\n]*=(?:UTF-8'')?"?([^";\n]*)"?/i.exec(intestazione);
+        const nome = trovato ? decodeURIComponent(trovato[1]) : 'verbale.pdf';
+
+        const url = URL.createObjectURL(risposta.data);
+        const a = document.createElement('a');
+
+        a.href = url;
+        a.download = nome;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    } catch (e) {
+        errore.value = messaggioDi(e);
+    } finally {
+        scaricando.value = null;
+    }
+}
+
 // --- Foto ---------------------------------------------------------------
 
 async function aggiungiFoto(evento) {
@@ -416,6 +452,16 @@ function messaggioDi(e) {
                 <div style="white-space:nowrap;">
                     <button v-if="v.stato !== 'inviato'" class="btn btn-light btn-sm" @click="apri(v, false)">Modifica</button>
                     <button v-else class="btn btn-light btn-sm" @click="apri(v, true)">Vedi</button>
+
+                    <!-- Il PDF anche delle bozze: un verbale non inviato si
+                         stampa per portarselo in riunione, ed è proprio allora
+                         che serve. Che sia una bozza lo dice il nome del file. -->
+                    <button class="btn btn-light btn-sm" :disabled="scaricando === v.id"
+                            title="Scarica il PDF del verbale, lo stesso che parte per mail"
+                            @click="scaricaPdf(v)">
+                        {{ scaricando === v.id ? '…' : '⬇ PDF' }}
+                    </button>
+
                     <button class="btn btn-danger btn-sm" @click="elimina(v)">Elimina</button>
                 </div>
             </li>

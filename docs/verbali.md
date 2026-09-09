@@ -47,6 +47,21 @@ Per la stessa ragione i verbali di cantiere **non** compaiono nella pagina
 pubblica del cantiere: quell'indirizzo si gira a chiunque e nasce per mostrare
 lo stato documentale della sicurezza.
 
+## Il PDF si scarica dall'elenco
+
+Accanto a ogni verbale c'è **⬇ PDF**: è lo stesso documento che parte allegato
+alla mail. Finora si poteva avere solo dalla mail o scaricando l'archivio di
+tutto il cantiere — due giri per una pagina.
+
+Vale anche per le **bozze**, che lo dicono nel nome del file: un verbale non
+inviato si stampa per portarselo in riunione, ed è proprio allora che serve.
+Consegnarne uno senza sapere che è una bozza sarebbe invece un guaio, e il nome
+è il posto dove si legge senza aprire —
+`Via Roma 12 - verbale cantiere 2026-09-06 (bozza).pdf`.
+
+Il file passa dall'API con il token e non da un indirizzo statico: un verbale è
+di un cantiere, e un indirizzo che chiunque può provare non va bene.
+
 ## I punti ripresi dalle note
 
 Le note del cantiere sono il taccuino dove le cose si appuntano man mano; la
