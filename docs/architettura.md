@@ -90,11 +90,36 @@ un modulo: è quello di **una persona**, attraverso tutti i cantieri che vede.
 
 | Riquadro | Cosa contiene | Modulo |
 |---|---|---|
-| Documenti | scaduti e in scadenza entro 30 giorni, di cantieri e anagrafiche | `sicurezza` |
+| Documenti | scaduti e in scadenza entro 30 giorni, di cantieri e anagrafiche — **solo l'ultimo di ogni tipo** | `sicurezza` |
 | Da fare in studio | le voci aperte, più il conteggio di quelle di cantiere | nessuno |
 | Prossime notifiche | i promemoria non ancora spediti di cui si è destinatari | nessuno |
 | Lavorazioni | in ritardo | `gantt` |
 | Prossimi 7 giorni | un calendario con tutte le lavorazioni in corso, su tutti i cantieri | `gantt` |
+
+### Un documento sostituito non è più una scadenza
+
+Caricare un DURC nuovo non cancella quello vecchio: i documenti si accumulano
+apposta, perché sono la storia dell'impresa e di quel cantiere. Per sapere se
+una scadenza è ancora aperta conta però **soltanto l'ultimo** documento di quel
+tipo per quell'entità — ed è la regola che la checklist del cantiere applica da
+sempre (`DocumentChecklistService::caselle()`, «il documento più recente del
+tipo richiesto»).
+
+La dashboard personale invece li elencava tutti, e un DURC scaduto restava
+segnalato in rosso anche dopo essere stato rinnovato: l'unico modo di farlo
+sparire era andare a cancellare a mano il vecchio, cioè buttare via la storia
+per spegnere un avviso. Adesso la query salta i documenti che hanno un
+successore dello stesso tipo, sulla stessa entità e nello stesso contesto di
+cantiere.
+
+Due dettagli che sembrano cavilli e non lo sono:
+
+- **Gli allegati liberi non si sostituiscono.** Non hanno un tipo
+  (`document_type_id` nullo) e ognuno è un file a sé: restano tutti.
+- **Il pareggio si rompe sull'`id`.** `created_at` ha la precisione del secondo,
+  e due caricamenti di fila ci stanno dentro: senza il secondo criterio
+  nessuno dei due sarebbe «l'ultimo» e **sparirebbero entrambi**. La checklist
+  ordina allo stesso modo, o le due schermate sceglierebbero documenti diversi.
 
 Ci finisce solo roba **con una scadenza addosso**: niente conteggi generali e
 niente grafici, perché un numero che non chiede un'azione occupa spazio e

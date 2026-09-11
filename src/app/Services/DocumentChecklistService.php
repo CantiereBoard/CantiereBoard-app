@@ -111,9 +111,16 @@ class DocumentChecklistService
     {
         return $tipi->sortBy('ordine')->map(function (DocumentType $tipo) use ($documenti) {
             // Documento piu' recente del tipo richiesto, se presente.
+            //
+            // A parità di `created_at` — che ha la precisione del secondo, e
+            // due caricamenti di fila ci stanno dentro — vince l'id più alto.
+            // Senza, l'ordine fra i due è quello in cui il database li ha
+            // restituiti, e la dashboard, che li sceglie in SQL, potrebbe
+            // mostrare l'altro: due schermate che si smentiscono sullo stesso
+            // documento.
             $doc = $documenti
                 ->where('document_type_id', $tipo->id)
-                ->sortByDesc('created_at')
+                ->sortByDesc(fn (Document $d) => [$d->created_at?->getTimestamp() ?? 0, $d->id])
                 ->first();
 
             return [

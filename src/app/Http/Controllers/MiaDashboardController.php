@@ -131,6 +131,40 @@ class MiaDashboardController extends Controller
         $query = Document::query()
             ->whereNotNull('data_scadenza')
             ->where('data_scadenza', '<=', now()->addDays(30)->toDateString())
+            // Solo l'**ultimo** documento di ogni tipo per ogni entità: un DURC
+            // sostituito da uno nuovo non è più una scadenza di nessuno, e
+            // lasciarlo qui vorrebbe dire che chi rinnova i documenti vede la
+            // riga rossa restare finché non va a cancellare a mano il vecchio —
+            // che invece si tiene apposta, perché è la storia dell'impresa.
+            //
+            // È la stessa regola della checklist del cantiere, che prende «il
+            // documento più recente del tipo richiesto»: le due schermate
+            // devono dire la stessa cosa, o una smentisce l'altra.
+            ->whereNotExists(fn ($q) => $q
+                ->selectRaw('1')
+                ->from('documents as successivo')
+                ->whereColumn('successivo.documentable_type', 'documents.documentable_type')
+                ->whereColumn('successivo.documentable_id', 'documents.documentable_id')
+                ->whereColumn('successivo.document_type_id', 'documents.document_type_id')
+                // Alla stessa granularità con cui li guarda la checklist: un
+                // DURC caricato sul cantiere A non parla per il cantiere B.
+                ->where(fn ($q2) => $q2
+                    ->whereColumn('successivo.cantiere_id', 'documents.cantiere_id')
+                    ->orWhere(fn ($q3) => $q3
+                        ->whereNull('successivo.cantiere_id')
+                        ->whereNull('documents.cantiere_id')))
+                // Gli allegati liberi non hanno un tipo e non si sostituiscono
+                // a vicenda: ognuno è un file a sé, e restano tutti.
+                ->whereNotNull('documents.document_type_id')
+                // Il pareggio si rompe sull'id: `created_at` ha la precisione
+                // del secondo, e due caricamenti nello stesso secondo
+                // sarebbero altrimenti ciascuno «non il più recente»
+                // dell'altro — e sparirebbero tutti e due.
+                ->where(fn ($q2) => $q2
+                    ->whereColumn('successivo.created_at', '>', 'documents.created_at')
+                    ->orWhere(fn ($q3) => $q3
+                        ->whereColumn('successivo.created_at', '=', 'documents.created_at')
+                        ->whereColumn('successivo.id', '>', 'documents.id'))))
             ->where(fn ($q) => $q
                 ->whereIn('cantiere_id', $idCantieri)
                 ->orWhere(fn ($q2) => $q2->where('documentable_type', 'impresa')->whereIn('documentable_id', $imprese))
