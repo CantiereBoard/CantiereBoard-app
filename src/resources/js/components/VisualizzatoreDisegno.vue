@@ -654,6 +654,7 @@ let spessoreVivo = 0;
 let fotogrammaChiesto = 0;
 const salvataggio = ref('');
 const esportando = ref(false);
+const esportandoDxf = ref(false);
 const condividendo = ref(false);
 /**
  * Il messaggio della condivisione, mostrato **nella barra**.
@@ -1757,6 +1758,47 @@ function descrizioneCondivisa() {
         : props.disegno.nome;
 }
 
+/**
+ * Scarica il disegno con dentro i fogli accesi, come layer veri.
+ *
+ * Non è un'immagine: è il DXF, che si riapre in CAD e ha un livello per foglio
+ * — «APPUNTI - Sopralluogo 12/09» accanto a MURI e QUOTE. I tratti sono già in
+ * coordinate del disegno, quindi finiscono esattamente dove stanno a schermo.
+ *
+ * Si mandano i fogli invece di lasciarli prendere al server perché quello di
+ * **questa sessione** vive solo qui: il server non ce l'ha e non può averlo. È
+ * la stessa ragione per cui il PDF degli appunti manda l'immagine.
+ *
+ * Da un DWG esce comunque un DXF: LibreDWG scrive solo fino a r2000, e
+ * retrocedere di vent'anni il disegno di qualcuno per aggiungergli quattro
+ * polilinee non è un servizio. L'originale si scarica intatto dall'elenco.
+ */
+async function esportaDxfConAppunti() {
+    if (esportandoDxf.value) return;
+
+    esportandoDxf.value = true;
+    salvataggio.value = '';
+
+    try {
+        const risposta = await api.post(
+            `/disegni/${props.disegno.id}/appunti/dxf`,
+            {
+                fogli: fogli.value
+                    .filter((f) => f.visibile && f.tratti.length)
+                    .map((f) => ({ nome: f.nome, tratti: f.tratti })),
+            },
+            { responseType: 'blob' },
+        );
+
+        scarica(URL.createObjectURL(risposta.data), `${props.disegno.nome} - appunti.dxf`, true);
+        salvataggio.value = 'DXF con gli appunti scaricato.';
+    } catch (e) {
+        salvataggio.value = 'Non riesco a comporre il DXF.';
+    } finally {
+        esportandoDxf.value = false;
+    }
+}
+
 function esportaImmagine() {
     if (!vista?.HasRenderer()) return;
 
@@ -2735,6 +2777,13 @@ function zoom(fattore) {
                                 @click="esportaImmagine">↓ PNG</button>
                         <button v-if="conAppunti" class="aggiungi" title="Un PDF con cantiere, tavola e firma"
                                 :disabled="esportando" @click="esportaPdf">↓ PDF</button>
+                        <!-- Il disegno vero, non un'immagine: si riapre in CAD e
+                             ha un livello per ogni foglio acceso. -->
+                        <button v-if="conAppunti" class="aggiungi"
+                                title="Il disegno in DXF, con un livello per ogni foglio acceso: si riapre in CAD"
+                                :disabled="esportandoDxf" @click="esportaDxfConAppunti">
+                            {{ esportandoDxf ? '…' : '↓ DXF' }}
+                        </button>
                     </div>
 
                     <!-- Il nome si chiede qui, sotto il titolo della sezione a

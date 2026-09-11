@@ -404,6 +404,38 @@ Tre dettagli che sembrano cavilli e non lo sono:
   chiesto. Il base64 si decodifica a mano: qualche millisecondo su mezzo
   megabyte, e il gesto resta attaccato al clic.
 
+**Si portano via anche come disegno.** Con *↓ DXF* si scarica la tavola con
+dentro un **livello per ogni foglio acceso** — «APPUNTI - Sopralluogo 12/09»
+accanto a MURI e QUOTE — e si riapre in CAD come qualunque altro disegno.
+
+Si può fare perché i tratti sono già salvati in **coordinate del disegno**:
+`lucidi.tratti` è `[{colore, spessore, punti:[x,y,…]}]` e quelle x e y sono le
+stesse del CAD. Non c'è nessuna riproiezione, solo una traduzione — ogni tratto
+diventa una `LWPOLYLINE`, con il suo colore (codice 420, il colore vero a 24
+bit) e il suo spessore (codice 43, in unità di disegno).
+
+**Si esce sempre in DXF, anche da un DWG**, e non per comodità: il README di
+LibreDWG dice che «write support only works for earlier versions until r2004» e
+che `dxf2dwg` fa «r2000 only so far». Un DWG del 2018 tornerebbe indietro di
+vent'anni di formato, passando per uno scrittore che gli autori stessi chiamano
+sperimentale, per aggiungergli quattro polilinee. L'originale resta scaricabile
+intatto dall'elenco dei disegni, che è il posto giusto per averlo com'era.
+
+**Si riparte dall'originale, non dal derivato.** Il `dxf_path` ha tutti i
+livelli accesi e scongelati e i tratteggi troppo fitti resi pieni: due
+normalizzazioni giuste a schermo e sbagliate in un file che torna in CAD — il
+progettista si ritroverebbe riaccesi i livelli che aveva congelato. Da un DXF si
+riparte quindi dal file caricato; da un DWG da una conversione fatta al momento,
+che costa un secondo e mezzo e non porta le normalizzazioni.
+
+**I fogli li manda il browser**, come per il PDF degli appunti: quello che si
+scarica è *quello che si vede*, e il foglio di sessione vive solo nel browser di
+chi lo scrive — il server non ce l'ha e non può averlo.
+
+Un nome di foglio con dentro `/` diventa `-`: il DXF non accetta
+`< > / \ " : ; ? * | = '` nei nomi dei livelli, e un carattere proibito rende il
+file illeggibile invece che brutto.
+
 **Si portano via anche come file.** Il PNG è quello che si vede, appunti compresi.
 Il PDF è la stessa immagine con sopra il cartiglio — cantiere, tavola, quali
 fogli sono accesi, chi ha esportato e quando — ed è quello che si allega a una

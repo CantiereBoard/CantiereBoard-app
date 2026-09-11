@@ -7,6 +7,7 @@ use App\Models\Disegno;
 use App\Models\GruppoLivelli;
 use App\Models\Inquadratura;
 use App\Models\Lucido;
+use App\Services\AppuntiNelDxf;
 use App\Services\ConversioneDwg;
 use App\Services\TabellaLayerDxf;
 use App\Services\TratteggiDxf;
@@ -19,6 +20,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Unique;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -188,6 +190,107 @@ class DisegnoController extends Controller
         return Storage::disk('public')->response($disegno->dxf_path, $disegno->nome.'.dxf', [
             'Content-Type' => 'application/dxf',
         ]);
+    }
+
+    /**
+     * Il disegno con dentro i fogli di appunti, come layer veri.
+     *
+     * Si esce in **DXF** anche da un DWG, e non per comodità: LibreDWG sa
+     * scrivere DWG solo fino a r2000 e con uno scrittore che i suoi autori
+     * chiamano sperimentale. Un DWG del 2018 tornerebbe indietro di vent'anni
+     * di formato per aggiungergli quattro polilinee. L'originale resta
+     * scaricabile intatto da `originale()`, che è il posto giusto per averlo
+     * com'era.
+     *
+     * ## Da dove si parte, e perché non dal file di visualizzazione
+     *
+     * Il `dxf_path` è il derivato per il browser: ha tutti i livelli accesi e
+     * scongelati (vedi `TabellaLayerDxf`) e i tratteggi troppo fitti resi pieni
+     * (vedi `TratteggiDxf`). Vanno benissimo a schermo e sarebbero due
+     * alterazioni in un file che torna in CAD — livelli riaccesi che il
+     * progettista aveva congelato, campiture diventate macchie. Si riparte
+     * quindi dall'originale: se è un DXF, quello; se è un DWG, una conversione
+     * fatta adesso, che costa un secondo e mezzo e non porta le normalizzazioni.
+     *
+     * ## I fogli arrivano dal browser
+     *
+     * Come per il PDF degli appunti: quello che si scarica è **quello che si
+     * vede**, e il foglio di sessione vive solo nel browser di chi lo scrive —
+     * il server non ce l'ha e non può averlo. Chiedere al client cosa mostrare è
+     * l'unico modo di far combaciare le due cose.
+     */
+    public function dxfConAppunti(Request $request, Disegno $disegno): BinaryFileResponse
+    {
+        abort_unless($disegno->isVisibleTo($request->user()), 403, 'Disegno non accessibile.');
+
+        $dati = $request->validate([
+            'fogli' => ['present', 'array', 'max:50'],
+            'fogli.*.nome' => ['required', 'string', 'max:200'],
+            // Gli stessi tetti del salvataggio di un lucido: servono a impedire
+            // che una richiesta costruita a mano faccia masticare al server
+            // cento megabyte di JSON, non a limitare chi disegna.
+            'fogli.*.tratti' => ['present', 'array', 'max:5000'],
+            'fogli.*.tratti.*.punti' => ['required', 'array', 'min:2', 'max:20000'],
+            'fogli.*.tratti.*.punti.*' => ['numeric'],
+            'fogli.*.tratti.*.colore' => ['nullable', 'string', 'max:20'],
+            'fogli.*.tratti.*.spessore' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $partenza = null;   // la conversione temporanea, se è servita
+
+        // `tempnam()` **crea** il file e restituisce il suo nome: appendergli
+        // un'estensione lascerebbe dietro il file vero, vuoto, a ogni
+        // scaricamento. L'estensione qui non serve a niente — il nome che
+        // conta è quello nell'intestazione della risposta.
+        $risultato = tempnam(sys_get_temp_dir(), 'appunti-');
+
+        try {
+            $origine = $this->dxfDiPartenza($disegno, $partenza);
+
+            app(AppuntiNelDxf::class)->scrivi($origine, $dati['fogli'], $risultato);
+        } catch (RuntimeException $e) {
+            if (is_file($risultato)) {
+                unlink($risultato);
+            }
+
+            throw ValidationException::withMessages(['fogli' => $e->getMessage()]);
+        } finally {
+            if ($partenza !== null && is_file($partenza)) {
+                unlink($partenza);
+            }
+        }
+
+        // `deleteFileAfterSend`: il temporaneo se ne va da solo quando la
+        // risposta è finita. Cancellarlo prima vorrebbe dire spedire un file
+        // che non c'è più.
+        return response()->download(
+            $risultato,
+            $this->nomeFileSicuro($disegno->nome).' - appunti.dxf',
+            ['Content-Type' => 'application/dxf'],
+        )->deleteFileAfterSend(true);
+    }
+
+    /**
+     * Il DXF da cui partire per scriverci sopra gli appunti.
+     *
+     * @param  string|null  $temporaneo  valorizzato se si è dovuto convertire
+     */
+    protected function dxfDiPartenza(Disegno $disegno, ?string &$temporaneo): string
+    {
+        $disco = Storage::disk('public');
+
+        abort_unless($disegno->file_path && $disco->exists($disegno->file_path), 404);
+
+        $originale = $disco->path($disegno->file_path);
+
+        if ($disegno->formato !== Disegno::FORMATO_DWG) {
+            return $originale;
+        }
+
+        $temporaneo = tempnam(sys_get_temp_dir(), 'disegno-');
+        app(ConversioneDwg::class)->converti($originale, $temporaneo);
+
+        return $temporaneo;
     }
 
     /**
@@ -602,7 +705,10 @@ class DisegnoController extends Controller
 
         try {
             if ($formato === Disegno::FORMATO_DWG) {
-                $temporaneo = tempnam(sys_get_temp_dir(), 'disegno-').'.dxf';
+                // Senza l'estensione appiccicata al nome: `tempnam()` crea il
+                // file e lo restituisce, e aggiungergli `.dxf` lasciava dietro
+                // il file vero — uno per ogni DWG caricato, da sempre.
+                $temporaneo = tempnam(sys_get_temp_dir(), 'disegno-');
                 app(ConversioneDwg::class)->converti($origineAssoluta, $temporaneo);
                 $origineAssoluta = $temporaneo;
             }

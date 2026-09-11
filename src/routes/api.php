@@ -427,6 +427,12 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
         // resta aperto anche alla sola lettura (vedi `EnsureUserCanWrite`).
         Route::post('disegni/{disegno}/appunti/pdf', [DisegnoController::class, 'pdfAppunti']);
 
+        // Il disegno con dentro i fogli di appunti come layer veri, da riaprire
+        // in CAD. Esce in DXF anche da un DWG: vedi `dxfConAppunti()`.
+        // È un POST perché i fogli arrivano dal browser — il foglio di sessione
+        // il server non ce l'ha — e non perché salvi qualcosa.
+        Route::post('disegni/{disegno}/appunti/dxf', [DisegnoController::class, 'dxfConAppunti']);
+
         // Prendersi il lavoro già fatto su un'altra tavola. Rotta a sé e non un
         // campo del caricamento: capita di accorgersene dopo, e allora l'unica
         // alternativa sarebbe ricaricare il file.

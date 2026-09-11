@@ -27,17 +27,19 @@ class EnsureUserCanWrite
      * le tue notifiche. Negarle a un viewer significherebbe dargli una
      * campanella che non si spegne mai.
      *
-     * Il PDF degli appunti su un disegno sta qui per un'altra ragione: non
-     * salva niente, restituisce un file. È un POST solo perché l'immagine della
-     * tavola annotata arriva dal browser e non sta in un indirizzo — e chi
-     * guarda una tavola in sola lettura è proprio quello che ha bisogno di
-     * portarsi via quello che ha segnato.
+     * Il PDF e il DXF degli appunti su un disegno stanno qui per un'altra
+     * ragione: non salvano niente, restituiscono un file. Sono POST solo perché
+     * i fogli arrivano dal browser e non stanno in un indirizzo — quello di
+     * sessione il server non ce l'ha nemmeno — e chi guarda una tavola in sola
+     * lettura è proprio quello che ha bisogno di portarsi via quello che ha
+     * segnato.
      */
     private const ROTTE_ESENTI = [
         'logout',
         'notifiche/*',
         'profilo/*',
         'disegni/*/appunti/pdf',
+        'disegni/*/appunti/dxf',
     ];
 
     public function handle(Request $request, Closure $next): Response
