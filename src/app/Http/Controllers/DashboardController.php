@@ -46,6 +46,14 @@ class DashboardController extends Controller
             $daSegnalare = [Document::STATO_MANCANTE, Document::STATO_SCADUTO, Document::STATO_IN_SCADENZA];
 
             foreach ($checklist['sezioni'] as $sezione) {
+                // Chi è spento su questo cantiere non segnala niente, come nel
+                // riepilogo e nella dashboard personale: una pagina che
+                // continuasse a elencarlo sarebbe il posto dove la spunta non
+                // ha funzionato.
+                if (($sezione['attivo'] ?? true) === false) {
+                    continue;
+                }
+
                 foreach ($sezione['documenti'] as $casella) {
                     if (! in_array($casella['stato'], $daSegnalare, true)) {
                         continue;

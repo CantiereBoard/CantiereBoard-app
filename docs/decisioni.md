@@ -1885,3 +1885,41 @@ data in nero, sullo stesso documento, fa dubitare di tutti e due.
 ancora valido: contarlo fra i problemi vorrebbe dire non essere mai a posto, e
 il preavviso serve a muoversi, non ad accusare. Il conteggio degli «in scadenza»
 sta quindi in un'etichetta a parte, accanto — non dentro — a quella dei guai.
+
+## D59 — Un'impresa si spegne sul cantiere, e non si stacca
+
+**2026-09-12 · accettata**
+
+Ogni impresa e ogni artigiano associato a un cantiere ha una spunta «attivo in
+cantiere». Spenta, le sue scadenze non compaiono più nelle dashboard né nei
+conti del cantiere; nella scheda restano, smorzate.
+
+**Il problema.** Un'impresa che ha finito il suo lavoro continuava a segnalare
+il DURC scaduto per sempre. L'unico modo di zittirla era staccarla dal
+cantiere, cioè cancellare la storia di chi ci ha lavorato — proprio mentre
+lavorazioni, verbali e preventivi continuano a nominarla. E un avviso che non
+si può togliere è un avviso che si impara a ignorare, insieme a quelli veri.
+
+**Sta sul pivot.** La stessa impresa può aver finito su un cantiere ed essere in
+piena attività su un altro: è una faccenda dell'associazione, non
+dell'anagrafica. Per la stessa ragione la dashboard confronta il `cantiere_id`
+del documento con quello dell'associazione, e i documenti dell'anagrafica —
+quelli senza cantiere, che nessuna checklist di cantiere mostra — restano
+segnalati.
+
+**Smorzato e non nascosto.** I documenti scaduti di un'impresa spenta si vedono
+ancora, sbiaditi: il problema è vero, e il giorno che quell'impresa torna in
+cantiere conta di nuovo. Nasconderli farebbe credere che siano stati sistemati,
+e riaccendere la spunta li farebbe ricomparire dal nulla. A smorzarsi sono però
+solo i puntini e le date: nome, spunta e pulsanti restano leggibili, perché è da
+lì che la si riaccende — un riquadro sbiadito per intero si legge come «rotto»,
+non come «per ora non mi riguarda».
+
+**Spento resta scritto anche nell'archivio.** La scheda esportata elenca le
+imprese con una colonna «In cantiere» che dice «non più attiva». Toglierle
+falsificherebbe la storia; elencarle senza dirlo racconterebbe un cantiere con
+più imprese in opera di quante ce ne sono.
+
+**Il cantiere non si spegne.** La sezione del cantiere non ha la spunta: le sue
+scadenze — PSC, notifica preliminare — sono il cantiere stesso, e un cantiere
+che non riguarda nessuno si archivia (vedi D28).

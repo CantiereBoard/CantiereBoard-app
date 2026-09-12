@@ -56,7 +56,7 @@ class Impresa extends Model
     public function cantieri(): BelongsToMany
     {
         return $this->belongsToMany(Cantiere::class, 'cantiere_impresa')
-            ->withPivot('ruolo')
+            ->withPivot('ruolo', 'attivo')
             ->withTimestamps();
     }
 

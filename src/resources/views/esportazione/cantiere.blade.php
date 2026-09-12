@@ -124,7 +124,7 @@
         <div class="scheda">
             <h2>Imprese e artigiani</h2>
             <table>
-                <thead><tr><th>Nome</th><th>Ruolo</th><th>Note</th></tr></thead>
+                <thead><tr><th>Nome</th><th>Ruolo</th><th>In cantiere</th><th>Note</th></tr></thead>
                 <tbody>
                 @foreach ($cantiere->imprese as $i)
                     <tr>
@@ -133,6 +133,10 @@
                             {{ $i->ragione_sociale }}
                         </td>
                         <td data-label="Ruolo">{{ $i->pivot->ruolo ?? 'impresa' }}</td>
+                        {{-- Chi ha finito resta in elenco e lo dice: è la storia di
+                             chi ci ha lavorato, e toglierlo dall'archivio la
+                             falsificherebbe. --}}
+                        <td data-label="In cantiere">{{ ($i->pivot->attivo ?? true) ? 'attiva' : 'non più attiva' }}</td>
                         <td data-label="Note">{{ $i->pivot->descrizione }}</td>
                     </tr>
                 @endforeach
@@ -143,6 +147,7 @@
                             {{ $a->nominativo }}
                         </td>
                         <td data-label="Ruolo">artigiano</td>
+                        <td data-label="In cantiere">{{ ($a->pivot->attivo ?? true) ? 'attivo' : 'non più attivo' }}</td>
                         <td data-label="Note">{{ $a->pivot->descrizione }}</td>
                     </tr>
                 @endforeach

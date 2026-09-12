@@ -64,6 +64,7 @@ class Artigiano extends Model
     public function cantieri(): BelongsToMany
     {
         return $this->belongsToMany(Cantiere::class, 'cantiere_artigiano')
+            ->withPivot('attivo')
             ->withTimestamps();
     }
 

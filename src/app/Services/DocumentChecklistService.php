@@ -11,8 +11,8 @@ class DocumentChecklistService
 {
     /**
      * Costruisce la checklist completa di un cantiere: documenti del cantiere,
-     * documenti di ogni impresa e di ogni artigiano associato, con lo stato
-     * (verde / arancione / rosso / grigio) di ogni casella.
+     * documenti di ogni impresa e di ogni artigiano associato, con lo stato di
+     * ogni casella (vedi `Document::STATO_*`).
      */
     public function perCantiere(Cantiere $cantiere): array
     {
@@ -33,6 +33,8 @@ class DocumentChecklistService
         // --- Sezione cantiere ---
         $sezioni[] = [
             'tipo' => 'cantiere',
+            // Il cantiere non si spegne: le sue scadenze sono il cantiere.
+            'attivo' => true,
             'entita' => [
                 'id' => $cantiere->id,
                 'label' => $cantiere->nome,
@@ -51,6 +53,10 @@ class DocumentChecklistService
 
             $sezioni[] = [
                 'tipo' => 'impresa',
+                // Attiva finché non si dice il contrario: il pivot ha il
+                // default a `true`, e una riga più vecchia della colonna vale
+                // attiva anche lei.
+                'attivo' => (bool) ($impresa->pivot->attivo ?? true),
                 'entita' => [
                     'id' => $impresa->id,
                     'label' => $impresa->ragione_sociale,
@@ -72,6 +78,7 @@ class DocumentChecklistService
 
             $sezioni[] = [
                 'tipo' => 'artigiano',
+                'attivo' => (bool) ($artigiano->pivot->attivo ?? true),
                 'entita' => [
                     'id' => $artigiano->id,
                     'label' => $artigiano->nominativo,
@@ -178,6 +185,14 @@ class DocumentChecklistService
         ];
 
         foreach ($sezioni as $sezione) {
+            // Le sezioni spente non entrano nei conti. Un'impresa che ha
+            // finito lascerebbe il cantiere «da sistemare» per sempre, e un
+            // avviso che non si può togliere è un avviso che si impara a
+            // ignorare — insieme a quelli veri.
+            if (($sezione['attivo'] ?? true) === false) {
+                continue;
+            }
+
             foreach ($sezione['documenti'] as $casella) {
                 if (array_key_exists($casella['stato'], $conta)) {
                     $conta[$casella['stato']]++;

@@ -273,13 +273,16 @@ class CantiereController extends Controller
         $data = $request->validate([
             'descrizione' => ['nullable', 'string', 'max:50'],
             'colore' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            // Spenta, l'impresa resta sul cantiere ma le sue scadenze non
+            // suonano più: vedi `DocumentChecklistService`.
+            'attivo' => ['nullable', 'boolean'],
         ]);
 
         // Aggiornamento parziale: si tocca solo ciò che è arrivato, così
         // cambiare il colore non cancella la descrizione e viceversa.
         $cantiere->imprese()->updateExistingPivot(
             $impresa->id,
-            Arr::only($data, array_keys($request->only(['descrizione', 'colore'])))
+            Arr::only($data, array_keys($request->only(['descrizione', 'colore', 'attivo'])))
         );
 
         return response()->json(['message' => 'Associazione aggiornata.']);
@@ -321,11 +324,12 @@ class CantiereController extends Controller
         $data = $request->validate([
             'descrizione' => ['nullable', 'string', 'max:50'],
             'colore' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'attivo' => ['nullable', 'boolean'],
         ]);
 
         $cantiere->artigiani()->updateExistingPivot(
             $artigiano->id,
-            Arr::only($data, array_keys($request->only(['descrizione', 'colore'])))
+            Arr::only($data, array_keys($request->only(['descrizione', 'colore', 'attivo'])))
         );
 
         return response()->json(['message' => 'Associazione aggiornata.']);

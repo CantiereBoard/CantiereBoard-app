@@ -172,6 +172,18 @@ class MiaDashboardController extends Controller
                 ->whereIn('cantiere_id', $idCantieri)
                 ->orWhere(fn ($q2) => $q2->where('documentable_type', 'impresa')->whereIn('documentable_id', $imprese))
                 ->orWhere(fn ($q2) => $q2->where('documentable_type', 'artigiano')->whereIn('documentable_id', $artigiani)))
+            // Niente scadenze di chi è **spento su quel cantiere**. Un'impresa
+            // che ha finito resta associata — è la storia di chi ci ha
+            // lavorato, e le lavorazioni e i verbali la nominano — ma i suoi
+            // documenti non chiedono più niente a nessuno.
+            //
+            // Il confronto è su `cantiere_id`, quindi vale solo per i documenti
+            // caricati **su** un cantiere, che sono poi gli unici che la sua
+            // checklist mostra. Quelli dell'anagrafica, senza cantiere, restano:
+            // non sono una faccenda di questo o quel cantiere, e la spunta
+            // parla di un cantiere alla volta.
+            ->whereNotExists(fn ($q) => $this->associazioneSpenta($q, 'cantiere_impresa', 'impresa_id', 'impresa'))
+            ->whereNotExists(fn ($q) => $this->associazioneSpenta($q, 'cantiere_artigiano', 'artigiano_id', 'artigiano'))
             ->with(['documentType:id,nome', 'cantiere:id,nome', 'documentable'])
             ->orderBy('data_scadenza');
 
@@ -192,6 +204,25 @@ class MiaDashboardController extends Controller
                 ->values()
                 ->all(),
         ];
+    }
+
+    /**
+     * «Questo documento è di un'entità spenta su questo cantiere».
+     *
+     * Una sola forma per imprese e artigiani: le due tabelle pivot sono
+     * uguali a meno del nome della colonna, e scriverla due volte vorrebbe
+     * dire correggerla due volte.
+     *
+     * @param  \Illuminate\Database\Query\Builder  $q
+     */
+    private function associazioneSpenta($q, string $pivot, string $colonna, string $tipo): void
+    {
+        $q->selectRaw('1')
+            ->from($pivot)
+            ->where('documents.documentable_type', $tipo)
+            ->whereColumn($pivot.'.'.$colonna, 'documents.documentable_id')
+            ->whereColumn($pivot.'.cantiere_id', 'documents.cantiere_id')
+            ->where($pivot.'.attivo', false);
     }
 
     /** @return array<string, mixed> */

@@ -114,6 +114,23 @@ const schede = computed(() => [
  * puntino parlano dello stesso documento, e vederli di colore diverso fa
  * dubitare di tutti e due.
  */
+/**
+ * «3 mancanti», «1 scaduto», «3 mancanti · 1 scaduto».
+ *
+ * Si nomina solo quello che c'è: spegnendo un'impresa i suoi scaduti vanno a
+ * zero e restano i mancanti del cantiere, e un'etichetta che dicesse «· 0
+ * scaduti» farebbe cercare uno scaduto che non esiste.
+ */
+const riassuntoGuai = computed(() => {
+    const r = checklist.value?.riepilogo;
+    if (!r) return '';
+
+    return [
+        r.mancanti_obbligatori ? conteggioStato(r.mancanti_obbligatori, 'mancante') : null,
+        r.scaduti ? conteggioStato(r.scaduti, 'scaduto') : null,
+    ].filter(Boolean).join(' · ');
+});
+
 function badgeScadenza(documento) {
     if (!documento?.data_scadenza) return '';
     if (documento.scaduto) return 'badge badge-rosso';
@@ -741,6 +758,29 @@ function iniziaDescr(sezione) {
     descrValue.value = sezione.entita.descrizione || '';
 }
 function annullaDescr() { editDescr.value = null; }
+/**
+ * Accende e spegne un'impresa (o un artigiano) su questo cantiere.
+ *
+ * La spunta cambia subito e la checklist si ricarica dopo: aspettare il giro
+ * completo per vedere la casella muoversi fa premere due volte, e la seconda
+ * pressione rimette le cose com'erano. Il riepilogo in testa alla pagina è
+ * l'altra metà della risposta, e quello arriva col ricarico.
+ */
+async function commutaAttivo(sezione) {
+    const risorsa = sezione.tipo === 'impresa' ? 'imprese' : 'artigiani';
+    const nuovo = !sezione.attivo;
+
+    sezione.attivo = nuovo;
+
+    try {
+        await api.put(`/cantieri/${props.id}/${risorsa}/${sezione.entita.id}`, { attivo: nuovo });
+        await loadChecklist();
+    } catch {
+        sezione.attivo = !nuovo;
+        alert('Non sono riuscito a cambiare la spunta.');
+    }
+}
+
 async function salvaDescr(sezione) {
     const risorsa = sezione.tipo === 'impresa' ? 'imprese' : 'artigiani';
     try {
@@ -904,10 +944,7 @@ async function salvaCantiere() {
             <div style="display:flex; align-items:center; gap:10px;">
                 <template v-if="checklist">
                     <span v-if="checklist.riepilogo.in_regola" class="badge badge-verde">Documentazione in regola</span>
-                    <span v-else class="badge badge-rosso">
-                        {{ conteggioStato(checklist.riepilogo.mancanti_obbligatori, 'mancante') }}
-                        · {{ conteggioStato(checklist.riepilogo.scaduti, 'scaduto') }}
-                    </span>
+                    <span v-else class="badge badge-rosso">{{ riassuntoGuai }}</span>
                     <!-- Le scadenze vicine stanno a parte e in arancione: il
                          cantiere resta in regola — quei documenti valgono
                          ancora — ma è adesso che si rinnovano. -->
@@ -1531,13 +1568,18 @@ async function salvaCantiere() {
         </div>
 
         <!-- Sezioni checklist -->
-        <div v-for="(sezione, idx) in checklist.sezioni" :key="idx" class="card">
+        <div v-for="(sezione, idx) in checklist.sezioni" :key="idx" class="card"
+             :class="{ 'sezione-spenta': sezione.attivo === false }">
             <div class="toolbar" style="margin-bottom:8px;">
                 <div>
                     <h3 style="margin:0;">
                         <span class="pill" style="margin-right:8px;">{{ sezione.tipo }}</span>
                         {{ sezione.entita.label }}
                         <span v-if="sezione.entita.ruolo" class="muted"> · {{ ruoloLabels[sezione.entita.ruolo] }}</span>
+                        <!-- Scritto, non solo smorzato: il grigio si vede se si
+                             ha un termine di paragone sotto gli occhi, e una
+                             sezione spenta in fondo alla pagina non ce l'ha. -->
+                        <span v-if="sezione.attivo === false" class="pill pill-spento">non attivo in cantiere</span>
                     </h3>
                     <!-- Sottotitolo: descrizione breve dell'impresa/artigiano nel cantiere -->
                     <div v-if="sezione.tipo !== 'cantiere'" style="margin-top:3px;">
@@ -1553,8 +1595,20 @@ async function salvaCantiere() {
                         </span>
                     </div>
                 </div>
-                <button v-if="sezione.tipo === 'impresa'" class="btn btn-light btn-sm" @click="rimuoviImpresa(sezione.entita.id)">Rimuovi dal cantiere</button>
-                <button v-else-if="sezione.tipo === 'artigiano'" class="btn btn-light btn-sm" @click="rimuoviArtigiano(sezione.entita.id)">Rimuovi dal cantiere</button>
+                <div class="azioni-sezione">
+                    <!-- Spegnere non è rimuovere, ed è il punto: chi ha finito
+                         resta scritto sul cantiere — lavorazioni e verbali lo
+                         nominano — ma le sue scadenze smettono di suonare. -->
+                    <label v-if="sezione.tipo !== 'cantiere'" class="attivo"
+                           :title="sezione.attivo
+                               ? 'Le sue scadenze compaiono nella dashboard e nei conti del cantiere'
+                               : 'Resta sul cantiere, ma le sue scadenze non compaiono più'">
+                        <input type="checkbox" :checked="sezione.attivo" @change="commutaAttivo(sezione)" />
+                        <span>Attivo in cantiere</span>
+                    </label>
+                    <button v-if="sezione.tipo === 'impresa'" class="btn btn-light btn-sm" @click="rimuoviImpresa(sezione.entita.id)">Rimuovi dal cantiere</button>
+                    <button v-else-if="sezione.tipo === 'artigiano'" class="btn btn-light btn-sm" @click="rimuoviArtigiano(sezione.entita.id)">Rimuovi dal cantiere</button>
+                </div>
             </div>
 
             <table>
@@ -1563,7 +1617,7 @@ async function salvaCantiere() {
                 </thead>
                 <tbody>
                     <tr v-for="casella in sezione.documenti" :key="casella.document_type.id">
-                        <td data-label="Stato"><StatoDot :stato="casella.stato" /></td>
+                        <td data-label="Stato"><StatoDot :stato="casella.stato" :spento="sezione.attivo === false" /></td>
                         <td data-label="Documento">
                             {{ casella.document_type.nome }}
                             <span v-if="casella.document_type.obbligatorio" class="muted"> *</span>
@@ -1908,6 +1962,35 @@ async function salvaCantiere() {
 <style scoped>
 .legenda-documenti { display: flex; flex-direction: column; gap: 8px; }
 .legenda-documenti .piccolo { font-size: .85rem; }
+
+/* Una sezione spenta.
+   Si smorza quello che segnala — i puntini (ci pensa `StatoDot`) e le date in
+   pastiglia — e non il resto: il nome, la spunta e i pulsanti devono restare
+   leggibili, perché è da lì che la si riaccende. Un riquadro sbiadito per
+   intero si legge come «rotto», non come «per ora non mi riguarda». */
+.sezione-spenta table .badge { opacity: .38; }
+
+.pill-spento {
+    margin-left: 8px;
+    background: #eef0f2;
+    color: #5d6873;
+    font-weight: 500;
+}
+
+/* La spunta sta accanto a «Rimuovi dal cantiere» perché sono la stessa
+   domanda a due gradi: questa impresa qui ci lavora ancora? */
+.azioni-sezione { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+.attivo {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: .86rem;
+    color: #5d6873;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.attivo input { margin: 0; cursor: pointer; }
 
 /* Le tre figure del cantiere: in fila su uno schermo largo, in colonna su un
    telefono. Sono tre riquadri di tre campi, affiancarli a forza li renderebbe

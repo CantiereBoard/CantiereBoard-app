@@ -164,6 +164,30 @@ cosa sullo stesso documento.
 contarli fra i guai vorrebbe dire non essere mai a posto. Il loro conteggio sta
 in un'etichetta accanto, non dentro.
 
+### Attivo in cantiere
+
+Ogni impresa e ogni artigiano associato a un cantiere ha una spunta **«attivo in
+cantiere»** (`cantiere_impresa.attivo`, `cantiere_artigiano.attivo`, vere per
+difetto). Spenta:
+
+- le sue scadenze spariscono dalla **dashboard personale** e da «Scadenze
+  documenti»;
+- non entrano più nel **riepilogo** del cantiere, quindi non lo tengono «da
+  sistemare»;
+- nella scheda del cantiere la sua sezione resta, con i puntini e le date
+  **smorzati** e la scritta «non attivo in cantiere».
+
+Resta tutto visibile perché il problema non è sparito: è solo diventato di
+nessuno, finché quell'impresa non torna. Spegnere **non è** rimuovere dal
+cantiere — le lavorazioni, i verbali e i preventivi continuano a nominarla, e
+l'archivio esportato la elenca dicendo «non più attiva».
+
+La spunta è **per cantiere**: la stessa impresa può aver finito qui ed essere in
+piena attività altrove. Per questo la dashboard confronta il `cantiere_id` del
+documento con quello dell'associazione, e i documenti dell'**anagrafica** —
+quelli senza cantiere, che nessuna checklist di cantiere mostra — continuano a
+comparire: non sono una faccenda di questo o quel cantiere.
+
 **Preferenze personali.** Le lavorazioni passate e non terminate si possono
 spegnere dalla pagina stessa: la scelta sta in `users.preferenze` (JSON) e vale
 su ogni dispositivo. Un JSON e non una colonna per opzione — sono scelte di
