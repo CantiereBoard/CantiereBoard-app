@@ -4,7 +4,7 @@ Le tavole di un cantiere, da guardare nel browser senza avere un CAD installato.
 
 ## Cosa fa, e cosa non fa
 
-Si carica un disegno (DWG o DXF), lo si apre, ci si sposta dentro e si
+Si carica un disegno (DWG, DXF o **PDF**), lo si apre, ci si sposta dentro e si
 accendono e spengono i livelli. Nient'altro.
 
 **Non si modifica.** Chi disegna lo fa nel proprio programma, e un secondo posto
@@ -38,6 +38,9 @@ proprio quella su cui in cantiere qualcuno sta ancora lavorando.
                                              ▼
    stato dei livelli ──► disegni.layers   DXF derivato ──► visualizzatore
    (letto strada facendo)  (database)      (sul disco)        (browser)
+
+   PDF caricato ─────────────────────────────────────────► visualizzatore
+   (nessuna conversione, nessun derivato)                     (browser)
 ```
 
 Le due normalizzazioni sono due passate e due classi: la prima
@@ -70,8 +73,9 @@ dichiarandosi MIT: l'etichetta non cancella la licenza di quello che c'è dentro
 
 Il binario è **facoltativo**. Senza `dwg2dxf` il modulo continua a funzionare
 con i DXF, che si esportano da qualunque CAD (AutoCAD, BricsCAD, LibreCAD,
-QCAD); l'interfaccia se ne accorge da sola — l'elenco dei disegni risponde con
-`converte_dwg: false` — e propone solo il DXF spiegando come ottenerlo.
+QCAD), e con i PDF, che si ottengono stampando da qualunque cosa;
+l'interfaccia se ne accorge da sola — l'elenco dei disegni risponde con
+`converte_dwg: false` — e propone gli altri due spiegando come ottenerli.
 
 ## La firma di chi carica
 
@@ -94,6 +98,98 @@ del fascicolo del cantiere.
 
 Non è una duplicazione: sono due cose con due scopi. Se un domani il
 visualizzatore cambia, si rifà il derivato e l'originale non si tocca.
+
+Una planimetria **PDF** ha `dxf_path` nullo: il file è uno solo, e a leggerlo è
+il browser. La rotta `disegni/{id}/dxf` su un PDF risponde 404 — non esiste — e
+il visualizzatore chiede l'originale.
+
+## Le planimetrie in PDF
+
+Il PDF è il formato in cui le tavole **girano**: il progettista manda quello, il
+committente lo inoltra, l'impresa lo stampa. Chi riceve una pianta in cantiere
+quasi sempre riceve un PDF, e prima l'unica strada per guardarla qui era
+chiedere il DWG a chi il CAD ce l'ha — cioè aspettare.
+
+Una planimetria PDF si carica come le altre e si comporta come le altre: si
+sposta, si ingrandisce, si accendono e spengono i livelli, ci si scrive sopra,
+si misura, si condivide. Quello che cambia sta tutto in un file,
+[`MotorePdf`](../src/resources/js/lib/MotorePdf.js).
+
+### Un motore che parla la lingua di dxf-viewer
+
+Sopra un disegno il visualizzatore fa molte cose — appunti, metro,
+esportazione, condivisione, inquadrature salvate — e nessuna di queste ha a che
+vedere con il DXF: chiedono solo **dove sta un punto del disegno sullo
+schermo**. Scrivere un secondo visualizzatore per il PDF avrebbe voluto dire due
+copie di tutto quel lavoro, che dopo il primo ritocco sarebbero state due cose
+diverse.
+
+`MotorePdf` espone quindi gli stessi metodi che la pagina chiama su dxf-viewer
+(`Load`, `Render`, `GetCamera`, `FitView`, `GetLayers`, `Subscribe`…), e il
+visualizzatore non sa quale dei due ha davanti. Il pezzo che tiene insieme la
+cosa è che **anche qui la vista è una `OrthographicCamera` di three.js**: le
+conversioni fra pixel e coordinate del disegno sono le stesse righe di codice,
+non due formule da tenere d'accordo. A disegnare però non c'è WebGL, c'è
+[pdf.js](https://mozilla.github.io/pdf.js/) (Apache-2.0) su una tela 2D — ed è
+il motivo per cui una planimetria PDF si apre anche dove il 3D non c'è.
+
+Nel motore la camera tiene **`zoom` sempre a uno** e l'ingrandimento sta nella
+larghezza del frustum. Non è un vezzo: la pagina legge `camera.right -
+camera.left` per sapere quanto si vede — è così che funzionano «+», «−» e la
+conversione in unità per pixel — e se l'ingrandimento finisse in `zoom` quei
+conti direbbero un numero e lo schermo un altro. È la stessa convenzione di
+`DxfViewer.SetView`.
+
+### Le pagine stanno una sotto l'altra
+
+Un PDF può avere più pagine, e qui sono **un disegno solo** disposto in colonna,
+come in un lettore di PDF. Non è comodità: gli appunti si salvano in coordinate
+del disegno, e se ogni pagina ripartisse da zero un tratto preso sulla pianta
+ricomparirebbe sopra la sezione. L'asse Y guarda in su come nel PDF e come nel
+CAD, quindi la prima pagina sta in alto e le altre scendono sotto lo zero.
+
+Si ridisegnano solo le pagine che si vedono: in un fascicolo di venti tavole le
+altre diciannove sarebbero lavoro buttato.
+
+### Nitido, non ingrandito
+
+Mentre ci si sposta si mostra l'ultima immagine buona, trascinata e scalata:
+costa un `drawImage` e segue il dito. Appena la mano si ferma la pagina si
+ridisegna con pdf.js alla risoluzione dello schermo, e le linee tornano
+affilate. Ridisegnare a ogni fotogramma farebbe scattare la mano su qualunque
+planimetria vera.
+
+Il ridisegno avviene su una tela a parte e poi si sostituisce: pdf.js dipinge
+per gradi — prima i fondi, poi le linee, poi il testo — e farlo davanti agli
+occhi mostrerebbe una tavola che si ricompone a pezzi a ogni spostamento.
+
+**Attenzione a chi ci mette le mani:** pdf.js comincia ogni disegno riempiendo
+di bianco la tela *intera*. Con più pagine su una tela sola la seconda cancella
+la prima, e si vede una pagina bianca sopra quella giusta. Per questo ogni
+`render` passa `background: 'rgba(0, 0, 0, 0)'`, e il foglio bianco lo dipinge
+il motore, pagina per pagina, con un filo di bordo che fa vedere dove finisce
+l'una e comincia l'altra.
+
+### Che cosa non c'è, e perché
+
+| Cosa | Sul PDF |
+|---|---|
+| Aggancio del metro ai vertici | no: non c'è geometria da interrogare, c'è un foglio |
+| «Spegni» (tocca un elemento, spegni il suo livello) | no, per la stessa ragione: il pulsante non compare |
+| Esportazione **in DXF** degli appunti | no: da un foglio stampato non si ricava un disegno di CAD |
+| Appunti, misure, PNG, PDF, condivisione, inquadrature | **sì**, identici |
+
+Il server rifiuta `disegni/{id}/appunti/dxf` su un PDF con un 422 e non con un
+file inventato: quello che ne uscirebbe sarebbe un disegno costruito a tavolino,
+e chi lo riaprisse in CAD crederebbe di avere la tavola.
+
+### Il controllo sul file
+
+Un DWG e un DXF li legge il convertitore, e un file che non lo è si ferma lì. Un
+PDF invece sul server non lo apre nessuno — lo legge il browser — e senza un
+controllo basterebbe rinominare qualunque cosa in `.pdf` per depositarla sul
+disco. Al caricamento si guardano quindi i primi cinque byte: `%PDF-` è la firma
+che il formato impone in testa al file.
 
 ## I livelli
 
@@ -125,6 +221,28 @@ Il bit 2 è la trappola: la libreria che legge il DXF lo tratta come un
 congelamento vero, mentre in AutoCAD un livello «congelato nelle nuove finestre»
 si vede benissimo. La normalizzazione spegne **entrambi** i bit, e come stato
 registra solo il bit 1 — quello che il progettista vede davvero.
+
+### I livelli di un PDF
+
+Un PDF può portare i livelli, e sono i **gruppi di contenuto facoltativo**
+(*optional content group*, OCG): la stessa cosa dei livelli del CAD, tanto che
+un PDF esportato da un CAD se li porta dietro con i loro nomi — murature, quote,
+arredi. Il pannello è lo stesso, e gli interruttori fanno la stessa cosa.
+
+Ce l'ha però **solo se chi l'ha esportato li ha inclusi**: nel CAD è una spunta
+al momento della stampa («esporta i livelli», «PDF con layer»). Un PDF senza
+non è un errore, ed è per questo che il pannello, invece di mostrare una fila
+vuota, dice dove si va a cercare quella spunta.
+
+Lo stato iniziale non arriva dal database come per i DXF — sul server nessuno
+apre il PDF — ma dal file stesso: `MotorePdf.StatoIniziale()` lo **fotografa
+all'apertura**, prima che qualcuno tocchi un interruttore. È quello che
+«Come nel file» rimette; chiederlo a pdf.js più tardi darebbe lo stato di
+adesso, cioè un pulsante che non fa niente.
+
+Il colore accanto al nome è nero per tutti: il PDF non dichiara un colore di
+livello, e inventarne uno vorrebbe dire una pastiglia che non corrisponde a
+niente di quello che si vede.
 
 ### Un interruttore solo
 
@@ -192,7 +310,8 @@ che il lavoro era già fatto altrove, e l'alternativa sarebbe ricaricare il file
 
 Si prende dalla barra, si toccano due punti e si legge la distanza.
 
-**Si aggancia ai vertici.** Senza, la misura sarebbe quella di dove è capitato
+**Si aggancia ai vertici** (sui DXF e sui DWG: su un PDF non c'è geometria a cui
+agganciarsi). Senza, la misura sarebbe quella di dove è capitato
 il dito: a video due pixel sono cinque centimetri veri. I punti si prendono
 dalla geometria già caricata nella scena — il DXF, dopo la lettura, il
 visualizzatore lo butta via — e stanno in una griglia, perché l'aggancio si
@@ -219,6 +338,25 @@ cantiere, mentre chi ha la sola lettura la legge e basta. Le unità sono quelle
 che si incontrano in edilizia (`Disegno::UNITA`): il DXF ne prevede anche di
 assurde — mils, micropollici, anni luce — e offrirle in un elenco da cui
 scegliere sarebbe solo un modo di sbagliare.
+
+#### Su un PDF si calibra
+
+Le coordinate di un PDF sono **punti tipografici** — 1/72 di pollice sul foglio
+stampato — e del mondo vero non dicono niente: senza sapere la scala del
+disegno, «120 punti» non è una misura, è un numero. Il metro lo scrive così,
+«punti del foglio», invece di inventare un'unità.
+
+La scala si dà **misurando qualcosa di noto**: si prende il lato di una stanza o
+un interasse, si preme *Calibra* e si dice quanto è davvero. Il rapporto fra i
+due finisce in `disegni.calibrazione` («quante unità di disegno fanno un'unità
+vera») e da lì in poi il metro parla in metri.
+
+Non si batte una scala nominale («1:100») perché quella su un PDF mente spesso:
+il file è stato ristampato da A0 ad A3, ritagliato, esportato con un margine.
+Quello che non mente è un muro di cui si conosce la misura.
+
+`calibrazione` nulla vuol dire «una unità di disegno vale una unità»: è il caso
+dei DXF e dei DWG, che restano come sono.
 
 Il punto si posa al rilascio e solo se il dito non si è spostato: con lo stesso
 tasto si trascina anche il disegno, e altrimenti non si potrebbe inquadrare
@@ -453,7 +591,12 @@ browser può rifiutarlo: il pulsante resta, non succede niente.
 
 ## Limiti del visualizzatore
 
-Sono limiti dichiarati di dxf-viewer, non difetti di questo modulo:
+Sono limiti dichiarati di dxf-viewer, non difetti di questo modulo, e valgono
+sui DXF e sui DWG: una planimetria PDF la disegna pdf.js, che mostra il foglio
+com'è — spessori, tratteggi e caratteri compresi — perché quel lavoro l'ha già
+fatto il CAD al momento della stampa. In cambio il PDF non ha geometria da
+interrogare, e tutto quello che di geometria vive (l'aggancio del metro,
+«spegni», l'uscita in DXF) lì non c'è: vedi *Le planimetrie in PDF*.
 
 - **Nessuno spessore di linea.** In WebGL `gl.lineWidth` vale sempre 1: disegnare
   linee spesse significa espandere ogni segmento in triangoli e risolvere a mano
@@ -596,9 +739,17 @@ larga; un modello tridimensionale pesante no, e quello non è comunque il posto
 per guardarlo.
 
 **I file stanno sul disco `public`**, come documenti e foto: `disegni/` gli
-originali, `disegni/vista/` i derivati. Le rotte dell'API sono comunque
-l'unica via prevista per arrivarci, così i permessi del cantiere valgono anche
-per i disegni.
+originali, `disegni/vista/` i derivati (le planimetrie PDF non ne hanno). Le
+rotte dell'API sono comunque l'unica via prevista per arrivarci, così i permessi
+del cantiere valgono anche per i disegni.
+
+**I caratteri standard del PDF** — Helvetica, Times, Courier — quasi nessun file
+se li porta dietro, e senza i loro dati il cartiglio e le quote restano vuoti.
+Li copia accanto alla build un plugin di [`vite.config.js`](../src/vite.config.js),
+da `node_modules/pdfjs-dist/standard_fonts` a `public/build/pdfjs/standard_fonts`:
+è roba statica, la rimette ogni `npm run build`, e non finisce nel repository.
+Se un giorno le scritte di una planimetria sparissero, è la prima cosa da
+guardare.
 
 ## Quando il cantiere se ne va, e quando si esporta
 

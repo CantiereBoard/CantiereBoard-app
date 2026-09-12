@@ -27,7 +27,7 @@ const emit = defineEmits([
     'salva-gruppo', 'aggiorna-gruppo', 'elimina-gruppo',
     'salva-inquadratura', 'elimina-inquadratura',
     'salva-lucido', 'aggiorna-lucido', 'elimina-lucido',
-    'imposta-unita',
+    'imposta-unita', 'imposta-calibrazione',
 ]);
 
 const auth = useAuthStore();
@@ -62,6 +62,17 @@ let vista = null;
 let urlDisegno = null;
 
 const spenti = computed(() => livelli.value.filter((l) => !l.acceso).length);
+
+/**
+ * Una planimetria PDF, invece di un disegno di CAD.
+ *
+ * Cambia **chi disegna** — `MotorePdf` al posto di dxf-viewer — e sparisce
+ * quello che sul foglio stampato non esiste: l'aggancio del metro agli spigoli,
+ * lo spegnimento di un livello toccandolo, l'esportazione in DXF. Tutto il
+ * resto — appunti, misure, condivisione, inquadrature — è identico, perché
+ * chiede al motore soltanto dove sta un punto sullo schermo.
+ */
+const ePdf = computed(() => props.disegno.formato === 'pdf');
 
 // --- Metro -------------------------------------------------------------
 
@@ -151,7 +162,17 @@ const gestoriPenna = [
 ];
 
 onMounted(async () => {
-    vista = new DxfViewer(tela.value, opzioni);
+    if (ePdf.value) {
+        // Il lettore di PDF si scarica solo per chi apre una planimetria: è
+        // un megabyte che non ha senso far arrivare a chi guarda un DXF, e
+        // viceversa. Le due strade si dividono qui e mai più: da adesso in poi
+        // `vista` risponde alle stesse chiamate.
+        const { MotorePdf } = await import('../lib/MotorePdf.js');
+
+        vista = new MotorePdf(tela.value, opzioni);
+    } else {
+        vista = new DxfViewer(tela.value, opzioni);
+    }
 
     // Senza WebGL non c'è niente da fare, e conviene dirlo con parole proprie:
     // succede su qualche tablet vecchio da cantiere e nei browser con
@@ -240,12 +261,20 @@ async function carica() {
     try {
         liberaUrl();
 
+        // Su una planimetria PDF la vista e l'originale sono lo stesso file:
+        // non c'è nessun derivato, e una seconda rotta che restituisse lo
+        // stesso byte per byte sarebbe solo un altro posto dove sbagliare i
+        // permessi.
+        const dove = ePdf.value
+            ? `/disegni/${props.disegno.id}/originale`
+            : `/disegni/${props.disegno.id}/dxf`;
+
         // Il Blob non si tiene in una variabile: appena diventa un object URL
         // l'unico riferimento è quello, e revocandolo il file si può liberare.
         // Su una tavola da quaranta megabyte tenerne una copia in più decide se
         // un tablet arriva in fondo o viene ucciso a metà.
         urlDisegno = URL.createObjectURL(
-            (await api.get(`/disegni/${props.disegno.id}/dxf`, { responseType: 'blob' })).data
+            (await api.get(dove, { responseType: 'blob' })).data
         );
 
         await Promise.race([
@@ -338,7 +367,18 @@ function fermaCronometro() {
  * non accendono niente fa solo dubitare che funzionino.
  */
 function componiLivelli() {
-    const nelFile = new Map((props.disegno.layers ?? []).map((l) => [l.nome, l]));
+    // Per un DXF lo stato dei livelli l'ha letto il server al caricamento e sta
+    // nel database; per un PDF lo conosce solo chi apre il file, e lo dice il
+    // motore. È la stessa forma, e da qui in poi la differenza non esiste più.
+    const stati = props.disegno.layers ?? vista.StatoIniziale?.() ?? [];
+    const nelFile = new Map(stati.map((l) => [l.nome, l]));
+
+    // Come stavano un attimo fa. Serve a «Come nel file», che ricostruisce
+    // l'elenco da capo: senza, un livello che l'utente aveva spento e che nel
+    // file è acceso risulterebbe acceso nell'elenco e resterebbe spento a
+    // schermo — il pulsante direbbe di aver rimesso le cose a posto senza
+    // averlo fatto.
+    const prima = new Map(livelli.value.map((l) => [l.nome, l.acceso]));
 
     livelli.value = vista.GetLayers(true)
         .map((l) => {
@@ -358,10 +398,12 @@ function componiLivelli() {
         })
         .sort((a, b) => a.etichetta.localeCompare(b.etichetta, 'it', { numeric: true }));
 
-    // Solo quelli da nascondere: gli altri sono già accesi e nella scena, e
-    // applicarli uno per uno vorrebbe dire un ridisegno per livello — su una
-    // tavola con cinquanta livelli, cinquanta ridisegni per non cambiare nulla.
-    livelli.value.filter((l) => !l.acceso).forEach(applica);
+    // Solo quelli che **cambiano**: `ShowLayer` ridisegna, e applicarli tutti
+    // vorrebbe dire cinquanta ridisegni per non cambiare niente su una tavola
+    // con cinquanta livelli. Appena caricata la tavola sono tutti accesi — il
+    // DXF derivato è scritto così apposta, e un PDF appena aperto sta come dice
+    // il file — quindi chi non compare in `prima` vale acceso.
+    livelli.value.filter((l) => l.acceso !== (prima.get(l.nome) ?? true)).forEach(applica);
     vista.Render();
 }
 
@@ -2222,7 +2264,8 @@ const segnoAggancio = computed(() => {
         : null;
 });
 
-const distanza = computed(() => {
+/** La distanza così com'è sul disegno: unità di disegno, o punti del foglio. */
+const distanzaGrezza = computed(() => {
     if (!misura.value) return null;
 
     const fine = misura.value.b ?? aggancio.value ?? cursore.value;
@@ -2231,6 +2274,52 @@ const distanza = computed(() => {
 
     return Math.hypot(fine.x - misura.value.a.x, fine.y - misura.value.a.y);
 });
+
+/**
+ * La distanza nell'unità della tavola.
+ *
+ * Su un DXF un'unità di disegno *è* un millimetro o un metro, e la
+ * calibrazione non c'è: il rapporto è uno. Su un PDF le coordinate sono punti
+ * tipografici — 1/72 di pollice sul foglio stampato — e quanti ne vale un metro
+ * dipende dalla scala con cui la tavola è stata stampata: lo si dice una volta
+ * misurando qualcosa di noto, e da lì in poi il metro parla in metri.
+ */
+const distanza = computed(() => {
+    const grezza = distanzaGrezza.value;
+
+    if (grezza === null) return null;
+
+    return grezza / (props.disegno.calibrazione || 1);
+});
+
+/** Su un PDF senza calibrazione non c'è nessun numero onesto da scrivere. */
+const daCalibrare = computed(() => ePdf.value && !props.disegno.calibrazione);
+
+/** Il modulo della calibrazione: `{ valore, unita }` mentre è aperto. */
+const calibrazione = ref(null);
+
+function apriCalibrazione() {
+    calibrazione.value = { valore: '', unita: props.disegno.unita ?? 'm' };
+}
+
+/**
+ * Dalla misura appena presa e dalla sua lunghezza vera esce il rapporto.
+ *
+ * Si calibra **su una distanza già misurata** e non battendo una scala («1:100»)
+ * perché la scala nominale di un PDF mente spesso: il file è stato stampato in
+ * A3 invece che in A0, ritagliato, o esportato con un margine. Quello che non
+ * mente è un muro di cui si conosce la misura.
+ */
+function salvaCalibrazione() {
+    const vera = Number(String(calibrazione.value?.valore).replace(',', '.'));
+    const grezza = distanzaGrezza.value;
+
+    if (!(vera > 0) || !grezza) return;
+
+    emit('imposta-unita', calibrazione.value.unita);
+    emit('imposta-calibrazione', grezza / vera);
+    calibrazione.value = null;
+}
 
 /**
  * Le unità fra cui scegliere, con il nome per esteso.
@@ -2264,6 +2353,7 @@ const misuraScritta = computed(() => {
 
     const unita = props.disegno.unita;
 
+    if (daCalibrare.value) return `${numero(valore, 1)} punti del foglio`;
     if (!unita) return `${numero(valore, 2)} unità di disegno`;
     if (unita === 'mm' && valore >= 1000) return `${numero(valore / 1000, 2)} m`;
     if (unita === 'cm' && valore >= 100) return `${numero(valore / 100, 2)} m`;
@@ -2451,7 +2541,12 @@ function zoom(fattore) {
                 @click="prendi('metro')"
             >📏 Misura</button>
 
+            <!-- Toccare un elemento per spegnerne il livello vuole geometria da
+                 interrogare, e un PDF è un foglio stampato: il pulsante ci
+                 sarebbe solo per non fare mai niente. Gli interruttori dei
+                 livelli, quelli, restano. -->
             <button
+                v-if="!ePdf"
                 class="btn btn-sm"
                 :class="strumento === 'spegni' ? 'btn-attivo' : 'btn-light'"
                 title="Tocca un elemento del disegno per spegnere il livello a cui appartiene"
@@ -2527,14 +2622,47 @@ function zoom(fattore) {
             </span>
 
             <span v-else-if="misurando" class="muted separatore">
-                Tocca due punti. Vicino a uno spigolo il metro ci si aggancia da sé.
+                Tocca due punti.
+                <template v-if="!ePdf">Vicino a uno spigolo il metro ci si aggancia da sé.</template>
+            </span>
+
+            <!-- La calibrazione di una planimetria PDF.
+                 Le coordinate di un PDF sono punti del foglio stampato: quanti
+                 ne fa un metro dipende dalla scala di stampa, e quella nessuno
+                 la sa con certezza — il file è stato rimpicciolito da A0 ad A3,
+                 ritagliato, esportato con un margine. Quello che si sa è quanto
+                 misura un muro: si misura quello e si dice quant'è. -->
+            <form v-if="misurando && ePdf && auth.canWrite && calibrazione" class="calibra"
+                  @submit.prevent="salvaCalibrazione">
+                <span class="muted">Questa distanza è</span>
+                <input v-model="calibrazione.valore" inputmode="decimal" placeholder="es. 4,20"
+                       autofocus size="6" />
+                <select v-model="calibrazione.unita">
+                    <option v-for="u in UNITA" :key="u.valore" :value="u.valore">{{ u.nome }}</option>
+                </select>
+                <button class="btn btn-sm" :disabled="!distanzaGrezza">Salva</button>
+                <button type="button" class="btn btn-light btn-sm" @click="calibrazione = null">✕</button>
+            </form>
+
+            <button v-else-if="misurando && ePdf && auth.canWrite" class="btn btn-light btn-sm"
+                    :disabled="!distanzaGrezza"
+                    :title="distanzaGrezza
+                        ? 'Dichiara quanto misura davvero la distanza appena presa'
+                        : 'Misura prima qualcosa di cui conosci la lunghezza'"
+                    @click="apriCalibrazione">
+                {{ disegno.calibrazione ? '📐 Ricalibra' : '📐 Calibra' }}
+            </button>
+
+            <span v-else-if="misurando && ePdf && daCalibrare" class="muted separatore">
+                Questa planimetria non è calibrata: le misure sono in punti del foglio.
             </span>
 
             <!-- L'unità sta accanto al metro perché è lì che ci si accorge che
                  manca: la misura dice «4500 unità di disegno» e la si corregge
                  senza andare a cercarla altrove. Resta sulla tavola, quindi la
-                 sceglie chi può scrivere sul cantiere. -->
-            <span v-if="misurando && auth.canWrite" class="unita-misura">
+                 sceglie chi può scrivere sul cantiere. Su un PDF la si dice
+                 calibrando, che è l'unico gesto in cui vuol dire qualcosa. -->
+            <span v-if="misurando && auth.canWrite && !ePdf" class="unita-misura">
                 <select :value="disegno.unita ?? ''" title="In che unità è disegnata questa tavola"
                         @change="emit('imposta-unita', $event.target.value || null)">
                     <option value="">unità di disegno (non dichiarate)</option>
@@ -2542,7 +2670,7 @@ function zoom(fattore) {
                 </select>
             </span>
 
-            <span v-else-if="misurando && !disegno.unita" class="muted separatore">
+            <span v-else-if="misurando && !disegno.unita && !ePdf" class="muted separatore">
                 Il file non dice in che unità è disegnato.
             </span>
 
@@ -2779,7 +2907,7 @@ function zoom(fattore) {
                                 :disabled="esportando" @click="esportaPdf">↓ PDF</button>
                         <!-- Il disegno vero, non un'immagine: si riapre in CAD e
                              ha un livello per ogni foglio acceso. -->
-                        <button v-if="conAppunti" class="aggiungi"
+                        <button v-if="conAppunti && !ePdf" class="aggiungi"
                                 title="Il disegno in DXF, con un livello per ogni foglio acceso: si riapre in CAD"
                                 :disabled="esportandoDxf" @click="esportaDxfConAppunti">
                             {{ esportandoDxf ? '…' : '↓ DXF' }}
@@ -2836,7 +2964,12 @@ function zoom(fattore) {
                 </div>
 
                 <p v-if="!livelli.length && !caricamento" class="muted vuoto">
-                    Questo disegno non ha livelli con qualcosa dentro.
+                    <template v-if="ePdf">
+                        Questa planimetria non porta livelli. Un PDF li ha solo se
+                        chi l'ha esportato li ha inclusi: nel CAD è la spunta
+                        «esporta i livelli» (o «PDF con layer») al momento della stampa.
+                    </template>
+                    <template v-else>Questo disegno non ha livelli con qualcosa dentro.</template>
                 </p>
 
                 <ul>
@@ -3104,6 +3237,26 @@ function zoom(fattore) {
    dove sta l'altro messaggio è quasi sempre chiuso. In grigio e non in rosso:
    «immagine scaricata» non è un errore, è quello che è successo. */
 .annuncio { font-size: .85rem; max-width: 22ch; }
+
+/* Il modulo della calibrazione sta nella barra, in riga con il resto: è la
+   risposta a una misura che si ha davanti, e portarla in una finestra
+   coprirebbe proprio la distanza di cui si sta parlando. */
+.calibra {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: .8rem;
+}
+
+.calibra input, .calibra select {
+    padding: 2px 6px;
+    font-size: .8rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #fff;
+}
+
+.calibra select { max-width: 160px; }
 
 .unita-misura select {
     padding: 2px 6px;

@@ -102,12 +102,22 @@ class DisegnoController extends Controller
         $file = $request->file('file');
         $formato = $this->formato($file);
 
+        if ($formato === Disegno::FORMATO_PDF) {
+            $this->assicuraPdf($file);
+        }
+
         // L'originale si salva comunque: è il documento, e va restituito tale e
         // quale a chi lo scarica. Il derivato per il browser è un'altra cosa.
         $percorsoOriginale = $file->store(self::CARTELLA_ORIGINALI, 'public');
 
         try {
-            [$percorsoVista, $lettura] = $this->preparaVista($percorsoOriginale, $formato);
+            // Un PDF non si converte: lo legge il browser com'è. Niente DXF
+            // derivato, e niente livelli letti qui — quelli del PDF (i
+            // «gruppi di contenuto facoltativo») li conosce solo chi lo apre,
+            // e arrivano dal visualizzatore.
+            [$percorsoVista, $lettura] = $formato === Disegno::FORMATO_PDF
+                ? [null, ['livelli' => null, 'unita' => null]]
+                : $this->preparaVista($percorsoOriginale, $formato);
         } catch (RuntimeException $e) {
             // Niente disegno, niente file avanzati sul disco: un caricamento
             // fallito non deve lasciare tracce da ripulire a mano.
@@ -166,8 +176,16 @@ class DisegnoController extends Controller
             // Null è un valore buono: vuol dire «non lo so», ed è quello che
             // dice il file quando non dichiara niente.
             'unita' => ['sometimes', 'nullable', Rule::in(Disegno::UNITA)],
+            // Quante unità di disegno fanno un'unità vera: la si prende
+            // misurando qualcosa di noto su una planimetria PDF, dove le
+            // coordinate sono punti tipografici e da sole non dicono niente.
+            // Il tetto è largo apposta — un PDF in punti calibrato in
+            // chilometri dà numeri piccolissimi, uno in millimetri numeri
+            // grandi — e serve solo a fermare i valori assurdi.
+            'calibrazione' => ['sometimes', 'nullable', 'numeric', 'gt:0', 'max:1000000'],
         ], [
             'unita.in' => 'Questa unità di misura non è fra quelle previste.',
+            'calibrazione.gt' => 'La misura di riferimento deve essere maggiore di zero.',
         ]);
 
         $disegno->fill($data)->save();
@@ -185,6 +203,8 @@ class DisegnoController extends Controller
     public function dxf(Request $request, Disegno $disegno): StreamedResponse
     {
         abort_unless($disegno->isVisibleTo($request->user()), 403, 'Disegno non accessibile.');
+        // Una planimetria PDF si guarda dall'originale: vedi `originale()`.
+        abort_if($disegno->ePdf(), 404, 'Questa tavola non ha un DXF: è una planimetria PDF.');
         abort_unless($disegno->dxf_path && Storage::disk('public')->exists($disegno->dxf_path), 404);
 
         return Storage::disk('public')->response($disegno->dxf_path, $disegno->nome.'.dxf', [
@@ -222,6 +242,12 @@ class DisegnoController extends Controller
     public function dxfConAppunti(Request $request, Disegno $disegno): BinaryFileResponse
     {
         abort_unless($disegno->isVisibleTo($request->user()), 403, 'Disegno non accessibile.');
+
+        // Da una planimetria PDF non esce un DXF. Il PDF è un foglio stampato,
+        // non geometria di CAD: quello che se ne ricaverebbe sarebbe un
+        // disegno inventato, e chi lo riaprisse crederebbe di avere la tavola.
+        // Gli appunti da lì si portano via come immagine o come PDF.
+        abort_if($disegno->ePdf(), 422, 'Da una planimetria PDF non si ricava un DXF.');
 
         $dati = $request->validate([
             'fogli' => ['present', 'array', 'max:50'],
@@ -298,6 +324,12 @@ class DisegnoController extends Controller
      *
      * È quello che serve a chi il disegno deve aprirlo in CAD per lavorarci, ed
      * è la ragione per cui l'originale non viene buttato dopo la conversione.
+     *
+     * Su una planimetria **PDF** è anche il file che il visualizzatore legge:
+     * lì l'originale e la vista sono la stessa cosa, e una seconda rotta che
+     * restituisse lo stesso file sarebbe solo un altro posto in cui sbagliare i
+     * permessi. Il browser lo chiede come blob, e l'intestazione da
+     * scaricamento non lo riguarda.
      */
     public function originale(Request $request, Disegno $disegno): StreamedResponse
     {
@@ -657,25 +689,48 @@ class DisegnoController extends Controller
     }
 
     /**
-     * DWG o DXF, deciso dall'estensione.
+     * DWG, DXF o PDF, deciso dall'estensione.
      *
-     * Non dal tipo MIME: i browser mandano `application/octet-stream` per
-     * entrambi, quando non mandano un tipo inventato dal sistema operativo di
-     * turno. L'estensione, su questi due formati, è l'informazione più
-     * attendibile che arrivi — e comunque il file viene poi davvero letto, che
-     * è il controllo vero.
+     * Non dal tipo MIME: i browser mandano `application/octet-stream` per i
+     * primi due, quando non mandano un tipo inventato dal sistema operativo di
+     * turno. L'estensione, su questi formati, è l'informazione più attendibile
+     * che arrivi — e comunque il file viene poi davvero letto, che è il
+     * controllo vero.
      */
     protected function formato(UploadedFile $file): string
     {
         $estensione = strtolower($file->getClientOriginalExtension());
 
-        if (! in_array($estensione, [Disegno::FORMATO_DWG, Disegno::FORMATO_DXF], true)) {
+        if (! in_array($estensione, Disegno::FORMATI, true)) {
             throw ValidationException::withMessages([
-                'file' => 'Si caricano disegni DWG o DXF.',
+                'file' => 'Si caricano disegni DWG, DXF o planimetrie PDF.',
             ]);
         }
 
         return $estensione;
+    }
+
+    /**
+     * È davvero un PDF?
+     *
+     * Un DWG e un DXF li legge il convertitore, e un file che non lo è si
+     * ferma lì: è il controllo vero di cui parla `formato()`. Un PDF invece
+     * nessuno lo apre sul server — lo legge il browser — e senza questa riga
+     * basterebbe rinominare qualunque cosa in `.pdf` per depositarla sul disco.
+     *
+     * Cinque byte: `%PDF-` è la firma che il formato impone in testa al file.
+     * Non è una validazione del contenuto, è la porta chiusa a chi sbaglia file
+     * e a chi ci prova.
+     */
+    protected function assicuraPdf(UploadedFile $file): void
+    {
+        $testa = @file_get_contents($file->getRealPath(), false, null, 0, 5);
+
+        if ($testa !== '%PDF-') {
+            throw ValidationException::withMessages([
+                'file' => 'Questo file non è un PDF.',
+            ]);
+        }
     }
 
     /**

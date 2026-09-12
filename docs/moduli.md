@@ -144,7 +144,8 @@ Nel menu, le voci di un modulo stanno dentro `v-if="auth.hasModule('...')"`.
    a [`EliminazioneCantiere`](../src/app/Services/EliminazioneCantiere.php). Le
    righe del database se ne vanno da sole con `cascadeOnDelete`, i file no: un
    `file_path` che sparisce dalla tabella lascia il file dov'è, per sempre.
-   Attenzione ai derivati — un disegno ne lascia due, l'originale e il DXF.
+   Attenzione ai derivati — un DWG o un DXF ne lasciano due, l'originale e il
+   DXF normalizzato; una planimetria PDF uno solo.
 
 9. **Documentazione** — aggiorna la tabella dei moduli in
    [architettura.md](architettura.md) e nel [README](../README.md).

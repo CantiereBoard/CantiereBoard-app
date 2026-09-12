@@ -31,6 +31,24 @@ class Disegno extends Model
     public const FORMATO_DXF = 'dxf';
 
     /**
+     * La planimetria che arriva già stampata.
+     *
+     * È il formato in cui le tavole **girano**: il progettista manda il PDF,
+     * il committente lo inoltra, l'impresa lo stampa. Chi riceve una pianta in
+     * cantiere quasi sempre riceve questo, e prima l'unica strada era chiedere
+     * il DWG a chi il CAD ce l'ha — cioè aspettare.
+     *
+     * Non passa dalla catena di conversione: un PDF non è geometria di CAD e
+     * non si può far diventare un DXF senza inventarsi quello che manca. Lo
+     * legge il browser, che di PDF è già un lettore (vedi `MotorePdf`), e il
+     * file sul disco è uno solo — l'originale.
+     */
+    public const FORMATO_PDF = 'pdf';
+
+    /** Tutti quelli che si possono caricare. */
+    public const FORMATI = [self::FORMATO_DWG, self::FORMATO_DXF, self::FORMATO_PDF];
+
+    /**
      * Le unità in cui può essere disegnata una tavola.
      *
      * Solo quelle che si incontrano davvero in edilizia: il DXF ne prevede
@@ -54,11 +72,13 @@ class Disegno extends Model
         'dxf_path',
         'layers',
         'unita',
+        'calibrazione',
     ];
 
     protected $casts = [
         'layers' => 'array',
         'dimensione' => 'integer',
+        'calibrazione' => 'float',
     ];
 
     /**
@@ -181,16 +201,23 @@ class Disegno extends Model
         return $this->utente?->name;
     }
 
+    /** Una planimetria PDF: la guarda il browser, senza passare da un DXF. */
+    public function ePdf(): bool
+    {
+        return $this->formato === self::FORMATO_PDF;
+    }
+
     /**
      * Il disegno è pronto da guardare?
      *
-     * Falso solo se il derivato è andato perso — un file cancellato a mano dal
-     * disco, un ripristino parziale: la conversione avviene al caricamento e
-     * un disegno che non si converte non viene proprio salvato.
+     * Per un DWG o un DXF è falso solo se il derivato è andato perso — un file
+     * cancellato a mano dal disco, un ripristino parziale: la conversione
+     * avviene al caricamento e un disegno che non si converte non viene proprio
+     * salvato. Un PDF derivati non ne ha: si guarda l'originale.
      */
     public function visualizzabile(): bool
     {
-        return $this->dxf_path !== null;
+        return $this->ePdf() ? $this->file_path !== null : $this->dxf_path !== null;
     }
 
     // --- Permessi (delegati al cantiere) -----------------------------------

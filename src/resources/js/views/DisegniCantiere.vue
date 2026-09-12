@@ -67,7 +67,17 @@ const sorgenti = computed(() => disegni.value.filter(
 
 const sorgente = computed(() => disegni.value.find((d) => d.id === eredita.value?.da) ?? null);
 
-const formati = computed(() => (converteDwg.value ? '.dwg,.dxf' : '.dxf'));
+/**
+ * Cosa si può caricare.
+ *
+ * Il PDF c'è sempre: lo legge il browser e non ha bisogno di niente sul
+ * server. Il DWG invece dipende dal convertitore, e dove non c'è non va
+ * nemmeno offerto — vedi `converte_dwg`.
+ */
+const formati = computed(() => (converteDwg.value ? '.dwg,.dxf,.pdf' : '.dxf,.pdf'));
+
+/** Solo un DWG passa dal convertitore, e solo per lui l'attesa va spiegata. */
+const daConvertire = computed(() => /\.dwg$/i.test(nuovo.value?.file?.name ?? ''));
 
 onMounted(carica);
 
@@ -228,6 +238,24 @@ async function impostaUnita(unita) {
     }
 }
 
+/**
+ * Quante unità di disegno fanno un'unità vera.
+ *
+ * Serve alle planimetrie PDF, dove le coordinate sono punti del foglio
+ * stampato: si misura qualcosa di noto, si dice quant'è, e da lì in poi il
+ * metro parla in metri. Resta sulla tavola e vale per chiunque la apra dopo —
+ * è una proprietà del disegno, non di chi lo sta guardando.
+ */
+async function impostaCalibrazione(calibrazione) {
+    try {
+        const { data } = await api.put(`/disegni/${aperto.value.id}`, { calibrazione });
+
+        aggiornaRiga(aperto.value.id, { calibrazione: data.calibrazione });
+    } catch (e) {
+        avviso.value = { testo: messaggio(e, 'Non riesco a salvare la calibrazione.'), tipo: 'errore' };
+    }
+}
+
 // --- Appunti a mano sulla tavola aperta --------------------------------
 
 /**
@@ -292,7 +320,7 @@ function scegliFile(evento) {
     // Il nome del file è quasi sempre una sigla («TAV_03_REV_B»): si propone,
     // perché è meglio di niente, ma resta lì da riscrivere.
     if (file && !nuovo.value.nome) {
-        nuovo.value.nome = file.name.replace(/\.(dwg|dxf)$/i, '');
+        nuovo.value.nome = file.name.replace(/\.(dwg|dxf|pdf)$/i, '');
     }
 }
 
@@ -417,11 +445,19 @@ async function scaricaOriginale(disegno) {
 
             <form v-if="nuovo" class="caricamento" @submit.prevent="salva">
                 <div class="form-field">
-                    <label>File * <span class="muted">({{ converteDwg ? 'DWG o DXF' : 'DXF' }}, fino a 50 MB)</span></label>
+                    <label>File * <span class="muted">({{ converteDwg ? 'DWG, DXF o PDF' : 'DXF o PDF' }}, fino a 50 MB)</span></label>
                     <input type="file" :accept="formati" required @change="scegliFile" />
                     <p v-if="!converteDwg" class="muted nota">
                         Questo server non converte i DWG. Dal tuo CAD: <em>Salva con nome</em> → DXF,
-                        e carica quello.
+                        e carica quello — oppure stampa in PDF.
+                    </p>
+                    <!-- Detto qui e non nella documentazione: è il momento in
+                         cui si sceglie che cosa esportare dal CAD, e da lì in
+                         poi il file è quello che è. -->
+                    <p class="muted nota">
+                        Una planimetria <strong>PDF</strong> si guarda, si misura e ci si scrive
+                        sopra come le altre. Porta i livelli solo se chi l'ha esportata li ha
+                        inclusi, e si misura dopo averla calibrata su una distanza nota.
                     </p>
                 </div>
 
@@ -471,12 +507,12 @@ async function scaricaOriginale(disegno) {
 
                 <div style="display:flex; gap:8px;">
                     <button class="btn" :disabled="salvando || !nuovo.file">
-                        {{ salvando ? 'Carico e converto…' : 'Carica' }}
+                        {{ salvando ? (daConvertire ? 'Carico e converto…' : 'Carico…') : 'Carica' }}
                     </button>
                     <button type="button" class="btn btn-light" :disabled="salvando" @click="nuovo = null">Annulla</button>
                 </div>
 
-                <p v-if="salvando" class="muted nota">
+                <p v-if="salvando && daConvertire" class="muted nota">
                     Un DWG grande può metterci qualche decina di secondi: si converte adesso, una volta sola.
                 </p>
             </form>
@@ -564,6 +600,7 @@ async function scaricaOriginale(disegno) {
                 @salva-inquadratura="salvaInquadratura"
                 @elimina-inquadratura="eliminaInquadratura"
                 @imposta-unita="impostaUnita"
+                @imposta-calibrazione="impostaCalibrazione"
                 @salva-lucido="salvaLucido"
                 @aggiorna-lucido="aggiornaLucido"
                 @elimina-lucido="eliminaLucido"

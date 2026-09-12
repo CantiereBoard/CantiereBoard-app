@@ -1923,3 +1923,63 @@ più imprese in opera di quante ce ne sono.
 **Il cantiere non si spegne.** La sezione del cantiere non ha la spunta: le sue
 scadenze — PSC, notifica preliminare — sono il cantiere stesso, e un cantiere
 che non riguarda nessuno si archivia (vedi D28).
+
+## D60 — Una planimetria PDF è un disegno come gli altri, e il motore parla la lingua di dxf-viewer
+
+**2026-09-12 · accettata**
+
+Si carica una planimetria in **PDF** e si comporta come una tavola: si sposta,
+si ingrandisce, ha i livelli, ci si scrive sopra, si misura, si condivide. A
+disegnarla non c'è dxf-viewer ma [pdf.js](https://mozilla.github.io/pdf.js/)
+(Apache-2.0) su una tela 2D, dentro
+[`MotorePdf`](../src/resources/js/lib/MotorePdf.js).
+
+**Perché serviva.** Il PDF è il formato in cui le tavole girano davvero: il
+progettista manda quello, il committente lo inoltra, l'impresa lo stampa. Chi
+riceve una pianta in cantiere quasi sempre riceve un PDF, e finora l'unica
+strada per guardarla qui era chiedere il DWG a chi il CAD ce l'ha — cioè
+aspettare, per una tavola che si ha già in mano.
+
+**Perché non si converte in DXF.** Un PDF è un foglio stampato, non geometria di
+CAD: quello che se ne ricaverebbe sarebbe un disegno costruito a tavolino — testo
+diventato curve, livelli persi, quote sparite — e chi lo riaprisse crederebbe di
+avere la tavola. Per la stessa ragione l'uscita in DXF degli appunti, su una
+planimetria PDF, risponde 422 invece di inventare un file.
+
+**Un motore, non un secondo visualizzatore.** Sopra un disegno il visualizzatore
+fa molte cose — appunti, metro, esportazione, condivisione, inquadrature — e
+nessuna riguarda il DXF: chiedono solo dove sta un punto del disegno sullo
+schermo. Riscriverle per il PDF avrebbe voluto dire due copie della stessa
+logica, diverse dal primo ritocco. `MotorePdf` espone quindi **gli stessi
+metodi** che la pagina chiama su dxf-viewer, e la pagina non sa quale dei due ha
+davanti.
+
+Il pezzo che rende possibile la cosa è che anche qui la vista è una
+`OrthographicCamera` di three.js: le conversioni fra pixel e coordinate del
+disegno sono le stesse righe di codice, non due formule da tenere d'accordo. E
+`layers` e la scena restano **vuoti** apposta: l'aggancio del metro e lo
+spegnimento al tocco li interrogano, trovano il vuoto e smettono da soli, senza
+un «se è un PDF» sparso per la pagina.
+
+**Le pagine in colonna.** Un PDF di più pagine è un disegno solo, disposto in
+verticale. Non è comodità: gli appunti si salvano in coordinate del disegno, e se
+ogni pagina ripartisse da zero un tratto preso sulla pianta ricomparirebbe sopra
+la sezione.
+
+**Nitido appena la mano si ferma.** Durante lo spostamento si mostra l'ultima
+immagine buona, trascinata e scalata; a mano ferma la pagina si ridisegna con
+pdf.js alla risoluzione dello schermo. Ridisegnare a ogni fotogramma fa scattare
+la mano su qualunque planimetria vera.
+
+**Il metro si calibra invece di indovinare.** Le coordinate di un PDF sono punti
+tipografici: senza la scala del disegno «120 punti» non è una misura. Si misura
+allora qualcosa di noto — un muro, un interasse — e si dice quanto è davvero; il
+rapporto finisce in `disegni.calibrazione`. Non si batte la scala nominale
+(«1:100») perché quella su un PDF mente spesso: il file è stato ristampato da A0
+ad A3, ritagliato, esportato con un margine. Finché non è calibrata, la misura
+si scrive «punti del foglio» invece di inventare un'unità.
+
+**I livelli ci sono se chi ha esportato li ha inclusi.** Sono i gruppi di
+contenuto facoltativo del PDF, la stessa cosa dei livelli del CAD. Dove non ci
+sono il pannello dice dov'è la spunta che li produce, invece di mostrare una
+fila vuota di interruttori.

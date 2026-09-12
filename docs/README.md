@@ -20,7 +20,7 @@ documentazione da correggere nello stesso commit.
 | [ruoli-e-permessi.md](ruoli-e-permessi.md) | I quattro ruoli globali e come si compongono con la condivisione per entità |
 | [multi-tenancy.md](multi-tenancy.md) | Le organizzazioni, l'isolamento dei dati, il provisioning |
 | [promemoria-e-notifiche.md](promemoria-e-notifiche.md) | Promemoria, campanella, canali di notifica (ntfy, Telegram) e feed `.ics` |
-| [disegni.md](disegni.md) | Il modulo disegni: da DWG a DXF, i livelli, i limiti del visualizzatore |
+| [disegni.md](disegni.md) | Il modulo disegni: da DWG a DXF, le planimetrie PDF, i livelli, i limiti del visualizzatore |
 | [verbali.md](verbali.md) | Le due specie di verbale, le foto numerate, i punti dalle note, il testo della mail |
 | [port-buntgant.md](port-buntgant.md) | Il port di BuntGant nel modulo pianificazione: mappatura, stato, cosa manca |
 | [operazioni.md](operazioni.md) | Comandi quotidiani: avvio, migrazioni, build, amministratori |

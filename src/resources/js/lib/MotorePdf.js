@@ -1,0 +1,794 @@
+import * as three from 'three';
+import * as pdfjs from 'pdfjs-dist';
+import lavoratorePdf from 'pdfjs-dist/build/pdf.worker.mjs?url';
+
+pdfjs.GlobalWorkerOptions.workerSrc = lavoratorePdf;
+
+/**
+ * Una planimetria PDF, guardata come si guarda una tavola.
+ *
+ * ## Perché parla la lingua di dxf-viewer
+ *
+ * Il visualizzatore sa già fare un mucchio di cose sopra un disegno: gli
+ * appunti a mano, il metro, l'esportazione, la condivisione, le inquadrature
+ * salvate. Niente di tutto questo ha a che vedere con il DXF — chiede soltanto
+ * *dove sta un punto del disegno sullo schermo* — e riscriverlo una seconda
+ * volta per il PDF avrebbe voluto dire due copie della stessa logica, che dopo
+ * il primo ritocco sarebbero state due cose diverse.
+ *
+ * Questa classe espone quindi **gli stessi metodi che il visualizzatore chiama
+ * su dxf-viewer** (`Load`, `Render`, `GetCamera`, `FitView`, `GetLayers`…), e
+ * la pagina non si accorge di quale delle due ha davanti. Il cuore è che anche
+ * qui la vista è una `OrthographicCamera` di three.js: le conversioni fra
+ * pixel e coordinate del disegno sono le stesse righe di codice, non due
+ * formule da tenere d'accordo.
+ *
+ * A disegnare però non c'è WebGL: c'è pdf.js su una tela 2D. È il motivo per
+ * cui una planimetria PDF si apre anche dove il 3D non c'è.
+ *
+ * ## Le pagine stanno una sotto l'altra
+ *
+ * Un PDF può avere più pagine, e sono **un disegno solo** disposto in colonna,
+ * come in un lettore di PDF. Non è solo comodità: gli appunti si salvano in
+ * coordinate del disegno, e se ogni pagina ripartisse da zero un tratto preso
+ * sulla pianta ricomparirebbe sopra la sezione.
+ *
+ * L'asse Y guarda in su, come nel PDF e come nel CAD: la prima pagina sta in
+ * alto, le successive scendono sotto lo zero.
+ *
+ * ## Nitido, non ingrandito
+ *
+ * Mentre ci si sposta si mostra l'ultima immagine buona, trascinata e scalata:
+ * costa niente e segue il dito. Appena la mano si ferma la pagina si ridisegna
+ * con pdf.js alla risoluzione dello schermo, e le linee tornano affilate.
+ * L'alternativa — ridisegnare a ogni fotogramma — fa scattare la mano su
+ * qualunque planimetria vera.
+ */
+export class MotorePdf {
+    /** Quanto aspettare la mano ferma prima di ridisegnare per bene. */
+    static ATTESA_NITIDO = 140;
+
+    /** Lo spazio fra una pagina e la successiva, in punti tipografici. */
+    static STACCO = 24;
+
+    /** Quanto lasciare attorno a quello che si inquadra: un margine da foglio. */
+    static MARGINE = 0.05;
+
+    /**
+     * @param {HTMLElement} contenitore  dove appendere la tela
+     * @param {{clearColor?: three.Color}} opzioni  le stesse di dxf-viewer; si
+     *        usa il solo colore di fondo, il resto non ha senso qui
+     */
+    constructor(contenitore, opzioni = {}) {
+        this.contenitore = contenitore;
+        this.fondo = `#${(opzioni.clearColor ?? new three.Color('#ffffff')).getHexString()}`;
+
+        this.tela = document.createElement('canvas');
+        this.tela.style.width = '100%';
+        this.tela.style.height = '100%';
+        this.tela.style.display = 'block';
+        this.tela.style.touchAction = 'none';
+        contenitore.appendChild(this.tela);
+
+        this.pennello = this.tela.getContext('2d');
+
+        this.camera = new three.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+        this.camera.position.set(0, 0, 1);
+
+        /**
+         * Vuoti, e ci restano: il visualizzatore li interroga per agganciare il
+         * metro agli spigoli e per spegnere un livello toccandolo, e sopra un
+         * PDF quelle due cose non esistono — non c'è geometria da interrogare,
+         * c'è un foglio. Trovando il vuoto smettono da sole, senza che ci sia
+         * un «se è un PDF» sparso per la pagina.
+         */
+        this.layers = new Map();
+        this.scena = new three.Scene();
+
+        /** Come in dxf-viewer: `touches.ONE = null` toglie il dito ai comandi. */
+        this.controls = { touches: { ONE: three.TOUCH.PAN } };
+
+        this.documento = null;
+        this.pagine = [];
+        this.limiti = null;
+        this.ocg = null;
+        this.statoNelFile = null;
+        this.spenti = new Set();
+
+        this.istantanea = null;
+        this.compiti = [];
+        this.generazione = 0;
+        this.attesaNitido = 0;
+        this.fotogramma = 0;
+
+        this.ascoltatori = new Map();
+
+        this.osservatore = new ResizeObserver(() => this.ridimensiona());
+        this.osservatore.observe(contenitore);
+
+        this.gestori = [
+            ['wheel', (e) => this.rotella(e), { passive: false }],
+            ['pointerdown', (e) => this.ditoGiu(e), undefined],
+            ['pointermove', (e) => this.ditoMuove(e), undefined],
+            ['pointerup', (e) => this.ditoSu(e), undefined],
+            ['pointercancel', (e) => this.ditoSu(e), undefined],
+        ];
+
+        for (const [evento, gestore, opzioni2] of this.gestori) {
+            this.tela.addEventListener(evento, gestore, opzioni2);
+        }
+
+        /** I puntatori appoggiati adesso: uno sposta, due ingrandiscono. */
+        this.dita = new Map();
+        this.pizzico = null;
+
+        this.ridimensiona();
+    }
+
+    // --- Quello che il visualizzatore si aspetta --------------------------
+
+    /** Una tela 2D c'è sempre: è tutto il punto di leggere il PDF così. */
+    HasRenderer() {
+        return true;
+    }
+
+    GetCanvas() {
+        return this.tela;
+    }
+
+    GetCamera() {
+        return this.camera;
+    }
+
+    GetScene() {
+        return this.scena;
+    }
+
+    /**
+     * L'origine è lo zero.
+     *
+     * dxf-viewer trasla la scena vicino allo zero perché un DXF può stare a
+     * coordinate enormi — un catasto a sei milioni di metri — e in virgola
+     * mobile a 32 bit quei numeri perdono i decimali. Le coordinate di un PDF
+     * sono punti tipografici di un foglio: al massimo qualche migliaio.
+     */
+    GetOrigin() {
+        return { x: 0, y: 0 };
+    }
+
+    GetBounds() {
+        return this.limiti;
+    }
+
+    Subscribe(evento, gestore) {
+        const elenco = this.ascoltatori.get(evento) ?? [];
+
+        elenco.push(gestore);
+        this.ascoltatori.set(evento, elenco);
+    }
+
+    /**
+     * Apre il documento e dispone le pagine.
+     *
+     * La firma è quella di dxf-viewer — `fonts` e `workerFactory` arrivano e
+     * non servono — così chi apre un disegno non deve sapere cosa ha davanti.
+     * Le fasi annunciate sono le stesse, e la pagina le traduce già in parole.
+     */
+    async Load({ url, progressCbk = null }) {
+        progressCbk?.('fetch');
+
+        // Il file si legge qui invece di lasciarlo prendere a pdf.js
+        // dall'indirizzo: la pagina revoca l'object URL appena comincia la
+        // lettura — su una tavola pesante tenerne una copia in più decide se un
+        // tablet arriva in fondo — e un lettore che ci tornasse sopra dopo si
+        // troverebbe un indirizzo morto. Con i byte in mano il problema non si
+        // pone, e pdf.js se li porta nel suo lavoratore lasciando libera questa
+        // parte di memoria.
+        const dati = await (await fetch(url)).arrayBuffer();
+
+        progressCbk?.('parse');
+
+        this.documento = await pdfjs.getDocument({
+            data: dati,
+            // I quattordici caratteri standard del PDF — Helvetica, Times,
+            // Courier — non sono quasi mai incorporati nel file, e senza i
+            // loro dati il cartiglio e le quote resterebbero vuoti. I file li
+            // mette accanto alla build il plugin in `vite.config.js`.
+            standardFontDataUrl: '/build/pdfjs/standard_fonts/',
+            // Niente `eval` per i font di tipo 1: è un guadagno in velocità che
+            // si paga aprendo una porta all'esecuzione di codice che arriva
+            // dentro un file caricato da qualcun altro.
+            isEvalSupported: false,
+        }).promise;
+
+        progressCbk?.('prepare');
+
+        await this.disponiPagine();
+
+        // I livelli sono un di più: un PDF che non ne ha — o che li dichiara
+        // in un modo che pdf.js non digerisce — è comunque una planimetria da
+        // guardare, e far fallire l'apertura per questo sarebbe sproporzionato.
+        try {
+            this.ocg = await this.documento.getOptionalContentConfig();
+        } catch (e) {
+            this.ocg = null;
+        }
+
+        this.spenti = new Set();
+
+        // Fotografato adesso, prima che qualcuno tocchi un interruttore: è
+        // quello che «Come nel file» rimette. Chiederlo a pdf.js più tardi
+        // darebbe lo stato *di adesso*, e quel pulsante non rimetterebbe
+        // niente — cioè sarebbe un pulsante che non fa niente.
+        this.statoNelFile = this.leggiStato();
+
+        this.inquadraTutto();
+    }
+
+    /**
+     * Le pagine in colonna, con la loro dimensione vera.
+     *
+     * `getViewport` a scala 1 restituisce i punti tipografici tenendo già conto
+     * della rotazione dichiarata: una tavola salvata in orizzontale arriva
+     * orizzontale, senza doverla girare a mano.
+     */
+    async disponiPagine() {
+        const quante = this.documento.numPages;
+        const pagine = [];
+
+        for (let n = 1; n <= quante; n++) {
+            const pagina = await this.documento.getPage(n);
+            const vista = pagina.getViewport({ scale: 1 });
+
+            pagine.push({ numero: n, pagina, larghezza: vista.width, altezza: vista.height });
+        }
+
+        const larghezzaMax = Math.max(...pagine.map((p) => p.larghezza));
+        let cima = 0;
+
+        for (const p of pagine) {
+            // Centrate fra loro: in un fascicolo capita una tavola più stretta,
+            // e allineandole a sinistra il fascicolo sembrerebbe storto.
+            p.x = (larghezzaMax - p.larghezza) / 2;
+            p.y = cima - p.altezza;
+            cima = p.y - MotorePdf.STACCO;
+        }
+
+        this.pagine = pagine;
+        this.limiti = {
+            minX: 0,
+            maxX: larghezzaMax,
+            minY: pagine[pagine.length - 1].y,
+            maxY: pagine[0].y + pagine[0].altezza,
+        };
+    }
+
+    // --- I livelli: i gruppi di contenuto facoltativo ---------------------
+
+    /**
+     * I livelli che il PDF dichiara.
+     *
+     * Sono gli **optional content group**: la stessa cosa dei livelli del CAD,
+     * e infatti un PDF esportato da un CAD se li porta dietro con i loro nomi —
+     * murature, quote, arredi. Un PDF che non ne ha restituisce un elenco
+     * vuoto, e il pannello lo dice invece di mostrare una fila vuota di
+     * interruttori.
+     *
+     * Il colore è nero per tutti: il PDF non lo dichiara, e inventarne uno
+     * vorrebbe dire mettere accanto al nome del livello una pastiglia che non
+     * corrisponde a niente di quello che si vede.
+     */
+    GetLayers() {
+        if (!this.ocg) return [];
+
+        // `getOrder()` dà l'elenco come lo dichiara il PDF, che può essere ad
+        // albero: dentro un array il primo elemento è il titolo del gruppo e
+        // gli altri sono i livelli. Qui l'albero si appiattisce — il pannello
+        // dei livelli è un elenco solo — e a distinguere un identificativo da
+        // un titolo ci pensa `getGroup`, che sui titoli non trova niente.
+        const identificativi = [];
+        const scendi = (voci) => {
+            for (const voce of voci) {
+                if (Array.isArray(voce)) scendi(voce);
+                else if (typeof voce === 'string' && this.ocg.getGroup(voce)) identificativi.push(voce);
+            }
+        };
+
+        scendi(this.ocg.getOrder() ?? []);
+
+        return identificativi.map((id) => ({
+            name: id,
+            displayName: this.ocg.getGroup(id)?.name || id,
+            color: 0x101828,
+        }));
+    }
+
+    /**
+     * Come stanno i livelli **secondo il file**, nella forma in cui il
+     * visualizzatore legge quelli di un DXF.
+     *
+     * Un PDF può nascere con dei livelli già spenti — il progettista ha
+     * esportato lasciando spento il rilievo — e aprirlo con tutto acceso
+     * mostrerebbe una tavola che nessuno ha mai visto. Per i DXF questo stato
+     * arriva dal database, letto al caricamento; qui lo sa solo chi apre il
+     * file, quindi lo si chiede al motore.
+     */
+    StatoIniziale() {
+        return this.statoNelFile ?? [];
+    }
+
+    /** Come stanno i livelli adesso, nella forma dei livelli di un DXF. */
+    leggiStato() {
+        if (!this.ocg) return [];
+
+        return this.GetLayers().map((l) => ({
+            nome: l.name,
+            acceso: this.ocg.getGroup(l.name)?.visible !== false,
+            congelato: false,
+            bloccato: false,
+        }));
+    }
+
+    ShowLayer(nome, acceso) {
+        if (!this.ocg) return;
+
+        if (acceso) this.spenti.delete(nome);
+        else this.spenti.add(nome);
+
+        this.ocg.setVisibility(nome, acceso);
+
+        // L'immagine di prima non si butta: resta a schermo qualche decimo di
+        // secondo mentre la pagina si ridisegna, ed è molto meglio del lampo
+        // bianco che si vedrebbe altrimenti a ogni interruttore. A chiedere il
+        // ridisegno ci pensa la `Render()` che la pagina chiama subito dopo.
+    }
+
+    // --- Disegnare -------------------------------------------------------
+
+    /**
+     * Rimanda a schermo quello che c'è, e prepara il ridisegno per bene.
+     *
+     * Le due cose sono separate apposta: la prima costa un `drawImage` e sta
+     * dentro un fotogramma, la seconda chiama pdf.js e su una planimetria vera
+     * può prendersi qualche decimo di secondo. Metterle insieme vorrebbe dire
+     * una tavola che scatta a ogni spostamento.
+     */
+    Render() {
+        if (this.fotogramma) return;
+
+        this.fotogramma = requestAnimationFrame(() => {
+            this.fotogramma = 0;
+            this.disegnaVeloce();
+        });
+
+        this.programmaNitido();
+    }
+
+    programmaNitido() {
+        window.clearTimeout(this.attesaNitido);
+        this.attesaNitido = window.setTimeout(() => this.disegnaNitido(), MotorePdf.ATTESA_NITIDO);
+    }
+
+    /**
+     * Quanti pixel veri della tela vale un'unità di disegno.
+     *
+     * Ricavata dalla camera e non tenuta a parte, così è per costruzione la
+     * stessa cosa che calcola la proiezione di three.js: un secondo numero da
+     * tenere d'accordo sarebbe il primo a scollarsi.
+     */
+    get scala() {
+        const larghezza = this.tela.clientWidth || 1;
+        const frustum = this.camera.right - this.camera.left;
+
+        return (this.camera.zoom * larghezza / frustum) * (window.devicePixelRatio || 1);
+    }
+
+    /** La larghezza di disegno che si vede adesso, da bordo a bordo. */
+    get larghezzaInVista() {
+        return (this.camera.right - this.camera.left) / this.camera.zoom;
+    }
+
+    /**
+     * Mette la vista su un centro e una larghezza, **lasciando `zoom` a uno**.
+     *
+     * È la convenzione di dxf-viewer, e non è un dettaglio interno: la pagina
+     * legge `camera.right - camera.left` per sapere quanto si vede — è così
+     * che funzionano i pulsanti «+» e «−» e la conversione in unità per pixel —
+     * e se qui l'ingrandimento finisse in `zoom` quei conti direbbero un numero
+     * e lo schermo un altro. Il primo tentativo lo faceva, e premere «+» dopo
+     * la rotella faceva saltare l'inquadratura.
+     */
+    impostaVista(centro, larghezza) {
+        const rapporto = (this.tela.clientWidth || 1) / (this.tela.clientHeight || 1);
+        const larga = Math.max(larghezza, 1e-6);
+        const alta = larga / rapporto;
+
+        this.camera.left = -larga / 2;
+        this.camera.right = larga / 2;
+        this.camera.top = alta / 2;
+        this.camera.bottom = -alta / 2;
+        this.camera.zoom = 1;
+        this.camera.position.set(centro.x, centro.y, 1);
+        this.camera.updateProjectionMatrix();
+    }
+
+    /** Dove finisce un punto del disegno, in pixel veri della tela. */
+    versoTela(x, y) {
+        const s = this.scala;
+
+        return {
+            x: (x - this.camera.position.x) * s + this.tela.width / 2,
+            y: this.tela.height / 2 - (y - this.camera.position.y) * s,
+        };
+    }
+
+    /**
+     * L'ultima immagine buona, spostata e scalata dove sta adesso.
+     *
+     * Fra l'istantanea e adesso non c'è rotazione: fra due inquadrature
+     * cambiano solo il centro e l'ingrandimento, quindi basta una similitudine
+     * — un fattore e uno spostamento — e il browser la fa in hardware.
+     */
+    disegnaVeloce() {
+        const p = this.pennello;
+
+        p.setTransform(1, 0, 0, 1, 0, 0);
+        p.fillStyle = this.fondo;
+        p.fillRect(0, 0, this.tela.width, this.tela.height);
+
+        const i = this.istantanea;
+
+        if (!i) return;
+
+        const k = this.scala / i.scala;
+        const dx = this.tela.width / 2 - (i.tela.width / 2) * k + (i.x - this.camera.position.x) * this.scala;
+        const dy = this.tela.height / 2 - (i.tela.height / 2) * k - (i.y - this.camera.position.y) * this.scala;
+
+        p.imageSmoothingQuality = 'high';
+        p.setTransform(k, 0, 0, k, dx, dy);
+        p.drawImage(i.tela, 0, 0);
+        p.setTransform(1, 0, 0, 1, 0, 0);
+    }
+
+    /**
+     * Ridisegna le pagine che si vedono, alla risoluzione dello schermo.
+     *
+     * Su una tela a parte e non su quella a vista: pdf.js dipinge per gradi —
+     * prima i fondi, poi le linee, poi il testo — e farlo davanti agli occhi
+     * mostrerebbe una tavola che si ricompone a pezzi a ogni spostamento.
+     *
+     * Solo le pagine che intersecano l'inquadratura: in un fascicolo di venti
+     * tavole le altre diciannove sarebbero lavoro buttato.
+     */
+    async disegnaNitido() {
+        if (!this.pagine.length || !this.tela.width || !this.tela.height) return;
+
+        const mia = ++this.generazione;
+
+        this.fermaCompiti();
+
+        const fuori = document.createElement('canvas');
+
+        fuori.width = this.tela.width;
+        fuori.height = this.tela.height;
+
+        const p = fuori.getContext('2d');
+
+        p.fillStyle = this.fondo;
+        p.fillRect(0, 0, fuori.width, fuori.height);
+
+        const scala = this.scala;
+        const inquadratura = {
+            x: this.camera.position.x,
+            y: this.camera.position.y,
+            scala,
+        };
+
+        try {
+            for (const pagina of this.pagineInVista()) {
+                const angolo = this.versoTela(pagina.x, pagina.y + pagina.altezza);
+                const vista = pagina.pagina.getViewport({ scale: scala });
+
+                // Il foglio: bianco pieno e un filo di bordo. Il bordo non è
+                // decorazione — su fondo bianco due pagine di seguito
+                // sarebbero un unico campo chiaro, e non si capirebbe dove
+                // finisce l'una e comincia l'altra.
+                p.fillStyle = '#ffffff';
+                p.fillRect(angolo.x, angolo.y, pagina.larghezza * scala, pagina.altezza * scala);
+                p.strokeStyle = '#d7dde3';
+                p.lineWidth = 1;
+                p.strokeRect(
+                    angolo.x + 0.5, angolo.y + 0.5,
+                    pagina.larghezza * scala - 1, pagina.altezza * scala - 1,
+                );
+
+                const compito = pagina.pagina.render({
+                    canvasContext: p,
+                    viewport: vista,
+                    // pdf.js disegna la pagina con l'angolo in alto a sinistra
+                    // nello zero della tela: questa la porta dove sta adesso.
+                    transform: [1, 0, 0, 1, angolo.x, angolo.y],
+                    // **Fondo trasparente, e non è un dettaglio.** pdf.js
+                    // comincia ogni disegno riempiendo di bianco la tela
+                    // *intera*: con più pagine su una tela sola, la seconda
+                    // cancellava la prima — e si vedeva una pagina bianca
+                    // sopra quella giusta.
+                    background: 'rgba(0, 0, 0, 0)',
+                    optionalContentConfigPromise: this.ocg ? Promise.resolve(this.ocg) : undefined,
+                });
+
+                this.compiti.push(compito);
+                await compito.promise;
+            }
+        } catch (e) {
+            // Quasi sempre è un disegno annullato perché ne è partito un altro
+            // — il caso normale mentre ci si sposta — e non è un guasto da
+            // raccontare. In ogni caso l'immagine è monca e non va tenuta:
+            // resta a schermo l'ultima buona.
+            return;
+        }
+
+        // Nel frattempo la mano si è mossa di nuovo: questa immagine parla di
+        // un'inquadratura che non c'è più.
+        if (mia !== this.generazione) return;
+
+        this.compiti = [];
+        this.istantanea = { tela: fuori, ...inquadratura };
+        this.disegnaVeloce();
+    }
+
+    pagineInVista() {
+        const meta = this.tela.width / 2 / this.scala;
+        const metaAlta = this.tela.height / 2 / this.scala;
+        const cx = this.camera.position.x;
+        const cy = this.camera.position.y;
+
+        return this.pagine.filter((p) => p.x <= cx + meta
+            && p.x + p.larghezza >= cx - meta
+            && p.y <= cy + metaAlta
+            && p.y + p.altezza >= cy - metaAlta);
+    }
+
+    fermaCompiti() {
+        for (const compito of this.compiti) {
+            try {
+                compito.cancel();
+            } catch (e) {
+                // Un disegno già finito non si annulla: va benissimo così.
+            }
+        }
+
+        this.compiti = [];
+    }
+
+    // --- L'inquadratura --------------------------------------------------
+
+    ridimensiona() {
+        const larghezza = this.contenitore.clientWidth;
+        const altezza = this.contenitore.clientHeight;
+
+        if (!larghezza || !altezza) return;
+
+        const rapporto = window.devicePixelRatio || 1;
+
+        this.tela.width = Math.round(larghezza * rapporto);
+        this.tela.height = Math.round(altezza * rapporto);
+
+        // Cambiando la finestra si vede **più disegno**, non un disegno più
+        // grande: la larghezza inquadrata resta quella e l'altezza segue il
+        // nuovo rapporto. Ingrandire la finestra e trovare la tavola gonfiata
+        // sarebbe il modo di perdere il punto che si stava guardando.
+        const primaLarga = this.camera.right - this.camera.left;
+
+        this.impostaVista(
+            { x: this.camera.position.x, y: this.camera.position.y },
+            primaLarga > 2 ? primaLarga : larghezza,
+        );
+
+        this.istantanea = null;
+        this.Render();
+        this.annuncia('viewChanged');
+    }
+
+    inquadraTutto() {
+        if (!this.limiti) return;
+
+        this.FitView(this.limiti.minX, this.limiti.maxX, this.limiti.minY, this.limiti.maxY);
+    }
+
+    FitView(minX, maxX, minY, maxY) {
+        const rapporto = (this.tela.clientWidth || 1) / (this.tela.clientHeight || 1);
+        const largo = Math.max(maxX - minX, 1e-6);
+        const alto = Math.max(maxY - minY, 1e-6);
+
+        // Ci deve stare per intero: si prende la più stringente fra la
+        // larghezza e l'altezza riportata a larghezza.
+        this.impostaVista(
+            { x: (minX + maxX) / 2, y: (minY + maxY) / 2 },
+            Math.max(largo, alto * rapporto) * (1 + MotorePdf.MARGINE),
+        );
+
+        this.Render();
+        this.annuncia('viewChanged');
+    }
+
+    SetView(centro, larghezza) {
+        this.impostaVista(centro, larghezza);
+        this.Render();
+        this.annuncia('viewChanged');
+    }
+
+    // --- I gesti ---------------------------------------------------------
+
+    /** Da pixel della tela (CSS, rispetto al suo angolo) a coordinate del disegno. */
+    versoDisegno(px, py) {
+        const v = new three.Vector3(
+            (px / this.tela.clientWidth) * 2 - 1,
+            -(py / this.tela.clientHeight) * 2 + 1,
+            1,
+        ).unproject(this.camera);
+
+        return { x: v.x, y: v.y };
+    }
+
+    puntoLocale(e) {
+        const r = this.tela.getBoundingClientRect();
+
+        return { x: e.clientX - r.left, y: e.clientY - r.top };
+    }
+
+    /**
+     * La rotella ingrandisce **tenendo fermo il punto sotto il puntatore**.
+     *
+     * È l'unico comportamento che permetta di avvicinarsi a un dettaglio senza
+     * rincorrerlo: ingrandire attorno al centro della tela sposta ogni volta
+     * quello che si stava guardando, e si finisce a trascinare fra un giro di
+     * rotella e l'altro.
+     */
+    rotella(e) {
+        e.preventDefault();
+
+        const locale = this.puntoLocale(e);
+
+        this.ingrandisci(Math.exp(-e.deltaY * 0.0015), locale);
+    }
+
+    /**
+     * Ingrandisce tenendo fermo un punto.
+     *
+     * `ancora` è dove sta il dito (o il puntatore) prima, `arrivo` dove sta
+     * dopo — sono diversi solo nel pizzico a due dita, dove la mano si sposta
+     * mentre stringe.
+     */
+    ingrandisci(fattore, ancora, arrivo = null) {
+        const fermo = this.versoDisegno(ancora.x, ancora.y);
+        const larga = Math.min(Math.max(this.larghezzaInVista / fattore, 1e-3), 1e7);
+
+        this.impostaVista({ x: this.camera.position.x, y: this.camera.position.y }, larga);
+
+        const finito = arrivo ?? ancora;
+        const dopo = this.versoDisegno(finito.x, finito.y);
+
+        this.camera.position.x += fermo.x - dopo.x;
+        this.camera.position.y += fermo.y - dopo.y;
+        this.camera.updateProjectionMatrix();
+
+        this.Render();
+        this.annuncia('viewChanged');
+    }
+
+    ditoGiu(e) {
+        this.dita.set(e.pointerId, this.puntoLocale(e));
+        this.tela.setPointerCapture?.(e.pointerId);
+
+        if (this.dita.size === 2) this.pizzico = this.misuraPizzico();
+
+        this.annuncia('pointerdown', e);
+    }
+
+    ditoMuove(e) {
+        if (!this.dita.has(e.pointerId)) return;
+
+        const precedente = this.dita.get(e.pointerId);
+        const adesso = this.puntoLocale(e);
+
+        this.dita.set(e.pointerId, adesso);
+
+        if (this.dita.size >= 2) {
+            this.trascinaPizzico();
+
+            return;
+        }
+
+        // Un dito solo sposta, salvo quando la pagina ce l'ha tolto perché c'è
+        // la penna in mano: è lo stesso interruttore di dxf-viewer.
+        if (this.controls.touches.ONE === null) return;
+
+        // In pixel CSS, che è l'unità in cui arrivano gli eventi.
+        const s = this.scala / (window.devicePixelRatio || 1);
+
+        this.camera.position.x -= (adesso.x - precedente.x) / s;
+        this.camera.position.y += (adesso.y - precedente.y) / s;
+        this.camera.updateProjectionMatrix();
+
+        this.Render();
+        this.annuncia('viewChanged');
+    }
+
+    ditoSu(e) {
+        this.dita.delete(e.pointerId);
+        this.tela.releasePointerCapture?.(e.pointerId);
+
+        if (this.dita.size < 2) this.pizzico = null;
+
+        this.annuncia('pointerup', e);
+    }
+
+    misuraPizzico() {
+        const [a, b] = [...this.dita.values()];
+
+        return {
+            distanza: Math.hypot(b.x - a.x, b.y - a.y),
+            centro: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+        };
+    }
+
+    /**
+     * Due dita spostano e ingrandiscono insieme, come su una mappa.
+     *
+     * Il punto fermo è quello **fra le due dita**: si avvicina il pollice
+     * all'indice attorno alla cosa che si vuole guardare, e quella resta lì.
+     */
+    trascinaPizzico() {
+        const adesso = this.misuraPizzico();
+        const prima = this.pizzico;
+
+        this.pizzico = adesso;
+
+        if (!prima || prima.distanza < 1 || adesso.distanza < 1) return;
+
+        // Le due dita si muovono insieme: il punto da tenere fermo è quello
+        // che stava in mezzo **prima**, e si rimisura dove sta adesso.
+        this.ingrandisci(adesso.distanza / prima.distanza, prima.centro, adesso.centro);
+    }
+
+    /**
+     * Gli eventi hanno la forma di quelli di dxf-viewer.
+     *
+     * `detail.position` in coordinate del disegno e `detail.domEvent` con
+     * l'evento vero: è quello che la pagina legge per posare i punti del metro,
+     * e cambiarne la forma vorrebbe dire un ramo in più là dentro per ogni
+     * gesto.
+     */
+    annuncia(evento, domEvent = null) {
+        const elenco = this.ascoltatori.get(evento);
+
+        if (!elenco?.length) return;
+
+        let dettaglio = {};
+
+        if (domEvent) {
+            const locale = this.puntoLocale(domEvent);
+
+            dettaglio = { domEvent, position: this.versoDisegno(locale.x, locale.y) };
+        }
+
+        for (const gestore of elenco) gestore({ detail: dettaglio });
+    }
+
+    Destroy() {
+        this.fermaCompiti();
+        window.clearTimeout(this.attesaNitido);
+        cancelAnimationFrame(this.fotogramma);
+        this.osservatore.disconnect();
+
+        for (const [evento, gestore, opzioni] of this.gestori) {
+            this.tela.removeEventListener(evento, gestore, opzioni);
+        }
+
+        this.documento?.destroy();
+        this.documento = null;
+        this.istantanea = null;
+        this.tela.remove();
+    }
+}
