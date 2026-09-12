@@ -4,6 +4,8 @@ import QrcodeVue from 'qrcode.vue';
 import api from '../lib/api';
 import { formatData as fmtData, formatEuro } from '../lib/format';
 import StatoDot from '../components/StatoDot.vue';
+import LegendaStati from '../components/LegendaStati.vue';
+import { conteggioStato } from '../lib/statiDocumento';
 import ShareModal from '../components/ShareModal.vue';
 import { useAuthStore } from '../stores/auth';
 import { useRoute, useRouter } from 'vue-router';
@@ -104,6 +106,20 @@ const schede = computed(() => [
 ].filter((s) => s.attiva));
 
 // --- Scelta dei moduli usati su questo cantiere ------------------------
+
+/**
+ * Come vestire la data di scadenza di un documento.
+ *
+ * Gli stessi due colori dei puntini, e per la stessa ragione: la data e il
+ * puntino parlano dello stesso documento, e vederli di colore diverso fa
+ * dubitare di tutti e due.
+ */
+function badgeScadenza(documento) {
+    if (!documento?.data_scadenza) return '';
+    if (documento.scaduto) return 'badge badge-rosso';
+
+    return documento.in_scadenza ? 'badge badge-arancione' : '';
+}
 
 const puoConfigurare = computed(() => cantiere.value?.permessi?.configurare === true);
 const configurazione = ref(null);   // copia in modifica dell'elenco
@@ -889,7 +905,14 @@ async function salvaCantiere() {
                 <template v-if="checklist">
                     <span v-if="checklist.riepilogo.in_regola" class="badge badge-verde">Documentazione in regola</span>
                     <span v-else class="badge badge-rosso">
-                        {{ checklist.riepilogo.mancanti_obbligatori }} mancanti · {{ checklist.riepilogo.scaduti }} scaduti
+                        {{ conteggioStato(checklist.riepilogo.mancanti_obbligatori, 'mancante') }}
+                        · {{ conteggioStato(checklist.riepilogo.scaduti, 'scaduto') }}
+                    </span>
+                    <!-- Le scadenze vicine stanno a parte e in arancione: il
+                         cantiere resta in regola — quei documenti valgono
+                         ancora — ma è adesso che si rinnovano. -->
+                    <span v-if="checklist.riepilogo.in_scadenza" class="badge badge-arancione">
+                        {{ conteggioStato(checklist.riepilogo.in_scadenza, 'in_scadenza') }}
                     </span>
                 </template>
                 <button class="btn btn-light btn-sm" @click="apriModificaCantiere">Modifica cantiere</button>
@@ -1496,6 +1519,17 @@ async function salvaCantiere() {
             :cantiere="cantiere"
         />
 
+        <!-- La legenda dei puntini, una volta sola sopra le sezioni: sono
+             cinque, e «in scadenza» e «scaduto» sono la stessa cosa a due
+             momenti diversi — la differenza è tutta nel colore, e un colore
+             senza didascalia è un indovinello. Il passaggio del mouse lo
+             risolve per chi ha il mouse, cioè non per chi guarda il cantiere
+             dal telefono. -->
+        <div class="card legenda-documenti">
+            <strong class="piccolo">Cosa vogliono dire i puntini</strong>
+            <LegendaStati />
+        </div>
+
         <!-- Sezioni checklist -->
         <div v-for="(sezione, idx) in checklist.sezioni" :key="idx" class="card">
             <div class="toolbar" style="margin-bottom:8px;">
@@ -1550,7 +1584,7 @@ async function salvaCantiere() {
                                 </span>
                                 <span v-else @click="iniziaScad(casella.documento)"
                                       style="cursor:pointer;" title="Clicca per modificare la scadenza"
-                                      :class="casella.documento.data_scadenza && casella.documento.scaduto ? 'badge badge-arancione' : ''">
+                                      :class="badgeScadenza(casella.documento)">
                                     <template v-if="casella.documento.data_scadenza">{{ fmtData(casella.documento.data_scadenza) }}</template>
                                     <span v-else class="muted">—</span>
                                 </span>
@@ -1589,7 +1623,7 @@ async function salvaCantiere() {
                                     <a href="#" @click.prevent="annullaScad" class="muted" title="Annulla">✕</a>
                                 </span>
                                 <span v-else @click="iniziaScad(a)" style="cursor:pointer;" title="Clicca per modificare la scadenza"
-                                      :class="a.data_scadenza && a.scaduto ? 'badge badge-arancione' : ''">
+                                      :class="badgeScadenza(a)">
                                     <template v-if="a.data_scadenza">{{ fmtData(a.data_scadenza) }}</template>
                                     <span v-else class="muted">—</span>
                                 </span>
@@ -1872,6 +1906,9 @@ async function salvaCantiere() {
 </template>
 
 <style scoped>
+.legenda-documenti { display: flex; flex-direction: column; gap: 8px; }
+.legenda-documenti .piccolo { font-size: .85rem; }
+
 /* Le tre figure del cantiere: in fila su uno schermo largo, in colonna su un
    telefono. Sono tre riquadri di tre campi, affiancarli a forza li renderebbe
    illeggibili. */

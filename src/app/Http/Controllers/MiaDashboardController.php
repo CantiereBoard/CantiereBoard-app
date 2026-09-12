@@ -130,7 +130,10 @@ class MiaDashboardController extends Controller
 
         $query = Document::query()
             ->whereNotNull('data_scadenza')
-            ->where('data_scadenza', '<=', now()->addDays(30)->toDateString())
+            // La stessa finestra con cui la checklist del cantiere colora i
+            // puntini: la costante sta sul documento, così le due schermate non
+            // possono più divergere. Vedi `Document::GIORNI_PREAVVISO`.
+            ->where('data_scadenza', '<=', now()->addDays(Document::GIORNI_PREAVVISO)->toDateString())
             // Solo l'**ultimo** documento di ogni tipo per ogni entità: un DURC
             // sostituito da uno nuovo non è più una scadenza di nessuno, e
             // lasciarlo qui vorrebbe dire che chi rinnova i documenti vede la

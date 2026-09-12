@@ -136,6 +136,11 @@ class DocumentChecklistService
                     'nome_file' => $doc->nome_file,
                     'data_scadenza' => optional($doc->data_scadenza)->toDateString(),
                     'scaduto' => $doc->scaduto,
+                    // Serve anche al documento e non solo alla casella: la
+                    // data di scadenza si colora come il puntino, e senza
+                    // questo la riga direbbe «in scadenza» col puntino e
+                    // «tutto a posto» con la data.
+                    'in_scadenza' => $doc->in_scadenza,
                     'note' => $doc->note,
                 ] : null,
             ];
@@ -156,6 +161,7 @@ class DocumentChecklistService
                 'nome_file' => $doc->nome_file,
                 'data_scadenza' => optional($doc->data_scadenza)->toDateString(),
                 'scaduto' => $doc->scaduto,
+                'in_scadenza' => $doc->in_scadenza,
                 'note' => $doc->note,
             ])
             ->values()
@@ -164,26 +170,32 @@ class DocumentChecklistService
 
     protected function riepilogoDaSezioni(array $sezioni): array
     {
-        $rosso = 0;
-        $arancione = 0;
-        $verde = 0;
+        $conta = [
+            Document::STATO_MANCANTE => 0,
+            Document::STATO_SCADUTO => 0,
+            Document::STATO_IN_SCADENZA => 0,
+            Document::STATO_VALIDO => 0,
+        ];
 
         foreach ($sezioni as $sezione) {
             foreach ($sezione['documenti'] as $casella) {
-                match ($casella['stato']) {
-                    Document::STATO_ROSSO => $rosso++,
-                    Document::STATO_ARANCIONE => $arancione++,
-                    Document::STATO_VERDE => $verde++,
-                    default => null,
-                };
+                if (array_key_exists($casella['stato'], $conta)) {
+                    $conta[$casella['stato']]++;
+                }
             }
         }
 
         return [
-            'mancanti_obbligatori' => $rosso,
-            'scaduti' => $arancione,
-            'validi' => $verde,
-            'in_regola' => $rosso === 0 && $arancione === 0,
+            'mancanti_obbligatori' => $conta[Document::STATO_MANCANTE],
+            'scaduti' => $conta[Document::STATO_SCADUTO],
+            'in_scadenza' => $conta[Document::STATO_IN_SCADENZA],
+            'validi' => $conta[Document::STATO_VALIDO],
+            // «In regola» guarda quello che **manca adesso**: un documento in
+            // scadenza è ancora valido, e dire che il cantiere non è a posto
+            // perché fra tre settimane scadrà un DURC vorrebbe dire non essere
+            // mai a posto. Il preavviso serve a muoversi, non ad accusare.
+            'in_regola' => $conta[Document::STATO_MANCANTE] === 0
+                && $conta[Document::STATO_SCADUTO] === 0,
         ];
     }
 }

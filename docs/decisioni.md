@@ -1838,3 +1838,50 @@ tradirebbe proprio la scelta di chi tiene il cantiere.
 colonna «Importo» viene tolta invece che lasciata vuota: una colonna di caselle
 vuote si legge come «i dati mancano», che è un'altra cosa da «qui non se ne
 parla».
+
+## D58 — Gli stati di un documento si chiamano come il significato, e i puntini dicono la stessa cosa ovunque
+
+**2026-09-12 · accettata**
+
+Le caselle della checklist hanno cinque stati — `mancante`, `scaduto`,
+`in_scadenza`, `valido`, `facoltativo` — e li usano allo stesso modo la scheda
+del cantiere, la pagina «Scadenze documenti» e la dashboard personale. Il nome
+arriva dal server (`Document::STATO_*`), il colore da un posto solo
+(`resources/js/lib/statiDocumento.js` più le classi `.dot-*`), e a disegnarlo è
+sempre `StatoDot`.
+
+**Perché non più il colore come nome.** Gli stati si chiamavano `verde`,
+`arancione`, `rosso`: il colore era proprio la cosa che poteva cambiare, e
+infatti è cambiata. Un nome che dice cosa significa sopravvive a una scelta
+grafica; soprattutto rende impossibile il malinteso che ha reso necessaria
+questa riscrittura — leggere «arancione» e pensare «in scadenza» quando voleva
+dire «scaduto».
+
+**«In scadenza» mancava proprio.** La dashboard personale segnala da sempre i
+documenti che scadono entro trenta giorni. La checklist del cantiere invece li
+dava per validi fino al giorno della scadenza, e li segnava solo dopo: le due
+schermate dicevano cose diverse sullo stesso DURC, e chi andava sul cantiere a
+cercare quello che la dashboard gli aveva annunciato trovava un puntino verde.
+Adesso `Document::GIORNI_PREAVVISO` è una costante sola e la leggono in due.
+
+**Un solo rosso per due problemi diversi, distinti dalla forma.** Mancante e
+scaduto sono entrambi rossi — bloccano allo stesso modo — ma il primo è un
+cerchio **vuoto**: un documento mai caricato e uno che non vale più sono due
+faccende diverse, e distinguerle con due sfumature di rosso vorrebbe dire non
+distinguerle. Il vuoto si vede da lontano e anche in bianco e nero.
+
+**La legenda è un componente, non un pezzo di HTML copiato.** Tre pagine la
+mostrano, ciascuna con le sole voci che ci compaiono davvero — la dashboard
+personale elenca solo scaduti e in scadenza, e spiegarle «facoltativo» vorrebbe
+dire descrivere un puntino che lì non c'è. Una legenda che diverge da un'altra
+legenda è peggio di nessuna legenda; e il passaggio del mouse, che sarebbe
+l'altra risposta, non esiste per chi guarda il cantiere dal telefono.
+
+**Anche la data si colora come il suo puntino.** Nella riga della checklist la
+scadenza porta lo stesso colore dello stato: vedere il puntino arancione e la
+data in nero, sullo stesso documento, fa dubitare di tutti e due.
+
+**«In regola» guarda solo ciò che manca adesso.** Un documento in scadenza è
+ancora valido: contarlo fra i problemi vorrebbe dire non essere mai a posto, e
+il preavviso serve a muoversi, non ad accusare. Il conteggio degli «in scadenza»
+sta quindi in un'etichetta a parte, accanto — non dentro — a quella dei guai.

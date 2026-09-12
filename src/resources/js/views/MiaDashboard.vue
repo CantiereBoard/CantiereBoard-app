@@ -3,6 +3,9 @@ import { ref, computed, onMounted } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import { formatData } from '../lib/format';
+import StatoDot from '../components/StatoDot.vue';
+import LegendaStati from '../components/LegendaStati.vue';
+import { conteggioStato } from '../lib/statiDocumento';
 import TestoConLink from '../components/TestoConLink.vue';
 
 /**
@@ -197,16 +200,16 @@ const tuttoAPosto = computed(() => {
                     <h2>
                         Documenti
                         <span v-if="dati.documenti.scaduti.length" class="badge badge-rosso">
-                            {{ dati.documenti.scaduti.length }} scaduti
+                            {{ conteggioStato(dati.documenti.scaduti.length, 'scaduto') }}
                         </span>
                         <span v-if="dati.documenti.in_scadenza.length" class="badge badge-arancione">
-                            {{ dati.documenti.in_scadenza.length }} in scadenza
+                            {{ conteggioStato(dati.documenti.in_scadenza.length, 'in_scadenza') }}
                         </span>
                     </h2>
 
                     <ul class="elenco">
                         <li v-for="d in dati.documenti.scaduti" :key="`s${d.id}`">
-                            <span class="pallino rosso"></span>
+                            <StatoDot stato="scaduto" />
                             <div class="corpo">
                                 <strong>{{ d.titolo }}</strong>
                                 <small class="muted">
@@ -221,7 +224,7 @@ const tuttoAPosto = computed(() => {
                         </li>
 
                         <li v-for="d in dati.documenti.in_scadenza" :key="`v${d.id}`">
-                            <span class="pallino arancione"></span>
+                            <StatoDot stato="in_scadenza" />
                             <div class="corpo">
                                 <strong>{{ d.titolo }}</strong>
                                 <small class="muted">
@@ -235,6 +238,8 @@ const tuttoAPosto = computed(() => {
                             </router-link>
                         </li>
                     </ul>
+
+                    <LegendaStati :stati="['scaduto', 'in_scadenza']" />
                 </section>
 
                 <!-- Da fare in studio: le cose che si fanno da qui -->
@@ -548,10 +553,17 @@ h2 {
 }
 
 .pallino.rosso { background: var(--rosso); }
-.pallino.arancione { background: var(--arancione); }
-.pallino.verde { background: var(--verde); }
 .pallino.blu { background: var(--primary); }
-.pallino.grigio { background: var(--grigio); }
+
+/* I documenti invece hanno il puntino comune (`StatoDot`), che sa anche dire
+   «in scadenza»: qui si rimpicciolisce alla misura di questi elenchi fitti e si
+   allinea alla prima riga, come il pallino accanto. Il colore no: quello viene
+   da un posto solo, ed è tutto il punto. */
+.elenco li > .stato { margin-top: 3px; }
+.elenco li :deep(.dot) { width: 10px; height: 10px; }
+
+/* La legenda, staccata dall'ultima riga dell'elenco. */
+.elenco + .legenda { margin-top: 10px; padding-top: 9px; border-top: 1px solid #f1f4f7; }
 
 .in-cantiere { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--border); font-size: 13.5px; }
 

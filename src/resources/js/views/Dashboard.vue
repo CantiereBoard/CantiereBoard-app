@@ -3,6 +3,9 @@ import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../lib/api';
 import { formatData as fmtData } from '../lib/format';
+import StatoDot from '../components/StatoDot.vue';
+import LegendaStati from '../components/LegendaStati.vue';
+import { nomeStatoPlurale, conteggioStato } from '../lib/statiDocumento';
 
 const router = useRouter();
 const data = ref(null);
@@ -23,14 +26,39 @@ const gruppiNotifiche = computed(() => {
     const map = new Map();
     for (const n of data.value.notifiche) {
         if (!map.has(n.cantiere_id)) {
-            map.set(n.cantiere_id, { cantiere_id: n.cantiere_id, cantiere: n.cantiere, items: [], scaduti: 0, mancanti: 0 });
+            map.set(n.cantiere_id, {
+                cantiere_id: n.cantiere_id, cantiere: n.cantiere, items: [],
+                mancante: 0, scaduto: 0, in_scadenza: 0,
+            });
         }
         const g = map.get(n.cantiere_id);
         g.items.push(n);
-        if (n.tipo === 'scaduto') g.scaduti++; else g.mancanti++;
+        // `tipo` è lo stato che manda il server: si conta con la sua stessa
+        // parola, così aggiungerne uno domani non richiede di toccare questo.
+        g[n.tipo]++;
     }
     return Array.from(map.values());
 });
+
+/**
+ * Le colonne di conteggio della tabella, nell'ordine in cui si guardano: prima
+ * quello che blocca, poi quello che avvisa, poi quello che va bene. Sono gli
+ * stati del vocabolario comune, meno «facoltativo»: un documento che nessuno
+ * ha chiesto non è un numero da tenere d'occhio.
+ */
+const COLONNE = ['mancante', 'scaduto', 'in_scadenza', 'valido'];
+
+/** Il riepilogo del cantiere usa nomi suoi: qui si legge per stato. */
+function quanti(cantiere, stato) {
+    const r = cantiere.riepilogo;
+
+    return {
+        mancante: r.mancanti_obbligatori,
+        scaduto: r.scaduti,
+        in_scadenza: r.in_scadenza,
+        valido: r.validi,
+    }[stato] ?? 0;
+}
 
 function toggle(id) {
     aperti.value[id] = !aperti.value[id];
@@ -56,11 +84,15 @@ function vaiAlCantiere(id) {
                 </div>
                 <div class="card">
                     <div class="muted">Documenti scaduti</div>
-                    <div style="font-size:2rem; font-weight:700; color:var(--arancione);">{{ data.totali.scaduti }}</div>
+                    <div class="totale rosso">{{ data.totali.scaduti }}</div>
+                </div>
+                <div class="card">
+                    <div class="muted">In scadenza</div>
+                    <div class="totale arancione">{{ data.totali.in_scadenza }}</div>
                 </div>
                 <div class="card">
                     <div class="muted">Obbligatori mancanti</div>
-                    <div style="font-size:2rem; font-weight:700; color:var(--rosso);">{{ data.totali.mancanti }}</div>
+                    <div class="totale rosso">{{ data.totali.mancanti }}</div>
                 </div>
             </div>
 
@@ -73,8 +105,9 @@ function vaiAlCantiere(id) {
                         <span class="acc-chevron">{{ aperti[g.cantiere_id] ? '▾' : '▸' }}</span>
                         <strong class="acc-title">{{ g.cantiere }}</strong>
                         <span class="acc-counters">
-                            <span v-if="g.scaduti" class="badge badge-arancione">{{ g.scaduti }} scaduti</span>
-                            <span v-if="g.mancanti" class="badge badge-rosso">{{ g.mancanti }} mancanti</span>
+                            <span v-if="g.mancante" class="badge badge-rosso">{{ conteggioStato(g.mancante, 'mancante') }}</span>
+                            <span v-if="g.scaduto" class="badge badge-rosso">{{ conteggioStato(g.scaduto, 'scaduto') }}</span>
+                            <span v-if="g.in_scadenza" class="badge badge-arancione">{{ conteggioStato(g.in_scadenza, 'in_scadenza') }}</span>
                             <span class="pill acc-total">{{ g.items.length }}</span>
                         </span>
                     </button>
@@ -82,42 +115,67 @@ function vaiAlCantiere(id) {
                         <div v-for="(n, i) in g.items" :key="i"
                              class="notif" :class="`notif-${n.tipo}`"
                              @click="vaiAlCantiere(n.cantiere_id)" style="cursor:pointer;">
-                            <span class="dot" :class="n.tipo === 'scaduto' ? 'dot-arancione' : 'dot-rosso'"></span>
+                            <StatoDot :stato="n.tipo" />
                             <div style="flex:1;">
                                 <strong>{{ n.documento }}</strong>
                                 <span class="muted"> — {{ n.entita }} <span class="pill">{{ n.entita_tipo }}</span></span>
                                 <div class="muted">
                                     <template v-if="n.tipo === 'scaduto'">scaduto il {{ fmtData(n.data_scadenza) }}</template>
+                                    <template v-else-if="n.tipo === 'in_scadenza'">scade il {{ fmtData(n.data_scadenza) }}</template>
                                     <template v-else>documento obbligatorio non caricato</template>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </div>
+
+                <LegendaStati v-if="data.notifiche.length" :stati="['mancante', 'scaduto', 'in_scadenza']" />
             </div>
 
             <h2>Cantieri</h2>
             <div class="card" style="padding:0;">
                 <table>
                     <thead>
-                        <tr><th>Cantiere</th><th>Stato</th><th>Validi</th><th>Scaduti</th><th>Mancanti</th><th></th></tr>
+                        <tr>
+                            <th>Cantiere</th><th>Stato</th>
+                            <th v-for="s in COLONNE" :key="s">{{ nomeStatoPlurale(s) }}</th>
+                            <th></th>
+                        </tr>
                     </thead>
                     <tbody>
                         <tr v-for="c in data.cantieri" :key="c.id" @click="vaiAlCantiere(c.id)" style="cursor:pointer;">
                             <td><strong>{{ c.nome }}</strong></td>
                             <td data-label="Stato"><span class="pill">{{ c.stato }}</span></td>
-                            <td data-label="Validi" :class="{ vuota: !c.riepilogo.validi }">{{ c.riepilogo.validi }}</td>
-                            <td data-label="Scaduti" :class="{ vuota: !c.riepilogo.scaduti }"><span :style="c.riepilogo.scaduti ? 'color:var(--arancione);font-weight:700' : ''">{{ c.riepilogo.scaduti }}</span></td>
-                            <td data-label="Mancanti" :class="{ vuota: !c.riepilogo.mancanti_obbligatori }"><span :style="c.riepilogo.mancanti_obbligatori ? 'color:var(--rosso);font-weight:700' : ''">{{ c.riepilogo.mancanti_obbligatori }}</span></td>
+                            <td v-for="s in COLONNE" :key="s"
+                                :data-label="nomeStatoPlurale(s)" :class="{ vuota: !quanti(c, s) }">
+                                <span class="conteggio" :class="quanti(c, s) ? `conteggio-${s}` : ''">{{ quanti(c, s) }}</span>
+                            </td>
                             <td data-label="Esito">
                                 <span v-if="c.riepilogo.in_regola" class="badge badge-verde">In regola</span>
                                 <span v-else class="badge badge-rosso">Da sistemare</span>
                             </td>
                         </tr>
-                        <tr v-if="!data.cantieri.length"><td colspan="6" class="empty">Nessun cantiere. Creane uno nella sezione Cantieri.</td></tr>
+                        <tr v-if="!data.cantieri.length"><td colspan="7" class="empty">Nessun cantiere. Creane uno nella sezione Cantieri.</td></tr>
                     </tbody>
                 </table>
             </div>
+
         </template>
     </div>
 </template>
+
+<style scoped>
+.totale { font-size: 2rem; font-weight: 700; }
+.totale.rosso { color: var(--rosso); }
+.totale.arancione { color: var(--arancione); }
+
+/* Il numero in tabella prende il colore del suo puntino solo quando non è
+   zero: una colonna di zeri colorati griderebbe tutta uguale, e il punto della
+   pagina è vedere dove guardare. */
+.conteggio { font-weight: 700; }
+.conteggio-mancante, .conteggio-scaduto { color: var(--rosso); }
+.conteggio-in_scadenza { color: var(--arancione); }
+.conteggio-valido { color: var(--verde); }
+
+.legenda { margin-top: 10px; }
+</style>

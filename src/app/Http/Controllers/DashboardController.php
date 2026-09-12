@@ -37,30 +37,29 @@ class DashboardController extends Controller
                 'riepilogo' => $checklist['riepilogo'],
             ];
 
-            // Costruisce le notifiche per documenti scaduti o mancanti obbligatori.
+            // Una notifica per ogni casella che chiede qualcosa: manca, è
+            // scaduta, o sta per scadere. Il `tipo` è lo stato stesso — sono le
+            // parole di `Document::STATO_*`, le stesse che disegnano il puntino
+            // in ogni altra schermata — invece di un vocabolario di questa
+            // pagina che poi va tradotto (e che si era già scollato: qui
+            // «scaduto» si disegnava arancione, nel cantiere rosso).
+            $daSegnalare = [Document::STATO_MANCANTE, Document::STATO_SCADUTO, Document::STATO_IN_SCADENZA];
+
             foreach ($checklist['sezioni'] as $sezione) {
                 foreach ($sezione['documenti'] as $casella) {
-                    if ($casella['stato'] === Document::STATO_ARANCIONE) {
-                        $notifiche[] = [
-                            'tipo' => 'scaduto',
-                            'cantiere_id' => $cantiere->id,
-                            'cantiere' => $cantiere->nome,
-                            'entita' => $sezione['entita']['label'],
-                            'entita_tipo' => $sezione['tipo'],
-                            'documento' => $casella['document_type']['nome'],
-                            'data_scadenza' => $casella['documento']['data_scadenza'] ?? null,
-                        ];
-                    } elseif ($casella['stato'] === Document::STATO_ROSSO) {
-                        $notifiche[] = [
-                            'tipo' => 'mancante',
-                            'cantiere_id' => $cantiere->id,
-                            'cantiere' => $cantiere->nome,
-                            'entita' => $sezione['entita']['label'],
-                            'entita_tipo' => $sezione['tipo'],
-                            'documento' => $casella['document_type']['nome'],
-                            'data_scadenza' => null,
-                        ];
+                    if (! in_array($casella['stato'], $daSegnalare, true)) {
+                        continue;
                     }
+
+                    $notifiche[] = [
+                        'tipo' => $casella['stato'],
+                        'cantiere_id' => $cantiere->id,
+                        'cantiere' => $cantiere->nome,
+                        'entita' => $sezione['entita']['label'],
+                        'entita_tipo' => $sezione['tipo'],
+                        'documento' => $casella['document_type']['nome'],
+                        'data_scadenza' => $casella['documento']['data_scadenza'] ?? null,
+                    ];
                 }
             }
         }
@@ -68,8 +67,9 @@ class DashboardController extends Controller
         return response()->json([
             'totali' => [
                 'cantieri' => $cantieri->count(),
-                'scaduti' => collect($notifiche)->where('tipo', 'scaduto')->count(),
-                'mancanti' => collect($notifiche)->where('tipo', 'mancante')->count(),
+                'scaduti' => collect($notifiche)->where('tipo', Document::STATO_SCADUTO)->count(),
+                'in_scadenza' => collect($notifiche)->where('tipo', Document::STATO_IN_SCADENZA)->count(),
+                'mancanti' => collect($notifiche)->where('tipo', Document::STATO_MANCANTE)->count(),
             ],
             'cantieri' => $riepiloghi,
             'notifiche' => $notifiche,

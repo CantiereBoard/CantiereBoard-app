@@ -137,6 +137,33 @@ gantt non esisteva nemmeno; quella è ancora lì, a `/scadenze`, e nel menu si
 chiama «Scadenze documenti» — nome che dice cosa contiene, ora che «Dashboard»
 è la pagina personale.
 
+### I puntini dei documenti
+
+Le tre schermate che parlano di documenti — la scheda del cantiere, «Scadenze
+documenti» e la dashboard personale — usano lo **stesso** vocabolario di stati,
+e ognuna mostra la legenda delle voci che le compaiono davvero.
+
+| Stato | Puntino | Vuol dire |
+|---|---|---|
+| `mancante` | cerchio rosso **vuoto** | obbligatorio e mai caricato |
+| `scaduto` | rosso pieno | caricato, data passata |
+| `in_scadenza` | arancione | scade entro `Document::GIORNI_PREAVVISO` (30 giorni) |
+| `valido` | verde | c'è, e la scadenza è lontana o non c'è |
+| `facoltativo` | grigio | non obbligatorio e non caricato |
+
+Il nome arriva dal server (`Document::STATO_*`, e `stato` è un attributo
+calcolato del modello); il colore e le parole stanno in
+[`statiDocumento.js`](../src/resources/js/lib/statiDocumento.js) e nelle classi
+`.dot-*` di `bootstrap.css`; a disegnarlo è sempre `StatoDot`, a spiegarlo
+sempre `LegendaStati`. Il perché di tutto questo è in
+[decisioni.md](decisioni.md), D58 — in breve: prima gli stati si chiamavano come
+il colore, il colore è cambiato, e le schermate hanno smesso di dire la stessa
+cosa sullo stesso documento.
+
+**«In regola» non guarda gli `in_scadenza`**: quei documenti valgono ancora, e
+contarli fra i guai vorrebbe dire non essere mai a posto. Il loro conteggio sta
+in un'etichetta accanto, non dentro.
+
 **Preferenze personali.** Le lavorazioni passate e non terminate si possono
 spegnere dalla pagina stessa: la scelta sta in `users.preferenze` (JSON) e vale
 su ogni dispositivo. Un JSON e non una colonna per opzione — sono scelte di
