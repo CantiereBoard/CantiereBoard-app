@@ -16,6 +16,7 @@ import Audit from '../views/Audit.vue';
 import Impostazioni from '../views/Impostazioni.vue';
 import Dashboard from '../views/Dashboard.vue';
 import CantieriList from '../views/CantieriList.vue';
+import TimelineCantieri from '../views/TimelineCantieri.vue';
 import CantiereDetail from '../views/CantiereDetail.vue';
 import ImpreseList from '../views/ImpreseList.vue';
 import ArtigianiList from '../views/ArtigianiList.vue';
@@ -61,6 +62,11 @@ const routes = [
     // Lo stesso cantiere serve al modulo sicurezza per i documenti e al modulo
     // gantt per le lavorazioni, quindi non può dipendere da nessuno dei due.
     { path: '/cantieri', name: 'cantieri', component: CantieriList },
+    // Lo storico su una linea del tempo: gli stessi cantieri dell'elenco, messi
+    // in fila per quando sono stati fatti invece che per nome. Nessun modulo:
+    // le date di apertura e chiusura stanno sull'anagrafica, e i
+    // cronoprogrammi fanno solo da ripiego per chi ce li ha.
+    { path: '/storico', name: 'storico-cantieri', component: TimelineCantieri },
     { path: '/cantieri/:id', name: 'cantiere', component: CantiereDetail, props: true },
     { path: '/imprese', name: 'imprese', component: ImpreseList },
     { path: '/artigiani', name: 'artigiani', component: ArtigianiList },

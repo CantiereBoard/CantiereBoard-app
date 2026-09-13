@@ -85,6 +85,9 @@ async function logout() {
                      adesso», che è la domanda con cui si apre il gestionale. -->
                 <router-link :to="{ name: 'home' }">Dashboard</router-link>
                 <router-link :to="{ name: 'cantieri' }">Cantieri</router-link>
+                <!-- Gli stessi cantieri, ma nel tempo: si apre per ritrovare
+                     l'anno di un lavoro, non per lavorarci sopra. -->
+                <router-link :to="{ name: 'storico-cantieri' }">Storico</router-link>
                 <!-- "Dashboard" non direbbe di quale: è il riepilogo delle
                      scadenze documentali, ed è del modulo sicurezza. -->
                 <router-link v-if="auth.hasModule('sicurezza')" :to="{ name: 'dashboard' }">

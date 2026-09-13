@@ -30,6 +30,7 @@ use App\Http\Controllers\PromemoriaController;
 use App\Http\Controllers\PubCantiereController;
 use App\Http\Controllers\PubGanttController;
 use App\Http\Controllers\RicercaController;
+use App\Http\Controllers\TimelineCantieriController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\ImpostazioniVerbaleController;
 use App\Http\Controllers\VerbaleController;
@@ -176,6 +177,15 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
     // Ricerca globale: una casella sola che attraversa i tipi. Rispetta gli
     // stessi confini di tutto il resto — tenant, condivisione, moduli.
     Route::get('ricerca', RicercaController::class);
+
+    // Lo storico dei lavori su una linea del tempo: quando è stato fatto cosa
+    // e quanto è durato. Sta fra le anagrafiche perché nasce dalle date del
+    // cantiere; i cronoprogrammi le fanno solo da ripiego, e il controller ci
+    // arriva solo per chi ha quel modulo.
+    //
+    // Indirizzo suo e non `cantieri/timeline`: quello finirebbe per essere
+    // scambiato per l'id di un cantiere da `apiResource` qui sotto.
+    Route::get('timeline-cantieri', TimelineCantieriController::class);
 
     // Mansioni: leggibili da tutti perché servono ai filtri e ai moduli di
     // modifica; modificarle è da amministratori, perché rinominarne una cambia
