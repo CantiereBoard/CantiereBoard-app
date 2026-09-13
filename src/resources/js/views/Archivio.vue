@@ -15,21 +15,24 @@ const sezioni = [
     { chiave: 'cantieri', titolo: 'Cantieri', icona: '🏗', rotta: 'cantiere' },
     { chiave: 'imprese', titolo: 'Imprese', icona: '🏢', rotta: null },
     { chiave: 'artigiani', titolo: 'Artigiani', icona: '🔧', rotta: null },
+    { chiave: 'tecnici', titolo: 'Tecnici', icona: '📐', rotta: null },
 ];
 
-const dati = ref({ cantieri: [], imprese: [], artigiani: [] });
+const dati = ref({ cantieri: [], imprese: [], artigiani: [], tecnici: [] });
 const caricamento = ref(true);
 const avviso = ref('');
 
 function etichetta(riga, chiave) {
     if (chiave === 'cantieri') return riga.nome;
     if (chiave === 'imprese') return riga.ragione_sociale;
+    // Artigiani e tecnici: cognome e nome, come in ogni elenco di persone.
     return `${riga.cognome} ${riga.nome}`;
 }
 
 function dettaglio(riga, chiave) {
     if (chiave === 'cantieri') return [riga.comune, riga.committente].filter(Boolean).join(' · ');
     if (chiave === 'imprese') return [riga.comune, riga.partita_iva].filter(Boolean).join(' · ');
+    if (chiave === 'tecnici') return [riga.ruolo, riga.studio, riga.comune].filter(Boolean).join(' · ');
     return [riga.attivita, riga.comune].filter(Boolean).join(' · ');
 }
 
@@ -75,7 +78,7 @@ async function ripristina(chiave, riga) {
 
         <div v-else-if="vuoto" class="card empty">
             L'archivio è vuoto. Trovi il pulsante «Archivia» nelle schede dei cantieri e
-            negli elenchi di imprese e artigiani.
+            negli elenchi di imprese, artigiani e tecnici.
         </div>
 
         <template v-else>

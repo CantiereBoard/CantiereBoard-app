@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\Artigiano;
 use App\Models\Cantiere;
 use App\Models\Impresa;
+use App\Models\Tecnico;
 use App\Notifiche\Registro;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
@@ -34,6 +35,10 @@ class AppServiceProvider extends ServiceProvider
             'cantiere' => Cantiere::class,
             'impresa' => Impresa::class,
             'artigiano' => Artigiano::class,
+            // I tecnici non portano documenti, ma sono assegnatari di
+            // lavorazioni: l'alias serve a `lavorazioni.assegnatario_type`
+            // esattamente come agli altri due.
+            'tecnico' => Tecnico::class,
         ]);
     }
 }

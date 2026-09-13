@@ -2,9 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Artigiano;
 use App\Models\Gantt;
-use App\Models\Impresa;
 use App\Models\Lavorazione;
 use App\Services\SpostamentoLavorazioni;
 use Illuminate\Http\JsonResponse;
@@ -229,7 +227,7 @@ class LavorazioneController extends Controller
                 'integer',
                 Rule::exists('lavorazioni', 'id')->where('gantt_id', $gantt->id),
             ],
-            'assegnatario_type' => ['nullable', Rule::in(['impresa', 'artigiano'])],
+            'assegnatario_type' => ['nullable', Rule::in(['impresa', 'artigiano', 'tecnico'])],
             'assegnatario_id' => ['nullable', 'integer', 'required_with:assegnatario_type'],
         ]);
 
@@ -298,9 +296,13 @@ class LavorazioneController extends Controller
     }
 
     /**
-     * L'assegnatario dev'essere un'impresa o un artigiano già associato al
-     * cantiere: assegnare una lavorazione a chi non ci lavora è quasi sempre
-     * un errore di selezione, non un'intenzione.
+     * L'assegnatario dev'essere già associato al cantiere: assegnare una
+     * lavorazione a chi non ci lavora è quasi sempre un errore di selezione,
+     * non un'intenzione.
+     *
+     * Vale anche per i **tecnici**, che nel diagramma non portano lavorazioni
+     * vere ma progetti, pratiche e scadenze burocratiche: sono barre come le
+     * altre, e chi le fa dev'essere uno di quelli che stanno su quel cantiere.
      */
     private function validaAssegnatario(array $data, Gantt $gantt): void
     {
@@ -311,13 +313,15 @@ class LavorazioneController extends Controller
         $cantiere = $gantt->cantiere;
         $id = (int) $data['assegnatario_id'];
 
-        $associato = $data['assegnatario_type'] === 'impresa'
-            ? $cantiere->imprese()->whereKey($id)->exists()
-            : $cantiere->artigiani()->whereKey($id)->exists();
+        $relazione = match ($data['assegnatario_type']) {
+            'impresa' => $cantiere->imprese(),
+            'artigiano' => $cantiere->artigiani(),
+            'tecnico' => $cantiere->tecnici(),
+        };
 
-        if (! $associato) {
+        if (! $relazione->whereKey($id)->exists()) {
             throw ValidationException::withMessages([
-                'assegnatario_id' => ['Questa impresa o artigiano non è associato al cantiere.'],
+                'assegnatario_id' => ['Questa impresa, artigiano o tecnico non è associato al cantiere.'],
             ]);
         }
     }
@@ -490,10 +494,6 @@ class LavorazioneController extends Controller
         ];
     }
 
-    /**
-     * Impresa o artigiano incaricato, ridotto a ciò che serve per disegnare:
-     * un'etichetta e il colore con cui dipingere la barra.
-     */
     /** @return array<string, string> */
     private function colori(Lavorazione $lavorazione): array
     {
@@ -506,6 +506,10 @@ class LavorazioneController extends Controller
         return $this->coloriPerCantiere[$cantiere->id] ??= $cantiere->coloriAssegnatari();
     }
 
+    /**
+     * Chi è incaricato — impresa, artigiano o tecnico — ridotto a ciò che serve
+     * per disegnare: un'etichetta e il colore con cui dipingere la barra.
+     */
     private function assegnatario(Lavorazione $lavorazione): ?array
     {
         $entita = $lavorazione->assegnatario;
@@ -519,9 +523,9 @@ class LavorazioneController extends Controller
         return [
             'tipo' => $lavorazione->assegnatario_type,
             'id' => $entita->getKey(),
-            'nome' => $entita instanceof Impresa
-                ? $entita->ragione_sociale
-                : ($entita instanceof Artigiano ? $entita->nominativo : (string) $entita->getKey()),
+            // Artigiani e tecnici hanno entrambi `nominativo`: vedi il perché
+            // sul modello Tecnico.
+            'nome' => $entita->ragione_sociale ?? $entita->nominativo ?? (string) $entita->getKey(),
             // Il colore scelto su questo cantiere vince su quello
             // dell'anagrafica: la leggibilità dipende da cosa gli sta accanto.
             'colore' => $this->colori($lavorazione)[$chiave] ?? $entita->colore,

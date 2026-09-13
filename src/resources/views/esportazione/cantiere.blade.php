@@ -120,9 +120,9 @@
         @endif
     </div>
 
-    @if ($cantiere->imprese->isNotEmpty() || $cantiere->artigiani->isNotEmpty())
+    @if ($cantiere->imprese->isNotEmpty() || $cantiere->artigiani->isNotEmpty() || $cantiere->tecnici->isNotEmpty())
         <div class="scheda">
-            <h2>Imprese e artigiani</h2>
+            <h2>Chi ci lavora</h2>
             <table>
                 <thead><tr><th>Nome</th><th>Ruolo</th><th>In cantiere</th><th>Note</th></tr></thead>
                 <tbody>
@@ -149,6 +149,23 @@
                         <td data-label="Ruolo">artigiano</td>
                         <td data-label="In cantiere">{{ ($a->pivot->attivo ?? true) ? 'attivo' : 'non più attivo' }}</td>
                         <td data-label="Note">{{ $a->pivot->descrizione }}</td>
+                    </tr>
+                @endforeach
+                {{-- I tecnici: chi sul cantiere ci mette una firma invece di una
+                     squadra. Nella colonna del ruolo c'è il suo incarico, che è
+                     la cosa che a distanza di anni si vuole sapere di lui. --}}
+                @foreach ($cantiere->tecnici as $t)
+                    <tr>
+                        <td>
+                            <span class="pallino" style="background: {{ $t->pivot->colore ?? '#7a8794' }}"></span>
+                            {{ $t->nominativo }}
+                            @if ($t->studio)
+                                <br><span class="muted">{{ $t->studio }}</span>
+                            @endif
+                        </td>
+                        <td data-label="Ruolo">{{ $t->ruolo ?: 'tecnico' }}</td>
+                        <td data-label="In cantiere">{{ ($t->pivot->attivo ?? true) ? 'attivo' : 'non più attivo' }}</td>
+                        <td data-label="Note">{{ $t->pivot->descrizione }}</td>
                     </tr>
                 @endforeach
                 </tbody>

@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\ManagesEntitySharing;
 use App\Models\Artigiano;
 use App\Models\Cantiere;
 use App\Models\Impresa;
+use App\Models\Tecnico;
 use App\Models\User;
 use App\Notifiche\Messaggio;
 use App\Services\DocumentChecklistService;
@@ -82,6 +83,7 @@ class CantiereController extends Controller
         $cantiere->load([
             'imprese' => fn ($q) => $q->orderBy('ragione_sociale'),
             'artigiani' => fn ($q) => $q->orderBy('cognome'),
+            'tecnici' => fn ($q) => $q->orderBy('cognome'),
             'utenti' => fn ($q) => $q->orderBy('name'),
         ]);
 
@@ -342,6 +344,55 @@ class CantiereController extends Controller
         $cantiere->artigiani()->detach($artigiano->id);
 
         return response()->json(['message' => 'Artigiano rimosso dal cantiere.']);
+    }
+
+    public function attachTecnico(Request $request, Cantiere $cantiere): JsonResponse
+    {
+        $this->ensureVisible($cantiere, $request);
+
+        $data = $request->validate([
+            'tecnico_id' => ['required', 'exists:tecnici,id'],
+            // L'incarico su **questo** cantiere: lo stesso professionista è
+            // progettista qui e collaudatore là.
+            'descrizione' => ['nullable', 'string', 'max:50'],
+            'colore' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+        ]);
+
+        $cantiere->tecnici()->syncWithoutDetaching([
+            $data['tecnico_id'] => [
+                'descrizione' => $data['descrizione'] ?? null,
+                'colore' => $data['colore'] ?? null,
+            ],
+        ]);
+
+        return response()->json(['message' => 'Tecnico associato al cantiere.']);
+    }
+
+    public function updateTecnico(Request $request, Cantiere $cantiere, Tecnico $tecnico): JsonResponse
+    {
+        $this->ensureVisible($cantiere, $request);
+
+        $data = $request->validate([
+            'descrizione' => ['nullable', 'string', 'max:50'],
+            'colore' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'attivo' => ['nullable', 'boolean'],
+        ]);
+
+        $cantiere->tecnici()->updateExistingPivot(
+            $tecnico->id,
+            Arr::only($data, array_keys($request->only(['descrizione', 'colore', 'attivo'])))
+        );
+
+        return response()->json(['message' => 'Associazione aggiornata.']);
+    }
+
+    public function detachTecnico(Request $request, Cantiere $cantiere, Tecnico $tecnico): JsonResponse
+    {
+        $this->ensureVisible($cantiere, $request);
+
+        $cantiere->tecnici()->detach($tecnico->id);
+
+        return response()->json(['message' => 'Tecnico rimosso dal cantiere.']);
     }
 
     public function generaToken(Request $request, Cantiere $cantiere): JsonResponse

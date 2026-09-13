@@ -100,6 +100,7 @@ async function logout() {
                 <div class="nav-sezione">📇 Anagrafiche</div>
                 <router-link :to="{ name: 'imprese' }">Imprese</router-link>
                 <router-link :to="{ name: 'artigiani' }">Artigiani</router-link>
+                <router-link :to="{ name: 'tecnici' }">Tecnici</router-link>
 
                 <template v-if="mostraConfigurazione">
                     <div class="nav-sezione">⚙️ Configurazione</div>

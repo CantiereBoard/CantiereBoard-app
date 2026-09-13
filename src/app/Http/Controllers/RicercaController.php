@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Artigiano;
 use App\Models\Cantiere;
 use App\Models\Impresa;
+use App\Models\Tecnico;
 use App\Models\Lavorazione;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -48,6 +49,7 @@ class RicercaController extends Controller
             $this->gruppo('cantieri', 'Cantieri', '🏗', $this->cantieri($utente, $come)),
             $this->gruppo('imprese', 'Imprese', '🏢', $this->imprese($utente, $come)),
             $this->gruppo('artigiani', 'Artigiani', '🔧', $this->artigiani($utente, $come)),
+            $this->gruppo('tecnici', 'Tecnici', '📐', $this->tecnici($utente, $come)),
         ];
 
         if ($utente->haModulo('gantt')) {
@@ -138,6 +140,30 @@ class RicercaController extends Controller
                     $a->mansioni->pluck('nome')->implode(', ') ?: null,
                 ])),
                 'rotta' => 'artigiani',
+                'parametri' => [],
+                'query' => [],
+            ])
+            ->all();
+    }
+
+    private function tecnici($utente, string $come): array
+    {
+        return Tecnico::visibiliA($utente)
+            ->attivi()
+            ->where(fn ($q) => $q
+                ->where('cognome', 'like', $come)
+                ->orWhere('nome', 'like', $come)
+                ->orWhere('ruolo', 'like', $come)
+                ->orWhere('studio', 'like', $come)
+                ->orWhere('comune', 'like', $come))
+            ->orderBy('cognome')
+            ->limit(self::PER_CATEGORIA)
+            ->get()
+            ->map(fn (Tecnico $t) => [
+                'id' => $t->id,
+                'titolo' => $t->nominativo,
+                'dettaglio' => implode(' · ', array_filter([$t->ruolo, $t->studio])),
+                'rotta' => 'tecnici',
                 'parametri' => [],
                 'query' => [],
             ])

@@ -69,6 +69,20 @@ class Cantiere extends Model
             ->withTimestamps();
     }
 
+    /**
+     * I tecnici incaricati: progettista, strutture, pratiche, collaudo.
+     *
+     * Stessa forma delle altre due associazioni perché fanno lo stesso lavoro
+     * — dicono chi c'è su questo cantiere, con che incarico e di che colore —
+     * e perché il diagramma di Gantt le tratta allo stesso modo.
+     */
+    public function tecnici(): BelongsToMany
+    {
+        return $this->belongsToMany(Tecnico::class, 'cantiere_tecnico')
+            ->withPivot('descrizione', 'colore', 'attivo')
+            ->withTimestamps();
+    }
+
     // --- Moduli usati da questo cantiere -----------------------------------
 
     /**
@@ -142,6 +156,10 @@ class Cantiere extends Model
 
         foreach ($this->artigiani as $artigiano) {
             $mappa["artigiano:{$artigiano->id}"] = $artigiano->pivot->colore ?: $artigiano->colore;
+        }
+
+        foreach ($this->tecnici as $tecnico) {
+            $mappa["tecnico:{$tecnico->id}"] = $tecnico->pivot->colore ?: $tecnico->colore;
         }
 
         return $mappa;

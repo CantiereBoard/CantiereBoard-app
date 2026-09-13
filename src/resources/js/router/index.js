@@ -20,6 +20,7 @@ import TimelineCantieri from '../views/TimelineCantieri.vue';
 import CantiereDetail from '../views/CantiereDetail.vue';
 import ImpreseList from '../views/ImpreseList.vue';
 import ArtigianiList from '../views/ArtigianiList.vue';
+import TecniciList from '../views/TecniciList.vue';
 import DocumentTypes from '../views/DocumentTypes.vue';
 import Users from '../views/Users.vue';
 import PubCantiere from '../views/PubCantiere.vue';
@@ -70,6 +71,10 @@ const routes = [
     { path: '/cantieri/:id', name: 'cantiere', component: CantiereDetail, props: true },
     { path: '/imprese', name: 'imprese', component: ImpreseList },
     { path: '/artigiani', name: 'artigiani', component: ArtigianiList },
+    // La terza anagrafica: chi firma invece di posare. Come le altre due non
+    // appartiene a nessun modulo — la sicurezza non li conta, il gantt gli
+    // assegna le pratiche — ma sta nella base perché è il cantiere ad averli.
+    { path: '/tecnici', name: 'tecnici', component: TecniciList },
     // Le mansioni descrivono le anagrafiche condivise, quindi stanno nella base;
     // modificarle è da amministratori perché cambia le etichette a tutti.
     { path: '/mansioni', name: 'mansioni', component: MansioniView, meta: { admin: true } },

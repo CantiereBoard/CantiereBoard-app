@@ -92,7 +92,10 @@ function usa(modulo) {
  */
 const schede = computed(() => [
     { chiave: 'cantiere', etichetta: '🏗 Cantiere', attiva: true },
-    { chiave: 'maestranze', etichetta: '👷 Maestranze', attiva: true },
+    // La chiave resta 'maestranze' — è quella che gira nei collegamenti — ma
+    // l'etichetta no: qui dentro ci sono anche i tecnici, che maestranze non
+    // sono.
+    { chiave: 'maestranze', etichetta: '👷 Chi ci lavora', attiva: true },
     { chiave: 'note', etichetta: '📝 Note', attiva: true },
     { chiave: 'da-fare', etichetta: '✅ Da fare', attiva: true },
     { chiave: 'sicurezza', etichetta: '🦺 Sicurezza', attiva: usa('sicurezza') },
@@ -252,13 +255,15 @@ async function eliminaCantiere() {
     }
 }
 
-/** Imprese e artigiani associati, dall'anagrafica e non dalla checklist. */
+/** Chi è associato al cantiere, dall'anagrafica e non dalla checklist. */
 const impreseAssociate = computed(() => cantiere.value?.imprese ?? []);
 const artigianiAssociate = computed(() => cantiere.value?.artigiani ?? []);
+const tecniciAssociati = computed(() => cantiere.value?.tecnici ?? []);
 
 // Anagrafiche disponibili per l'associazione
 const impreseDisponibili = ref([]);
 const artigianiDisponibili = ref([]);
+const tecniciDisponibili = ref([]);
 /**
  * Tavolozza da cui proporre il colore di una nuova associazione.
  *
@@ -274,6 +279,7 @@ const TAVOLOZZA = [
 
 const nuovaImpresa = ref({ impresa_id: '', ruolo: 'esecutrice', descrizione: '', colore: TAVOLOZZA[0] });
 const nuovoArtigiano = ref({ artigiano_id: '', descrizione: '', colore: TAVOLOZZA[1] });
+const nuovoTecnico = ref({ tecnico_id: '', descrizione: '', colore: TAVOLOZZA[2] });
 
 /** Colore effettivo di un'associazione: quello del cantiere, o l'anagrafica. */
 function coloreDi(riga) {
@@ -283,6 +289,7 @@ function coloreDi(riga) {
 const coloriInUso = computed(() => [
     ...impreseAssociate.value.map(coloreDi),
     ...artigianiAssociate.value.map(coloreDi),
+    ...tecniciAssociati.value.map(coloreDi),
 ]);
 
 function coloreProposto() {
@@ -367,6 +374,7 @@ async function caricaDipendentiDaiModuli() {
 async function loadAnagrafiche() {
     impreseDisponibili.value = (await api.get('/imprese')).data;
     artigianiDisponibili.value = (await api.get('/artigiani')).data;
+    tecniciDisponibili.value = (await api.get('/tecnici')).data;
 }
 
 // --- Note del cantiere -------------------------------------------------
@@ -745,6 +753,24 @@ async function associaArtigiano() {
 async function rimuoviArtigiano(artigianoId) {
     if (!confirm('Rimuovere l\'artigiano da questo cantiere? I documenti collegati verranno eliminati.')) return;
     await api.delete(`/cantieri/${props.id}/artigiani/${artigianoId}`);
+    await ricarica();
+}
+
+async function associaTecnico() {
+    if (!nuovoTecnico.value.tecnico_id) return;
+    await api.post(`/cantieri/${props.id}/tecnici`, nuovoTecnico.value);
+    nuovoTecnico.value = { tecnico_id: '', descrizione: '', colore: coloreProposto() };
+    await ricarica();
+}
+
+/**
+ * Togliere un tecnico non tocca nessun documento, al contrario delle altre due
+ * anagrafiche: i tecnici non ne portano. Le lavorazioni che gli erano assegnate
+ * restano dove sono, e quella è la ragione dell'avviso.
+ */
+async function rimuoviTecnico(tecnicoId) {
+    if (!confirm('Rimuovere il tecnico da questo cantiere? Le lavorazioni che gli sono assegnate restano, ma senza di lui.')) return;
+    await api.delete(`/cantieri/${props.id}/tecnici/${tecnicoId}`);
     await ricarica();
 }
 
@@ -1224,12 +1250,12 @@ async function salvaCantiere() {
         <!-- ===================== MAESTRANZE ===================== -->
         <div v-show="scheda === 'maestranze'">
             <div class="card">
-                <h3 style="margin-top:0;">Imprese e artigiani del cantiere</h3>
+                <h3 style="margin-top:0;">Chi lavora su questo cantiere</h3>
 
-                <p v-if="!impreseAssociate.length && !artigianiAssociate.length" class="muted">
-                    Nessuna impresa o artigiano associato. Aggiungili qui sotto: serviranno
-                    per i documenti nella scheda Sicurezza e per assegnare le lavorazioni
-                    nella scheda Pianificazione.
+                <p v-if="!impreseAssociate.length && !artigianiAssociate.length && !tecniciAssociati.length" class="muted">
+                    Nessuna impresa, artigiano o tecnico associato. Aggiungili qui sotto:
+                    serviranno per i documenti nella scheda Sicurezza e per assegnare le
+                    lavorazioni nella scheda Pianificazione.
                 </p>
 
                 <ul v-else class="associati">
@@ -1262,12 +1288,28 @@ async function salvaCantiere() {
                         <span v-if="a.pivot?.descrizione" class="muted">{{ a.pivot.descrizione }}</span>
                         <button class="btn btn-danger btn-sm" @click="rimuoviArtigiano(a.id)">Rimuovi</button>
                     </li>
+                    <!-- I tecnici: nell'elenco la pastiglia dice il loro
+                         incarico e non la parola «tecnico», perché fra un
+                         progettista e un collaudatore la differenza è quella. -->
+                    <li v-for="t in tecniciAssociati" :key="`tecnico-${t.id}`">
+                        <input
+                            type="color"
+                            class="colore"
+                            :value="coloreDi(t)"
+                            title="Colore delle sue voci nel Gantt e nel calendario"
+                            @change="salvaColore('tecnici', t, $event.target.value)"
+                        />
+                        <span class="associato-nome">{{ t.nominativo }}</span>
+                        <span class="pill">{{ t.ruolo || 'tecnico' }}</span>
+                        <span v-if="t.pivot?.descrizione" class="muted">{{ t.pivot.descrizione }}</span>
+                        <button class="btn btn-danger btn-sm" @click="rimuoviTecnico(t.id)">Rimuovi</button>
+                    </li>
                 </ul>
             </div>
 
         <!-- Associazione anagrafiche -->
         <div class="card">
-            <h3 style="margin-top:0;">Associa imprese e artigiani</h3>
+            <h3 style="margin-top:0;">Associa imprese, artigiani e tecnici</h3>
             <div class="form-row">
                 <div>
                     <div style="display:flex; gap:8px; align-items:flex-end;">
@@ -1313,8 +1355,35 @@ async function salvaCantiere() {
                     <input v-model="nuovoArtigiano.descrizione" maxlength="50" placeholder="Descrizione breve (facoltativa, max 50)" style="margin-top:8px;" />
                 </div>
             </div>
+
+            <!-- I tecnici su una riga loro: non sono maestranze, e la
+                 descrizione breve qui è l'incarico su questo cantiere —
+                 «strutture», «pratica SUAP» — che non è per forza quello che
+                 fanno altrove. -->
+            <div class="form-row">
+                <div>
+                    <div style="display:flex; gap:8px; align-items:flex-end;">
+                        <div style="flex:1;">
+                            <label>Tecnico</label>
+                            <select v-model="nuovoTecnico.tecnico_id">
+                                <option value="">— seleziona —</option>
+                                <option v-for="t in tecniciDisponibili" :key="t.id" :value="t.id">
+                                    {{ t.cognome }} {{ t.nome }}<template v-if="t.ruolo"> — {{ t.ruolo }}</template>
+                                </option>
+                            </select>
+                        </div>
+                        <div>
+                            <label>Colore</label>
+                            <input v-model="nuovoTecnico.colore" type="color" class="colore" />
+                        </div>
+                        <button class="btn" @click="associaTecnico">Aggiungi</button>
+                    </div>
+                    <input v-model="nuovoTecnico.descrizione" maxlength="50" placeholder="Incarico su questo cantiere (facoltativo, max 50)" style="margin-top:8px;" />
+                </div>
+                <div></div>
+            </div>
             <p class="muted">
-                Le anagrafiche si gestiscono nelle sezioni Imprese e Artigiani. Il colore
+                Le anagrafiche si gestiscono nelle sezioni Imprese, Artigiani e Tecnici. Il colore
                 vale <strong>solo su questo cantiere</strong>: è con quello che si vedranno
                 le loro lavorazioni nel Gantt e nel calendario, e la stessa impresa può
                 averne uno diverso altrove.
@@ -1453,8 +1522,8 @@ async function salvaCantiere() {
             <div class="card">
                 <h3 style="margin-top:0;">Scarica tutto il cantiere</h3>
                 <p class="muted" style="margin-top:0;">
-                    Un archivio ZIP con dentro la scheda del cantiere, le imprese e gli
-                    artigiani, le note, i documenti caricati, i verbali in PDF e la
+                    Un archivio ZIP con dentro la scheda del cantiere, chi ci ha
+                    lavorato, le note, i documenti caricati, i verbali in PDF e la
                     pianificazione — le lavorazioni in un foglio di calcolo e il calendario
                     in formato <code>.ics</code>.
                 </p>
@@ -1496,11 +1565,12 @@ async function salvaCantiere() {
                     <li>i suoi <strong>documenti propri</strong>, con i file caricati;</li>
                     <li>i <strong>verbali</strong> — di sopralluogo e di cantiere — con le loro foto;</li>
                     <li>i <strong>diagrammi di Gantt</strong> con tutte le lavorazioni;</li>
-                    <li>le associazioni con imprese e artigiani, e le condivisioni.</li>
+                    <li>le associazioni con imprese, artigiani e tecnici, e le condivisioni.</li>
                 </ul>
                 <p class="muted">
-                    Restano invece in anagrafica le imprese e gli artigiani, con i loro
-                    documenti: perdono solo il riferimento a questo cantiere.
+                    Restano invece in anagrafica le imprese, gli artigiani e i tecnici —
+                    con i documenti di chi ne porta: perdono solo il riferimento a questo
+                    cantiere.
                 </p>
                 <button class="btn btn-danger" @click="eliminazione = true; confermaNome = ''">
                     Elimina questo cantiere

@@ -30,6 +30,7 @@ use App\Http\Controllers\PromemoriaController;
 use App\Http\Controllers\PubCantiereController;
 use App\Http\Controllers\PubGanttController;
 use App\Http\Controllers\RicercaController;
+use App\Http\Controllers\TecnicoController;
 use App\Http\Controllers\TimelineCantieriController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\ImpostazioniVerbaleController;
@@ -163,6 +164,9 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
     Route::post('artigiani/{artigiano}/utenti', [ArtigianoController::class, 'attachUtente']);
     Route::put('artigiani/{artigiano}/utenti/{user}', [ArtigianoController::class, 'updateUtente']);
     Route::delete('artigiani/{artigiano}/utenti/{user}', [ArtigianoController::class, 'detachUtente']);
+    Route::post('tecnici/{tecnico}/utenti', [TecnicoController::class, 'attachUtente']);
+    Route::put('tecnici/{tecnico}/utenti/{user}', [TecnicoController::class, 'updateUtente']);
+    Route::delete('tecnici/{tecnico}/utenti/{user}', [TecnicoController::class, 'detachUtente']);
 
     // Archiviazione: mette da parte senza eliminare. Le rotte stanno prima
     // degli apiResource perché «archivia» non deve essere scambiato per l'id
@@ -173,6 +177,8 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
     Route::delete('imprese/{impresa}/archivia', [ImpresaController::class, 'ripristina']);
     Route::post('artigiani/{artigiano}/archivia', [ArtigianoController::class, 'archivia']);
     Route::delete('artigiani/{artigiano}/archivia', [ArtigianoController::class, 'ripristina']);
+    Route::post('tecnici/{tecnico}/archivia', [TecnicoController::class, 'archivia']);
+    Route::delete('tecnici/{tecnico}/archivia', [TecnicoController::class, 'ripristina']);
 
     // Ricerca globale: una casella sola che attraversa i tipi. Rispetta gli
     // stessi confini di tutto il resto — tenant, condivisione, moduli.
@@ -215,6 +221,9 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
     // inglese non gestisce i plurali italiani (imprese -> imprese).
     Route::apiResource('imprese', ImpresaController::class)->parameters(['imprese' => 'impresa']);
     Route::apiResource('artigiani', ArtigianoController::class)->parameters(['artigiani' => 'artigiano']);
+    // «Tecnici» al plurale, «tecnico» al singolare: l'inflector inglese di
+    // Laravel non lo sa, e senza i parametri espliciti cercherebbe {tecnici}.
+    Route::apiResource('tecnici', TecnicoController::class)->parameters(['tecnici' => 'tecnico']);
 
     // Cantieri e le imprese/artigiani che vi lavorano
     Route::apiResource('cantieri', CantiereController::class)->parameters(['cantieri' => 'cantiere']);
@@ -274,6 +283,10 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
     Route::post('cantieri/{cantiere}/artigiani', [CantiereController::class, 'attachArtigiano']);
     Route::put('cantieri/{cantiere}/artigiani/{artigiano}', [CantiereController::class, 'updateArtigiano']);
     Route::delete('cantieri/{cantiere}/artigiani/{artigiano}', [CantiereController::class, 'detachArtigiano']);
+
+    Route::post('cantieri/{cantiere}/tecnici', [CantiereController::class, 'attachTecnico']);
+    Route::put('cantieri/{cantiere}/tecnici/{tecnico}', [CantiereController::class, 'updateTecnico']);
+    Route::delete('cantieri/{cantiere}/tecnici/{tecnico}', [CantiereController::class, 'detachTecnico']);
 
     // =====================================================================
     // Modulo sicurezza cantieri

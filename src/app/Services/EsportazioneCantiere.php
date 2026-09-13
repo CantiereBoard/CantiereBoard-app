@@ -73,6 +73,7 @@ class EsportazioneCantiere
         $cantiere->load([
             'imprese' => fn ($q) => $q->orderBy('ragione_sociale'),
             'artigiani' => fn ($q) => $q->orderBy('cognome'),
+            'tecnici' => fn ($q) => $q->orderBy('cognome'),
             'note.autore',
             'coseDaFare.autore',
             'coseDaFare.esecutore',

@@ -11,7 +11,7 @@ const props = defineProps({
     // Lavorazioni già presenti nel diagramma: servono per il padre e per le
     // dipendenze. Sono le radici e le figlie, appiattite.
     altre: { type: Array, default: () => [] },
-    // Imprese e artigiani associati al cantiere, già normalizzati in
+    // Imprese, artigiani e tecnici associati al cantiere, già normalizzati in
     // { tipo, id, nome, colore }.
     assegnatari: { type: Array, default: () => [] },
     // I preventivi a forfait del cantiere: { id, oggetto, importo, fornitore }.
@@ -535,11 +535,11 @@ async function elimina() {
                     <select v-model="form.assegnatario">
                         <option value="">— nessuno —</option>
                         <option v-for="a in assegnatari" :key="`${a.tipo}:${a.id}`" :value="`${a.tipo}:${a.id}`">
-                            {{ a.nome }}{{ a.tipo === 'artigiano' ? ' (artigiano)' : '' }}
+                            {{ a.nome }}{{ a.tipo === 'impresa' ? '' : ` (${a.tipo})` }}
                         </option>
                     </select>
                     <small v-if="!assegnatari.length" class="muted">
-                        Nessuna impresa o artigiano associato al cantiere.
+                        Nessuna impresa, artigiano o tecnico associato al cantiere.
                     </small>
                 </div>
 

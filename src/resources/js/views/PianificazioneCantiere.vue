@@ -85,7 +85,15 @@ const condivisione = ref(false); // modale "condividi questo diagramma"
 
 const attivo = computed(() => diagrammi.value.find((g) => g.id === attivoId.value) ?? null);
 
-/** Imprese e artigiani del cantiere, normalizzati per il menu di assegnazione. */
+/**
+ * Chi c'è sul cantiere, normalizzato per il menu di assegnazione.
+ *
+ * Ci sono anche i **tecnici**: quello che gli si assegna non è una lavorazione
+ * vera — è un progetto da consegnare, una pratica da presentare, un collaudo da
+ * fissare — ma sul cronoprogramma occupa tempo come le altre, e spesso è quello
+ * che tiene ferma la ruspa. Tenerlo fuori dal diagramma vorrebbe dire
+ * pianificare solo la metà del lavoro che si vede.
+ */
 const assegnatari = computed(() => {
     if (!cantiere.value) return [];
 
@@ -97,6 +105,9 @@ const assegnatari = computed(() => {
         })),
         ...(cantiere.value.artigiani ?? []).map((a) => ({
             tipo: 'artigiano', id: a.id, nome: a.nominativo, colore: a.pivot?.colore || a.colore,
+        })),
+        ...(cantiere.value.tecnici ?? []).map((t) => ({
+            tipo: 'tecnico', id: t.id, nome: t.nominativo, colore: t.pivot?.colore || t.colore,
         })),
     ];
 });
