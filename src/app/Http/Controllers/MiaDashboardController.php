@@ -248,17 +248,19 @@ class MiaDashboardController extends Controller
      * questa pagina si guarda alla scrivania — e quelle di cantiere contate:
      * servono sul posto, e da qui basta sapere quante ce ne sono e dove.
      *
-     * ## Solo le alte
+     * ## Le alte aperte, le medie ripiegate
      *
-     * Delle voci di studio si elencano solo quelle a **priorità alta**. Questa
-     * pagina esiste per rispondere a «cosa devo fare adesso», e un elenco che
-     * contiene anche le cose da fare quando capita risponde invece a «cosa c'è
-     * in totale»: le due domande hanno la stessa forma e non lo stesso uso, e
-     * quella che vince è sempre la seconda, perché è più lunga.
+     * Le voci a **priorità alta** si elencano e basta: questa pagina esiste per
+     * rispondere a «cosa devo fare adesso», e sono loro la risposta.
      *
-     * Le altre non spariscono, si contano: chi le ha scritte deve vedere che
-     * sono ancora lì, o la prossima la scriverà alta per sicurezza — e allora
-     * torniamo all'elenco di prima con un giro in più.
+     * Quelle a **priorità media** arrivano anche loro, ma in un elenco a parte
+     * che l'interfaccia tiene chiuso. Prima erano solo un numero, e un numero
+     * costringeva ad aprire il cantiere per sapere di cosa parlava: adesso si
+     * leggono da qui, al prezzo di un clic, senza però contendere lo spazio a
+     * quelle urgenti — che è il motivo per cui erano state escluse.
+     *
+     * Le **basse** restano un conteggio. Sono quelle da fare quando capita: un
+     * elenco, anche ripiegato, direbbe che c'è da decidere qualcosa.
      *
      * @param  array<int, int>  $idCantieri
      * @return array<string, mixed>
@@ -279,32 +281,18 @@ class MiaDashboardController extends Controller
         // visibili sono già state lette per contare quelle di cantiere, e una
         // seconda query direbbe la stessa cosa pagandola due volte.
         $urgenti = $studio->where('priorita', CosaDaFare::ALTA);
+        $medie = $studio->where('priorita', CosaDaFare::MEDIA);
 
         return [
-            'studio' => $urgenti->take(self::PER_RIQUADRO)->map(fn (CosaDaFare $c) => [
-                'id' => $c->id,
-                'testo' => $c->testo,
-                'priorita' => $c->priorita,
-                'cantiere' => $nomiCantieri[$c->cantiere_id] ?? null,
-                'cantiere_id' => $c->cantiere_id,
-                'autore' => $c->autore?->name,
-                'incaricato' => $c->incaricato?->name,
-                'creata_il' => $c->created_at?->toIso8601String(),
-                // Che genere di lavoro è: qui più che altrove, perché questa
-                // pagina si guarda per scegliere cosa fare adesso, e una
-                // telefonata e un disegno non si scelgono allo stesso modo.
-                'etichette' => $c->etichette->map(fn ($e) => [
-                    'id' => $e->id,
-                    'nome' => $e->nome,
-                    'icona' => $e->icona,
-                    'colore' => $e->colore,
-                ])->all(),
-            ])->values()->all(),
+            'studio' => $this->vociDaFare($urgenti, $nomiCantieri),
             'studio_totale' => $urgenti->count(),
-            // Quelle che non sono alte: un numero, non un elenco. Serve a dire
-            // «ci sono, non le hai perse», che è tutto quello che da qui c'è
-            // bisogno di sapere.
-            'studio_altre' => $studio->count() - $urgenti->count(),
+            // Le medie hanno la stessa forma delle alte perché l'interfaccia le
+            // disegna con lo stesso elenco: cambia dove stanno, non cosa sono.
+            'studio_medie' => $this->vociDaFare($medie, $nomiCantieri),
+            'studio_medie_totale' => $medie->count(),
+            // Le basse restano un numero: «ci sono, non le hai perse», che da
+            // qui è tutto quello che c'è bisogno di sapere.
+            'studio_altre' => $studio->count() - $urgenti->count() - $medie->count(),
             // Di quelle di cantiere basta sapere quante e su quali cantieri:
             // l'elenco vero si legge sul posto, dalla scheda del cantiere.
             'cantiere_totale' => $cantiere->count(),
@@ -318,6 +306,40 @@ class MiaDashboardController extends Controller
                 ->values()
                 ->all(),
         ];
+    }
+
+    /**
+     * Le voci di un elenco di cose da fare, nella forma che usa la pagina.
+     *
+     * Alte e medie si disegnano con lo stesso elenco e devono quindi avere lo
+     * stesso contenuto: due mappature gemelle divergerebbero alla prima volta
+     * che si aggiunge un campo a una sola delle due.
+     *
+     * @param  \Illuminate\Support\Collection<int, CosaDaFare>  $voci
+     * @param  \Illuminate\Support\Collection<int, string>  $nomiCantieri
+     * @return list<array<string, mixed>>
+     */
+    private function vociDaFare($voci, $nomiCantieri): array
+    {
+        return $voci->take(self::PER_RIQUADRO)->map(fn (CosaDaFare $c) => [
+            'id' => $c->id,
+            'testo' => $c->testo,
+            'priorita' => $c->priorita,
+            'cantiere' => $nomiCantieri[$c->cantiere_id] ?? null,
+            'cantiere_id' => $c->cantiere_id,
+            'autore' => $c->autore?->name,
+            'incaricato' => $c->incaricato?->name,
+            'creata_il' => $c->created_at?->toIso8601String(),
+            // Che genere di lavoro è: qui più che altrove, perché questa
+            // pagina si guarda per scegliere cosa fare adesso, e una
+            // telefonata e un disegno non si scelgono allo stesso modo.
+            'etichette' => $c->etichette->map(fn ($e) => [
+                'id' => $e->id,
+                'nome' => $e->nome,
+                'icona' => $e->icona,
+                'colore' => $e->colore,
+            ])->all(),
+        ])->values()->all();
     }
 
     /**

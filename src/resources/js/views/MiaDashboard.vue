@@ -133,6 +133,7 @@ const tuttoAPosto = computed(() => {
         && !d.da_fare.studio.length
         // Anche quelle non urgenti: sono poche righe più giù, e dire «tutto a
         // posto» sopra un numero diverso da zero sarebbe una smentita.
+        && !d.da_fare.studio_medie.length
         && !d.da_fare.studio_altre
         && !d.da_fare.cantiere_totale
         && !d.promemoria.length
@@ -243,7 +244,7 @@ const tuttoAPosto = computed(() => {
                 </section>
 
                 <!-- Da fare in studio: le cose che si fanno da qui -->
-                <section v-if="dati.da_fare.studio.length || dati.da_fare.studio_altre || dati.da_fare.cantiere_totale" class="card">
+                <section v-if="dati.da_fare.studio.length || dati.da_fare.studio_medie.length || dati.da_fare.studio_altre || dati.da_fare.cantiere_totale" class="card">
                     <h2>
                         Da fare in studio
                         <span v-if="dati.da_fare.studio_totale" class="badge badge-rosso">
@@ -280,14 +281,54 @@ const tuttoAPosto = computed(() => {
                     </ul>
                     <p v-else class="muted" style="margin:0;">Niente di urgente da fare in studio.</p>
 
-                    <!-- Le altre non spariscono, si contano: chi le ha scritte
+                    <!-- Le medie ci sono, ma ripiegate: chiuso è un elenco in
+                         più che non toglie spazio a quelle urgenti, aperto
+                         risparmia il giro dalla scheda del cantiere per sapere
+                         di cosa parlavano. Chiuso di default, e non ricordato:
+                         la pagina deve riaprirsi sempre com'è pensata. -->
+                    <details v-if="dati.da_fare.studio_medie.length" class="medie">
+                        <summary>
+                            <!-- Il triangolino di sistema sparisce appena il
+                                 riepilogo diventa flex: senza una freccia
+                                 disegnata a mano, la riga sembra un titolo e
+                                 nessuno prova ad aprirla. -->
+                            <span class="freccia" aria-hidden="true">▸</span>
+                            Anche a priorità media
+                            <span class="badge badge-arancione">{{ dati.da_fare.studio_medie_totale }}</span>
+                        </summary>
+
+                        <ul class="elenco">
+                            <li v-for="c in dati.da_fare.studio_medie" :key="c.id">
+                                <span class="pallino arancione"></span>
+                                <div class="corpo">
+                                    <strong>
+                                        <TestoConLink :testo="c.testo" />
+                                        <span v-for="e in c.etichette" :key="e.id"
+                                              class="etichetta" :style="{ background: e.colore }">
+                                            <span v-if="e.icona">{{ e.icona }}</span> {{ e.nome }}
+                                        </span>
+                                    </strong>
+                                    <small class="muted">
+                                        {{ c.cantiere }} · {{ c.autore }}
+                                        <template v-if="c.incaricato"> · 👤 {{ c.incaricato }}</template>
+                                    </small>
+                                </div>
+                                <router-link class="btn btn-light btn-sm"
+                                             :to="{ name: 'cantiere', params: { id: c.cantiere_id }, query: { scheda: 'da-fare' } }">
+                                    Apri
+                                </router-link>
+                            </li>
+                        </ul>
+                    </details>
+
+                    <!-- Le basse non spariscono, si contano: chi le ha scritte
                          deve vedere che sono ancora lì, o la prossima la
                          segnerà alta per sicurezza. -->
                     <p v-if="dati.da_fare.studio_altre" class="muted in-cantiere">
                         Ci {{ dati.da_fare.studio_altre === 1 ? 'è' : 'sono' }}
                         <strong>{{ dati.da_fare.studio_altre }}</strong>
                         {{ dati.da_fare.studio_altre === 1 ? 'altra voce' : 'altre voci' }}
-                        a priorità media o bassa: si {{ dati.da_fare.studio_altre === 1 ? 'legge' : 'leggono' }}
+                        a priorità bassa: si {{ dati.da_fare.studio_altre === 1 ? 'legge' : 'leggono' }}
                         dalla scheda «Da fare» del cantiere.
                     </p>
 
@@ -554,6 +595,36 @@ h2 {
 
 .pallino.rosso { background: var(--rosso); }
 .pallino.blu { background: var(--primary); }
+/* Lo stesso arancione della priorità media nella scheda del cantiere: il
+   colore di una priorità viene da un posto solo. */
+.pallino.arancione { background: var(--arancione); }
+
+/* Le medie stanno sotto un'apertura, e si vedono che sono di meno prima ancora
+   di aprirle: nessun bordo, testo più piccolo, il triangolino di sistema. */
+.medie { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+
+.medie > summary {
+    cursor: pointer;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #5d6873;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    list-style-position: outside;
+}
+
+.medie > summary:hover { color: var(--primary); }
+.medie > summary::-webkit-details-marker { display: none; }
+.medie[open] > summary { margin-bottom: 4px; }
+
+.medie .freccia { display: inline-block; transition: transform .12s ease; color: #97a1ab; }
+.medie[open] .freccia { transform: rotate(90deg); }
+
+/* Dentro l'apertura le voci sono un elenco secondario: stessa forma di quelle
+   urgenti, un filo più smorzate, così l'occhio torna sempre prima in cima. */
+.medie .elenco li { padding: 8px 0; }
+.medie .corpo strong { font-weight: 600; }
 
 /* I documenti invece hanno il puntino comune (`StatoDot`), che sa anche dire
    «in scadenza»: qui si rimpicciolisce alla misura di questi elenchi fitti e si
