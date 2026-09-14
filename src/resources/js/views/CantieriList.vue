@@ -9,6 +9,9 @@ import FiltriElenco from '../components/FiltriElenco.vue';
 const router = useRouter();
 const auth = useAuthStore();
 const cantieri = ref([]);
+// L'anagrafica dei tecnici, per le tre figure del cantiere: i colleghi dello
+// studio ci sono già, gli esterni si aggiungono dal menu stesso.
+const tecnici = ref([]);
 // Filtri dell'elenco: viaggiano al server invece di essere applicati qui,
 // così restano corretti anche quando le righe non ci stanno tutte in memoria.
 const ricerca = ref('');
@@ -20,8 +23,9 @@ function blank() {
     return {
         nome: '', codice: '', indirizzo: '', comune: '',
         committente: '', committente_email: '',
-        direttore_lavori_nome: '', direttore_lavori_email: '',
-        csp_nome: '', csp_email: '', cse_nome: '', cse_email: '',
+        // Le tre figure sono persone dell'anagrafica dei tecnici: qui
+        // viaggia il loro id, e sceglierle le porta dentro al cantiere.
+        direttore_lavori_tecnico_id: null, csp_tecnico_id: null, cse_tecnico_id: null,
         data_inizio: '', stato: 'progettazione',
     };
 }
@@ -46,6 +50,7 @@ watch(ricerca, load);
 
 onMounted(async () => {
     await load();
+    tecnici.value = await api.get('/tecnici').then((r) => r.data).catch(() => []);
 });
 
 function apri() { form.value = blank(); showModal.value = true; }
@@ -130,20 +135,21 @@ async function salva() {
                     <div><label>Committente</label><input v-model="form.committente" /></div>
                     <div><label>Email committente</label><input v-model="form.committente_email" type="email" /></div>
                 </div>
-                <!-- Le tre figure del cantiere. Ognuna si compila a mano o si
-                     prende da un utente dell'organizzazione: il coordinatore è
-                     spesso un esterno, il direttore lavori spesso un collega. -->
+                <!-- Le tre figure del cantiere, scelte dall'anagrafica: il
+                     direttore lavori è spesso un collega — e in anagrafica c'è
+                     già — il coordinatore spesso un esterno, che si aggiunge
+                     dal menu senza uscire di qui. -->
                 <div class="form-row tre">
-                    <FiguraCantiere etichetta="Direttore lavori"
-                                    v-model:nome="form.direttore_lavori_nome"
-                                    v-model:email="form.direttore_lavori_email" />
-                    <FiguraCantiere etichetta="CSP — coordinatore per la progettazione"
-                                    v-model:nome="form.csp_nome"
-                                    v-model:email="form.csp_email" />
-                    <FiguraCantiere etichetta="CSE — coordinatore per l'esecuzione"
+                    <FiguraCantiere etichetta="Direttore lavori" incarico="direttore lavori" :tecnici="tecnici"
+                                    v-model="form.direttore_lavori_tecnico_id"
+                                    @aggiunto="tecnici.push($event)" />
+                    <FiguraCantiere etichetta="CSP — coordinatore per la progettazione" incarico="CSP" :tecnici="tecnici"
+                                    v-model="form.csp_tecnico_id"
+                                    @aggiunto="tecnici.push($event)" />
+                    <FiguraCantiere etichetta="CSE — coordinatore per l'esecuzione" incarico="CSE" :tecnici="tecnici"
                                     aiuto="Può essere la stessa persona del CSP."
-                                    v-model:nome="form.cse_nome"
-                                    v-model:email="form.cse_email" />
+                                    v-model="form.cse_tecnico_id"
+                                    @aggiunto="tecnici.push($event)" />
                 </div>
                 <div class="form-row">
                     <div><label>Data inizio</label><input v-model="form.data_inizio" type="date" /></div>

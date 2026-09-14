@@ -27,6 +27,10 @@ class CantiereController extends Controller
     {
         $query = Cantiere::visibiliA($request->user())
             ->withCount(['imprese', 'artigiani'])
+            // Le tre figure escono in ogni riga (vedi gli accessor su
+            // Cantiere): senza il caricamento anticipato sarebbero tre query
+            // per cantiere, e le pagine che elencano i cantieri sono parecchie.
+            ->with(['direttoreLavori', 'csp', 'cse'])
             ->orderBy('nome');
 
         // Gli elenchi correnti mostrano solo ciò che è in uso: l'archivio si
@@ -81,6 +85,9 @@ class CantiereController extends Controller
         $this->ensureVisible($cantiere, $request);
 
         $cantiere->load([
+            'direttoreLavori',
+            'csp',
+            'cse',
             'imprese' => fn ($q) => $q->orderBy('ragione_sociale'),
             'artigiani' => fn ($q) => $q->orderBy('cognome'),
             'tecnici' => fn ($q) => $q->orderBy('cognome'),
@@ -506,6 +513,12 @@ class CantiereController extends Controller
 
     protected function validateData(Request $request): array
     {
+        $tecnico = [
+            'nullable',
+            'integer',
+            Rule::exists('tecnici', 'id')->where('organization_id', $request->user()->organization_id),
+        ];
+
         return $request->validate([
             'nome' => ['required', 'string', 'max:255'],
             'codice' => ['nullable', 'string', 'max:255'],
@@ -513,19 +526,28 @@ class CantiereController extends Controller
             'comune' => ['nullable', 'string', 'max:255'],
             'committente' => ['nullable', 'string', 'max:255'],
             'committente_email' => ['nullable', 'email', 'max:255'],
-            'direttore_lavori_nome' => ['nullable', 'string', 'max:255'],
-            'direttore_lavori_email' => ['nullable', 'email', 'max:255'],
-            // I due coordinatori della sicurezza. Nome ed email come il
-            // direttore lavori, e per la stessa ragione: sono spesso
-            // professionisti esterni che un account qui non ce l'hanno.
-            'csp_nome' => ['nullable', 'string', 'max:255'],
-            'csp_email' => ['nullable', 'email', 'max:255'],
-            'cse_nome' => ['nullable', 'string', 'max:255'],
-            'cse_email' => ['nullable', 'email', 'max:255'],
+            // Le tre figure del cantiere: si scelgono dall'anagrafica dei
+            // tecnici invece di essere ribattute a mano su ogni commessa.
+            // Anche gli esterni ci stanno — il CSE è quasi sempre uno di
+            // fuori — solo che prima esistono, e poi si scelgono.
+            //
+            // Il vincolo sull'organizzazione va scritto: lo scope globale
+            // protegge le query dei modelli, non un id arrivato in un modulo.
+            'direttore_lavori_tecnico_id' => $tecnico,
+            'csp_tecnico_id' => $tecnico,
+            'cse_tecnico_id' => $tecnico,
             'descrizione' => ['nullable', 'string'],
             'data_inizio' => ['nullable', 'date'],
             'data_fine_presunta' => ['nullable', 'date'],
             'stato' => ['nullable', 'in:progettazione,esecuzione,chiuso'],
+        ], [
+            // I nomi dei campi qui sono chiavi, non parole: «The selected cse
+            // tecnico id is invalid» non lo capirebbe nessuno. Succede solo a
+            // chi scrive a mano nella richiesta — dal modulo si sceglie da un
+            // elenco — ma quando succede deve dire cos'è andato storto.
+            'direttore_lavori_tecnico_id.exists' => "Il direttore lavori scelto non è nell'anagrafica dei tecnici.",
+            'csp_tecnico_id.exists' => "Il CSP scelto non è nell'anagrafica dei tecnici.",
+            'cse_tecnico_id.exists' => "Il CSE scelto non è nell'anagrafica dei tecnici.",
         ]);
     }
 }

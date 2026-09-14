@@ -51,6 +51,46 @@ class User extends Authenticatable
     protected $appends = ['is_admin'];
 
     /**
+     * Ogni persona dello studio è anche un tecnico in anagrafica.
+     *
+     * Sta qui e non nel controller degli utenti perché gli accessi si creano da
+     * più parti — la pagina Utenti, `admin:crea` da console, un domani
+     * un'importazione — e l'anagrafica dev'essere piena in tutti i casi, non
+     * solo in quello che ci si è ricordati di agganciare.
+     *
+     * Eliminare un utente non elimina il suo tecnico: la chiave si annulla e la
+     * scheda resta, perché le lavorazioni che gli sono assegnate hanno bisogno
+     * di un nome anche dopo che l'accesso non c'è più (vedi `Tecnico`).
+     */
+    protected static function booted(): void
+    {
+        static::created(function (self $utente): void {
+            if ($utente->organization_id !== null) {
+                Tecnico::perUtente($utente);
+            }
+        });
+
+        static::updated(function (self $utente): void {
+            if (! $utente->wasChanged('name')) {
+                return;
+            }
+
+            $tecnico = Tecnico::withoutGlobalScopes()
+                ->where('organization_id', $utente->organization_id)
+                ->where('user_id', $utente->getKey())
+                ->first();
+
+            // Solo se il nome sulla scheda è ancora quello ricavato da qui:
+            // una correzione fatta a mano vale più della nostra divisione su
+            // uno spazio, e riscriverla sarebbe rifare un errore già corretto.
+            if ($tecnico?->seguivaIlNomeDi((string) $utente->getOriginal('name'))) {
+                [$titolo, $nome, $cognome] = Tecnico::scomponiNome((string) $utente->name);
+                $tecnico->update(['titolo' => $titolo, 'nome' => $nome, 'cognome' => $cognome]);
+            }
+        });
+    }
+
+    /**
      * Una preferenza personale, con il suo valore predefinito.
      *
      * Il default sta **qui e non nel database**: una colonna JSON nuova nasce

@@ -164,9 +164,6 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
     Route::post('artigiani/{artigiano}/utenti', [ArtigianoController::class, 'attachUtente']);
     Route::put('artigiani/{artigiano}/utenti/{user}', [ArtigianoController::class, 'updateUtente']);
     Route::delete('artigiani/{artigiano}/utenti/{user}', [ArtigianoController::class, 'detachUtente']);
-    Route::post('tecnici/{tecnico}/utenti', [TecnicoController::class, 'attachUtente']);
-    Route::put('tecnici/{tecnico}/utenti/{user}', [TecnicoController::class, 'updateUtente']);
-    Route::delete('tecnici/{tecnico}/utenti/{user}', [TecnicoController::class, 'detachUtente']);
 
     // Archiviazione: mette da parte senza eliminare. Le rotte stanno prima
     // degli apiResource perché «archivia» non deve essere scambiato per l'id

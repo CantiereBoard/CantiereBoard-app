@@ -2,29 +2,29 @@
 import { ref, computed, watch, onMounted } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
-import ShareModal from '../components/ShareModal.vue';
 import FiltriElenco from '../components/FiltriElenco.vue';
 
 /**
  * L'anagrafica dei tecnici: progettisti, strutturisti, geologi, collaudatori,
  * il geometra delle pratiche.
  *
- * Come quella degli artigiani, con una differenza che si vede nel modulo: un
- * tecnico può essere **un collega** — uno che qui dentro ha già un accesso — o
- * **un esterno**. Scegliere il collega riempie i campi e lascia il legame;
- * l'esterno si scrive a mano e basta.
+ * **I colleghi dello studio ci sono già**: ce n'è uno per ogni accesso, e ce li
+ * mette il programma. Qui si aggiungono gli **esterni** — il geologo, lo
+ * strutturista, il collaudatore — che un accesso non ce l'hanno e non devono
+ * averlo per comparire in un cronoprogramma o per essere il CSE di un cantiere.
  *
- * Il nome resta scritto sulla scheda in tutti e due i casi: la riga
- * dell'anagrafica dev'essere leggibile per conto suo, anche il giorno che
- * quell'utente non c'è più.
+ * Per questo il modulo non chiede «è un collega?»: se lo è, è già qui. E per
+ * questo non c'è la condivisione, che sulle altre due anagrafiche c'è: questo
+ * elenco lo vede tutta l'organizzazione.
  */
 const auth = useAuthStore();
 
-const condividi = ref(null);
-
 const tecnici = ref([]);
-const colleghi = ref([]);
 const ricerca = ref('');
+// '' = tutti, '1' = le persone dello studio, '0' = i professionisti esterni.
+// Sono due elenchi diversi nella testa di chi cerca: «chi di noi segue questo?»
+// e «chi era il geologo che avevamo usato?».
+const provenienza = ref('');
 const showModal = ref(false);
 const saving = ref(false);
 const errore = ref('');
@@ -32,7 +32,7 @@ const form = ref(blank());
 
 function blank() {
     return {
-        id: null, user_id: null, nome: '', cognome: '', ruolo: '', studio: '', albo: '',
+        id: null, titolo: '', nome: '', cognome: '', ruolo: '', studio: '', albo: '',
         // Lo stesso grigio-azzurro neutro con cui nascono le altre anagrafiche.
         colore: '#4a7788',
         partita_iva: '', codice_fiscale: '', email: '', pec: '', telefono: '',
@@ -43,17 +43,17 @@ function blank() {
 const organizzazione = computed(() => auth.organization?.nome ?? 'questa organizzazione');
 
 async function load() {
-    tecnici.value = (await api.get('/tecnici', { params: { q: ricerca.value || undefined } })).data;
+    tecnici.value = (await api.get('/tecnici', {
+        params: {
+            q: ricerca.value || undefined,
+            interni: provenienza.value === '' ? undefined : provenienza.value,
+        },
+    })).data;
 }
 
-watch(ricerca, load);
+watch([ricerca, provenienza], load);
 
-onMounted(async () => {
-    // L'elenco dei colleghi serve solo dentro il modulo, ma si chiede una volta
-    // sola: sono pochi e non cambiano mentre si compila una scheda.
-    colleghi.value = await api.get('/users').then((r) => (Array.isArray(r.data) ? r.data : [])).catch(() => []);
-    await load();
-});
+onMounted(load);
 
 function nuovo() { form.value = blank(); errore.value = ''; showModal.value = true; }
 
@@ -61,31 +61,6 @@ function modifica(t) {
     form.value = { ...blank(), ...t };
     errore.value = '';
     showModal.value = true;
-}
-
-/**
- * Scegliere un collega riempie i campi vuoti e tiene il legame.
- *
- * Riempie **solo quelli vuoti**: chi ha già scritto l'email di studio del
- * collega non se la vede sostituire da quella con cui accede al gestionale.
- */
-function collega(id) {
-    form.value.user_id = id ? Number(id) : null;
-
-    const utente = colleghi.value.find((u) => String(u.id) === String(id));
-    if (!utente) return;
-
-    if (!form.value.nome && !form.value.cognome) {
-        // L'utente ha un campo solo per il nome: la prima parola fa da nome e
-        // il resto da cognome. È la divisione giusta quasi sempre, e quando non
-        // lo è si corregge nei due campi qui sotto, che sono lì aperti.
-        const parti = String(utente.name ?? '').trim().split(/\s+/).filter(Boolean);
-
-        form.value.nome = parti.length > 1 ? parti[0] : '';
-        form.value.cognome = parti.length > 1 ? parti.slice(1).join(' ') : (parti[0] ?? '');
-    }
-
-    if (!form.value.email) form.value.email = utente.email ?? '';
 }
 
 async function salva() {
@@ -133,15 +108,13 @@ async function elimina(t) {
                 <h1>Tecnici</h1>
                 <p class="subtitle" style="margin:0;">
                     Chi sul cantiere porta una firma invece di una squadra: progettisti,
-                    strutture, impianti, geologi, collaudi, pratiche. Anagrafica di
-                    <strong>{{ organizzazione }}</strong>, e possono essere colleghi dello
-                    studio o professionisti esterni.
-                    <template v-if="!auth.isAdmin">
-                        Qui vedi quelli che hai creato o che ti sono stati condivisi.
-                    </template>
+                    strutture, impianti, geologi, collaudi, pratiche. È l'anagrafica di
+                    <strong>{{ organizzazione }}</strong> e la vedono tutti.
+                    Le <strong>persone dello studio ci sono già</strong> — una per ogni
+                    accesso al gestionale — e qui si aggiungono i professionisti esterni.
                 </p>
             </div>
-            <button class="btn" @click="nuovo">+ Nuovo tecnico</button>
+            <button class="btn" @click="nuovo">+ Nuovo tecnico esterno</button>
         </div>
 
         <FiltriElenco
@@ -149,6 +122,12 @@ async function elimina(t) {
             segnaposto="Cerca per nome, incarico, studio, comune…"
             :risultati="tecnici.length"
         />
+
+        <div class="provenienza">
+            <button class="tag" :class="{ attivo: provenienza === '' }" @click="provenienza = ''">Tutti</button>
+            <button class="tag" :class="{ attivo: provenienza === '1' }" @click="provenienza = '1'">Dello studio</button>
+            <button class="tag" :class="{ attivo: provenienza === '0' }" @click="provenienza = '0'">Esterni</button>
+        </div>
 
         <div class="card" style="padding:0;">
             <table>
@@ -159,12 +138,16 @@ async function elimina(t) {
                     <tr v-for="t in tecnici" :key="t.id">
                         <td>
                             <span class="pallino" :style="{ background: t.colore }"></span>
+                            <!-- Il titolo prima, smorzato: in un elenco
+                                 ordinato per cognome è un'informazione, non
+                                 la chiave con cui si cerca. -->
+                            <span v-if="t.titolo" class="muted titolo">{{ t.titolo }}</span>
                             <strong>{{ t.cognome }} {{ t.nome }}</strong>
                             <!-- Interno o esterno è la prima cosa che si vuole
                                  sapere di un tecnico: dice a chi si telefona e
                                  chi invece è già qui dentro. -->
-                            <span v-if="t.user_id" class="pill" title="È anche un utente del gestionale">
-                                interno
+                            <span v-if="t.user_id" class="pill" title="Ha un accesso al gestionale: la scheda segue il suo nome utente">
+                                dello studio
                             </span>
                             <div v-if="t.albo" class="muted">{{ t.albo }}</div>
                         </td>
@@ -172,10 +155,14 @@ async function elimina(t) {
                         <td data-label="Studio" :class="{ vuota: !t.studio }">{{ t.studio || '—' }}</td>
                         <td data-label="Contatti" class="muted">{{ t.email || t.telefono || '—' }}</td>
                         <td style="text-align:right; white-space:nowrap;">
-                            <button class="btn btn-light btn-sm" @click="condividi = t">Condividi</button>
                             <button class="btn btn-light btn-sm" @click="modifica(t)">Modifica</button>
                             <button class="btn btn-light btn-sm" @click="archivia(t)">Archivia</button>
-                            <button class="btn btn-danger btn-sm" @click="elimina(t)">Elimina</button>
+                            <!-- Chi è dello studio non si elimina da qui: la sua
+                                 scheda rispecchia un accesso, e tornerebbe. Si
+                                 archivia, oppure si toglie l'accesso. -->
+                            <button v-if="!t.user_id" class="btn btn-danger btn-sm" @click="elimina(t)">
+                                Elimina
+                            </button>
                         </td>
                     </tr>
                     <tr v-if="!tecnici.length"><td colspan="5" class="empty">Nessun tecnico corrisponde ai filtri.</td></tr>
@@ -185,24 +172,17 @@ async function elimina(t) {
 
         <div v-if="showModal" class="modal-backdrop" @click.self="showModal = false">
             <form class="modal" @submit.prevent="salva">
-                <h3>{{ form.id ? 'Modifica tecnico' : 'Nuovo tecnico' }}</h3>
+                <h3>{{ form.id ? 'Modifica tecnico' : 'Nuovo tecnico esterno' }}</h3>
 
-                <div class="form-field">
-                    <label>È un collega dello studio?</label>
-                    <select :value="form.user_id ?? ''" @change="collega($event.target.value)">
-                        <option value="">No, è un tecnico esterno</option>
-                        <option v-for="u in colleghi" :key="u.id" :value="u.id">{{ u.name }}</option>
-                    </select>
-                    <small class="muted">
-                        Scegliendo un collega i campi qui sotto si riempiono con i suoi dati e
-                        la scheda resta legata al suo accesso. I dati si possono comunque
-                        correggere: quello che conta per i cantieri è quanto sta scritto qui.
-                    </small>
-                </div>
+                <p v-if="!form.id" class="muted" style="margin-top:0;">
+                    Per i colleghi dello studio non serve: hanno già una scheda, una per
+                    ogni accesso al gestionale.
+                </p>
 
-                <div class="form-row">
+                <div class="form-row tre-campi">
+                    <div><label>Titolo</label><input v-model="form.titolo" placeholder="Ing." /></div>
                     <div><label>Cognome *</label><input v-model="form.cognome" required /></div>
-                    <div><label>Nome *</label><input v-model="form.nome" required /></div>
+                    <div><label>Nome</label><input v-model="form.nome" /></div>
                 </div>
                 <div class="form-row">
                     <div>
@@ -242,12 +222,32 @@ async function elimina(t) {
             </form>
         </div>
 
-        <ShareModal v-if="condividi" resource="tecnici" :id="condividi.id" with-capabilities
-                    :title="`${condividi.cognome} ${condividi.nome}`" @close="condividi = null" />
     </div>
 </template>
 
 <style scoped>
+/* Titolo, cognome e nome su una riga sola: sono un dato solo spezzato in tre,
+   e separarli in righe diverse li farebbe sembrare tre domande. */
+.form-row.tre-campi { grid-template-columns: 90px 1fr 1fr; }
+@media (max-width: 700px) { .form-row.tre-campi { grid-template-columns: 1fr; } }
+
+/* Studio ed esterni: due elenchi diversi nella stessa pagina, e si passa
+   dall'uno all'altro senza scrivere niente. */
+.provenienza { display: flex; gap: 6px; flex-wrap: wrap; margin: -6px 0 16px; }
+
+.tag {
+    padding: 4px 11px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: #fff;
+    font-size: 12.5px;
+    color: #44505d;
+    cursor: pointer;
+}
+
+.tag:hover { border-color: var(--primary); }
+.tag.attivo { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+
 /* Il colore con cui compare nel diagramma, accanto al nome: è la stessa
    pastiglia che si vede sulle barre, e qui dice quale sarà. */
 .pallino {
@@ -260,4 +260,5 @@ async function elimina(t) {
 }
 
 .pill { margin-left: 6px; }
+.titolo { margin-right: 4px; }
 </style>

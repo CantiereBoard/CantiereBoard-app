@@ -2,25 +2,25 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Controllers\Concerns\ManagesEntitySharing;
 use App\Models\Tecnico;
-use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 /**
- * L'anagrafica dei tecnici, gemella di quella degli artigiani.
+ * L'anagrafica dei tecnici.
  *
- * L'unica cosa che non ha un corrispettivo là è il legame con un utente del
- * gestionale: un tecnico può essere un collega dello studio, e allora è la
- * stessa persona che qui dentro ha un accesso. Vedi `Tecnico` per il perché il
- * nome resti scritto comunque sulla scheda.
+ * Somiglia a quella degli artigiani, con due differenze che vengono da cosa
+ * sono i tecnici:
+ *
+ * - **si riempie da sola** con le persone dello studio, cioè con gli utenti del
+ *   gestionale (vedi `Tecnico::perUtente()`). Qui dentro si aggiungono a mano
+ *   gli esterni: il geologo, lo strutturista, il collaudatore;
+ * - **non si condivide uno per uno**: li vede tutta l'organizzazione. Vedi il
+ *   perché su `Tecnico`.
  */
 class TecnicoController extends Controller
 {
-    use ManagesEntitySharing;
-
     public function index(Request $request): JsonResponse
     {
         $query = Tecnico::visibiliA($request->user())->orderBy('cognome')->orderBy('nome');
@@ -29,6 +29,7 @@ class TecnicoController extends Controller
             $query->where(function ($q) use ($search) {
                 $q->where('cognome', 'like', "%{$search}%")
                     ->orWhere('nome', 'like', "%{$search}%")
+                    ->orWhere('titolo', 'like', "%{$search}%")
                     ->orWhere('ruolo', 'like', "%{$search}%")
                     ->orWhere('studio', 'like', "%{$search}%")
                     ->orWhere('albo', 'like', "%{$search}%")
@@ -60,10 +61,6 @@ class TecnicoController extends Controller
     public function store(Request $request): JsonResponse
     {
         $tecnico = Tecnico::create($this->validateData($request));
-        $tecnico->utenti()->attach($request->user()->id, [
-            'role' => 'owner',
-            'capabilities' => Tecnico::CAPABILITIES,
-        ]);
 
         return response()->json($tecnico->load('utente:id,name,email'), 201);
     }
@@ -72,11 +69,7 @@ class TecnicoController extends Controller
     {
         $this->ensureVisible($tecnico, $request);
 
-        $tecnico->load([
-            'cantieri',
-            'utente:id,name,email',
-            'utenti' => fn ($q) => $q->orderBy('name'),
-        ]);
+        $tecnico->load(['cantieri', 'utente:id,name,email']);
 
         return response()->json($tecnico);
     }
@@ -88,21 +81,6 @@ class TecnicoController extends Controller
         $tecnico->update($this->validateData($request, $tecnico));
 
         return response()->json($tecnico->load('utente:id,name,email'));
-    }
-
-    public function attachUtente(Request $request, Tecnico $tecnico): JsonResponse
-    {
-        return $this->attachUtenteTo($tecnico, $request);
-    }
-
-    public function updateUtente(Request $request, Tecnico $tecnico, User $user): JsonResponse
-    {
-        return $this->updateUtenteOf($tecnico, $user, $request);
-    }
-
-    public function detachUtente(Request $request, Tecnico $tecnico, User $user): JsonResponse
-    {
-        return $this->detachUtenteFrom($tecnico, $user, $request);
     }
 
     /**
@@ -131,6 +109,17 @@ class TecnicoController extends Controller
     {
         $this->ensureVisible($tecnico, $request);
 
+        // Una persona dello studio non si cancella da qui: l'anagrafica la
+        // rispecchia, e al prossimo giro tornerebbe comunque. Chi ha smesso di
+        // lavorare qui si toglie dagli elenchi archiviandolo, o eliminandone
+        // l'accesso dalla pagina Utenti — e allora la scheda resta, perché le
+        // lavorazioni che porta il suo nome non devono diventare di nessuno.
+        if ($tecnico->isInterno()) {
+            return response()->json([
+                'message' => "Questo tecnico è una persona dello studio: si toglie dall'anagrafica archiviandolo, oppure eliminando il suo accesso dalla pagina Utenti.",
+            ], 422);
+        }
+
         // La stessa regola delle altre anagrafiche: finché è su un cantiere non
         // si elimina, o le lavorazioni che gli sono assegnate resterebbero
         // senza un nome. Per toglierlo di mezzo senza perdere la storia c'è
@@ -156,8 +145,9 @@ class TecnicoController extends Controller
      */
     protected function validateData(Request $request, ?Tecnico $tecnico = null): array
     {
-        return $request->validate([
-            'nome' => ['required', 'string', 'max:255'],
+        $dati = $request->validate([
+            'titolo' => ['nullable', 'string', 'max:20'],
+            'nome' => ['nullable', 'string', 'max:255'],
             'cognome' => ['required', 'string', 'max:255'],
             'ruolo' => ['nullable', 'string', 'max:255'],
             'studio' => ['nullable', 'string', 'max:255'],
@@ -171,9 +161,12 @@ class TecnicoController extends Controller
             'telefono' => ['nullable', 'string', 'max:50'],
             'note' => ['nullable', 'string'],
             'colore' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
-            // Il collega che questo tecnico è, quando è uno di casa. Dev'essere
-            // della stessa organizzazione — lo scope globale non copre una
-            // chiave scritta a mano — e non può essere già un altro tecnico.
+            // Il legame con l'accesso al gestionale. Di norma lo mette il
+            // programma (vedi `Tecnico::perUtente()`) e da qui non passa mai;
+            // resta accettato perché serve il giorno che un esterno diventa un
+            // collega. Dev'essere della stessa organizzazione — lo scope
+            // globale non copre una chiave scritta a mano — e non può essere
+            // già di un altro tecnico.
             'user_id' => [
                 'nullable',
                 'integer',
@@ -185,5 +178,14 @@ class TecnicoController extends Controller
         ], [
             'user_id.unique' => 'Questo utente è già in anagrafica come tecnico.',
         ]);
+
+        // Il cognome basta: di certi professionisti si conosce solo quello, e
+        // pretendere il nome vorrebbe dire farselo inventare. In colonna però
+        // ci va una stringa, non un nulla.
+        if (array_key_exists('nome', $dati) && $dati['nome'] === null) {
+            $dati['nome'] = '';
+        }
+
+        return $dati;
     }
 }

@@ -8,6 +8,7 @@ use App\Support\Moduli;
 use App\Models\Concerns\BelongsToUsers;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
@@ -31,12 +32,12 @@ class Cantiere extends Model
         'comune',
         'committente',
         'committente_email',
-        'direttore_lavori_nome',
-        'direttore_lavori_email',
-        'csp_nome',
-        'csp_email',
-        'cse_nome',
-        'cse_email',
+        // Le tre figure del cantiere si scelgono dall'anagrafica dei tecnici:
+        // vedi `direttoreLavori()` qui sotto per il perché non siano più due
+        // caselle di testo.
+        'direttore_lavori_tecnico_id',
+        'csp_tecnico_id',
+        'cse_tecnico_id',
         'descrizione',
         'data_inizio',
         'data_fine_presunta',
@@ -44,6 +45,32 @@ class Cantiere extends Model
         'moduli',
         'gestione_economica',
         'token_pubblico',
+    ];
+
+    /**
+     * I nomi e le email delle tre figure, ricavati dall'anagrafica.
+     *
+     * Escono con i nomi di prima — `direttore_lavori_nome`, `cse_email` — e non
+     * per pigrizia: li leggono così il PDF dei verbali, i segnaposto del testo
+     * delle mail, l'esportazione del cantiere e la pagina pubblica, e tutti
+     * vogliono la stessa cosa, cioè una riga da stampare. Cambiarne il nome in
+     * quattro posti non avrebbe reso più chiaro niente.
+     *
+     * Il nome esce nella forma da documento — «Ing. Mario Rossi» e non «Rossi
+     * Mario» — perché è così che finisce su un verbale.
+     *
+     * Sono di **sola lettura**: si scrivono scegliendo un altro tecnico, non
+     * riscrivendo la stringa. È la differenza che prima non c'era, ed è la
+     * ragione per cui lo stesso direttore lavori compariva scritto in tre modi
+     * su tre cantieri.
+     */
+    protected $appends = [
+        'direttore_lavori_nome',
+        'direttore_lavori_email',
+        'csp_nome',
+        'csp_email',
+        'cse_nome',
+        'cse_email',
     ];
 
     protected $casts = [
@@ -54,6 +81,47 @@ class Cantiere extends Model
         'moduli' => 'array',
         'gestione_economica' => 'boolean',
     ];
+
+    /**
+     * Le tre figure del cantiere, in ordine di comparsa sui documenti.
+     *
+     * La chiave è il nome della relazione, il valore l'etichetta con cui la
+     * figura si chiama a voce e sui verbali. Chi deve ciclarle — l'interfaccia,
+     * l'associazione automatica, l'esportazione — parte da qui invece di
+     * ripetere tre volte lo stesso elenco in tre posti diversi.
+     */
+    public const FIGURE = [
+        'direttoreLavori' => 'direttore lavori',
+        'csp' => 'CSP',
+        'cse' => 'CSE',
+    ];
+
+    /**
+     * Chi dirige i lavori.
+     *
+     * Era una casella di testo con accanto l'email, ed era comodo finché il
+     * direttore lavori restava un nome da stampare su un verbale. Adesso è una
+     * **persona dell'anagrafica**: la stessa che può avere in carico una
+     * pratica nel cronoprogramma, che compare fra chi lavora sul cantiere e che
+     * si scrive una volta sola invece di essere ribattuta — con una lettera di
+     * differenza — su ogni commessa che segue.
+     */
+    public function direttoreLavori(): BelongsTo
+    {
+        return $this->belongsTo(Tecnico::class, 'direttore_lavori_tecnico_id');
+    }
+
+    /** Il coordinatore per la progettazione. */
+    public function csp(): BelongsTo
+    {
+        return $this->belongsTo(Tecnico::class, 'csp_tecnico_id');
+    }
+
+    /** Il coordinatore per l'esecuzione: spesso, ma non sempre, lo stesso del CSP. */
+    public function cse(): BelongsTo
+    {
+        return $this->belongsTo(Tecnico::class, 'cse_tecnico_id');
+    }
 
     public function imprese(): BelongsToMany
     {
@@ -98,6 +166,112 @@ class Cantiere extends Model
      *
      * @return list<string>
      */
+    public function getDirettoreLavoriNomeAttribute(): ?string
+    {
+        return $this->direttoreLavori?->nominativo_esteso;
+    }
+
+    public function getDirettoreLavoriEmailAttribute(): ?string
+    {
+        return $this->direttoreLavori?->email;
+    }
+
+    public function getCspNomeAttribute(): ?string
+    {
+        return $this->csp?->nominativo_esteso;
+    }
+
+    public function getCspEmailAttribute(): ?string
+    {
+        return $this->csp?->email;
+    }
+
+    public function getCseNomeAttribute(): ?string
+    {
+        return $this->cse?->nominativo_esteso;
+    }
+
+    public function getCseEmailAttribute(): ?string
+    {
+        return $this->cse?->email;
+    }
+
+    /**
+     * Chi ricopre una figura su questo cantiere, per etichetta.
+     *
+     * Serve a chi deve dire «questo è il CSE» partendo dal tecnico invece che
+     * dalla figura: l'elenco di chi lavora sul cantiere scorre le persone, non
+     * i ruoli.
+     *
+     * @return array<int, list<string>> id del tecnico => etichette che ricopre
+     */
+    public function figurePerTecnico(): array
+    {
+        $mappa = [];
+
+        foreach (self::FIGURE as $relazione => $etichetta) {
+            $id = $this->getAttribute(self::colonnaFigura($relazione));
+
+            if ($id !== null) {
+                $mappa[(int) $id][] = $etichetta;
+            }
+        }
+
+        return $mappa;
+    }
+
+    /** La colonna che tiene una figura: `direttoreLavori` => `direttore_lavori_tecnico_id`. */
+    public static function colonnaFigura(string $relazione): string
+    {
+        return match ($relazione) {
+            'direttoreLavori' => 'direttore_lavori_tecnico_id',
+            'csp' => 'csp_tecnico_id',
+            'cse' => 'cse_tecnico_id',
+        };
+    }
+
+    /**
+     * Chi è una figura del cantiere ci lavora, e quindi ci sta dentro.
+     *
+     * Sceglierlo dai dati del cantiere lo associa: senza, il direttore lavori
+     * sarebbe una scritta in cima alla scheda e poi non comparirebbe fra chi ci
+     * lavora né nel menu delle assegnazioni, e toccherebbe aggiungerlo una
+     * seconda volta a mano — cioè ricordarsi di dire due volte la stessa cosa.
+     *
+     * L'associazione **non si toglie** quando la figura cambia. Un direttore
+     * lavori sostituito a metà opera ci ha comunque lavorato, e le lavorazioni
+     * che gli sono assegnate e i verbali che lo nominano restano: chi vuole
+     * levarlo di mezzo lo fa dall'elenco, che è il posto dove si vede cosa si
+     * sta togliendo.
+     */
+    protected static function booted(): void
+    {
+        static::saved(function (self $cantiere): void {
+            $colonne = array_map(self::colonnaFigura(...), array_keys(self::FIGURE));
+
+            if (! $cantiere->wasRecentlyCreated && ! $cantiere->wasChanged($colonne)) {
+                return;
+            }
+
+            foreach (self::FIGURE as $relazione => $etichetta) {
+                $id = $cantiere->getAttribute(self::colonnaFigura($relazione));
+
+                if ($id === null) {
+                    continue;
+                }
+
+                // Solo se non c'è già, e non `syncWithoutDetaching`: quello
+                // riscrive il pivot di chi c'è. Se quel tecnico era stato
+                // associato con un incarico suo — «strutture» — quella
+                // descrizione resta, e la figura ufficiale si legge comunque
+                // dalla scheda del cantiere.
+                if (! $cantiere->tecnici()->whereKey($id)->exists()) {
+                    $cantiere->tecnici()->attach($id, ['descrizione' => $etichetta]);
+                }
+            }
+        });
+    }
+
     public function moduliUsati(): array
     {
         $scelti = $this->moduli;

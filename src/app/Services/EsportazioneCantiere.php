@@ -71,6 +71,12 @@ class EsportazioneCantiere
         $this->nomiUsati = [];
 
         $cantiere->load([
+            // Le tre figure: la scheda dell'archivio le scrive in testa, e
+            // senza il caricamento anticipato sarebbero tre query a sorpresa
+            // dentro il template.
+            'direttoreLavori',
+            'csp',
+            'cse',
             'imprese' => fn ($q) => $q->orderBy('ragione_sociale'),
             'artigiani' => fn ($q) => $q->orderBy('cognome'),
             'tecnici' => fn ($q) => $q->orderBy('cognome'),

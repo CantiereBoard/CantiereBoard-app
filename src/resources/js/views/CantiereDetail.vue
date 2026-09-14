@@ -260,6 +260,53 @@ const impreseAssociate = computed(() => cantiere.value?.imprese ?? []);
 const artigianiAssociate = computed(() => cantiere.value?.artigiani ?? []);
 const tecniciAssociati = computed(() => cantiere.value?.tecnici ?? []);
 
+/**
+ * Chi ricopre una figura ufficiale, per id del tecnico.
+ *
+ * Si ricava dai dati del cantiere e non dalla descrizione dell'associazione: la
+ * descrizione è una nota libera che si può cambiare, la figura è una scelta che
+ * sta scritta sulla scheda. Ricavandola, le due non possono smentirsi.
+ */
+const figureDelCantiere = computed(() => {
+    const mappa = {};
+
+    for (const [campo, etichetta] of [
+        ['direttore_lavori_tecnico_id', 'direttore lavori'],
+        ['csp_tecnico_id', 'CSP'],
+        ['cse_tecnico_id', 'CSE'],
+    ]) {
+        const id = cantiere.value?.[campo];
+        if (id) (mappa[id] ??= []).push(etichetta);
+    }
+
+    return mappa;
+});
+
+/** Le cariche ufficiali di un tecnico su questo cantiere. */
+function caricheDi(t) {
+    return figureDelCantiere.value[t.id] ?? [];
+}
+
+const stessaCosa = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
+
+/**
+ * L'incarico e la nota si mostrano solo se aggiungono qualcosa.
+ *
+ * Il CSE di un cantiere ha «CSE» come carica, e quasi sempre anche come
+ * incarico in anagrafica e come nota dell'associazione — perché ce l'ha scritto
+ * il programma quando è stato scelto. Mostrarli tutti e tre vorrebbe dire
+ * scrivere «CSE CSE CSE» accanto a un nome.
+ */
+function mostraRuolo(t) {
+    return t.ruolo && !caricheDi(t).some((f) => stessaCosa(f, t.ruolo));
+}
+
+function mostraDescrizione(t) {
+    const nota = t.pivot?.descrizione;
+
+    return nota && !stessaCosa(nota, t.ruolo) && !caricheDi(t).some((f) => stessaCosa(f, nota));
+}
+
 // Anagrafiche disponibili per l'associazione
 const impreseDisponibili = ref([]);
 const artigianiDisponibili = ref([]);
@@ -932,9 +979,12 @@ async function apriModificaCantiere() {
     modificaCantiere.value = {
         nome: c.nome, codice: c.codice, indirizzo: c.indirizzo, comune: c.comune,
         committente: c.committente, committente_email: c.committente_email,
-        direttore_lavori_nome: c.direttore_lavori_nome, direttore_lavori_email: c.direttore_lavori_email,
-        csp_nome: c.csp_nome, csp_email: c.csp_email,
-        cse_nome: c.cse_nome, cse_email: c.cse_email,
+        // Le tre figure sono persone dell'anagrafica: quello che viaggia è
+        // il loro id. Nome ed email arrivano ancora dalla risposta, ma di
+        // sola lettura — si cambiano scegliendo un altro tecnico.
+        direttore_lavori_tecnico_id: c.direttore_lavori_tecnico_id,
+        csp_tecnico_id: c.csp_tecnico_id,
+        cse_tecnico_id: c.cse_tecnico_id,
         descrizione: c.descrizione,
         data_inizio: c.data_inizio ? c.data_inizio.slice(0, 10) : '',
         data_fine_presunta: c.data_fine_presunta ? c.data_fine_presunta.slice(0, 10) : '',
@@ -947,7 +997,10 @@ async function salvaCantiere() {
     try {
         await api.put(`/cantieri/${props.id}`, modificaCantiere.value);
         modificaCantiere.value = null;
-        await loadChecklist();
+        // Ricarica intera e non solo la checklist: scegliere una figura la
+        // associa al cantiere, e quell'associazione dev'essere già lì quando si
+        // torna a guardare chi ci lavora.
+        await ricarica();
     } finally {
         salvandoCantiere.value = false;
     }
@@ -1290,7 +1343,9 @@ async function salvaCantiere() {
                     </li>
                     <!-- I tecnici: nell'elenco la pastiglia dice il loro
                          incarico e non la parola «tecnico», perché fra un
-                         progettista e un collaudatore la differenza è quella. -->
+                         progettista e un collaudatore la differenza è quella.
+                         Le tre figure del cantiere portano in più la loro, che
+                         viene dalla scheda e non da qui. -->
                     <li v-for="t in tecniciAssociati" :key="`tecnico-${t.id}`">
                         <input
                             type="color"
@@ -1300,9 +1355,17 @@ async function salvaCantiere() {
                             @change="salvaColore('tecnici', t, $event.target.value)"
                         />
                         <span class="associato-nome">{{ t.nominativo }}</span>
-                        <span class="pill">{{ t.ruolo || 'tecnico' }}</span>
-                        <span v-if="t.pivot?.descrizione" class="muted">{{ t.pivot.descrizione }}</span>
-                        <button class="btn btn-danger btn-sm" @click="rimuoviTecnico(t.id)">Rimuovi</button>
+                        <span v-for="f in caricheDi(t)" :key="f" class="pill carica">{{ f }}</span>
+                        <span v-if="mostraRuolo(t)" class="pill">{{ t.ruolo }}</span>
+                        <span v-if="mostraDescrizione(t)" class="muted">{{ t.pivot.descrizione }}</span>
+                        <!-- Chi è una figura del cantiere non si toglie da qui:
+                             lo si cambia dalla scheda, che è il posto dove
+                             quella scelta è stata fatta. Togliendolo di soppiatto
+                             tornerebbe al primo salvataggio. -->
+                        <span v-if="caricheDi(t).length" class="muted nota-figura">
+                            si cambia dai dati del cantiere
+                        </span>
+                        <button v-else class="btn btn-danger btn-sm" @click="rimuoviTecnico(t.id)">Rimuovi</button>
                     </li>
                 </ul>
             </div>
@@ -1854,19 +1917,20 @@ async function salvaCantiere() {
                     <div><label>Committente</label><input v-model="modificaCantiere.committente" /></div>
                     <div><label>Email committente</label><input v-model="modificaCantiere.committente_email" type="email" /></div>
                 </div>
-                <!-- Le tre figure del cantiere: a mano, o prese da un utente
-                     dell'organizzazione. Vedi FiguraCantiere. -->
+                <!-- Le tre figure si scelgono dall'anagrafica dei tecnici, e
+                     chi si sceglie entra fra chi lavora su questo cantiere.
+                     Vedi FiguraCantiere. -->
                 <div class="form-row tre">
-                    <FiguraCantiere etichetta="Direttore lavori"
-                                    v-model:nome="modificaCantiere.direttore_lavori_nome"
-                                    v-model:email="modificaCantiere.direttore_lavori_email" />
-                    <FiguraCantiere etichetta="CSP — coordinatore per la progettazione"
-                                    v-model:nome="modificaCantiere.csp_nome"
-                                    v-model:email="modificaCantiere.csp_email" />
-                    <FiguraCantiere etichetta="CSE — coordinatore per l'esecuzione"
+                    <FiguraCantiere etichetta="Direttore lavori" incarico="direttore lavori" :tecnici="tecniciDisponibili"
+                                    v-model="modificaCantiere.direttore_lavori_tecnico_id"
+                                    @aggiunto="tecniciDisponibili.push($event)" />
+                    <FiguraCantiere etichetta="CSP — coordinatore per la progettazione" incarico="CSP" :tecnici="tecniciDisponibili"
+                                    v-model="modificaCantiere.csp_tecnico_id"
+                                    @aggiunto="tecniciDisponibili.push($event)" />
+                    <FiguraCantiere etichetta="CSE — coordinatore per l'esecuzione" incarico="CSE" :tecnici="tecniciDisponibili"
                                     aiuto="Può essere la stessa persona del CSP."
-                                    v-model:nome="modificaCantiere.cse_nome"
-                                    v-model:email="modificaCantiere.cse_email" />
+                                    v-model="modificaCantiere.cse_tecnico_id"
+                                    @aggiunto="tecniciDisponibili.push($event)" />
                 </div>
                 <div class="form-row">
                     <div><label>Data inizio</label><input type="date" v-model="modificaCantiere.data_inizio" /></div>
@@ -2256,6 +2320,16 @@ async function salvaCantiere() {
     color: var(--primary);
     border-bottom: 1px solid #fff;
 }
+
+/* La carica ufficiale si distingue dall'incarico libero: è una nomina, non una
+   descrizione, e sul cantiere pesa di più. */
+.associati .pill.carica {
+    background: var(--primary);
+    color: #fff;
+    font-weight: 600;
+}
+
+.nota-figura { font-size: 11.5px; font-style: italic; }
 
 /* Elenco delle imprese e degli artigiani associati al cantiere. */
 .associati { list-style: none; margin: 0; padding: 0; }
