@@ -2,14 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Artigiano;
 use App\Models\Cantiere;
 use App\Models\CosaDaFare;
 use App\Models\Document;
 use App\Models\Gantt;
-use App\Models\Impresa;
 use App\Models\Lavorazione;
 use App\Models\Promemoria;
+use App\Models\Tecnico;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -93,7 +92,7 @@ class MiaDashboardController extends Controller
                 ->values()
                 ->all(),
             'documenti' => in_array('sicurezza', $moduli, true)
-                ? $this->documenti($utente, $idCantieri)
+                ? $this->documenti($this->cantieriCoordinati($utente, $idCantieri))
                 : null,
             'da_fare' => $this->daFare($utente, $accesi, $cantieri),
             'promemoria' => $this->promemoria($utente, $idCantieri),
@@ -114,19 +113,61 @@ class MiaDashboardController extends Controller
     }
 
     /**
-     * Documenti scaduti e in scadenza.
+     * I cantieri di cui questa persona è coordinatore della sicurezza.
      *
-     * Comprende sia quelli legati a un cantiere sia quelli dell'anagrafica —
-     * una visura, un DURC — che di cantiere non ne hanno uno solo: scadono
-     * comunque, e quando scadono bloccano tutti i cantieri di quell'impresa.
+     * Le scadenze dei documenti sono il lavoro del **CSP e del CSE**, e di
+     * nessun altro. Il direttore lavori vede lo stesso cantiere — spesso glielo
+     * condivide proprio il coordinatore — ma un DURC scaduto non è una cosa che
+     * tocca a lui sistemare, e trovarselo in cima alla pagina di «cosa devo
+     * fare adesso» gli insegnerebbe soltanto a non guardarla. Chi i documenti
+     * li deve vedere tutti ha la pagina Scadenze documenti.
+     *
+     * Solo fra i cantieri che vede e che sono attivi: essere indicato come CSE
+     * su una commessa che non gli è stata condivisa non gli apre i documenti di
+     * quella commessa — la figura dice chi è, la condivisione cosa può leggere.
+     *
+     * Il legame fra la persona e la figura passa dall'anagrafica: il CSE di un
+     * cantiere è un tecnico, e questa persona è il tecnico che porta il suo
+     * accesso (vedi `Tecnico::perUtente()`).
      *
      * @param  array<int, int>  $idCantieri
+     * @return list<int>
+     */
+    private function cantieriCoordinati(User $utente, array $idCantieri): array
+    {
+        $tecnici = Tecnico::query()->where('user_id', $utente->id)->pluck('id')->all();
+
+        if ($tecnici === [] || $idCantieri === []) {
+            return [];
+        }
+
+        return Cantiere::query()
+            ->whereIn('id', $idCantieri)
+            ->where(fn ($q) => $q
+                ->whereIn('csp_tecnico_id', $tecnici)
+                ->orWhereIn('cse_tecnico_id', $tecnici))
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /**
+     * Documenti scaduti e in scadenza dei cantieri che questa persona coordina.
+     *
+     * Solo quelli caricati **su** un cantiere, che sono gli stessi che mostra
+     * la checklist della sicurezza. Quelli dell'anagrafica senza cantiere — la
+     * visura di un'impresa caricata dalla sua scheda — non stanno su nessun
+     * cantiere, quindi non stanno nemmeno fra quelli che uno coordina: si
+     * trovano nella pagina Scadenze documenti.
+     *
+     * @param  list<int>  $idCantieri  i cantieri coordinati
      * @return array<string, mixed>
      */
-    private function documenti(User $utente, array $idCantieri): array
+    private function documenti(array $idCantieri): array
     {
-        $imprese = Impresa::visibiliA($utente)->pluck('id')->all();
-        $artigiani = Artigiano::visibiliA($utente)->pluck('id')->all();
+        if ($idCantieri === []) {
+            return ['scaduti' => [], 'in_scadenza' => []];
+        }
 
         $query = Document::query()
             ->whereNotNull('data_scadenza')
@@ -168,20 +209,14 @@ class MiaDashboardController extends Controller
                     ->orWhere(fn ($q3) => $q3
                         ->whereColumn('successivo.created_at', '=', 'documents.created_at')
                         ->whereColumn('successivo.id', '>', 'documents.id'))))
-            ->where(fn ($q) => $q
-                ->whereIn('cantiere_id', $idCantieri)
-                ->orWhere(fn ($q2) => $q2->where('documentable_type', 'impresa')->whereIn('documentable_id', $imprese))
-                ->orWhere(fn ($q2) => $q2->where('documentable_type', 'artigiano')->whereIn('documentable_id', $artigiani)))
+            ->whereIn('cantiere_id', $idCantieri)
             // Niente scadenze di chi è **spento su quel cantiere**. Un'impresa
             // che ha finito resta associata — è la storia di chi ci ha
             // lavorato, e le lavorazioni e i verbali la nominano — ma i suoi
             // documenti non chiedono più niente a nessuno.
             //
-            // Il confronto è su `cantiere_id`, quindi vale solo per i documenti
-            // caricati **su** un cantiere, che sono poi gli unici che la sua
-            // checklist mostra. Quelli dell'anagrafica, senza cantiere, restano:
-            // non sono una faccenda di questo o quel cantiere, e la spunta
-            // parla di un cantiere alla volta.
+            // Il confronto è su `cantiere_id`, che qui c'è sempre: arrivano
+            // solo documenti caricati su un cantiere coordinato.
             ->whereNotExists(fn ($q) => $this->associazioneSpenta($q, 'cantiere_impresa', 'impresa_id', 'impresa'))
             ->whereNotExists(fn ($q) => $this->associazioneSpenta($q, 'cantiere_artigiano', 'artigiano_id', 'artigiano'))
             ->with(['documentType:id,nome', 'cantiere:id,nome', 'documentable'])

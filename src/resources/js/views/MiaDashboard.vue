@@ -208,6 +208,11 @@ const tuttoAPosto = computed(() => {
                         </span>
                     </h2>
 
+                    <!-- Solo i cantieri che si coordinano: le scadenze sono il
+                         lavoro del CSP e del CSE, e al direttore lavori con lo
+                         stesso cantiere condiviso non chiedono niente. -->
+                    <p class="muted spiega">Sui cantieri di cui sei CSP o CSE.</p>
+
                     <ul class="elenco">
                         <li v-for="d in dati.documenti.scaduti" :key="`s${d.id}`">
                             <StatoDot stato="scaduto" />
