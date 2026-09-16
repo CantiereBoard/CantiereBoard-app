@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
+import NotaSpostamentoUtente from '../components/NotaSpostamentoUtente.vue';
 
 const auth = useAuthStore();
 
@@ -98,6 +99,9 @@ function nomeModulo(chiave) {
             </div>
             <button class="btn" @click="nuova">+ Nuova organizzazione</button>
         </div>
+
+        <!-- Solo per il super amministratore: vedi il componente. -->
+        <NotaSpostamentoUtente />
 
         <div v-if="caricamento" class="empty">Caricamento…</div>
 

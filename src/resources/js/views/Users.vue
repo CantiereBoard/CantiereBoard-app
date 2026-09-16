@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
+import NotaSpostamentoUtente from '../components/NotaSpostamentoUtente.vue';
 
 const auth = useAuthStore();
 const users = ref([]);
@@ -142,6 +143,9 @@ async function elimina(u) {
         </div>
 
         <p v-if="avviso" class="avviso">{{ avviso }}</p>
+
+        <!-- Solo per il super amministratore: vedi il componente. -->
+        <NotaSpostamentoUtente />
 
         <div class="card" style="padding:0;">
             <table>

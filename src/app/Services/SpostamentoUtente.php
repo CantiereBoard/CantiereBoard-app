@@ -65,6 +65,15 @@ use Throwable;
  *
  * Tutto succede in una transazione: o si sposta tutto o non si sposta niente, e
  * i file copiati prima di un errore vengono cancellati.
+ *
+ * ## Chi aggiunge una funzione aggiorna anche questo
+ *
+ * Qui le tabelle sono elencate a mano. Una tabella nuova che punta a
+ * un'anagrafica, a un utente o alla configurazione dell'organizzazione, e che
+ * questo servizio non conosce, viene spostata a metà **senza nessun errore**.
+ * È lo stesso elenco da tenere aggiornato di EsportazioneCantiere ed
+ * EliminazioneCantiere; la lista di cosa guardare sta in
+ * docs/spostare-un-utente.md, sezione «Quando si aggiunge una funzione».
  */
 class SpostamentoUtente
 {

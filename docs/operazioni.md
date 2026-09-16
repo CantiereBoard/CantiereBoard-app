@@ -121,7 +121,8 @@ docker compose exec app php artisan utente:sposta marco@studio.it --verso=studio
 docker compose exec app php artisan utente:sposta marco@studio.it --verso=studio-rossi --esegui
 ```
 
-Dettagli in [multi-tenancy.md](multi-tenancy.md).
+Dettagli in [multi-tenancy.md](multi-tenancy.md) e, per lo spostamento di un
+utente, in [spostare-un-utente.md](spostare-un-utente.md).
 
 ## Ispezione rapida
 
