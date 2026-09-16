@@ -1,7 +1,8 @@
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { formatData as fmtData } from '../lib/format';
+import DocumentiPubblici from '../components/DocumentiPubblici.vue';
 
 const route = useRoute();
 const token = route.params.token;
@@ -25,9 +26,23 @@ onMounted(async () => {
     }
 });
 
-function downloadUrl(docId) {
-    return `/api/pub/cantieri/${token}/documenti/${docId}`;
-}
+/**
+ * Il cantiere per primo, aperto: è quello per cui si apre la pagina.
+ */
+const sezioneCantiere = computed(() => checklist.value?.sezioni.find((s) => s.tipo === 'cantiere') ?? null);
+
+/**
+ * Imprese e artigiani insieme, in ordine alfabetico, ognuno chiuso.
+ *
+ * Chi apre questo collegamento — un ispettore, il committente, un'impresa che
+ * cerca il POS di un'altra — cerca **un nome**, non scorre venti schede aperte
+ * una sotto l'altra. Divisi per tipo lo costringevano anche a sapere prima se
+ * quel nome è un'impresa o un artigiano. L'ordine è quello dell'italiano: senza
+ * badare a maiuscole e accenti, «Àrgine» sta vicino ad «Arco».
+ */
+const altreSezioni = computed(() => (checklist.value?.sezioni ?? [])
+    .filter((s) => s.tipo !== 'cantiere')
+    .sort((a, b) => String(a.entita.label).localeCompare(String(b.entita.label), 'it', { sensitivity: 'base' })));
 
 </script>
 
@@ -86,46 +101,38 @@ function downloadUrl(docId) {
                     </div>
                 </div>
 
-                <!-- Sezioni -->
-                <div v-for="(sezione, idx) in checklist.sezioni" :key="idx" class="card">
-
+                <!-- Il cantiere: aperto, come prima. -->
+                <div v-if="sezioneCantiere" class="card">
                     <h2 class="card__title">
-                        <span class="badge badge--tipo">{{ sezione.tipo }}</span>
-                        <span class="card__entita">{{ sezione.entita.label }}</span>
-                        <span v-if="sezione.entita.ruolo" class="card__ruolo">
-                            · {{ ruoloLabels[sezione.entita.ruolo] ?? sezione.entita.ruolo }}
-                        </span>
+                        <span class="badge badge--tipo">cantiere</span>
+                        <span class="card__entita">{{ sezioneCantiere.entita.label }}</span>
                     </h2>
-                    <div v-if="sezione.entita.descrizione" class="card__sottotitolo">{{ sezione.entita.descrizione }}</div>
+                    <DocumentiPubblici :sezione="sezioneCantiere" :token="token" />
+                </div>
 
-                    <!-- Documenti disponibili -->
-                    <ul v-if="sezione.documenti.length" class="doc-list">
-                        <li v-for="casella in sezione.documenti" :key="casella.document_type.id" class="doc-row">
-                            <span class="doc-row__nome">{{ casella.document_type.nome }}</span>
-                            <a :href="downloadUrl(casella.documento.id)" class="doc-row__link" target="_blank">
-                                <span class="doc-row__icon">⬇</span>Scarica
-                            </a>
-                        </li>
-                    </ul>
-                    <div v-else-if="!(sezione.allegati && sezione.allegati.length)" class="doc-empty">
-                        Nessun documento disponibile.
-                    </div>
+                <!-- Imprese e artigiani: solo il nome, e i documenti a
+                     richiesta. Il tipo e il ruolo stanno dentro, perché fuori
+                     allungherebbero una riga che deve servire a trovare un nome. -->
+                <div v-if="altreSezioni.length" class="card elenco-soggetti">
+                    <details v-for="sezione in altreSezioni" :key="`${sezione.tipo}-${sezione.entita.id}`" class="soggetto">
+                        <summary class="soggetto__nome">
+                            <span class="soggetto__freccia" aria-hidden="true">▸</span>
+                            {{ sezione.entita.label }}
+                        </summary>
 
-                    <!-- Allegati liberi -->
-                    <div v-if="sezione.allegati && sezione.allegati.length" class="allegati">
-                        <div class="allegati__title">Allegati liberi</div>
-                        <ul class="doc-list">
-                            <li v-for="a in sezione.allegati" :key="a.id" class="doc-row">
-                                <span class="doc-row__nome">
-                                    <strong>{{ a.titolo }}</strong>
-                                    <span v-if="a.note" class="doc-row__note">{{ a.note }}</span>
+                        <div class="soggetto__corpo">
+                            <div class="soggetto__dettagli">
+                                <span class="badge badge--tipo">{{ sezione.tipo }}</span>
+                                <span v-if="sezione.entita.ruolo" class="card__ruolo">
+                                    {{ ruoloLabels[sezione.entita.ruolo] ?? sezione.entita.ruolo }}
                                 </span>
-                                <a :href="downloadUrl(a.id)" class="doc-row__link" target="_blank">
-                                    <span class="doc-row__icon">⬇</span>Scarica
-                                </a>
-                            </li>
-                        </ul>
-                    </div>
+                                <span v-if="sezione.entita.descrizione" class="card__ruolo">
+                                    <template v-if="sezione.entita.ruolo">· </template>{{ sezione.entita.descrizione }}
+                                </span>
+                            </div>
+                            <DocumentiPubblici :sezione="sezione" :token="token" />
+                        </div>
+                    </details>
                 </div>
 
                 <!-- Verbali -->
@@ -231,36 +238,28 @@ function downloadUrl(docId) {
 .card__ruolo { color: #6b7785; font-size: .85rem; font-weight: 400; }
 .card__sottotitolo { color: #6b7785; font-size: .9rem; margin: -4px 0 4px; }
 
-/* Lista documenti — righe flessibili che si impilano su mobile */
-.doc-list { list-style: none; margin: 0; padding: 0; }
-.doc-row {
+/* Imprese e artigiani: una riga per nome dentro un riquadro solo. Il
+   triangolino è disegnato a mano perché quello di sistema sparisce appena il
+   riepilogo diventa flex, e senza la riga sembra un titolo e non un comando. */
+.elenco-soggetti { padding: 4px 16px; }
+.soggetto { border-bottom: 1px solid #f0f2f5; }
+.soggetto:last-child { border-bottom: none; }
+.soggetto__nome {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 4px 14px;
-    padding: 11px 4px;
-    border-bottom: 1px solid #f0f2f5;
+    gap: 10px;
+    padding: 13px 2px;
+    font-weight: 600;
+    font-size: 1rem;
+    cursor: pointer;
+    list-style: none;
 }
-.doc-row:last-child { border-bottom: none; }
-.doc-row__nome { font-size: .95rem; }
-.doc-row__note { display: block; color: #6b7785; font-size: .82rem; font-weight: 400; }
-.doc-row__link {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: #1f3a5f;
-    text-decoration: none;
-    font-size: .9rem;
-    word-break: break-word;
-}
-.doc-row__link:hover { text-decoration: underline; }
-.doc-row__icon { font-size: .85rem; }
-
-.doc-empty { color: #9aa3ad; font-size: .88rem; padding: 4px; }
-
-.allegati { margin-top: 12px; border-top: 1px dashed #e2e6ec; padding-top: 10px; }
-.allegati__title { font-size: .85rem; font-weight: 600; color: #44505d; margin-bottom: 6px; }
+.soggetto__nome::-webkit-details-marker { display: none; }
+.soggetto__nome:hover { color: #1f3a5f; }
+.soggetto__freccia { display: inline-block; color: #9aa3ad; transition: transform .12s ease; }
+.soggetto[open] .soggetto__freccia { transform: rotate(90deg); }
+.soggetto__corpo { padding: 0 2px 12px 22px; }
+.soggetto__dettagli { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 4px; }
 
 /* Verbali */
 .verbali__heading { font-size: 1.15rem; margin: 28px 0 12px; color: #1c2733; }
@@ -290,11 +289,7 @@ function downloadUrl(docId) {
     .pub-container { padding: 18px 12px; }
     .cantiere-head__nome { font-size: 1.3rem; }
     .card { padding: 14px 12px; }
-    .doc-row {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 4px;
-    }
-    .doc-row__link { font-size: .88rem; }
+    .elenco-soggetti { padding: 2px 12px; }
+    .soggetto__corpo { padding-left: 4px; }
 }
 </style>
