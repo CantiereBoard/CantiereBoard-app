@@ -92,7 +92,7 @@ const MARCHIO = {
    con sé `width="100%"` e un'altezza fissa, e dimensionato per altezza il
    browser lo rimpicciolisce dentro il suo stesso riquadro fino a renderlo
    illeggibile. */
-.pubblica-testata__marchio img { display: block; width: 190px; max-width: 100%; height: auto; }
+.pubblica-testata__marchio img { display: block; width: 230px; max-width: 100%; height: auto; }
 
 .pubblica-testata__sito {
     color: #dfe6ee;
@@ -124,7 +124,7 @@ const MARCHIO = {
     gap: 10px 20px;
 }
 
-.pubblica-piede__marchio img { display: block; width: 150px; max-width: 100%; height: auto; }
+.pubblica-piede__marchio img { display: block; width: 200px; max-width: 100%; height: auto; }
 
 .pubblica-piede__collegamenti { display: flex; gap: 16px; flex-wrap: wrap; }
 .pubblica-piede__collegamenti a { color: var(--primary); font-weight: 600; text-decoration: none; }
@@ -134,7 +134,7 @@ const MARCHIO = {
 
 @media (max-width: 600px) {
     .pubblica-testata { padding: 10px 14px; }
-    .pubblica-testata__marchio img { width: 150px; }
+    .pubblica-testata__marchio img { width: 180px; }
     .pubblica-testata__sito { font-size: .8rem; }
     .pubblica-piede { padding: 16px 14px; }
 }
