@@ -63,10 +63,9 @@ onMounted(async () => {
 </script>
 
 <template>
+    <!-- Testata e piede li mette la cornice delle pagine pubbliche: vedi
+         LayoutPubblico. -->
     <div class="pub-gantt">
-        <header class="testata">
-            <img src="/brand/logo-full.svg" alt="CantiereBoard" class="marchio-piccolo" />
-        </header>
 
         <div v-if="caricamento" class="empty">Caricamento…</div>
 
@@ -136,8 +135,7 @@ onMounted(async () => {
             />
 
             <p class="muted piede">
-                Pagina di sola lettura. Si aggiorna da sé: quando il programma
-                cambia, cambia anche qui.
+                Si aggiorna da sé: quando il programma cambia, cambia anche qui.
             </p>
         </template>
     </div>
@@ -147,9 +145,6 @@ onMounted(async () => {
 /* Nessun menu e nessuna barra laterale: la pagina si regge da sola, e il
    contenuto sta al centro con un margine che non lo incolli al bordo. */
 .pub-gantt { padding: 22px 26px 40px; }
-
-.testata { margin-bottom: 18px; }
-.marchio-piccolo { height: 30px; width: auto; display: block; }
 
 .barra {
     display: flex;

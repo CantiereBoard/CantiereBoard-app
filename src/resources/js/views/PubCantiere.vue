@@ -47,14 +47,9 @@ const altreSezioni = computed(() => (checklist.value?.sezioni ?? [])
 </script>
 
 <template>
+    <!-- Testata e piede li mette la cornice delle pagine pubbliche: vedi
+         LayoutPubblico. -->
     <div class="pub">
-
-        <!-- Intestazione -->
-        <header class="pub-header">
-            <span class="pub-header__logo">🦺</span>
-            <span class="pub-header__title">CantiereBoard — L'ERP per i tuoi cantieri</span>
-        </header>
-
         <div class="pub-container">
 
             <div v-if="loading" class="pub-state">Caricamento…</div>
@@ -154,7 +149,6 @@ const altreSezioni = computed(() => (checklist.value?.sezioni ?? [])
                     </div>
                 </div>
 
-                <p class="pub-footer">Pagina pubblica di sola lettura · CantiereBoard</p>
             </div>
         </div>
     </div>
@@ -162,22 +156,9 @@ const altreSezioni = computed(() => (checklist.value?.sezioni ?? [])
 
 <style scoped>
 .pub {
-    min-height: 100vh;
-    background: #f4f6f9;
     font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
     color: #1c2733;
 }
-
-.pub-header {
-    background: #0F2231;
-    color: #dfe6ee;
-    padding: 14px 20px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-.pub-header__logo { font-size: 1.3rem; }
-.pub-header__title { font-weight: 700; font-size: 1rem; }
 
 .pub-container {
     max-width: 960px;
@@ -280,12 +261,9 @@ const altreSezioni = computed(() => (checklist.value?.sezioni ?? [])
 .verbale__presenti-label { color: #6b7785; text-transform: uppercase; font-size: .72rem; letter-spacing: .04em; margin-right: 4px; }
 .verbale__contenuto { margin-top: 10px; white-space: pre-wrap; line-height: 1.5; color: #1c2733; font-size: .92rem; }
 
-.pub-footer { text-align: center; color: #9aa3ad; font-size: .8rem; margin-top: 24px; }
 
 /* Mobile */
 @media (max-width: 600px) {
-    .pub-header { padding: 12px 16px; }
-    .pub-header__title { font-size: .92rem; }
     .pub-container { padding: 18px 12px; }
     .cantiere-head__nome { font-size: 1.3rem; }
     .card { padding: 14px 12px; }

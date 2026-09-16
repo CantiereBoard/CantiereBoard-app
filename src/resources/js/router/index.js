@@ -25,6 +25,7 @@ import DocumentTypes from '../views/DocumentTypes.vue';
 import Users from '../views/Users.vue';
 import PubCantiere from '../views/PubCantiere.vue';
 import PubGantt from '../views/PubGantt.vue';
+import LayoutPubblico from '../views/LayoutPubblico.vue';
 
 // meta.module = chiave del modulo che deve essere attivo per l'utente.
 // Le rotte senza module appartengono alla base e sono sempre raggiungibili.
@@ -33,11 +34,25 @@ const routes = [
     // Recupero password: pubbliche perché ci arriva chi non riesce ad accedere.
     { path: '/password-dimenticata', name: 'password-dimenticata', component: PasswordDimenticata, meta: { public: true } },
     { path: '/imposta-password', name: 'imposta-password', component: ImpostaPassword, meta: { public: true } },
-    { path: '/pub/:token', name: 'pub-cantiere', component: PubCantiere, meta: { public: true } },
-    // Il programma dei lavori di un diagramma pubblicato. Sta sotto /pub come
-    // la pagina del cantiere, ma con un segmento suo: i due token sono diversi
-    // e si revocano separatamente.
-    { path: '/pub/gantt/:token', name: 'pub-gantt', component: PubGantt, meta: { public: true } },
+
+    // **Le pagine pubbliche stanno tutte qui sotto**, e non per ordine: la
+    // rotta madre è la cornice con la testata e il piede di CantiereBoard (vedi
+    // LayoutPubblico). Una pagina pubblica nuova si aggiunge fra i figli, e ha
+    // la stessa testata delle altre senza che nessuno debba ricordarselo.
+    // `meta.public` sta sulla madre e i figli lo ereditano.
+    {
+        path: '/pub',
+        component: LayoutPubblico,
+        meta: { public: true },
+        children: [
+            // Il programma dei lavori di un diagramma pubblicato. Ha un
+            // segmento suo rispetto alla pagina del cantiere: i due token sono
+            // diversi e si revocano separatamente.
+            { path: 'gantt/:token', name: 'pub-gantt', component: PubGantt },
+            { path: ':token', name: 'pub-cantiere', component: PubCantiere },
+        ],
+    },
+
 
     // La pagina iniziale è personale e non appartiene a nessun modulo: esiste
     // per chiunque, anche per chi ha solo il gantt.
