@@ -12,6 +12,7 @@ import { useRoute, useRouter } from 'vue-router';
 import PianificazioneCantiere from './PianificazioneCantiere.vue';
 import DisegniCantiere from './DisegniCantiere.vue';
 import FiguraCantiere from '../components/FiguraCantiere.vue';
+import SceltaAnagrafica from '../components/SceltaAnagrafica.vue';
 import CoseDaFare from '../components/CoseDaFare.vue';
 import Verbali from '../components/Verbali.vue';
 
@@ -337,6 +338,41 @@ const TAVOLOZZA = [
 const nuovaImpresa = ref({ impresa_id: '', ruolo: 'esecutrice', descrizione: '', colore: TAVOLOZZA[0] });
 const nuovoArtigiano = ref({ artigiano_id: '', descrizione: '', colore: TAVOLOZZA[1] });
 const nuovoTecnico = ref({ tecnico_id: '', descrizione: '', colore: TAVOLOZZA[2] });
+
+/**
+ * Le tre anagrafiche nella forma che vuole la scelta con autocompletamento.
+ *
+ * `cerca` porta dentro quello con cui una voce si nomina a voce oltre al nome:
+ * l'attività di un artigiano, l'incarico e lo studio di un tecnico, il comune e
+ * la partita IVA di un'impresa. «Elettricista» trova l'artigiano anche se il
+ * nome non lo si ricorda.
+ */
+const vociImprese = computed(() => impreseDisponibili.value.map((i) => ({
+    id: i.id,
+    etichetta: i.ragione_sociale,
+    dettaglio: [i.comune, (i.mansioni ?? []).map((m) => m.nome).join(', ')].filter(Boolean).join(' · '),
+    cerca: [i.comune, i.partita_iva, ...(i.mansioni ?? []).map((m) => m.nome)].filter(Boolean).join(' '),
+})));
+
+const vociArtigiani = computed(() => artigianiDisponibili.value.map((a) => ({
+    id: a.id,
+    etichetta: `${a.cognome} ${a.nome}`.trim(),
+    dettaglio: a.attivita ?? '',
+    cerca: [a.nome, a.attivita, a.comune, ...(a.mansioni ?? []).map((m) => m.nome)].filter(Boolean).join(' '),
+})));
+
+const vociTecnici = computed(() => tecniciDisponibili.value.map((t) => ({
+    id: t.id,
+    etichetta: `${t.cognome} ${t.nome}`.trim(),
+    dettaglio: [t.titolo, t.ruolo, t.studio].filter(Boolean).join(' · '),
+    cerca: [t.titolo, t.nome, t.ruolo, t.studio].filter(Boolean).join(' '),
+})));
+
+// Se l'ultima ricerca in ciascuna scelta non ha trovato niente: comanda la nota
+// che rimanda all'anagrafica.
+const impresaNonTrovata = ref(false);
+const artigianoNonTrovato = ref(false);
+const tecnicoNonTrovato = ref(false);
 
 /** Colore effettivo di un'associazione: quello del cantiere, o l'anagrafica. */
 function coloreDi(riga) {
@@ -1385,13 +1421,12 @@ async function salvaCantiere() {
             <h3 style="margin-top:0;">Associa imprese, artigiani e tecnici</h3>
             <div class="form-row">
                 <div>
-                    <div style="display:flex; gap:8px; align-items:flex-end;">
+                    <div class="riga-associa" style="display:flex; gap:8px; align-items:flex-end;">
                         <div style="flex:1;">
                             <label>Impresa</label>
-                            <select v-model="nuovaImpresa.impresa_id">
-                                <option value="">— seleziona —</option>
-                                <option v-for="i in impreseDisponibili" :key="i.id" :value="i.id">{{ i.ragione_sociale }}</option>
-                            </select>
+                            <SceltaAnagrafica v-model="nuovaImpresa.impresa_id" :voci="vociImprese"
+                                              v-model:senza-risultati="impresaNonTrovata"
+                                              segnaposto="Scrivi o scegli un'impresa…" />
                         </div>
                         <div>
                             <label>Ruolo</label>
@@ -1408,16 +1443,22 @@ async function salvaCantiere() {
                         </div>
                         <button class="btn" @click="associaImpresa">Aggiungi</button>
                     </div>
+                    <!-- Qui e non dentro la scelta: sotto la riga intera non
+                         sposta il ruolo, il colore e il bottone accanto. -->
+                    <p v-if="impresaNonTrovata" class="nota-anagrafica">
+                        Nessuna impresa trovata. Se non c'è ancora, va aggiunta prima
+                        nell'anagrafica, dalla sezione
+                        <router-link :to="{ name: 'imprese' }">Imprese</router-link>.
+                    </p>
                     <input v-model="nuovaImpresa.descrizione" maxlength="50" placeholder="Descrizione breve (facoltativa, max 50)" style="margin-top:8px;" />
                 </div>
                 <div>
-                    <div style="display:flex; gap:8px; align-items:flex-end;">
+                    <div class="riga-associa" style="display:flex; gap:8px; align-items:flex-end;">
                         <div style="flex:1;">
                             <label>Artigiano</label>
-                            <select v-model="nuovoArtigiano.artigiano_id">
-                                <option value="">— seleziona —</option>
-                                <option v-for="a in artigianiDisponibili" :key="a.id" :value="a.id">{{ a.cognome }} {{ a.nome }}</option>
-                            </select>
+                            <SceltaAnagrafica v-model="nuovoArtigiano.artigiano_id" :voci="vociArtigiani"
+                                              v-model:senza-risultati="artigianoNonTrovato"
+                                              segnaposto="Scrivi o scegli un artigiano…" />
                         </div>
                         <div>
                             <label>Colore</label>
@@ -1425,6 +1466,11 @@ async function salvaCantiere() {
                         </div>
                         <button class="btn" @click="associaArtigiano">Aggiungi</button>
                     </div>
+                    <p v-if="artigianoNonTrovato" class="nota-anagrafica">
+                        Nessun artigiano trovato. Se non c'è ancora, va aggiunto prima
+                        nell'anagrafica, dalla sezione
+                        <router-link :to="{ name: 'artigiani' }">Artigiani</router-link>.
+                    </p>
                     <input v-model="nuovoArtigiano.descrizione" maxlength="50" placeholder="Descrizione breve (facoltativa, max 50)" style="margin-top:8px;" />
                 </div>
             </div>
@@ -1435,15 +1481,12 @@ async function salvaCantiere() {
                  fanno altrove. -->
             <div class="form-row">
                 <div>
-                    <div style="display:flex; gap:8px; align-items:flex-end;">
+                    <div class="riga-associa" style="display:flex; gap:8px; align-items:flex-end;">
                         <div style="flex:1;">
                             <label>Tecnico</label>
-                            <select v-model="nuovoTecnico.tecnico_id">
-                                <option value="">— seleziona —</option>
-                                <option v-for="t in tecniciDisponibili" :key="t.id" :value="t.id">
-                                    {{ t.cognome }} {{ t.nome }}<template v-if="t.ruolo"> — {{ t.ruolo }}</template>
-                                </option>
-                            </select>
+                            <SceltaAnagrafica v-model="nuovoTecnico.tecnico_id" :voci="vociTecnici"
+                                              v-model:senza-risultati="tecnicoNonTrovato"
+                                              segnaposto="Scrivi o scegli un tecnico…" />
                         </div>
                         <div>
                             <label>Colore</label>
@@ -1451,6 +1494,13 @@ async function salvaCantiere() {
                         </div>
                         <button class="btn" @click="associaTecnico">Aggiungi</button>
                     </div>
+                    <!-- I colleghi dello studio in anagrafica ci sono già: chi
+                         manca è un esterno, e lo si dice. -->
+                    <p v-if="tecnicoNonTrovato" class="nota-anagrafica">
+                        Nessun tecnico trovato. Se è un professionista esterno che non c'è
+                        ancora, va aggiunto prima nell'anagrafica, dalla sezione
+                        <router-link :to="{ name: 'tecnici' }">Tecnici</router-link>.
+                    </p>
                     <input v-model="nuovoTecnico.descrizione" maxlength="50" placeholder="Incarico su questo cantiere (facoltativo, max 50)" style="margin-top:8px;" />
                 </div>
                 <div></div>
@@ -2340,6 +2390,28 @@ async function salvaCantiere() {
 }
 
 .nota-figura { font-size: 11.5px; font-style: italic; }
+
+/* Sul telefono il campo di ricerca va su una riga sua: accanto a ruolo, colore
+   e bottone restava largo pochi pixel, e in un campo in cui si scrive non si
+   leggeva nemmeno quello che si stava scrivendo. */
+@media (max-width: 640px) {
+    .riga-associa { flex-wrap: wrap; }
+    .riga-associa > :first-child { flex: 1 1 100% !important; }
+}
+
+/* Quando la ricerca non trova niente: dice dove si aggiunge quello che manca,
+   invece di lasciare un bottone «Aggiungi» che non fa niente. */
+.nota-anagrafica {
+    margin: 8px 0 0;
+    padding: 8px 10px;
+    border-left: 3px solid var(--arancione);
+    border-radius: 0 6px 6px 0;
+    background: #fcefd9;
+    font-size: .84rem;
+    color: #5d4a1f;
+}
+
+.nota-anagrafica a { font-weight: 600; }
 
 /* Elenco delle imprese e degli artigiani associati al cantiere. */
 .associati { list-style: none; margin: 0; padding: 0; }
