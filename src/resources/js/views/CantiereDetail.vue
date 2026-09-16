@@ -37,6 +37,16 @@ function scaricaQr() {
 }
 
 async function generaToken() {
+    // Rigenerare fa al vecchio link quello che gli fa la revoca: smette di
+    // funzionare, e con lui il QR code già stampato e appeso in cantiere. Merita
+    // lo stesso avviso — anzi di più, perché «Rigenera» suona come un
+    // rinfrescare innocuo. La prima generazione invece non rompe niente, e lì
+    // chiedere conferma sarebbe solo un clic in più.
+    if (checklist.value.cantiere.token_pubblico
+        && !confirm('Rigenerare il link pubblico? Il vecchio link e il suo QR code smetteranno di funzionare, e il nuovo andrà mandato di nuovo a chi deve vedere i documenti.')) {
+        return;
+    }
+
     generandoToken.value = true;
     try {
         const res = await api.post(`/cantieri/${props.id}/token-pubblico`);
