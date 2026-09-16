@@ -111,6 +111,46 @@ documento predefiniti invece che vuoto.
 Dall'interfaccia, lo stesso lavoro si fa da **Organizzazioni**, riservata al
 superadmin: vedi [accessi.md](accessi.md).
 
+## Spostare un utente in un'altra organizzazione
+
+```bash
+# prova a vuoto: mostra il piano e non scrive niente
+php artisan utente:sposta marco@studio.it --verso=studio-rossi
+
+# esecuzione
+php artisan utente:sposta marco@studio.it --verso=studio-rossi --esegui
+```
+
+Cambiare `organization_id` all'utente non basta: cantieri, anagrafiche e
+configurazione appartengono all'organizzazione, non a chi li ha creati. Il
+comando decide per ognuno se parte, se resta o se si sdoppia, e **senza
+`--esegui` si limita a dirlo**.
+
+- **Cantieri**: partono quelli di cui l'utente è proprietario. Quelli che gli
+  erano condivisi da altri restano, e lui li perde. Sui cantieri che partono si
+  tolgono le condivisioni con chi resta.
+- **Imprese, artigiani, tecnici**: si portano quelli usati dai cantieri che
+  partono, più la rubrica dell'utente. Chi di là non serve più a nessuno **si
+  sposta**; chi è usato anche da cantieri che restano, o è condiviso con altri
+  utenti, **si copia**. I cantieri spostati puntano alla copia, e l'originale
+  resta a chi lo usa. I documenti caricati dalla scheda di un'anagrafica copiata
+  si copiano anche loro, file compreso.
+- **Tecnici**: un collega che resta si copia come esterno. Il tecnico che è
+  l'utente stesso lo segue; se di là serve ancora, la scheda resta senza il
+  legame con l'accesso.
+- **Tipi di documento, mansioni, etichette**: si abbinano per nome a quelli
+  della destinazione, e quelli che mancano si creano.
+- **Chi resta indietro**: i promemoria non ancora inviati scritti da colleghi
+  passano all'utente; le cose da fare ancora aperte assegnate a chi resta
+  tornano senza incaricato.
+- **Moduli**: l'utente tiene solo quelli che il piano della destinazione ha, e
+  il piano lo elenca.
+
+Il registro delle attività e le notifiche già recapitate restano dove sono.
+Tutto avviene in una transazione: un errore a metà non sposta niente e cancella
+i file già copiati. Le regole per esteso stanno in
+`app/Services/SpostamentoUtente.php`.
+
 ## Cosa manca per un SaaS vero
 
 - registrazione self-service e onboarding;

@@ -115,6 +115,10 @@ docker compose exec app php artisan org:crea "Studio Rossi" --moduli=sicurezza
 docker compose exec app php artisan org:moduli studio-rossi --attiva=gantt
 docker compose exec app php artisan org:moduli studio-rossi --disattiva=gantt
 docker compose exec app php artisan org:moduli studio-rossi   # solo lettura
+
+# spostare un utente, con i suoi cantieri: prima il piano, poi --esegui
+docker compose exec app php artisan utente:sposta marco@studio.it --verso=studio-rossi
+docker compose exec app php artisan utente:sposta marco@studio.it --verso=studio-rossi --esegui
 ```
 
 Dettagli in [multi-tenancy.md](multi-tenancy.md).

@@ -412,7 +412,7 @@ src/
 │   │   ├── EnsureUserHasRole.php      # alias 'ruolo'
 │   │   ├── EnsureUserCanWrite.php     # alias 'scrittura'
 │   │   └── EnsureUserIsAdmin.php      # alias 'admin'
-│   └── Console/Commands/              # admin:crea, org:crea, org:moduli
+│   └── Console/Commands/              # admin:crea, org:crea, org:moduli, utente:sposta
 ├── config/modules.php                 # REGISTRO DEI MODULI
 ├── routes/api.php                     # rotte, raggruppate per modulo
 └── resources/js/
