@@ -47,12 +47,27 @@ a { color: var(--primary); text-decoration: none; }
 }
 /* Il marchio: un'immagine, non testo. Il logo porta già nome e payoff, e
    ricomporli con font di sistema darebbe un marchio diverso da quello vero. */
-.brand { margin-bottom: 24px; }
+/*
+   Il file del logo finisce di disegnare all'82% della sua larghezza: il resto,
+   a destra della scritta, è vuoto trasparente. Largo come la colonna, il
+   sottotitolo «L'ERP per i tuoi cantieri» usciva a una dimensione che non si
+   leggeva. L'immagine è quindi più larga della colonna, e `.brand` taglia
+   soltanto quel margine vuoto: la scritta arriva a circa 205px e la colonna
+   ne ha 212, anche nel cassetto su telefono.
+
+   `flex-shrink: 0` non è un dettaglio: la barra è una colonna flex alta quanto
+   lo schermo, e un elemento con `overflow: hidden` lì dentro si lascia
+   schiacciare fino a zero appena il menu è lungo — il logo spariva del tutto.
+*/
+.brand { margin-bottom: 24px; overflow: hidden; flex-shrink: 0; }
 .brand a { display: block; }
-.brand img { display: block; width: 100%; max-width: 200px; height: auto; }
+.brand img { display: block; width: 250px; max-width: none; height: auto; }
 
 .topbar-logo-link { display: block; }
-.topbar-logo { height: 32px; width: auto; display: block; }
+/* Per larghezza e non per altezza: il file porta `width="100%"` e un'altezza
+   fissa, e dimensionato per altezza il browser lo rimpicciolisce dentro il suo
+   stesso riquadro. Stessa misura della testata pubblica su telefono. */
+.topbar-logo { width: 180px; height: auto; display: block; }
 
 /* Nelle schermate di accesso il logo è il titolo della pagina: l'h1 resta per
    la struttura del documento, il testo lo dà l'alt dell'immagine. */
