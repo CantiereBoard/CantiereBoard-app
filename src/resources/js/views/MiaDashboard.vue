@@ -168,7 +168,9 @@ const tuttoAPosto = computed(() => {
              fermo da tre mesi sta coprendo gli altri. Compare da due cantieri
              in su: con uno solo, spegnerlo vorrebbe dire svuotare la pagina. -->
         <div v-if="dati && dati.elenco_cantieri && dati.elenco_cantieri.length > 1" class="filtro-cantieri">
-            <span class="muted didascalia">Sul calendario, fra le cose da fare e nei ritardi:</span>
+            <!-- Spento vuol dire assente da tutta la pagina, non da un riquadro:
+                 vedi MiaDashboardController. -->
+            <span class="muted didascalia">Cantieri in dashboard:</span>
 
             <button
                 v-for="c in dati.elenco_cantieri"
@@ -176,8 +178,8 @@ const tuttoAPosto = computed(() => {
                 class="cantiere"
                 :class="{ spento: !c.acceso }"
                 :title="c.acceso
-                    ? `Togli «${c.nome}» dal calendario, dalle cose da fare e dai ritardi`
-                    : `Rimetti «${c.nome}» sul calendario, fra le cose da fare e nei ritardi`"
+                    ? `Nascondi «${c.nome}» da tutta la dashboard`
+                    : `Mostra di nuovo «${c.nome}» nella dashboard`"
                 @click="commutaCantiere(c)"
             >{{ c.acceso ? '👁' : '🚫' }} {{ c.nome }}</button>
 

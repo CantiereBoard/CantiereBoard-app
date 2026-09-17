@@ -43,20 +43,25 @@ use Illuminate\Support\Facades\DB;
  * ## Spegnere un cantiere
  *
  * Chi segue dieci commesse ne ha quasi sempre due o tre vive e le altre ferme,
- * e il calendario di una settimana con dentro tutto non si legge più. Ogni
- * persona può quindi **spegnere** i cantieri che non la riguardano adesso: la
- * scelta è sua, sta nelle preferenze dell'utente e vale su ogni dispositivo.
+ * e una pagina con dentro tutto non si legge più. Ogni persona può quindi
+ * **spegnere** i cantieri che non la riguardano adesso: la scelta è sua, sta
+ * nelle preferenze dell'utente e vale su ogni dispositivo.
  *
- * Tocca il calendario, le cose da fare e le lavorazioni in ritardo. I ritardi
- * all'inizio restavano interi, con l'idea che una scadenza non debba passare
- * inosservata; nell'uso si è visto il contrario: chi spegne un cantiere fermo
- * lo fa proprio per non vedersi davanti le sue lavorazioni scadute, che sono
- * mesi di ritardi di un lavoro sospeso e coprono quelli dei cantieri vivi.
+ * **Un cantiere spento non esiste per questa pagina.** Niente calendario, cose
+ * da fare, ritardi, documenti, promemoria — e niente di quello che ci verrà
+ * aggiunto. All'inizio alcune scadenze restavano visibili lo stesso, con l'idea
+ * che non dovessero passare inosservate; nell'uso si è visto che chi spegne un
+ * cantiere lo fa proprio per non vederselo davanti, e che mezza pagina di un
+ * lavoro sospeso copre quello dei cantieri vivi.
  *
- * Documenti e promemoria invece restano interi: i documenti arrivano solo a chi
- * coordina la sicurezza di quel cantiere, e un promemoria è un avviso che
- * qualcuno si è dato apposta — spegnere il cantiere non vuol dire averlo
- * cancellato.
+ * La regola non è ripetuta riquadro per riquadro, dove il prossimo che arriva
+ * se la dimenticherebbe: sta nella forma di `__invoke()`. I riquadri ricevono
+ * **soltanto** `$cantieri`, che gli spenti li ha già tolti. L'elenco completo,
+ * `$tutti`, serve a una cosa sola — disegnare gli interruttori — e non va
+ * passato a nient'altro. **Un riquadro nuovo prende i cantieri da `$cantieri`**,
+ * e non da una query sua: una query che parte da `Cantiere::visibiliA()`, o che
+ * segue una relazione senza filtrare per cantiere, rimette in pagina proprio
+ * quello che l'utente ha chiesto di non vedere.
  *
  * Ogni riquadro dipende dal modulo che lo alimenta: chi non ha la sicurezza non
  * vede i documenti, chi non ha il gantt non vede le lavorazioni. Le cose da
@@ -75,21 +80,22 @@ class MiaDashboardController extends Controller
         $utente = $request->user();
         $moduli = $utente->moduliAttivi();
 
-        $cantieri = Cantiere::visibiliA($utente)->attivi()->pluck('nome', 'id');
-        $idCantieri = $cantieri->keys()->all();
-
-        // I cantieri spenti da questa persona. Restano fuori dal calendario e
-        // dalle cose da fare, che sono i due riquadri in cui i cantieri si
-        // elencano per nome e in cui uno solo, con dentro mezz'anno di lavoro,
-        // copre tutti gli altri.
+        // Tutti i cantieri che questa persona vede: servono SOLO agli
+        // interruttori per accenderli e spegnerli. Vedi il commento della classe.
+        $tutti = Cantiere::visibiliA($utente)->attivi()->pluck('nome', 'id');
         $spenti = $this->cantieriSpenti($utente);
-        $accesi = array_values(array_filter($idCantieri, fn ($id) => ! in_array((int) $id, $spenti, true)));
+
+        // I cantieri da mostrare. È l'unico elenco che i riquadri ricevono, e
+        // ogni riquadro nuovo deve partire da qui.
+        $cantieri = $tutti->reject(fn (string $nome, $id) => in_array((int) $id, $spenti, true));
+        $idCantieri = array_map('intval', $cantieri->keys()->all());
 
         return response()->json([
             'cantieri' => $cantieri->count(),
             // L'elenco serve a disegnare gli interruttori: uno per cantiere,
-            // con dentro lo stato in cui si trova adesso.
-            'elenco_cantieri' => $cantieri
+            // con dentro lo stato in cui si trova adesso. È l'unico posto in cui
+            // un cantiere spento compare, e compare solo per essere riacceso.
+            'elenco_cantieri' => $tutti
                 ->map(fn (string $nome, $id) => [
                     'id' => (int) $id,
                     'nome' => $nome,
@@ -100,13 +106,13 @@ class MiaDashboardController extends Controller
             'documenti' => in_array('sicurezza', $moduli, true)
                 ? $this->documenti($this->cantieriCoordinati($utente, $idCantieri))
                 : null,
-            'da_fare' => $this->daFare($utente, $accesi, $cantieri),
+            'da_fare' => $this->daFare($utente, $idCantieri, $cantieri),
             'promemoria' => $this->promemoria($utente, $idCantieri),
             'lavorazioni' => in_array('gantt', $moduli, true)
-                ? $this->lavorazioni($accesi, $utente)
+                ? $this->lavorazioni($idCantieri, $utente)
                 : null,
             'settimana' => in_array('gantt', $moduli, true)
-                ? $this->settimana($accesi, $cantieri)
+                ? $this->settimana($idCantieri, $cantieri)
                 : null,
             // Le scelte che l'utente ha fatto su questa pagina viaggiano con i
             // dati: l'interruttore dev'essere già nella posizione giusta al
@@ -400,11 +406,13 @@ class MiaDashboardController extends Controller
         return Promemoria::query()
             ->whereNull('inviato_il')
             ->where('notifica_il', '>=', now())
+            // Il cantiere prima di tutto, anche per i promemoria scritti da sé:
+            // prima quel ramo non guardava il cantiere, e un promemoria messo
+            // su un cantiere spento — o archiviato — restava in pagina.
+            ->whereHas('lavorazione.gantt', fn ($q) => $q->whereIn('cantiere_id', $idCantieri))
             ->where(fn ($q) => $q
                 ->where('creato_da', $utente->id)
-                ->orWhere(fn ($q2) => $q2
-                    ->where('destinatari', Promemoria::DESTINATARI_CANTIERE)
-                    ->whereHas('lavorazione.gantt', fn ($q3) => $q3->whereIn('cantiere_id', $idCantieri))))
+                ->orWhere('destinatari', Promemoria::DESTINATARI_CANTIERE))
             ->with('lavorazione.gantt.cantiere:id,nome')
             ->orderBy('notifica_il')
             ->limit(self::PER_RIQUADRO)
