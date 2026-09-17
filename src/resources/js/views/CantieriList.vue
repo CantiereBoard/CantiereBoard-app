@@ -48,6 +48,39 @@ async function load() {
 // Ogni cambio di filtro ricarica: il debounce sta nel componente dei filtri.
 watch(ricerca, load);
 
+/**
+ * I cantieri divisi per stato, nell'ordine in cui un lavoro li attraversa.
+ *
+ * La colonna del coordinatore cambia con la fase: in progettazione conta il
+ * CSP, che scrive il piano; in esecuzione il CSE, che lo fa rispettare. A
+ * cantiere chiuso resta il CSE, l'ultimo ad averlo seguito. Mostrarli tutti e
+ * due vorrebbe dire una colonna mezza vuota su ogni riga.
+ *
+ * Uno stato che non è nessuno dei tre finisce con i cantieri in progettazione:
+ * è il valore con cui un cantiere nasce.
+ */
+const SEZIONI = [
+    { stato: 'progettazione', titolo: 'In progettazione', coordinatore: 'CSP', campo: 'csp_nome' },
+    { stato: 'esecuzione', titolo: 'In esecuzione', coordinatore: 'CSE', campo: 'cse_nome' },
+    { stato: 'chiuso', titolo: 'Chiusi', coordinatore: 'CSE', campo: 'cse_nome' },
+];
+
+const sezioni = computed(() => SEZIONI.map((sezione) => ({
+    ...sezione,
+    cantieri: cantieri.value.filter((c) => (SEZIONI.some((x) => x.stato === c.stato) ? c.stato : 'progettazione') === sezione.stato),
+})));
+
+/**
+ * Di chi è il cantiere, se non è di chi guarda.
+ *
+ * Solo sui cantieri altrui: sui propri l'etichetta direbbe il proprio nome a
+ * ogni riga, e l'occhio smetterebbe di guardarla proprio dove serve — sul
+ * cantiere condiviso da un collega, o visto perché si amministra.
+ */
+function proprietarioAltrui(c) {
+    return c.proprietario && c.proprietario.id !== auth.user?.id ? c.proprietario.nome : null;
+}
+
 onMounted(async () => {
     await load();
     tecnici.value = await api.get('/tecnici').then((r) => r.data).catch(() => []);
@@ -93,22 +126,52 @@ async function salva() {
             :risultati="cantieri.length"
         />
 
-        <div class="card" style="padding:0;">
-            <table>
-                <thead>
-                    <tr><th>Nome</th><th>Comune</th><th>Committente</th><th>Stato</th></tr>
-                </thead>
-                <tbody>
-                    <tr v-for="c in cantieri" :key="c.id" @click="router.push({ name: 'cantiere', params: { id: c.id } })" style="cursor:pointer;">
-                        <td><strong>{{ c.nome }}</strong><div class="muted" v-if="c.codice">{{ c.codice }}</div></td>
-                        <td data-label="Comune" :class="{ vuota: !c.comune }">{{ c.comune || '—' }}</td>
-                        <td data-label="Committente" :class="{ vuota: !c.committente }">{{ c.committente || '—' }}</td>
-                        <td data-label="Stato"><span class="pill">{{ c.stato }}</span></td>
-                    </tr>
-                    <tr v-if="!cantieri.length"><td colspan="4" class="empty">Nessun cantiere corrisponde ai filtri.</td></tr>
-                </tbody>
-            </table>
-        </div>
+        <p v-if="!cantieri.length" class="card empty">Nessun cantiere corrisponde ai filtri.</p>
+
+        <!-- Una tabella per stato. Le sezioni vuote non si mostrano: un
+             titolo sopra una tabella senza righe occupa spazio e non dice
+             niente che il conteggio delle altre non dica già. -->
+        <template v-for="sezione in sezioni" :key="sezione.stato">
+            <section v-if="sezione.cantieri.length" class="sezione-stato">
+                <h2 class="titolo-sezione">
+                    {{ sezione.titolo }} <span class="muted">({{ sezione.cantieri.length }})</span>
+                </h2>
+
+                <div class="card" style="padding:0;">
+                    <!-- Stesse larghezze in ogni sezione: tre tabelle una sotto
+                         l'altra con le colonne sfalsate si leggono come tre
+                         elenchi diversi, e non lo sono. -->
+                    <table class="tabella-cantieri">
+                        <colgroup>
+                            <col style="width:30%" /><col style="width:15%" /><col style="width:19%" />
+                            <col style="width:18%" /><col style="width:18%" />
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th>Nome</th><th>Comune</th><th>Committente</th>
+                                <th>DL</th><th>{{ sezione.coordinatore }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="c in sezione.cantieri" :key="c.id" @click="router.push({ name: 'cantiere', params: { id: c.id } })" style="cursor:pointer;">
+                                <td>
+                                    <strong>{{ c.nome }}</strong>
+                                    <span v-if="proprietarioAltrui(c)" class="pill proprietario"
+                                          :title="`Il cantiere è di ${proprietarioAltrui(c)}`">
+                                        di {{ proprietarioAltrui(c) }}
+                                    </span>
+                                    <div class="muted" v-if="c.codice">{{ c.codice }}</div>
+                                </td>
+                                <td data-label="Comune" :class="{ vuota: !c.comune }">{{ c.comune || '—' }}</td>
+                                <td data-label="Committente" :class="{ vuota: !c.committente }">{{ c.committente || '—' }}</td>
+                                <td data-label="DL" :class="{ vuota: !c.direttore_lavori_nome }">{{ c.direttore_lavori_nome || '—' }}</td>
+                                <td :data-label="sezione.coordinatore" :class="{ vuota: !c[sezione.campo] }">{{ c[sezione.campo] || '—' }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </template>
 
         <div v-if="showModal" class="modal-backdrop" @click.self="showModal = false">
             <form class="modal" @submit.prevent="salva">
@@ -165,6 +228,23 @@ async function salva() {
 </template>
 
 <style scoped>
+.sezione-stato { margin-bottom: 22px; }
+.tabella-cantieri { table-layout: fixed; }
+.tabella-cantieri td { overflow-wrap: anywhere; }
+.titolo-sezione { font-size: 1.05rem; margin: 0 0 8px; }
+
+/* Il cantiere di un altro si riconosce a colpo d'occhio: un colore diverso
+   dalle pastiglie neutre degli elenchi, perché è l'informazione che cambia cosa
+   ci si può permettere di fare su quel cantiere. */
+.pill.proprietario {
+    margin-left: 6px;
+    background: #fcefd9;
+    color: #8a5a06;
+    font-weight: 600;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
 /* Le tre figure del cantiere stanno in fila su uno schermo largo e in colonna
    su un telefono: sono tre riquadri di tre campi, e affiancarli a forza li
    renderebbe illeggibili. */
