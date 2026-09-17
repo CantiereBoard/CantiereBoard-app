@@ -34,17 +34,22 @@ const artigiani = computed(() => props.cantiere.artigiani ?? []);
 const SPECIE = {
     sicurezza: {
         titolo: 'Verbali di sopralluogo',
-        spiegazione: 'Quello che si è visto in cantiere. All\'invio va a committente, '
-            + 'direttore lavori, CSE e imprese presenti.',
+        spiegazione: 'Il verbale viene inviato sempre a committente, direttore lavori, CSE e imprese presenti.',
+        // Sopra il campo dei destinatari aggiuntivi: la stessa frase, più
+        // l'invito a usare il campo che le sta sotto.
+        destinatari: 'Il verbale viene inviato sempre a committente, direttore lavori, CSE e imprese presenti. '
+            + 'Se vuoi aggiungere altri destinatari inseriscili qui:',
         vuoto: 'Nessun verbale. Creane uno per registrare un sopralluogo.',
         esempioTitolo: 'Es. Sopralluogo settimanale',
         conNote: false,
     },
     cantiere: {
         titolo: 'Verbali di cantiere',
-        spiegazione: 'La riunione, la visita, quello che ci si è detti. All\'invio va a '
-            + 'committente, direttore lavori e imprese presenti — il CSE no: '
-            + 'quella è materia dei sopralluoghi.',
+        // Il CSE no: una riunione sui tempi e sulle varianti non è materia sua
+        // (vedi VerbaleController::destinatari).
+        spiegazione: 'Il verbale viene inviato sempre a committente, direttore lavori e imprese presenti.',
+        destinatari: 'Il verbale viene inviato sempre a committente, direttore lavori e imprese presenti. '
+            + 'Se vuoi aggiungere altri destinatari inseriscili qui:',
         vuoto: 'Nessun verbale. Creane uno per registrare una riunione o una visita.',
         esempioTitolo: 'Es. Riunione di coordinamento',
         conNote: true,
@@ -843,7 +848,8 @@ function messaggioDi(e) {
                 <label>Foto</label>
 
                 <p v-if="!verbale.id" class="muted piccolo">
-                    Salva la bozza per poter allegare le foto: hanno bisogno di un verbale a cui stare.
+                    Per poter allegare fotografie devi prima salvare una bozza del verbale. Clicca
+                    «Salva» e poi allega le fotografie.
                 </p>
 
                 <template v-else>
@@ -911,7 +917,7 @@ function messaggioDi(e) {
 
             <div v-if="!verbale.readonly" class="form-field">
                 <label>Destinatari aggiuntivi (email)</label>
-                <p class="muted piccolo" style="margin:0 0 6px;">{{ specie.spiegazione }}</p>
+                <p class="muted piccolo" style="margin:0 0 6px;">{{ specie.destinatari }}</p>
                 <div style="margin-bottom:6px;">
                     <span v-for="e in verbale.email_extra" :key="e" class="pill" style="margin:0 4px 4px 0; display:inline-block;">
                         {{ e }}<a href="#" @click.prevent="rimuoviEmail(e)" style="margin-left:4px;">×</a>
