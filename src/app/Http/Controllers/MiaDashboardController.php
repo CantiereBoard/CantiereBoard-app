@@ -47,10 +47,16 @@ use Illuminate\Support\Facades\DB;
  * persona può quindi **spegnere** i cantieri che non la riguardano adesso: la
  * scelta è sua, sta nelle preferenze dell'utente e vale su ogni dispositivo.
  *
- * Tocca il calendario e le cose da fare, cioè i due riquadri in cui i cantieri
- * compaiono per nome. Documenti, promemoria e ritardi restano interi di
- * proposito: sono scadenze, e una scadenza che passa inosservata perché quel
- * cantiere era stato spento sarebbe un danno, non una comodità.
+ * Tocca il calendario, le cose da fare e le lavorazioni in ritardo. I ritardi
+ * all'inizio restavano interi, con l'idea che una scadenza non debba passare
+ * inosservata; nell'uso si è visto il contrario: chi spegne un cantiere fermo
+ * lo fa proprio per non vedersi davanti le sue lavorazioni scadute, che sono
+ * mesi di ritardi di un lavoro sospeso e coprono quelli dei cantieri vivi.
+ *
+ * Documenti e promemoria invece restano interi: i documenti arrivano solo a chi
+ * coordina la sicurezza di quel cantiere, e un promemoria è un avviso che
+ * qualcuno si è dato apposta — spegnere il cantiere non vuol dire averlo
+ * cancellato.
  *
  * Ogni riquadro dipende dal modulo che lo alimenta: chi non ha la sicurezza non
  * vede i documenti, chi non ha il gantt non vede le lavorazioni. Le cose da
@@ -97,7 +103,7 @@ class MiaDashboardController extends Controller
             'da_fare' => $this->daFare($utente, $accesi, $cantieri),
             'promemoria' => $this->promemoria($utente, $idCantieri),
             'lavorazioni' => in_array('gantt', $moduli, true)
-                ? $this->lavorazioni($idCantieri, $utente)
+                ? $this->lavorazioni($accesi, $utente)
                 : null,
             'settimana' => in_array('gantt', $moduli, true)
                 ? $this->settimana($accesi, $cantieri)
