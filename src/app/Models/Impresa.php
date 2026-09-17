@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\Archiviabile;
+use App\Models\Concerns\HaContatti;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\BelongsToUsers;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\MorphToMany;
 
 class Impresa extends Model
 {
-    use HasFactory, Archiviabile, BelongsToOrganization, BelongsToUsers;
+    use HasFactory, Archiviabile, HaContatti, BelongsToOrganization, BelongsToUsers;
 
     /** Capacità assegnabili agli utenti con cui l'impresa è condivisa. */
     public const CAPABILITIES = ['condividi'];
@@ -26,10 +27,7 @@ class Impresa extends Model
         'codice_fiscale',
         'indirizzo',
         'comune',
-        'referente',
-        'email',
         'pec',
-        'telefono',
         'note',
         // Colore identificativo, usato dal modulo gantt per dipingere
         // le lavorazioni assegnate a questa anagrafica.

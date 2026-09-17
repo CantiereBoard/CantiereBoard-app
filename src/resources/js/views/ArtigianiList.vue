@@ -4,6 +4,8 @@ import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import ShareModal from '../components/ShareModal.vue';
 import FiltriElenco from '../components/FiltriElenco.vue';
+import ContattiAnagrafica from '../components/ContattiAnagrafica.vue';
+import { riassuntoContatti, contattiPerModulo } from '../lib/contatti';
 
 const auth = useAuthStore();
 
@@ -20,7 +22,7 @@ const saving = ref(false);
 const form = ref(blank());
 
 function blank() {
-    return { id: null, nome: '', cognome: '', attivita: '', partita_iva: '', codice_fiscale: '', email: '', pec: '', telefono: '', indirizzo: '', comune: '', note: '', mansioni: [] };
+    return { id: null, nome: '', cognome: '', attivita: '', partita_iva: '', codice_fiscale: '', pec: '', indirizzo: '', comune: '', note: '', mansioni: [], indirizzi_email: [], referenti: [] };
 }
 
 
@@ -51,7 +53,7 @@ onMounted(async () => {
 
 function nuovo() { form.value = blank(); showModal.value = true; }
 function modifica(a) {
-    form.value = { ...a, mansioni: (a.mansioni ?? []).map((m) => m.id) };
+    form.value = { ...a, mansioni: (a.mansioni ?? []).map((m) => m.id), ...contattiPerModulo(a) };
     showModal.value = true;
 }
 
@@ -129,7 +131,7 @@ async function elimina(a) {
                             <span v-if="!(a.mansioni ?? []).length" class="muted">—</span>
                         </td>
                         <td data-label="P. IVA">{{ a.partita_iva || '—' }}</td>
-                        <td data-label="Contatti" class="muted">{{ a.email || a.telefono || '—' }}</td>
+                        <td data-label="Contatti" class="muted">{{ riassuntoContatti(a) }}</td>
                         <td style="text-align:right; white-space:nowrap;">
                             <button class="btn btn-light btn-sm" @click="condividi = a">Condividi</button>
                             <button class="btn btn-light btn-sm" @click="modifica(a)">Modifica</button>
@@ -154,10 +156,9 @@ async function elimina(a) {
                     <div><label>Partita IVA</label><input v-model="form.partita_iva" /></div>
                     <div><label>Codice fiscale</label><input v-model="form.codice_fiscale" /></div>
                 </div>
-                <div class="form-row">
-                    <div><label>Email</label><input v-model="form.email" type="email" /></div>
-                    <div><label>Telefono</label><input v-model="form.telefono" /></div>
-                </div>
+                <!-- Più indirizzi e più referenti: vedi ContattiAnagrafica. -->
+                <ContattiAnagrafica v-model:indirizzi="form.indirizzi_email" v-model:referenti="form.referenti" />
+                <div class="form-field"><label>PEC</label><input v-model="form.pec" type="email" /></div>
                 <div class="form-row">
                     <div><label>Indirizzo</label><input v-model="form.indirizzo" /></div>
                     <div><label>Comune</label><input v-model="form.comune" /></div>

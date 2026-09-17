@@ -74,12 +74,14 @@ class EsportazioneCantiere
             // Le tre figure: la scheda dell'archivio le scrive in testa, e
             // senza il caricamento anticipato sarebbero tre query a sorpresa
             // dentro il template.
-            'direttoreLavori',
-            'csp',
-            'cse',
-            'imprese' => fn ($q) => $q->orderBy('ragione_sociale'),
-            'artigiani' => fn ($q) => $q->orderBy('cognome'),
-            'tecnici' => fn ($q) => $q->orderBy('cognome'),
+            'direttoreLavori.indirizziEmail',
+            'csp.indirizziEmail',
+            'cse.indirizziEmail',
+            // I contatti vanno nel fascicolo: chi lo riceve anni dopo deve
+            // sapere a chi scrivere e chi chiamare per ognuno.
+            'imprese' => fn ($q) => $q->orderBy('ragione_sociale')->with(['indirizziEmail', 'referenti']),
+            'artigiani' => fn ($q) => $q->orderBy('cognome')->with(['indirizziEmail', 'referenti']),
+            'tecnici' => fn ($q) => $q->orderBy('cognome')->with(['indirizziEmail', 'referenti']),
             'note.autore',
             'coseDaFare.autore',
             'coseDaFare.esecutore',

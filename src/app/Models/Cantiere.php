@@ -173,7 +173,7 @@ class Cantiere extends Model
 
     public function getDirettoreLavoriEmailAttribute(): ?string
     {
-        return $this->direttoreLavori?->email;
+        return $this->direttoreLavori?->emailPrincipale();
     }
 
     public function getCspNomeAttribute(): ?string
@@ -183,7 +183,7 @@ class Cantiere extends Model
 
     public function getCspEmailAttribute(): ?string
     {
-        return $this->csp?->email;
+        return $this->csp?->emailPrincipale();
     }
 
     public function getCseNomeAttribute(): ?string
@@ -193,7 +193,7 @@ class Cantiere extends Model
 
     public function getCseEmailAttribute(): ?string
     {
-        return $this->cse?->email;
+        return $this->cse?->emailPrincipale();
     }
 
     /**

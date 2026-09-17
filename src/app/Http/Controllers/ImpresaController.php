@@ -25,8 +25,8 @@ class ImpresaController extends Controller
                     ->orWhere('partita_iva', 'like', "%{$search}%")
                     ->orWhere('codice_fiscale', 'like', "%{$search}%")
                     ->orWhere('comune', 'like', "%{$search}%")
-                    ->orWhere('referente', 'like', "%{$search}%")
-                    ->orWhere('email', 'like', "%{$search}%");
+                    ->orWhereHas('indirizziEmail', fn ($c) => $c->where('email', 'like', "%{$search}%"))
+                    ->orWhereHas('referenti', fn ($c) => $c->where('nome', 'like', "%{$search}%")->orWhere('telefono', 'like', "%{$search}%"));
             });
         }
 
@@ -45,12 +45,14 @@ class ImpresaController extends Controller
         $query->when(! $request->boolean('archiviati'), fn ($q) => $q->attivi())
             ->when($request->boolean('archiviati'), fn ($q) => $q->archiviati());
 
-        return response()->json($query->with('mansioni:id,nome')->get());
+        return response()->json($query->with(['mansioni:id,nome', 'indirizziEmail', 'referenti'])->get());
     }
 
     public function store(Request $request): JsonResponse
     {
-        $impresa = Impresa::create(Arr::except($this->validateData($request), ['mansioni']));
+        $dati = $this->validateData($request);
+        $impresa = Impresa::create(Arr::except($dati, ['mansioni', 'indirizzi_email', 'referenti']));
+        $impresa->sincronizzaContatti($dati);
         $impresa->utenti()->attach($request->user()->id, [
             'role' => 'owner',
             'capabilities' => Impresa::CAPABILITIES,
@@ -58,14 +60,14 @@ class ImpresaController extends Controller
 
         $this->sincronizzaMansioni($request, $impresa);
 
-        return response()->json($impresa->load('mansioni:id,nome'), 201);
+        return response()->json($impresa->load(['mansioni:id,nome', 'indirizziEmail', 'referenti']), 201);
     }
 
     public function show(Request $request, Impresa $impresa): JsonResponse
     {
         $this->ensureVisible($impresa, $request);
 
-        $impresa->load(['documenti.documentType', 'cantieri', 'mansioni:id,nome', 'utenti' => fn ($q) => $q->orderBy('name')]);
+        $impresa->load(['documenti.documentType', 'cantieri', 'mansioni:id,nome', 'indirizziEmail', 'referenti', 'utenti' => fn ($q) => $q->orderBy('name')]);
 
         return response()->json($impresa);
     }
@@ -74,10 +76,12 @@ class ImpresaController extends Controller
     {
         $this->ensureVisible($impresa, $request);
 
-        $impresa->update(Arr::except($this->validateData($request), ['mansioni']));
+        $dati = $this->validateData($request);
+        $impresa->update(Arr::except($dati, ['mansioni', 'indirizzi_email', 'referenti']));
+        $impresa->sincronizzaContatti($dati);
         $this->sincronizzaMansioni($request, $impresa);
 
-        return response()->json($impresa->load('mansioni:id,nome'));
+        return response()->json($impresa->load(['mansioni:id,nome', 'indirizziEmail', 'referenti']));
     }
 
     public function attachUtente(Request $request, Impresa $impresa): JsonResponse
@@ -171,11 +175,10 @@ class ImpresaController extends Controller
             'codice_fiscale' => ['nullable', 'string', 'max:20'],
             'indirizzo' => ['nullable', 'string', 'max:255'],
             'comune' => ['nullable', 'string', 'max:255'],
-            'referente' => ['nullable', 'string', 'max:255'],
-            'email' => ['nullable', 'email', 'max:255'],
             'pec' => ['nullable', 'email', 'max:255'],
-            'telefono' => ['nullable', 'string', 'max:50'],
             'note' => ['nullable', 'string'],
+            // Email e referenti sono elenchi, con tabelle loro: vedi HaContatti.
+            ...Impresa::regoleContatti(),
             // Le mansioni non passano da qui: hanno una tabella pivot propria
             // e vengono allineate dopo il salvataggio.
             'mansioni' => ['sometimes', 'array'],

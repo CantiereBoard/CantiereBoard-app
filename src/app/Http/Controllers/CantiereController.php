@@ -30,7 +30,7 @@ class CantiereController extends Controller
             // Le tre figure escono in ogni riga (vedi gli accessor su
             // Cantiere): senza il caricamento anticipato sarebbero tre query
             // per cantiere, e le pagine che elencano i cantieri sono parecchie.
-            ->with(['direttoreLavori', 'csp', 'cse'])
+            ->with(['direttoreLavori.indirizziEmail', 'csp.indirizziEmail', 'cse.indirizziEmail'])
             ->orderBy('nome');
 
         // Gli elenchi correnti mostrano solo ciò che è in uso: l'archivio si
@@ -85,12 +85,14 @@ class CantiereController extends Controller
         $this->ensureVisible($cantiere, $request);
 
         $cantiere->load([
-            'direttoreLavori',
-            'csp',
-            'cse',
-            'imprese' => fn ($q) => $q->orderBy('ragione_sociale'),
-            'artigiani' => fn ($q) => $q->orderBy('cognome'),
-            'tecnici' => fn ($q) => $q->orderBy('cognome'),
+            'direttoreLavori.indirizziEmail',
+            'csp.indirizziEmail',
+            'cse.indirizziEmail',
+            // Con i contatti: da qui il verbale sa a chi scrivere, e chiede a
+            // quali indirizzi di un'impresa mandare quando ne ha più d'uno.
+            'imprese' => fn ($q) => $q->orderBy('ragione_sociale')->with(['indirizziEmail', 'referenti']),
+            'artigiani' => fn ($q) => $q->orderBy('cognome')->with(['indirizziEmail', 'referenti']),
+            'tecnici' => fn ($q) => $q->orderBy('cognome')->with(['indirizziEmail', 'referenti']),
             'utenti' => fn ($q) => $q->orderBy('name'),
         ]);
 

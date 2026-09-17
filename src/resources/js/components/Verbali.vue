@@ -125,6 +125,7 @@ function vuoto() {
         contenuto: '',
         tags: [],
         email_extra: [],
+        indirizzi_scelti: {},
         imprese_presenti: [],
         artigiani_presenti: [],
         punti_nota: [],
@@ -158,6 +159,7 @@ function apri(v, soloLettura) {
         contenuto: v.contenuto || '',
         tags: [...(v.tags || [])],
         email_extra: [...(v.email_extra || [])],
+        indirizzi_scelti: JSON.parse(JSON.stringify(v.indirizzi_scelti || {})),
         imprese_presenti: (v.imprese_presenti || []).map((i) => i.id),
         artigiani_presenti: (v.artigiani_presenti || []).map((a) => a.id),
         punti_nota: (v.punti_nota || []).map((p) => p.nota_id).filter((id) => id !== null),
@@ -210,17 +212,21 @@ function rimuoviEmail(e) {
 const rubrica = computed(() => {
     const c = props.cantiere ?? {};
 
-    const tecnici = [
-        { nome: c.committente, ruolo: 'committente', email: c.committente_email },
-        { nome: c.direttore_lavori_nome, ruolo: 'direttore lavori', email: c.direttore_lavori_email },
-        { nome: c.csp_nome, ruolo: 'CSP', email: c.csp_email },
-        { nome: c.cse_nome, ruolo: 'CSE', email: c.cse_email },
-    ];
+    // Un'anagrafica con tre indirizzi dà tre voci: nella rubrica si sceglie un
+    // indirizzo, e l'etichetta dice quale — «amministrazione», «verbali».
+    const perIndirizzo = (nome, ruolo, indirizzi) => (indirizzi ?? []).map((r) => ({
+        nome,
+        ruolo: r.etichetta ? `${ruolo} · ${r.etichetta}` : ruolo,
+        email: r.email,
+    }));
 
     const voci = [
-        ...tecnici,
-        ...imprese.value.map((i) => ({ nome: etichettaImpresa(i), ruolo: 'impresa', email: i.email })),
-        ...artigiani.value.map((a) => ({ nome: etichettaArtigiano(a), ruolo: 'artigiano', email: a.email })),
+        { nome: c.committente, ruolo: 'committente', email: c.committente_email },
+        ...perIndirizzo(c.direttore_lavori_nome, 'direttore lavori', c.direttore_lavori?.indirizzi_email),
+        ...perIndirizzo(c.csp_nome, 'CSP', c.csp?.indirizzi_email),
+        ...perIndirizzo(c.cse_nome, 'CSE', c.cse?.indirizzi_email),
+        ...imprese.value.flatMap((i) => perIndirizzo(etichettaImpresa(i), 'impresa', i.indirizzi_email)),
+        ...artigiani.value.flatMap((a) => perIndirizzo(etichettaArtigiano(a), 'artigiano', a.indirizzi_email)),
     ];
 
     // Un contatto senza indirizzo non è un destinatario: nella rubrica di un
@@ -255,21 +261,111 @@ const rubrica = computed(() => {
  */
 const giaDestinatari = computed(() => {
     const c = props.cantiere ?? {};
-    const scelte = new Set(verbale.value?.imprese_presenti ?? []);
 
     const indirizzi = [
         c.committente_email,
-        c.direttore_lavori_email,
-        // Il CSE riceve i sopralluoghi e non le riunioni: vedi
-        // `VerbaleController::destinatari()`.
-        specie.value.conNote ? null : c.cse_email,
-        ...imprese.value.filter((i) => scelte.has(i.id)).map((i) => i.email),
+        ...soggettiDestinatari.value.flatMap((s) => indirizziCheRicevono(s)),
     ];
 
     return new Set(indirizzi
         .filter((e) => typeof e === 'string' && e.includes('@'))
         .map((e) => e.trim().toLowerCase()));
 });
+
+// --- A quali indirizzi di ciascuno --------------------------------------
+
+/**
+ * Chi riceve il verbale per anagrafica: direttore lavori, CSE sui soli
+ * sopralluoghi, imprese presenti. È la regola di
+ * `VerbaleController::destinatari()` — qui serve a chiedere, per chi ha più
+ * indirizzi, a quali mandarlo.
+ *
+ * Lo stesso tecnico può essere direttore lavori e CSE: una voce sola, o la
+ * domanda si farebbe due volte per la stessa persona.
+ */
+const soggettiDestinatari = computed(() => {
+    const c = props.cantiere ?? {};
+    const soggetti = [];
+
+    const aggiungi = (chiave, nome, ruolo, indirizzi) => {
+        const gia = soggetti.find((x) => x.chiave === chiave);
+
+        if (gia) {
+            gia.ruolo = `${gia.ruolo} e ${ruolo}`;
+            return;
+        }
+
+        soggetti.push({ chiave, nome, ruolo, indirizzi: indirizzi ?? [] });
+    };
+
+    if (c.direttore_lavori) {
+        aggiungi(`tecnico:${c.direttore_lavori.id}`, c.direttore_lavori_nome, 'direttore lavori', c.direttore_lavori.indirizzi_email);
+    }
+
+    if (!specie.value.conNote && c.cse) {
+        aggiungi(`tecnico:${c.cse.id}`, c.cse_nome, 'CSE', c.cse.indirizzi_email);
+    }
+
+    const presenti = new Set(verbale.value?.imprese_presenti ?? []);
+
+    for (const i of imprese.value.filter((x) => presenti.has(x.id))) {
+        aggiungi(`impresa:${i.id}`, etichettaImpresa(i), 'impresa presente', i.indirizzi_email);
+    }
+
+    return soggetti;
+});
+
+/** Gli indirizzi a cui arriverà, con la scelta fatta: se nessuna, tutti. */
+function indirizziCheRicevono(soggetto) {
+    const tutti = soggetto.indirizzi.map((r) => r.email);
+    const scelti = verbale.value?.indirizzi_scelti?.[soggetto.chiave];
+
+    if (!scelti) return tutti;
+
+    const voluti = new Set(scelti.map((e) => e.toLowerCase()));
+    const rimasti = tutti.filter((e) => voluti.has(e.toLowerCase()));
+
+    return rimasti.length ? rimasti : tutti;
+}
+
+function aTutti(soggetto) {
+    return !verbale.value.indirizzi_scelti[soggetto.chiave];
+}
+
+/**
+ * «Tutti» toglie la scelta; «solo alcuni» parte da tutti spuntati, e si
+ * tolgono quelli che non servono: è più facile togliere l'amministrazione che
+ * ricordarsi di rimettere il capocantiere.
+ */
+function scegliTutti(soggetto, tutti) {
+    const scelte = { ...verbale.value.indirizzi_scelti };
+
+    if (tutti) {
+        delete scelte[soggetto.chiave];
+    } else {
+        scelte[soggetto.chiave] = soggetto.indirizzi.map((r) => r.email);
+    }
+
+    verbale.value.indirizzi_scelti = scelte;
+}
+
+function scelto(soggetto, email) {
+    return (verbale.value.indirizzi_scelti[soggetto.chiave] ?? []).includes(email);
+}
+
+/**
+ * L'ultimo indirizzo rimasto non si toglie: «a nessuno» non è una delle due
+ * risposte, e un'impresa presente che resta senza verbale perché si è tolto un
+ * segno di spunta di troppo è l'errore che questa domanda serve a evitare.
+ */
+function commutaIndirizzo(soggetto, email) {
+    const attuali = verbale.value.indirizzi_scelti[soggetto.chiave] ?? [];
+    const nuovi = attuali.includes(email) ? attuali.filter((e) => e !== email) : [...attuali, email];
+
+    if (!nuovi.length) return;
+
+    verbale.value.indirizzi_scelti = { ...verbale.value.indirizzi_scelti, [soggetto.chiave]: nuovi };
+}
 
 /**
  * I suggerimenti da mostrare mentre si scrive.
@@ -334,6 +430,11 @@ function payload() {
         contenuto: v.contenuto || null,
         tags: v.tags,
         email_extra: v.email_extra,
+        // Solo le scelte di chi riceve davvero: un'impresa tolta dai presenti
+        // non si porta dietro una scelta che non vale più.
+        indirizzi_scelti: Object.fromEntries(soggettiDestinatari.value
+            .filter((sg) => v.indirizzi_scelti[sg.chiave])
+            .map((sg) => [sg.chiave, v.indirizzi_scelti[sg.chiave]])),
         imprese_presenti: v.imprese_presenti,
         artigiani_presenti: v.artigiani_presenti,
     };
@@ -622,6 +723,62 @@ function messaggioDi(e) {
                 </div>
             </div>
 
+            <!-- A chi arriva, per chi riceve il verbale in quanto figura o
+                 impresa presente. Per chi ha più indirizzi in anagrafica si
+                 chiede a quali mandarlo: l'amministrazione di un'impresa non
+                 vuole i verbali, il capocantiere sì. -->
+            <div v-if="!verbale.readonly && soggettiDestinatari.length" class="form-field">
+                <label>A chi arriva il verbale</label>
+                <p class="muted piccolo" style="margin:0 0 6px;">
+                    Oltre al committente e ai destinatari aggiuntivi più sotto. Dove un'anagrafica
+                    ha più indirizzi, scegli se mandarlo a tutti o solo ad alcuni.
+                </p>
+
+                <ul class="soggetti">
+                    <li v-for="sg in soggettiDestinatari" :key="sg.chiave" class="soggetto">
+                        <div class="soggetto-testa">
+                            <strong>{{ sg.nome || 'senza nome' }}</strong>
+                            <small class="muted">{{ sg.ruolo }}</small>
+                        </div>
+
+                        <p v-if="!sg.indirizzi.length" class="senza-indirizzo piccolo">
+                            Nessun indirizzo in anagrafica: non riceverà il verbale.
+                        </p>
+
+                        <p v-else-if="sg.indirizzi.length === 1" class="muted piccolo" style="margin:2px 0 0;">
+                            {{ sg.indirizzi[0].email }}
+                        </p>
+
+                        <template v-else>
+                            <div class="scelta-tutti">
+                                <label class="spunta">
+                                    <input type="radio" :name="`tutti-${sg.chiave}`" :checked="aTutti(sg)"
+                                           @change="scegliTutti(sg, true)" />
+                                    A tutti gli indirizzi ({{ sg.indirizzi.length }})
+                                </label>
+                                <label class="spunta">
+                                    <input type="radio" :name="`tutti-${sg.chiave}`" :checked="!aTutti(sg)"
+                                           @change="scegliTutti(sg, false)" />
+                                    Solo ad alcuni
+                                </label>
+                            </div>
+
+                            <div v-if="!aTutti(sg)" class="indirizzi-scelta">
+                                <label v-for="r in sg.indirizzi" :key="r.email" class="spunta">
+                                    <input type="checkbox" :checked="scelto(sg, r.email)"
+                                           :disabled="scelto(sg, r.email) && verbale.indirizzi_scelti[sg.chiave].length === 1"
+                                           @change="commutaIndirizzo(sg, r.email)" />
+                                    {{ r.email }}<small v-if="r.etichetta" class="muted"> · {{ r.etichetta }}</small>
+                                </label>
+                            </div>
+                            <p v-else class="muted piccolo" style="margin:2px 0 0;">
+                                {{ sg.indirizzi.map((r) => r.email).join(', ') }}
+                            </p>
+                        </template>
+                    </li>
+                </ul>
+            </div>
+
             <div class="form-field">
                 <label>Contenuto del verbale</label>
                 <textarea ref="areaContenuto" v-model="verbale.contenuto" :disabled="verbale.readonly"
@@ -870,6 +1027,15 @@ function messaggioDi(e) {
 }
 
 .foto-attesa { display: flex; align-items: center; justify-content: center; color: #9aa3ad; }
+
+/* --- A chi arriva: una riga per soggetto, la domanda solo dove serve --- */
+.soggetti { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 8px; }
+.soggetto { padding: 9px 12px; border-bottom: 1px solid #f1f4f7; }
+.soggetto:last-child { border-bottom: 0; }
+.soggetto-testa { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.scelta-tutti { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 4px; }
+.indirizzi-scelta { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 0 22px; }
+.senza-indirizzo { margin: 2px 0 0; color: var(--arancione); }
 
 /* --- La rubrica dei destinatari aggiuntivi --- */
 

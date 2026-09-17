@@ -596,6 +596,18 @@ class SpostamentoUtente
 
         $nuovo = (int) DB::table($conf['tabella'])->insertGetId($riga);
 
+        // Email e referenti vanno con la copia: sono polimorfi, senza foreign
+        // key, e una copia senza contatti sarebbe un'impresa a cui non si sa
+        // come scrivere. Chi si sposta invece li tiene da sé: l'id è lo stesso.
+        foreach (['indirizzi_email', 'referenti'] as $tabellaContatti) {
+            foreach (DB::table($tabellaContatti)->where('contattabile_type', $tipo)->where('contattabile_id', $voce['id'])->get() as $contatto) {
+                $copia = (array) $contatto;
+                unset($copia['id']);
+                $copia['contattabile_id'] = $nuovo;
+                DB::table($tabellaContatti)->insert($copia);
+            }
+        }
+
         if ($conf['pivotUtenti'] === null) {
             return $nuovo;
         }

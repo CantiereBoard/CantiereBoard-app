@@ -41,6 +41,9 @@ class Verbale extends Model
         'contenuto',
         'tags',
         'email_extra',
+        // Per chi ha più di un indirizzo, quali ricevono questo verbale:
+        // «impresa:12» => [indirizzi]. Chi non c'è li riceve tutti.
+        'indirizzi_scelti',
         'destinatari',
         'stato',
         'inviato_at',
@@ -56,6 +59,7 @@ class Verbale extends Model
         'data_verbale' => 'date:Y-m-d',
         'tags' => 'array',
         'email_extra' => 'array',
+        'indirizzi_scelti' => 'array',
         'destinatari' => 'array',
         'inviato_at' => 'datetime',
     ];

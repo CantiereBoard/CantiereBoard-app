@@ -27,7 +27,8 @@ class ArtigianoController extends Controller
                     ->orWhere('codice_fiscale', 'like', "%{$search}%")
                     ->orWhere('attivita', 'like', "%{$search}%")
                     ->orWhere('comune', 'like', "%{$search}%")
-                    ->orWhere('email', 'like', "%{$search}%");
+                    ->orWhereHas('indirizziEmail', fn ($c) => $c->where('email', 'like', "%{$search}%"))
+                    ->orWhereHas('referenti', fn ($c) => $c->where('nome', 'like', "%{$search}%")->orWhere('telefono', 'like', "%{$search}%"));
             });
         }
 
@@ -46,12 +47,14 @@ class ArtigianoController extends Controller
         $query->when(! $request->boolean('archiviati'), fn ($q) => $q->attivi())
             ->when($request->boolean('archiviati'), fn ($q) => $q->archiviati());
 
-        return response()->json($query->with('mansioni:id,nome')->get());
+        return response()->json($query->with(['mansioni:id,nome', 'indirizziEmail', 'referenti'])->get());
     }
 
     public function store(Request $request): JsonResponse
     {
-        $artigiano = Artigiano::create(Arr::except($this->validateData($request), ['mansioni']));
+        $dati = $this->validateData($request);
+        $artigiano = Artigiano::create(Arr::except($dati, ['mansioni', 'indirizzi_email', 'referenti']));
+        $artigiano->sincronizzaContatti($dati);
         $artigiano->utenti()->attach($request->user()->id, [
             'role' => 'owner',
             'capabilities' => Artigiano::CAPABILITIES,
@@ -59,14 +62,14 @@ class ArtigianoController extends Controller
 
         $this->sincronizzaMansioni($request, $artigiano);
 
-        return response()->json($artigiano->load('mansioni:id,nome'), 201);
+        return response()->json($artigiano->load(['mansioni:id,nome', 'indirizziEmail', 'referenti']), 201);
     }
 
     public function show(Request $request, Artigiano $artigiano): JsonResponse
     {
         $this->ensureVisible($artigiano, $request);
 
-        $artigiano->load(['documenti.documentType', 'cantieri', 'mansioni:id,nome', 'utenti' => fn ($q) => $q->orderBy('name')]);
+        $artigiano->load(['documenti.documentType', 'cantieri', 'mansioni:id,nome', 'indirizziEmail', 'referenti', 'utenti' => fn ($q) => $q->orderBy('name')]);
 
         return response()->json($artigiano);
     }
@@ -75,10 +78,12 @@ class ArtigianoController extends Controller
     {
         $this->ensureVisible($artigiano, $request);
 
-        $artigiano->update(Arr::except($this->validateData($request), ['mansioni']));
+        $dati = $this->validateData($request);
+        $artigiano->update(Arr::except($dati, ['mansioni', 'indirizzi_email', 'referenti']));
+        $artigiano->sincronizzaContatti($dati);
         $this->sincronizzaMansioni($request, $artigiano);
 
-        return response()->json($artigiano->load('mansioni:id,nome'));
+        return response()->json($artigiano->load(['mansioni:id,nome', 'indirizziEmail', 'referenti']));
     }
 
     public function attachUtente(Request $request, Artigiano $artigiano): JsonResponse
@@ -174,10 +179,10 @@ class ArtigianoController extends Controller
             'codice_fiscale' => ['nullable', 'string', 'max:20'],
             'indirizzo' => ['nullable', 'string', 'max:255'],
             'comune' => ['nullable', 'string', 'max:255'],
-            'email' => ['nullable', 'email', 'max:255'],
             'pec' => ['nullable', 'email', 'max:255'],
-            'telefono' => ['nullable', 'string', 'max:50'],
             'note' => ['nullable', 'string'],
+            // Email e referenti sono elenchi, con tabelle loro: vedi HaContatti.
+            ...Artigiano::regoleContatti(),
             // Le mansioni non passano da qui: hanno una tabella pivot propria
             // e vengono allineate dopo il salvataggio.
             'mansioni' => ['sometimes', 'array'],

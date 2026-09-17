@@ -29,7 +29,7 @@ con un clic.
 | Cantieri | Partono quelli di cui l'utente è proprietario. Quelli condivisi da altri restano, e lui li perde. |
 | Condivisioni | Sui cantieri che partono si tolgono quelle con chi resta. |
 | Imprese, artigiani, tecnici | Si portano quelli usati dai cantieri che partono, più la rubrica dell'utente. **Si spostano** se di là non servono più a nessuno, **si copiano** se li usa ancora un cantiere che resta o un collega. |
-| Documenti di un'anagrafica copiata | Si copiano anche loro, file compreso. |
+| Documenti, email e referenti di un'anagrafica copiata | Si copiano anche loro, file compreso. |
 | Tecnici | Un collega che resta si copia come esterno. Il tecnico che è l'utente stesso lo segue. |
 | Tipi di documento, mansioni, etichette | Si abbinano per nome a quelli della destinazione; quelli che mancano si creano. |
 | Promemoria non ancora inviati scritti da colleghi | Passano all'utente. |
@@ -53,7 +53,8 @@ Aggiornare `SpostamentoUtente` quando la funzione nuova aggiunge:
 - una tabella con `organization_id` (configurazione di un'organizzazione, come i
   tipi di documento): va abbinata per nome o creata nella destinazione;
 - una colonna che punta a un'impresa, un artigiano o un tecnico, anche
-  polimorfa (`*_type` / `*_id`): va ripuntata alla copia;
+  polimorfa (`*_type` / `*_id`): va ripuntata alla copia — o, se sono righe
+  che appartengono all'anagrafica come email e referenti, copiata con lei;
 - una colonna che punta a un utente con un effetto — riceve avvisi, è
   incaricato di qualcosa: va decisa per chi resta indietro;
 - file su disco legati a un'anagrafica e non a un cantiere: vanno copiati.

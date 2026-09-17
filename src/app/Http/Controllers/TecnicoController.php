@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Tecnico;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 
 /**
@@ -36,7 +37,8 @@ class TecnicoController extends Controller
                     ->orWhere('partita_iva', 'like', "%{$search}%")
                     ->orWhere('codice_fiscale', 'like', "%{$search}%")
                     ->orWhere('comune', 'like', "%{$search}%")
-                    ->orWhere('email', 'like', "%{$search}%");
+                    ->orWhereHas('indirizziEmail', fn ($c) => $c->where('email', 'like', "%{$search}%"))
+                    ->orWhereHas('referenti', fn ($c) => $c->where('nome', 'like', "%{$search}%")->orWhere('telefono', 'like', "%{$search}%"));
             });
         }
 
@@ -55,21 +57,23 @@ class TecnicoController extends Controller
         $query->when(! $request->boolean('archiviati'), fn ($q) => $q->attivi())
             ->when($request->boolean('archiviati'), fn ($q) => $q->archiviati());
 
-        return response()->json($query->with('utente:id,name,email')->get());
+        return response()->json($query->with(['utente:id,name,email', 'indirizziEmail', 'referenti'])->get());
     }
 
     public function store(Request $request): JsonResponse
     {
-        $tecnico = Tecnico::create($this->validateData($request));
+        $dati = $this->validateData($request);
+        $tecnico = Tecnico::create(Arr::except($dati, ['indirizzi_email', 'referenti']));
+        $tecnico->sincronizzaContatti($dati);
 
-        return response()->json($tecnico->load('utente:id,name,email'), 201);
+        return response()->json($tecnico->load(['utente:id,name,email', 'indirizziEmail', 'referenti']), 201);
     }
 
     public function show(Request $request, Tecnico $tecnico): JsonResponse
     {
         $this->ensureVisible($tecnico, $request);
 
-        $tecnico->load(['cantieri', 'utente:id,name,email']);
+        $tecnico->load(['cantieri', 'utente:id,name,email', 'indirizziEmail', 'referenti']);
 
         return response()->json($tecnico);
     }
@@ -78,9 +82,11 @@ class TecnicoController extends Controller
     {
         $this->ensureVisible($tecnico, $request);
 
-        $tecnico->update($this->validateData($request, $tecnico));
+        $dati = $this->validateData($request, $tecnico);
+        $tecnico->update(Arr::except($dati, ['indirizzi_email', 'referenti']));
+        $tecnico->sincronizzaContatti($dati);
 
-        return response()->json($tecnico->load('utente:id,name,email'));
+        return response()->json($tecnico->load(['utente:id,name,email', 'indirizziEmail', 'referenti']));
     }
 
     /**
@@ -156,10 +162,10 @@ class TecnicoController extends Controller
             'codice_fiscale' => ['nullable', 'string', 'max:20'],
             'indirizzo' => ['nullable', 'string', 'max:255'],
             'comune' => ['nullable', 'string', 'max:255'],
-            'email' => ['nullable', 'email', 'max:255'],
             'pec' => ['nullable', 'email', 'max:255'],
-            'telefono' => ['nullable', 'string', 'max:50'],
             'note' => ['nullable', 'string'],
+            // Email e referenti sono elenchi, con tabelle loro: vedi HaContatti.
+            ...Tecnico::regoleContatti(),
             'colore' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             // Il legame con l'accesso al gestionale. Di norma lo mette il
             // programma (vedi `Tecnico::perUtente()`) e da qui non passa mai;

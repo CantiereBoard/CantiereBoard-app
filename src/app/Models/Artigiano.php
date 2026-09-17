@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\Archiviabile;
+use App\Models\Concerns\HaContatti;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\BelongsToUsers;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\MorphToMany;
 
 class Artigiano extends Model
 {
-    use HasFactory, Archiviabile, BelongsToOrganization, BelongsToUsers;
+    use HasFactory, Archiviabile, HaContatti, BelongsToOrganization, BelongsToUsers;
 
     /** Capacità assegnabili agli utenti con cui l'artigiano è condiviso. */
     public const CAPABILITIES = ['condividi'];
@@ -28,9 +29,7 @@ class Artigiano extends Model
         'codice_fiscale',
         'indirizzo',
         'comune',
-        'email',
         'pec',
-        'telefono',
         'note',
         // Colore identificativo, usato dal modulo gantt per dipingere
         // le lavorazioni assegnate a questa anagrafica.

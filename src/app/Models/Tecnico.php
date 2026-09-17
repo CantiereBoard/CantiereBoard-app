@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\Archiviabile;
+use App\Models\Concerns\HaContatti;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -48,7 +49,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  */
 class Tecnico extends Model
 {
-    use HasFactory, Archiviabile, BelongsToOrganization;
+    use HasFactory, Archiviabile, HaContatti, BelongsToOrganization;
 
     protected $table = 'tecnici';
 
@@ -67,9 +68,7 @@ class Tecnico extends Model
         'codice_fiscale',
         'indirizzo',
         'comune',
-        'email',
         'pec',
-        'telefono',
         'note',
         // Colore identificativo, usato dal modulo gantt per dipingere le
         // lavorazioni assegnate a questa anagrafica.
@@ -175,7 +174,6 @@ class Tecnico extends Model
             'titolo' => $titolo,
             'nome' => $nome,
             'cognome' => $cognome,
-            'email' => $utente->email,
         ]);
 
         // A mano e non dal trait: qui l'utente autenticato non c'entra — un
@@ -183,6 +181,12 @@ class Tecnico extends Model
         // tecnico *di quel collega*, nell'organizzazione di quel collega.
         $tecnico->organization_id = $utente->organization_id;
         $tecnico->save();
+
+        // L'indirizzo con cui accede è il primo che il tecnico ha: da lì in poi
+        // la scheda è sua, e se ne aggiungono altri non toccano l'accesso.
+        if ($utente->email) {
+            $tecnico->indirizziEmail()->create(['email' => $utente->email, 'ordine' => 0]);
+        }
 
         return $tecnico;
     }

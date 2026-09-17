@@ -99,7 +99,7 @@ class RicercaController extends Controller
                 ->where('ragione_sociale', 'like', $come)
                 ->orWhere('partita_iva', 'like', $come)
                 ->orWhere('comune', 'like', $come)
-                ->orWhere('referente', 'like', $come))
+                ->orWhereHas('referenti', fn ($r) => $r->where('nome', 'like', $come)))
             ->with('mansioni:id,nome')
             ->orderBy('ragione_sociale')
             ->limit(self::PER_CATEGORIA)

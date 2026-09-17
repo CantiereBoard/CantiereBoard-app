@@ -3,6 +3,8 @@ import { ref, computed, watch, onMounted } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import FiltriElenco from '../components/FiltriElenco.vue';
+import ContattiAnagrafica from '../components/ContattiAnagrafica.vue';
+import { riassuntoContatti, contattiPerModulo } from '../lib/contatti';
 
 /**
  * L'anagrafica dei tecnici: progettisti, strutturisti, geologi, collaudatori,
@@ -35,8 +37,8 @@ function blank() {
         id: null, titolo: '', nome: '', cognome: '', ruolo: '', studio: '', albo: '',
         // Lo stesso grigio-azzurro neutro con cui nascono le altre anagrafiche.
         colore: '#4a7788',
-        partita_iva: '', codice_fiscale: '', email: '', pec: '', telefono: '',
-        indirizzo: '', comune: '', note: '',
+        partita_iva: '', codice_fiscale: '', pec: '',
+        indirizzo: '', comune: '', note: '', indirizzi_email: [], referenti: [],
     };
 }
 
@@ -58,7 +60,7 @@ onMounted(load);
 function nuovo() { form.value = blank(); errore.value = ''; showModal.value = true; }
 
 function modifica(t) {
-    form.value = { ...blank(), ...t };
+    form.value = { ...blank(), ...t, ...contattiPerModulo(t) };
     errore.value = '';
     showModal.value = true;
 }
@@ -153,7 +155,7 @@ async function elimina(t) {
                         </td>
                         <td data-label="Incarico" :class="{ vuota: !t.ruolo }">{{ t.ruolo || '—' }}</td>
                         <td data-label="Studio" :class="{ vuota: !t.studio }">{{ t.studio || '—' }}</td>
-                        <td data-label="Contatti" class="muted">{{ t.email || t.telefono || '—' }}</td>
+                        <td data-label="Contatti" class="muted">{{ riassuntoContatti(t) }}</td>
                         <td style="text-align:right; white-space:nowrap;">
                             <button class="btn btn-light btn-sm" @click="modifica(t)">Modifica</button>
                             <button class="btn btn-light btn-sm" @click="archivia(t)">Archivia</button>
@@ -202,12 +204,10 @@ async function elimina(t) {
                     <div><label>Partita IVA</label><input v-model="form.partita_iva" /></div>
                     <div><label>Codice fiscale</label><input v-model="form.codice_fiscale" /></div>
                 </div>
+                <!-- Più indirizzi e più referenti: vedi ContattiAnagrafica. -->
+                <ContattiAnagrafica v-model:indirizzi="form.indirizzi_email" v-model:referenti="form.referenti" />
                 <div class="form-row">
-                    <div><label>Email</label><input v-model="form.email" type="email" /></div>
                     <div><label>PEC</label><input v-model="form.pec" type="email" /></div>
-                </div>
-                <div class="form-row">
-                    <div><label>Telefono</label><input v-model="form.telefono" /></div>
                     <div><label>Comune</label><input v-model="form.comune" /></div>
                 </div>
                 <div class="form-field"><label>Indirizzo</label><input v-model="form.indirizzo" /></div>

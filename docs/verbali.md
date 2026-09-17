@@ -83,6 +83,29 @@ Finché il verbale è una **bozza** l'istantanea si rifà a ogni salvataggio: un
 nota corretta nel frattempo deve arrivare aggiornata. Dall'invio in poi il
 verbale non si tocca più, ed è il punto di avere la copia.
 
+## A quali indirizzi di ciascuno
+
+Imprese, artigiani e tecnici hanno **più indirizzi email** in anagrafica, ognuno
+con un'etichetta facoltativa — «amministrazione», «capocantiere», «sicurezza» —
+e più referenti con il loro telefono.
+
+Chi riceve il verbale per anagrafica — direttore lavori, CSE sui sopralluoghi,
+imprese presenti — e ha più di un indirizzo, nel modulo del verbale fa comparire
+una domanda: **a tutti gli indirizzi, o solo ad alcuni**. Con «solo ad alcuni» si
+spuntano quelli giusti; l'ultimo non si può togliere, perché «a nessuno» non è
+una delle due risposte. Chi ha un indirizzo solo non chiede niente, e chi non ne
+ha nessuno lo dice: non riceverà il verbale.
+
+La scelta si salva sul verbale (`verbali.indirizzi_scelti`, chiave `impresa:12`
+o `tecnico:5`) e vale per quel verbale. All'invio si incrocia con gli indirizzi
+**di adesso**: uno tolto dall'anagrafica nel frattempo non riceve più niente, e
+se sono spariti tutti quelli scelti si torna a tutti — un'impresa presente senza
+verbale perché qualcuno ha riordinato la rubrica sarebbe un errore che nessuno
+vede. Chi l'ha ricevuto davvero resta comunque scritto in `destinatari`.
+
+Gli artigiani presenti non ricevono il verbale da sé, come prima: se serve si
+aggiungono fra gli indirizzi aggiuntivi.
+
 ## I destinatari aggiuntivi si pescano dall'anagrafica
 
 All'invio il verbale va da sé a committente, direttore lavori, imprese presenti
@@ -93,7 +116,8 @@ ricevere lo stesso. Oppure il CSP, che di norma non lo riceve.
 
 Il campo accetta un indirizzo qualunque battuto a mano **e** suggerisce quelli
 che il cantiere già conosce: committente, direttore lavori, CSP, CSE, le imprese
-e gli artigiani associati. Si filtra scrivendo, per nome, per ruolo o per
+e gli artigiani associati — **tutti i loro indirizzi**, uno per voce, con
+l'etichetta accanto al ruolo. Si filtra scrivendo, per nome, per ruolo o per
 indirizzo. Andarselo a cercare in un'altra scheda è il modo migliore per
 sbagliarlo.
 

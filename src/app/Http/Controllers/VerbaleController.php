@@ -114,7 +114,8 @@ class VerbaleController extends Controller
     /**
      * Salva (se necessario) e invia il verbale: una volta inviato diventa
      * immodificabile. L'email con il PDF allegato va a committente, direttore
-     * lavori, imprese presenti ed eventuali indirizzi aggiuntivi.
+     * lavori, imprese presenti — agli indirizzi scelti per ciascuno — ed
+     * eventuali indirizzi aggiuntivi.
      */
     public function invia(Request $request, Verbale $verbale): JsonResponse
     {
@@ -125,7 +126,15 @@ class VerbaleController extends Controller
         $data = $this->validateData($request, $verbale->cantiere, $verbale->tipo);
         $this->applica($verbale, $data);
 
-        $verbale->load(['cantiere', 'impresePresenti', 'artigianiPresenti', 'creatore', 'foto', 'puntiNota']);
+        $verbale->load([
+            'cantiere.direttoreLavori.indirizziEmail',
+            'cantiere.cse.indirizziEmail',
+            'impresePresenti.indirizziEmail',
+            'artigianiPresenti',
+            'creatore',
+            'foto',
+            'puntiNota',
+        ]);
 
         $destinatari = $this->destinatari($verbale);
 
@@ -304,15 +313,32 @@ class VerbaleController extends Controller
      * a non leggerli — che è il modo di non fargli arrivare quelli veri. Se in
      * un caso serve, si aggiunge fra gli indirizzi extra, che esistono per
      * questo. Il **CSP** non c'è mai: il suo lavoro finisce con il piano.
+     *
+     * ## Più indirizzi per la stessa impresa
+     *
+     * Imprese, direttore lavori e CSE possono avere più indirizzi in anagrafica,
+     * e chi scrive il verbale sceglie a quali mandarlo (vedi
+     * `verbali.indirizzi_scelti`). Chi non ha una scelta li riceve tutti.
+     *
+     * La scelta si incrocia con gli indirizzi **di adesso**: se nel frattempo
+     * uno è stato tolto dall'anagrafica non riceve più niente, e se sono stati
+     * tolti tutti quelli scelti si torna a tutti — un'impresa presente che resta
+     * senza verbale perché qualcuno ha riordinato la rubrica sarebbe un errore
+     * che nessuno vede.
      */
     protected function destinatari(Verbale $verbale): array
     {
         $cantiere = $verbale->cantiere;
 
+        $imprese = $verbale->impresePresenti
+            ->flatMap(fn ($impresa) => $this->indirizziPer($verbale, 'impresa', $impresa))
+            ->all();
+
         $indirizzi = array_merge(
-            [$cantiere->committente_email, $cantiere->direttore_lavori_email],
-            $verbale->isDiCantiere() ? [] : [$cantiere->cse_email],
-            $verbale->impresePresenti->pluck('email')->all(),
+            [$cantiere->committente_email],
+            $this->indirizziPer($verbale, 'tecnico', $cantiere->direttoreLavori),
+            $verbale->isDiCantiere() ? [] : $this->indirizziPer($verbale, 'tecnico', $cantiere->cse),
+            $imprese,
             $verbale->email_extra ?? [],
         );
 
@@ -320,6 +346,31 @@ class VerbaleController extends Controller
             array_map('trim', $indirizzi),
             fn ($mail) => $mail && filter_var($mail, FILTER_VALIDATE_EMAIL),
         )));
+    }
+
+    /**
+     * Gli indirizzi di un soggetto a cui va questo verbale: quelli scelti, se
+     * una scelta c'è e ne resta almeno uno, altrimenti tutti.
+     *
+     * @return list<string>
+     */
+    protected function indirizziPer(Verbale $verbale, string $tipo, $entita): array
+    {
+        if ($entita === null) {
+            return [];
+        }
+
+        $tutti = $entita->indirizzi();
+        $scelti = $verbale->indirizzi_scelti["{$tipo}:{$entita->getKey()}"] ?? null;
+
+        if ($scelti === null) {
+            return $tutti;
+        }
+
+        $voluti = array_map('mb_strtolower', $scelti);
+        $rimasti = array_values(array_filter($tutti, fn ($email) => in_array(mb_strtolower($email), $voluti, true)));
+
+        return $rimasti !== [] ? $rimasti : $tutti;
     }
 
     protected function applica(Verbale $verbale, array $data): void
@@ -330,6 +381,7 @@ class VerbaleController extends Controller
             'contenuto' => $data['contenuto'] ?? null,
             'tags' => $data['tags'] ?? [],
             'email_extra' => $data['email_extra'] ?? [],
+            'indirizzi_scelti' => $this->scelteDaSalvare($data['indirizzi_scelti'] ?? []),
         ])->save();
 
         $verbale->impresePresenti()->sync($data['imprese_presenti'] ?? []);
@@ -338,6 +390,43 @@ class VerbaleController extends Controller
         if (array_key_exists('punti_nota', $data)) {
             $this->sincronizzaPunti($verbale, $data['punti_nota'] ?? []);
         }
+    }
+
+    /**
+     * Le scelte degli indirizzi come arrivano dal modulo, ripulite.
+     *
+     * Solo chiavi «impresa:id» e «tecnico:id», indirizzi senza spazi e senza
+     * doppioni. Una scelta vuota non si salva: «a nessuno» non è una delle due
+     * risposte che il modulo chiede — tutti, o solo alcuni — e salvarla
+     * vorrebbe dire un'impresa presente che non riceve il verbale senza che
+     * nessuno l'abbia deciso.
+     *
+     * @return array<string, list<string>>|null
+     */
+    protected function scelteDaSalvare(array $scelte): ?array
+    {
+        $pulite = [];
+
+        foreach ($scelte as $chiave => $indirizzi) {
+            if (! is_string($chiave) || ! preg_match('/^(impresa|tecnico):\d+$/', $chiave) || ! is_array($indirizzi)) {
+                continue;
+            }
+
+            $unici = [];
+
+            foreach ($indirizzi as $indirizzo) {
+                $indirizzo = trim((string) $indirizzo);
+                $unici[mb_strtolower($indirizzo)] ??= $indirizzo;
+            }
+
+            unset($unici['']);
+
+            if ($unici !== []) {
+                $pulite[$chiave] = array_values($unici);
+            }
+        }
+
+        return $pulite === [] ? null : $pulite;
     }
 
     /**
@@ -404,6 +493,9 @@ class VerbaleController extends Controller
             'tags.*' => ['string', 'max:50'],
             'email_extra' => ['nullable', 'array'],
             'email_extra.*' => ['email'],
+            'indirizzi_scelti' => ['nullable', 'array'],
+            'indirizzi_scelti.*' => ['array', 'min:1'],
+            'indirizzi_scelti.*.*' => ['email'],
             'imprese_presenti' => ['nullable', 'array'],
             'imprese_presenti.*' => [Rule::in($impreseIds)],
             'artigiani_presenti' => ['nullable', 'array'],
@@ -418,7 +510,12 @@ class VerbaleController extends Controller
             $regole['punti_nota.*'] = ['integer'];
         }
 
-        return $request->validate($regole);
+        return $request->validate($regole, [
+            // Il modulo non lo lascia fare; questo è per chi scrive la richiesta
+            // a mano, e il messaggio di serie direbbe «indirizzi_scelti.impresa:12».
+            'indirizzi_scelti.*.min' => 'Per ogni impresa va scelto almeno un indirizzo, oppure tutti.',
+            'indirizzi_scelti.*.*.email' => 'Fra gli indirizzi scelti ce n\'è uno che non è un indirizzo email.',
+        ]);
     }
 
     /** La specie di verbale su cui si sta lavorando. */

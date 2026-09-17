@@ -4,6 +4,8 @@ import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import ShareModal from '../components/ShareModal.vue';
 import FiltriElenco from '../components/FiltriElenco.vue';
+import ContattiAnagrafica from '../components/ContattiAnagrafica.vue';
+import { riassuntoContatti, contattiPerModulo } from '../lib/contatti';
 
 const auth = useAuthStore();
 
@@ -20,7 +22,7 @@ const saving = ref(false);
 const form = ref(blank());
 
 function blank() {
-    return { id: null, ragione_sociale: '', partita_iva: '', codice_fiscale: '', referente: '', email: '', pec: '', telefono: '', indirizzo: '', comune: '', note: '', mansioni: [] };
+    return { id: null, ragione_sociale: '', partita_iva: '', codice_fiscale: '', pec: '', indirizzo: '', comune: '', note: '', mansioni: [], indirizzi_email: [], referenti: [] };
 }
 
 
@@ -53,7 +55,7 @@ function nuovo() { form.value = blank(); showModal.value = true; }
 function modifica(i) {
     // Le mansioni arrivano come oggetti dalla relazione; il modulo lavora
     // con i soli id, che è ciò che il backend si aspetta indietro.
-    form.value = { ...i, mansioni: (i.mansioni ?? []).map((m) => m.id) };
+    form.value = { ...i, mansioni: (i.mansioni ?? []).map((m) => m.id), ...contattiPerModulo(i) };
     showModal.value = true;
 }
 
@@ -130,8 +132,13 @@ async function elimina(i) {
                             </span>
                             <span v-if="!(i.mansioni ?? []).length" class="muted">—</span>
                         </td>
-                        <td data-label="Referente">{{ i.referente || '—' }}</td>
-                        <td data-label="Contatti" class="muted">{{ i.email || i.telefono || '—' }}</td>
+                        <td data-label="Referente">
+                            <template v-if="i.referenti?.length">
+                                {{ i.referenti[0].nome || i.referenti[0].telefono }}<span v-if="i.referenti.length > 1" class="muted"> (+{{ i.referenti.length - 1 }})</span>
+                            </template>
+                            <template v-else>—</template>
+                        </td>
+                        <td data-label="Contatti" class="muted">{{ riassuntoContatti(i) }}</td>
                         <td style="text-align:right; white-space:nowrap;">
                             <button class="btn btn-light btn-sm" @click="condividi = i">Condividi</button>
                             <button class="btn btn-light btn-sm" @click="modifica(i)">Modifica</button>
@@ -152,14 +159,9 @@ async function elimina(i) {
                     <div><label>Partita IVA</label><input v-model="form.partita_iva" /></div>
                     <div><label>Codice fiscale</label><input v-model="form.codice_fiscale" /></div>
                 </div>
-                <div class="form-row">
-                    <div><label>Referente</label><input v-model="form.referente" /></div>
-                    <div><label>Telefono</label><input v-model="form.telefono" /></div>
-                </div>
-                <div class="form-row">
-                    <div><label>Email</label><input v-model="form.email" type="email" /></div>
-                    <div><label>PEC</label><input v-model="form.pec" type="email" /></div>
-                </div>
+                <!-- Più indirizzi e più referenti: vedi ContattiAnagrafica. -->
+                <ContattiAnagrafica v-model:indirizzi="form.indirizzi_email" v-model:referenti="form.referenti" />
+                <div class="form-field"><label>PEC</label><input v-model="form.pec" type="email" /></div>
                 <div class="form-row">
                     <div><label>Indirizzo</label><input v-model="form.indirizzo" /></div>
                     <div><label>Comune</label><input v-model="form.comune" /></div>

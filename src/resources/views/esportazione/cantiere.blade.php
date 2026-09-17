@@ -124,7 +124,7 @@
         <div class="scheda">
             <h2>Chi ci lavora</h2>
             <table>
-                <thead><tr><th>Nome</th><th>Ruolo</th><th>In cantiere</th><th>Note</th></tr></thead>
+                <thead><tr><th>Nome</th><th>Ruolo</th><th>In cantiere</th><th>Contatti</th><th>Note</th></tr></thead>
                 <tbody>
                 @foreach ($cantiere->imprese as $i)
                     <tr>
@@ -137,6 +137,7 @@
                              chi ci ha lavorato, e toglierlo dall'archivio la
                              falsificherebbe. --}}
                         <td data-label="In cantiere">{{ ($i->pivot->attivo ?? true) ? 'attiva' : 'non più attiva' }}</td>
+                        <td data-label="Contatti">@include('esportazione.contatti', ['entita' => $i])</td>
                         <td data-label="Note">{{ $i->pivot->descrizione }}</td>
                     </tr>
                 @endforeach
@@ -148,6 +149,7 @@
                         </td>
                         <td data-label="Ruolo">artigiano</td>
                         <td data-label="In cantiere">{{ ($a->pivot->attivo ?? true) ? 'attivo' : 'non più attivo' }}</td>
+                        <td data-label="Contatti">@include('esportazione.contatti', ['entita' => $a])</td>
                         <td data-label="Note">{{ $a->pivot->descrizione }}</td>
                     </tr>
                 @endforeach
@@ -165,6 +167,7 @@
                         </td>
                         <td data-label="Ruolo">{{ $t->ruolo ?: 'tecnico' }}</td>
                         <td data-label="In cantiere">{{ ($t->pivot->attivo ?? true) ? 'attivo' : 'non più attivo' }}</td>
+                        <td data-label="Contatti">@include('esportazione.contatti', ['entita' => $t])</td>
                         <td data-label="Note">{{ $t->pivot->descrizione }}</td>
                     </tr>
                 @endforeach

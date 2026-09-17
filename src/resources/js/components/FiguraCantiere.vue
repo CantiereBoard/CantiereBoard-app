@@ -64,7 +64,13 @@ async function crea() {
     errore.value = '';
 
     try {
-        const { data } = await api.post('/tecnici', nuovo.value);
+        // L'anagrafica tiene più indirizzi; qui se ne scrive uno, che diventa
+        // il primo. Gli altri si aggiungono dalla scheda del tecnico.
+        const { email, ...resto } = nuovo.value;
+        const { data } = await api.post('/tecnici', {
+            ...resto,
+            indirizzi_email: email.trim() ? [{ email: email.trim() }] : [],
+        });
         // Il nuovo arrivato va prima annunciato a chi tiene l'elenco, o la
         // tendina si troverebbe scelto un id che per lei non esiste.
         emit('aggiunto', data);
@@ -96,7 +102,9 @@ async function crea() {
              e vederlo qui evita di scoprire da un'email tornata indietro che il
              tecnico giusto aveva l'indirizzo sbagliato. -->
         <small v-if="scelto" class="muted recapito">
-            <template v-if="scelto.email">{{ scelto.email }}</template>
+            <template v-if="scelto.indirizzi_email?.length">
+                {{ scelto.indirizzi_email.map((r) => r.email).join(', ') }}
+            </template>
             <template v-else>Senza email: i verbali non gli arrivano.</template>
         </small>
 
