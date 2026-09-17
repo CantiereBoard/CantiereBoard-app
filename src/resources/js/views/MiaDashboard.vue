@@ -330,7 +330,7 @@ const tuttoAPosto = computed(() => {
                          deve vedere che sono ancora lì, o la prossima la
                          segnerà alta per sicurezza. -->
                     <p v-if="dati.da_fare.studio_altre" class="muted in-cantiere">
-                        Ci {{ dati.da_fare.studio_altre === 1 ? 'è' : 'sono' }}
+                        {{ dati.da_fare.studio_altre === 1 ? 'C\'è' : 'Ci sono' }}
                         <strong>{{ dati.da_fare.studio_altre }}</strong>
                         {{ dati.da_fare.studio_altre === 1 ? 'altra voce' : 'altre voci' }}
                         a priorità bassa: si {{ dati.da_fare.studio_altre === 1 ? 'legge' : 'leggono' }}
