@@ -65,6 +65,9 @@ class Cantiere extends Model
      * su tre cantieri.
      */
     protected $appends = [
+        // Cambia quando cambia la foto: l'interfaccia lo mette nell'indirizzo, e
+        // una foto nuova non resta nascosta dietro quella vecchia in cache.
+        'foto_versione',
         'direttore_lavori_nome',
         'direttore_lavori_email',
         'csp_nome',
@@ -166,6 +169,18 @@ class Cantiere extends Model
      *
      * @return list<string>
      */
+    /**
+     * Il percorso della foto sul disco non esce mai: la foto si chiede alla sua
+     * rotta, che controlla chi la chiede.
+     */
+    protected $hidden = ['foto_path'];
+
+    /** Null se il cantiere non ha una foto; altrimenti un'impronta del file. */
+    public function getFotoVersioneAttribute(): ?string
+    {
+        return $this->foto_path ? substr(md5($this->foto_path), 0, 12) : null;
+    }
+
     public function getDirettoreLavoriNomeAttribute(): ?string
     {
         return $this->direttoreLavori?->nominativo_esteso;

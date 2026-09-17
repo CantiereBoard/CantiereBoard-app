@@ -11,14 +11,17 @@ use App\Models\User;
 use App\Notifiche\Messaggio;
 use App\Services\DocumentChecklistService;
 use App\Services\EliminazioneCantiere;
+use App\Services\MiniaturaCantiere;
 use App\Support\Moduli;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CantiereController extends Controller
 {
@@ -132,6 +135,66 @@ class CantiereController extends Controller
                 'proprietario' => $cantiere->isOwner($request->user()),
             ],
         ]);
+    }
+
+    /**
+     * La foto del cantiere, per chi può vedere il cantiere.
+     *
+     * Può restare in cache: l'interfaccia la chiede con la versione
+     * nell'indirizzo, e una foto nuova ha un indirizzo nuovo. Privata, perché
+     * dietro c'è un controllo di accesso e una cache condivisa non lo sa.
+     */
+    public function foto(Request $request, Cantiere $cantiere): StreamedResponse
+    {
+        $this->ensureVisible($cantiere, $request);
+
+        abort_unless($cantiere->foto_path && Storage::disk('public')->exists($cantiere->foto_path), 404);
+
+        return Storage::disk('public')->response($cantiere->foto_path, 'foto-cantiere.jpg', [
+            'Cache-Control' => 'private, max-age=604800',
+        ]);
+    }
+
+    /** Carica o sostituisce la foto: la vecchia se ne va dal disco. */
+    public function caricaFoto(Request $request, Cantiere $cantiere, MiniaturaCantiere $miniature): JsonResponse
+    {
+        $this->ensureVisible($cantiere, $request);
+
+        $request->validate([
+            // Uno scatto da telefono: 10 MB lo coprono. Quello che si salva è
+            // comunque una miniatura di pochi kilobyte.
+            'foto' => ['required', 'image', 'max:10240'],
+        ], [
+            // Queste le legge chi ha appena scelto un file dal telefono: il
+            // messaggio di serie direbbe «The foto field must be an image».
+            'foto.required' => 'Scegli una foto da caricare.',
+            'foto.image' => 'Il file scelto non è un\'immagine: carica una foto JPEG, PNG o WebP.',
+            'foto.max' => 'La foto è troppo grande: al massimo 10 MB.',
+        ]);
+
+        $vecchia = $cantiere->foto_path;
+
+        $cantiere->foto_path = $miniature->crea($request->file('foto'));
+        $cantiere->save();
+
+        if ($vecchia) {
+            Storage::disk('public')->delete($vecchia);
+        }
+
+        return response()->json(['foto_versione' => $cantiere->foto_versione]);
+    }
+
+    public function eliminaFoto(Request $request, Cantiere $cantiere): JsonResponse
+    {
+        $this->ensureVisible($cantiere, $request);
+
+        if ($cantiere->foto_path) {
+            Storage::disk('public')->delete($cantiere->foto_path);
+            $cantiere->foto_path = null;
+            $cantiere->save();
+        }
+
+        return response()->json(['foto_versione' => null]);
     }
 
     public function update(Request $request, Cantiere $cantiere): JsonResponse

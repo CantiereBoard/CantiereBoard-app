@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Services\Concerns\LeggeFoto;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -31,6 +32,8 @@ use Illuminate\Support\Facades\Storage;
  */
 class FotoPerStampa
 {
+    use LeggeFoto;
+
     /** Il lato più lungo della copia: otto centimetri di pagina a 200 dpi, con margine. */
     protected const LATO_MASSIMO = 1500;
 
@@ -101,71 +104,5 @@ class FotoPerStampa
         } finally {
             imagedestroy($sorgente);
         }
-    }
-
-    /**
-     * L'immagine caricata in memoria, qualunque dei tre formati sia.
-     *
-     * `imagecreatefromstring` li riconosce da sé dai primi byte, quindi non ci
-     * si fida dell'estensione — che su un file arrivato da un telefono dice
-     * spesso `.jpg` su qualunque cosa.
-     *
-     * @return \GdImage|null
-     */
-    protected function apri(string $percorso)
-    {
-        $dati = @file_get_contents($percorso);
-
-        if ($dati === false) {
-            return null;
-        }
-
-        $immagine = @imagecreatefromstring($dati);
-
-        if ($immagine === false) {
-            return null;
-        }
-
-        // Le foto da telefono arrivano diritte nel file e girate nell'EXIF: senza
-        // questo, in cantiere si scatta in verticale e nel verbale si ritrova
-        // coricata.
-        return $this->raddrizza($immagine, $percorso);
-    }
-
-    /**
-     * Applica l'orientamento EXIF, se c'è e se dice qualcosa.
-     *
-     * @param  \GdImage  $immagine
-     * @return \GdImage
-     */
-    protected function raddrizza($immagine, string $percorso)
-    {
-        if (! function_exists('exif_read_data')) {
-            return $immagine;
-        }
-
-        $exif = @exif_read_data($percorso);
-        $orientamento = $exif['Orientation'] ?? null;
-
-        $gradi = match ($orientamento) {
-            3 => 180,
-            6 => -90,
-            8 => 90,
-            default => 0,
-        };
-
-        if ($gradi === 0) {
-            return $immagine;
-        }
-
-        $girata = imagerotate($immagine, $gradi, 0);
-
-        if ($girata === false) {
-            return $immagine;
-        }
-
-        imagedestroy($immagine);
-
-        return $girata;
     }
 }

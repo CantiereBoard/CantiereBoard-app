@@ -5,6 +5,7 @@ import api from '../lib/api';
 import FiguraCantiere from '../components/FiguraCantiere.vue';
 import { useAuthStore } from '../stores/auth';
 import FiltriElenco from '../components/FiltriElenco.vue';
+import MiniaturaCantiere from '../components/MiniaturaCantiere.vue';
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -155,12 +156,19 @@ async function salva() {
                         <tbody>
                             <tr v-for="c in sezione.cantieri" :key="c.id" @click="router.push({ name: 'cantiere', params: { id: c.id } })" style="cursor:pointer;">
                                 <td>
-                                    <strong>{{ c.nome }}</strong>
-                                    <span v-if="proprietarioAltrui(c)" class="pill proprietario"
-                                          :title="`Il cantiere è di ${proprietarioAltrui(c)}`">
-                                        di {{ proprietarioAltrui(c) }}
-                                    </span>
-                                    <div class="muted" v-if="c.codice">{{ c.codice }}</div>
+                                    <div class="cella-nome">
+                                        <!-- La foto per riconoscerlo prima ancora di
+                                             leggerne il nome; senza, l'iniziale. -->
+                                        <MiniaturaCantiere :cantiere-id="c.id" :versione="c.foto_versione" :nome="c.nome" :dimensione="42" />
+                                        <div>
+                                            <strong>{{ c.nome }}</strong>
+                                            <span v-if="proprietarioAltrui(c)" class="pill proprietario"
+                                                  :title="`Il cantiere è di ${proprietarioAltrui(c)}`">
+                                                di {{ proprietarioAltrui(c) }}
+                                            </span>
+                                            <div class="muted" v-if="c.codice">{{ c.codice }}</div>
+                                        </div>
+                                    </div>
                                 </td>
                                 <td data-label="Comune" :class="{ vuota: !c.comune }">{{ c.comune || '—' }}</td>
                                 <td data-label="Committente" :class="{ vuota: !c.committente }">{{ c.committente || '—' }}</td>
@@ -231,6 +239,8 @@ async function salva() {
 .sezione-stato { margin-bottom: 22px; }
 .tabella-cantieri { table-layout: fixed; }
 .tabella-cantieri td { overflow-wrap: anywhere; }
+.cella-nome { display: flex; align-items: center; gap: 12px; }
+.cella-nome > div { min-width: 0; }
 .titolo-sezione { font-size: 1.05rem; margin: 0 0 8px; }
 
 /* Il cantiere di un altro si riconosce a colpo d'occhio: un colore diverso

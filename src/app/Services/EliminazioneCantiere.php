@@ -30,6 +30,8 @@ class EliminazioneCantiere
         $this->fileDelleCoseDaFare($cantiere);
         $this->fileDeiDisegni($cantiere);
         $this->fileDeiVerbali($cantiere);
+        // La foto dell'elenco: una miniatura sola, ma un file come gli altri.
+        $this->cancella($cantiere->foto_path);
 
         $cantiere->delete();
     }

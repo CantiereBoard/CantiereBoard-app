@@ -127,6 +127,12 @@ class EsportazioneCantiere
 
         $this->aggiungiFotoDaFare($zip, $radice, $cantiere);
 
+        // La foto del cantiere in cima all'archivio, accanto alla scheda che la
+        // mostra: è la prima cosa che fa riconoscere un fascicolo aperto anni dopo.
+        if ($cantiere->foto_path) {
+            $this->aggiungiFile($zip, $radice, 'foto-cantiere.jpg', $cantiere->foto_path, 'Foto del cantiere');
+        }
+
         // Come per la pianificazione: il metodo restituisce quello che ha messo
         // dentro, così la scheda può elencarlo senza rifare il conto dei moduli.
         $disegni = in_array('disegni', $moduli, true)

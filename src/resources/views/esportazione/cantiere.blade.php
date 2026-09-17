@@ -62,12 +62,18 @@
             td[data-label]::before { content: attr(data-label); display: block; font-size: .68rem; text-transform: uppercase; color: #6b7785; }
             .numero { text-align: left; }
         }
+        .foto-cantiere { float: right; width: 120px; height: 120px; object-fit: cover; border-radius: 10px; margin: 0 0 12px 16px; }
     </style>
 </head>
 <body>
 <main>
 
     <div class="scheda">
+        {{-- La foto è nella stessa cartella della scheda: il percorso relativo
+             funziona aprendo l'archivio estratto, senza nessun server. --}}
+        @if ($cantiere->foto_path)
+            <img src="foto-cantiere.jpg" alt="" class="foto-cantiere">
+        @endif
         <h1>{{ $cantiere->nome }}</h1>
         <p class="muted" style="margin-top:0;">
             Stato: {{ $cantiere->stato }}@if ($cantiere->codice) · Codice {{ $cantiere->codice }}@endif

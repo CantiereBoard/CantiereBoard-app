@@ -13,6 +13,7 @@ import PianificazioneCantiere from './PianificazioneCantiere.vue';
 import DisegniCantiere from './DisegniCantiere.vue';
 import FiguraCantiere from '../components/FiguraCantiere.vue';
 import SceltaAnagrafica from '../components/SceltaAnagrafica.vue';
+import MiniaturaCantiere from '../components/MiniaturaCantiere.vue';
 import CoseDaFare from '../components/CoseDaFare.vue';
 import Verbali from '../components/Verbali.vue';
 
@@ -1038,6 +1039,49 @@ async function apriModificaCantiere() {
     };
 }
 
+// ---- La foto del cantiere ----
+const caricandoFoto = ref(false);
+const erroreFoto = ref('');
+
+async function caricaFotoCantiere(evento) {
+    const file = evento.target.files?.[0];
+    // Svuotato subito: senza, scegliere di nuovo lo stesso file non farebbe
+    // partire niente.
+    evento.target.value = '';
+
+    if (!file) return;
+
+    caricandoFoto.value = true;
+    erroreFoto.value = '';
+
+    try {
+        const dati = new FormData();
+        dati.append('foto', file);
+        const { data } = await api.post(`/cantieri/${props.id}/foto`, dati);
+        cantiere.value.foto_versione = data.foto_versione;
+    } catch (e) {
+        erroreFoto.value = e.response?.data?.errors?.foto?.[0] || e.response?.data?.message || 'Non sono riuscito a caricare la foto.';
+    } finally {
+        caricandoFoto.value = false;
+    }
+}
+
+async function togliFotoCantiere() {
+    if (!confirm('Togliere la foto del cantiere?')) return;
+
+    caricandoFoto.value = true;
+    erroreFoto.value = '';
+
+    try {
+        await api.delete(`/cantieri/${props.id}/foto`);
+        cantiere.value.foto_versione = null;
+    } catch (e) {
+        erroreFoto.value = 'Non sono riuscito a togliere la foto.';
+    } finally {
+        caricandoFoto.value = false;
+    }
+}
+
 async function salvaCantiere() {
     salvandoCantiere.value = true;
     try {
@@ -1105,6 +1149,22 @@ async function salvaCantiere() {
                 <div class="toolbar" style="margin-bottom:6px;">
                     <h3 style="margin:0;">Dati del cantiere</h3>
                     <button class="btn btn-light btn-sm" @click="apriModificaCantiere">Modifica</button>
+                </div>
+
+                <!-- La foto che fa riconoscere il cantiere nell'elenco: si
+                     cambia da qui, dove si guardano i suoi dati. -->
+                <div class="foto-cantiere">
+                    <MiniaturaCantiere :cantiere-id="cantiere.id" :versione="cantiere.foto_versione" :nome="cantiere.nome" :dimensione="96" />
+                    <div v-if="auth.canWrite" class="foto-cantiere-azioni">
+                        <label class="btn btn-light btn-sm come-pulsante">
+                            {{ caricandoFoto ? 'Carico…' : (cantiere.foto_versione ? 'Cambia foto' : '📷 Aggiungi una foto') }}
+                            <input type="file" accept="image/*" class="nascosto" :disabled="caricandoFoto" @change="caricaFotoCantiere" />
+                        </label>
+                        <button v-if="cantiere.foto_versione" type="button" class="btn btn-light btn-sm" :disabled="caricandoFoto"
+                                @click="togliFotoCantiere">Togli</button>
+                        <small class="muted">Serve a riconoscere il cantiere a colpo d'occhio nell'elenco.</small>
+                        <small v-if="erroreFoto" class="error">{{ erroreFoto }}</small>
+                    </div>
                 </div>
 
                 <dl class="dati">
@@ -2412,6 +2472,13 @@ async function salvaCantiere() {
 }
 
 .nota-anagrafica a { font-weight: 600; }
+
+/* La foto in testa ai dati del cantiere, con le azioni accanto. */
+.foto-cantiere { display: flex; align-items: center; gap: 14px; margin: 4px 0 14px; }
+.foto-cantiere-azioni { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.foto-cantiere-azioni small { flex-basis: 100%; }
+.come-pulsante { display: inline-flex; align-items: center; cursor: pointer; margin: 0; }
+.nascosto { display: none; }
 
 /* Elenco delle imprese e degli artigiani associati al cantiere. */
 .associati { list-style: none; margin: 0; padding: 0; }

@@ -231,6 +231,13 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
     // una concessione. Sta nella base perché riguarda tutti i moduli insieme.
     Route::put('cantieri/{cantiere}/moduli', [CantiereController::class, 'moduli']);
 
+    // La foto che fa riconoscere il cantiere nell'elenco. Vederla è una
+    // lettura come le altre; caricarla e toglierla passano dal middleware
+    // `scrittura` come ogni modifica.
+    Route::get('cantieri/{cantiere}/foto', [CantiereController::class, 'foto']);
+    Route::post('cantieri/{cantiere}/foto', [CantiereController::class, 'caricaFoto']);
+    Route::delete('cantieri/{cantiere}/foto', [CantiereController::class, 'eliminaFoto']);
+
     // Il cantiere intero in un archivio ZIP. È una GET perché non cambia
     // niente: la scarica anche chi ha accesso in sola lettura.
     Route::get('cantieri/{cantiere}/esporta', EsportazioneCantiereController::class);
