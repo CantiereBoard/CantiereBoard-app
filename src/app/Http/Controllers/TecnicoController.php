@@ -57,7 +57,20 @@ class TecnicoController extends Controller
         $query->when(! $request->boolean('archiviati'), fn ($q) => $q->attivi())
             ->when($request->boolean('archiviati'), fn ($q) => $q->archiviati());
 
-        return response()->json($query->with(['utente:id,name,email', 'indirizziEmail', 'referenti'])->get());
+        $tecnici = $query
+            ->with([
+                'utente:id,name,email',
+                'indirizziEmail',
+                'referenti',
+                // I cantieri con le colonne delle tre figure: servono a dire che
+                // incarico ha su ognuno, che non è detto sia quello abituale.
+                'cantieri' => fn ($q) => $q->attivi()->orderBy('nome'),
+            ])
+            ->get();
+
+        return response()->json($tecnici->map(fn (Tecnico $t) => $t->toArray() + [
+            'incarichi' => $t->incarichi(),
+        ]));
     }
 
     public function store(Request $request): JsonResponse
@@ -73,9 +86,9 @@ class TecnicoController extends Controller
     {
         $this->ensureVisible($tecnico, $request);
 
-        $tecnico->load(['cantieri', 'utente:id,name,email', 'indirizziEmail', 'referenti']);
+        $tecnico->load(['cantieri' => fn ($q) => $q->orderBy('nome'), 'utente:id,name,email', 'indirizziEmail', 'referenti']);
 
-        return response()->json($tecnico);
+        return response()->json($tecnico->toArray() + ['incarichi' => $tecnico->incarichi()]);
     }
 
     public function update(Request $request, Tecnico $tecnico): JsonResponse

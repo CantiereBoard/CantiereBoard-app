@@ -119,8 +119,42 @@ class Tecnico extends Model
     public function cantieri(): BelongsToMany
     {
         return $this->belongsToMany(Cantiere::class, 'cantiere_tecnico')
-            ->withPivot('attivo')
+            ->withPivot('attivo', 'descrizione')
             ->withTimestamps();
+    }
+
+    /**
+     * Che incarico ha su ognuno dei suoi cantieri.
+     *
+     * **Un tecnico non ha un incarico solo**: lo stesso professionista è
+     * direttore lavori di una villa, CSE di un condominio e «strutture» su un
+     * capannone. Il `ruolo` dell'anagrafica è quello abituale, quello con cui lo
+     * si nomina in studio; questo dice cosa fa davvero, cantiere per cantiere.
+     *
+     * Una carica ufficiale vince sulla nota dell'associazione: «CSE» è una
+     * nomina, «strutture» una descrizione, e chi legge vuole sapere prima la
+     * nomina. Chiede le relazioni già caricate a chi lo chiama.
+     *
+     * @return list<array{cantiere_id: int, cantiere: string, incarico: string|null, attivo: bool}>
+     */
+    public function incarichi(): array
+    {
+        return $this->cantieri
+            ->map(function (Cantiere $cantiere) {
+                $cariche = $cantiere->figurePerTecnico()[$this->id] ?? [];
+
+                return [
+                    'cantiere_id' => $cantiere->id,
+                    'cantiere' => $cantiere->nome,
+                    'incarico' => $cariche !== []
+                        ? implode(' e ', $cariche)
+                        : ($cantiere->pivot->descrizione ?: null),
+                    'attivo' => (bool) ($cantiere->pivot->attivo ?? true),
+                ];
+            })
+            ->sortBy('cantiere')
+            ->values()
+            ->all();
     }
 
     // --- Visibilità --------------------------------------------------------

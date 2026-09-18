@@ -44,6 +44,42 @@ function blank() {
 
 const organizzazione = computed(() => auth.organization?.nome ?? 'questa organizzazione');
 
+/**
+ * La propria scheda per prima, le altre in ordine di cognome.
+ *
+ * Su questa pagina si viene quasi sempre per due motivi: aggiungere un esterno,
+ * o sistemare la propria scheda — l'incarico, i recapiti, il colore con cui si
+ * vedono le proprie voci nei diagrammi. Cercarsi in mezzo a trenta colleghi per
+ * fare la seconda cosa è tempo perso, e l'ordine alfabetico non aiuta chi ha un
+ * cognome che comincia per V.
+ *
+ * L'ordine degli altri è quello che manda il server: qui si sposta una riga
+ * sola, senza riordinare niente.
+ */
+const tecniciOrdinati = computed(() => {
+    const mio = tecnici.value.findIndex((t) => t.user_id && t.user_id === auth.user?.id);
+
+    return mio <= 0 ? tecnici.value : [tecnici.value[mio], ...tecnici.value.filter((_, i) => i !== mio)];
+});
+
+const sonoIo = (t) => !!t.user_id && t.user_id === auth.user?.id;
+
+/**
+ * Gli incarichi che questo tecnico ha sui cantieri e che non sono quello
+ * abituale: «anche: CSE, strutture».
+ *
+ * Lo stesso professionista è direttore lavori di una villa, CSE di un
+ * condominio e strutturista su un capannone: una colonna sola con un incarico
+ * solo racconterebbe un terzo della verità.
+ */
+function altriIncarichi(t) {
+    const abituale = (t.ruolo ?? '').trim().toLowerCase();
+
+    return [...new Set((t.incarichi ?? [])
+        .map((i) => i.incarico)
+        .filter((i) => i && i.trim().toLowerCase() !== abituale))];
+}
+
 async function load() {
     tecnici.value = (await api.get('/tecnici', {
         params: {
@@ -114,6 +150,8 @@ async function elimina(t) {
                     <strong>{{ organizzazione }}</strong> e la vedono tutti.
                     Le <strong>persone dello studio ci sono già</strong> — una per ogni
                     accesso al gestionale — e qui si aggiungono i professionisti esterni.
+                    L'incarico scritto qui è quello abituale: <strong>su ogni cantiere può
+                    essere un altro</strong>, e si indica dalla scheda del cantiere.
                 </p>
             </div>
             <button class="btn" @click="nuovo">+ Nuovo tecnico esterno</button>
@@ -134,10 +172,10 @@ async function elimina(t) {
         <div class="card" style="padding:0;">
             <table>
                 <thead>
-                    <tr><th>Nominativo</th><th>Incarico</th><th>Studio</th><th>Contatti</th><th></th></tr>
+                    <tr><th>Nominativo</th><th>Incarico abituale</th><th>Studio</th><th>Contatti</th><th></th></tr>
                 </thead>
                 <tbody>
-                    <tr v-for="t in tecnici" :key="t.id">
+                    <tr v-for="t in tecniciOrdinati" :key="t.id" :class="{ mia: sonoIo(t) }">
                         <td>
                             <span class="pallino" :style="{ background: t.colore }"></span>
                             <!-- Il titolo prima, smorzato: in un elenco
@@ -148,12 +186,22 @@ async function elimina(t) {
                             <!-- Interno o esterno è la prima cosa che si vuole
                                  sapere di un tecnico: dice a chi si telefona e
                                  chi invece è già qui dentro. -->
-                            <span v-if="t.user_id" class="pill" title="Ha un accesso al gestionale: la scheda segue il suo nome utente">
+                            <span v-if="sonoIo(t)" class="pill io" title="Questa è la tua scheda: sei tu che hai fatto l'accesso">
+                                sei tu
+                            </span>
+                            <span v-else-if="t.user_id" class="pill" title="Ha un accesso al gestionale: la scheda segue il suo nome utente">
                                 dello studio
                             </span>
                             <div v-if="t.albo" class="muted">{{ t.albo }}</div>
                         </td>
-                        <td data-label="Incarico" :class="{ vuota: !t.ruolo }">{{ t.ruolo || '—' }}</td>
+                        <td data-label="Incarico abituale" :class="{ vuota: !t.ruolo && !altriIncarichi(t).length }">
+                            {{ t.ruolo || '—' }}
+                            <!-- Quello che fa davvero sui cantieri, quando è
+                                 un'altra cosa: la scheda li elenca per intero. -->
+                            <div v-if="altriIncarichi(t).length" class="muted altri-incarichi">
+                                anche: {{ altriIncarichi(t).join(', ') }}
+                            </div>
+                        </td>
                         <td data-label="Studio" :class="{ vuota: !t.studio }">{{ t.studio || '—' }}</td>
                         <td data-label="Contatti" class="muted">{{ riassuntoContatti(t) }}</td>
                         <td style="text-align:right; white-space:nowrap;">
@@ -188,8 +236,10 @@ async function elimina(t) {
                 </div>
                 <div class="form-row">
                     <div>
-                        <label>Incarico</label>
+                        <label>Incarico abituale</label>
                         <input v-model="form.ruolo" placeholder="progettista, strutture, pratiche…" />
+                        <small class="muted">Quello che fa di solito. Su un cantiere dove fa altro,
+                            l'incarico si scrive nella scheda di quel cantiere.</small>
                     </div>
                     <div><label>Studio o società</label><input v-model="form.studio" /></div>
                 </div>
@@ -212,6 +262,22 @@ async function elimina(t) {
                 </div>
                 <div class="form-field"><label>Indirizzo</label><input v-model="form.indirizzo" /></div>
                 <div class="form-field"><label>Note</label><textarea v-model="form.note" rows="2"></textarea></div>
+
+                <!-- Di sola lettura: l'incarico su un cantiere si cambia dalla
+                     scheda di quel cantiere, dove si vede accanto a chi altro
+                     ci lavora. -->
+                <div v-if="form.id && (form.incarichi ?? []).length" class="form-field">
+                    <label>Sui cantieri</label>
+                    <ul class="incarichi">
+                        <li v-for="i in form.incarichi" :key="i.cantiere_id">
+                            <router-link :to="{ name: 'cantiere', params: { id: i.cantiere_id } }">{{ i.cantiere }}</router-link>
+                            <span v-if="i.incarico" class="pill">{{ i.incarico }}</span>
+                            <span v-else class="muted">senza incarico indicato</span>
+                            <span v-if="!i.attivo" class="muted">· non più attivo</span>
+                        </li>
+                    </ul>
+                    <small class="muted">L'incarico su un cantiere si cambia dalla scheda di quel cantiere.</small>
+                </div>
 
                 <p v-if="errore" class="error">{{ errore }}</p>
 
@@ -261,4 +327,13 @@ async function elimina(t) {
 
 .pill { margin-left: 6px; }
 .titolo { margin-right: 4px; }
+
+/* La propria riga, in cima: un filo di sfondo perché si veda che è lì per un
+   motivo e non per ordine alfabetico. */
+.mia > td { background: #eef3f9; }
+.pill.io { background: var(--primary); color: #fff; font-weight: 600; }
+.altri-incarichi { font-size: .8rem; }
+
+.incarichi { list-style: none; margin: 0 0 6px; padding: 0; }
+.incarichi li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 3px 0; }
 </style>
