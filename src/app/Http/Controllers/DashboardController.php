@@ -21,6 +21,9 @@ class DashboardController extends Controller
             ->where(fn ($q) => $q
                 ->whereNull('moduli')
                 ->orWhereJsonContains('moduli', 'sicurezza'))
+            // Le due figure della sicurezza: servono a dire, per ogni cantiere,
+            // se quei documenti sono da sistemare a chi guarda o a qualcun altro.
+            ->with(['csp:id,user_id', 'cse:id,user_id'])
             ->orderBy('nome')
             ->get();
 
@@ -30,10 +33,17 @@ class DashboardController extends Controller
         foreach ($cantieri as $cantiere) {
             $checklist = $service->perCantiere($cantiere);
 
+            // Chi guarda è il CSP o il CSE di questo cantiere? La pagina li
+            // divide in due: su un cantiere che non coordina i documenti li
+            // tiene in regola un altro, e leggere venti righe rosse senza sapere
+            // se riguardano te è il modo di smettere di leggerle.
+            $coordinato = $cantiere->coordinatoDa($request->user());
+
             $riepiloghi[] = [
                 'id' => $cantiere->id,
                 'nome' => $cantiere->nome,
                 'stato' => $cantiere->stato,
+                'coordinato' => $coordinato,
                 'riepilogo' => $checklist['riepilogo'],
             ];
 
@@ -63,6 +73,7 @@ class DashboardController extends Controller
                         'tipo' => $casella['stato'],
                         'cantiere_id' => $cantiere->id,
                         'cantiere' => $cantiere->nome,
+                        'coordinato' => $coordinato,
                         'entita' => $sezione['entita']['label'],
                         'entita_tipo' => $sezione['tipo'],
                         'documento' => $casella['document_type']['nome'],
@@ -72,12 +83,24 @@ class DashboardController extends Controller
             }
         }
 
+        $tutte = collect($notifiche);
+        $tue = $tutte->where('coordinato', true);
+
+        // Ogni totale con dentro la parte che tocca a chi guarda: il numero
+        // grande dice quanto c'è da fare in studio, quello piccolo quanto ne
+        // risponde lui.
+        $conta = fn (string $stato) => [
+            'tutti' => $tutte->where('tipo', $stato)->count(),
+            'coordinati' => $tue->where('tipo', $stato)->count(),
+        ];
+
         return response()->json([
             'totali' => [
                 'cantieri' => $cantieri->count(),
-                'scaduti' => collect($notifiche)->where('tipo', Document::STATO_SCADUTO)->count(),
-                'in_scadenza' => collect($notifiche)->where('tipo', Document::STATO_IN_SCADENZA)->count(),
-                'mancanti' => collect($notifiche)->where('tipo', Document::STATO_MANCANTE)->count(),
+                'cantieri_coordinati' => collect($riepiloghi)->where('coordinato', true)->count(),
+                'scaduti' => $conta(Document::STATO_SCADUTO),
+                'in_scadenza' => $conta(Document::STATO_IN_SCADENZA),
+                'mancanti' => $conta(Document::STATO_MANCANTE),
             ],
             'cantieri' => $riepiloghi,
             'notifiche' => $notifiche,

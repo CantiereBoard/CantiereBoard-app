@@ -20,6 +20,31 @@ onMounted(async () => {
     loading.value = false;
 });
 
+/**
+ * La pagina è divisa in due: i cantieri di cui chi guarda è CSP o CSE, e gli
+ * altri.
+ *
+ * Le scadenze dei documenti sono il lavoro dei due coordinatori della
+ * sicurezza. Su un cantiere che non si coordina i documenti li tiene in regola
+ * un altro, e un elenco unico di righe rosse — senza sapere quali chiedano
+ * qualcosa a te — è il modo di smettere di leggerle tutte.
+ *
+ * Gli altri cantieri restano in pagina, sotto: chi amministra e chi si sostituisce
+ * a un collega in ferie deve poterli guardare.
+ */
+const SEZIONI = [
+    {
+        coordinato: true,
+        titolo: 'Cantieri di cui sei CSP o CSE',
+        spiegazione: 'Questi documenti tocca a te tenerli in regola.',
+    },
+    {
+        coordinato: false,
+        titolo: 'Altri cantieri',
+        spiegazione: 'Qui la sicurezza la coordina qualcun altro: è un riepilogo, non una cosa da fare.',
+    },
+];
+
 // Notifiche raggruppate per cantiere, con contatori.
 const gruppiNotifiche = computed(() => {
     if (!data.value) return [];
@@ -27,7 +52,7 @@ const gruppiNotifiche = computed(() => {
     for (const n of data.value.notifiche) {
         if (!map.has(n.cantiere_id)) {
             map.set(n.cantiere_id, {
-                cantiere_id: n.cantiere_id, cantiere: n.cantiere, items: [],
+                cantiere_id: n.cantiere_id, cantiere: n.cantiere, coordinato: n.coordinato, items: [],
                 mancante: 0, scaduto: 0, in_scadenza: 0,
             });
         }
@@ -60,6 +85,9 @@ function quanti(cantiere, stato) {
     }[stato] ?? 0;
 }
 
+const notifichePerSezione = (coordinato) => gruppiNotifiche.value.filter((g) => g.coordinato === coordinato);
+const cantieriPerSezione = (coordinato) => (data.value?.cantieri ?? []).filter((c) => c.coordinato === coordinato);
+
 function toggle(id) {
     aperti.value[id] = !aperti.value[id];
 }
@@ -72,35 +100,51 @@ function vaiAlCantiere(id) {
 <template>
     <div>
         <h1>Scadenze documenti</h1>
-        <p class="subtitle">Riepilogo dello stato documentale di tutti i cantieri.</p>
+        <p class="subtitle">
+            Lo stato documentale dei cantieri, diviso fra quelli di cui sei CSP o CSE —
+            dove i documenti tocca a te — e gli altri.
+        </p>
 
         <div v-if="loading" class="empty">Caricamento…</div>
 
         <template v-else>
+            <!-- Il numero grande è quanto c'è in studio; quello piccolo quanto
+                 ne risponde chi sta guardando. -->
             <div class="grid grid-3">
                 <div class="card">
                     <div class="muted">Cantieri</div>
                     <div style="font-size:2rem; font-weight:700;">{{ data.totali.cantieri }}</div>
+                    <div class="muted tuoi">{{ data.totali.cantieri_coordinati }} di cui sei CSP o CSE</div>
                 </div>
                 <div class="card">
                     <div class="muted">Documenti scaduti</div>
-                    <div class="totale rosso">{{ data.totali.scaduti }}</div>
+                    <div class="totale rosso">{{ data.totali.scaduti.tutti }}</div>
+                    <div class="muted tuoi">{{ data.totali.scaduti.coordinati }} sui cantieri che coordini</div>
                 </div>
                 <div class="card">
                     <div class="muted">In scadenza</div>
-                    <div class="totale arancione">{{ data.totali.in_scadenza }}</div>
+                    <div class="totale arancione">{{ data.totali.in_scadenza.tutti }}</div>
+                    <div class="muted tuoi">{{ data.totali.in_scadenza.coordinati }} sui cantieri che coordini</div>
                 </div>
                 <div class="card">
                     <div class="muted">Obbligatori mancanti</div>
-                    <div class="totale rosso">{{ data.totali.mancanti }}</div>
+                    <div class="totale rosso">{{ data.totali.mancanti.tutti }}</div>
+                    <div class="muted tuoi">{{ data.totali.mancanti.coordinati }} sui cantieri che coordini</div>
                 </div>
             </div>
 
             <h2>Notifiche</h2>
-            <div class="card">
-                <div v-if="!data.notifiche.length" class="empty">Tutto in regola. Nessuna scadenza o documento mancante. ✅</div>
 
-                <div v-for="g in gruppiNotifiche" :key="g.cantiere_id" class="accordion">
+            <div v-if="!data.notifiche.length" class="card empty">
+                Tutto in regola. Nessuna scadenza o documento mancante. ✅
+            </div>
+
+            <template v-for="sezione in SEZIONI" :key="`n-${sezione.coordinato}`">
+            <div v-if="notifichePerSezione(sezione.coordinato).length" class="card sezione">
+                <h3 class="titolo-sezione">{{ sezione.titolo }}</h3>
+                <p class="muted spiegazione">{{ sezione.spiegazione }}</p>
+
+                <div v-for="g in notifichePerSezione(sezione.coordinato)" :key="g.cantiere_id" class="accordion">
                     <button class="accordion-header" @click="toggle(g.cantiere_id)">
                         <span class="acc-chevron">{{ aperti[g.cantiere_id] ? '▾' : '▸' }}</span>
                         <strong class="acc-title">{{ g.cantiere }}</strong>
@@ -129,11 +173,21 @@ function vaiAlCantiere(id) {
                     </div>
                 </div>
 
-                <LegendaStati v-if="data.notifiche.length" :stati="['mancante', 'scaduto', 'in_scadenza']" />
             </div>
+            </template>
+
+            <!-- Una volta sola per tutte e due le sezioni: i puntini vogliono
+                 dire la stessa cosa di sopra e di sotto. -->
+            <LegendaStati v-if="data.notifiche.length" :stati="['mancante', 'scaduto', 'in_scadenza']" />
 
             <h2>Cantieri</h2>
-            <div class="card" style="padding:0;">
+
+            <template v-for="sezione in SEZIONI" :key="`c-${sezione.coordinato}`">
+            <div v-if="cantieriPerSezione(sezione.coordinato).length" class="sezione">
+                <h3 class="titolo-sezione">{{ sezione.titolo }}</h3>
+                <p class="muted spiegazione">{{ sezione.spiegazione }}</p>
+
+                <div class="card" style="padding:0;">
                 <table>
                     <thead>
                         <tr>
@@ -143,7 +197,7 @@ function vaiAlCantiere(id) {
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="c in data.cantieri" :key="c.id" @click="vaiAlCantiere(c.id)" style="cursor:pointer;">
+                        <tr v-for="c in cantieriPerSezione(sezione.coordinato)" :key="c.id" @click="vaiAlCantiere(c.id)" style="cursor:pointer;">
                             <td><strong>{{ c.nome }}</strong></td>
                             <td data-label="Stato"><span class="pill">{{ c.stato }}</span></td>
                             <td v-for="s in COLONNE" :key="s"
@@ -155,9 +209,14 @@ function vaiAlCantiere(id) {
                                 <span v-else class="badge badge-rosso">Da sistemare</span>
                             </td>
                         </tr>
-                        <tr v-if="!data.cantieri.length"><td colspan="7" class="empty">Nessun cantiere. Creane uno nella sezione Cantieri.</td></tr>
                     </tbody>
                 </table>
+                </div>
+            </div>
+            </template>
+
+            <div v-if="!data.cantieri.length" class="card empty">
+                Nessun cantiere. Creane uno nella sezione Cantieri.
             </div>
 
         </template>
@@ -165,6 +224,11 @@ function vaiAlCantiere(id) {
 </template>
 
 <style scoped>
+.sezione { margin-bottom: 18px; }
+.titolo-sezione { margin: 0 0 2px; font-size: 1rem; }
+.spiegazione { margin: 0 0 12px; font-size: .86rem; }
+.tuoi { font-size: .82rem; margin-top: 2px; }
+
 .totale { font-size: 2rem; font-weight: 700; }
 .totale.rosso { color: var(--rosso); }
 .totale.arancione { color: var(--arancione); }

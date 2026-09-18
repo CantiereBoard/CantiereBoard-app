@@ -6,6 +6,7 @@ use App\Models\Concerns\Archiviabile;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Support\Moduli;
 use App\Models\Concerns\BelongsToUsers;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -233,6 +234,39 @@ class Cantiere extends Model
         }
 
         return $mappa;
+    }
+
+    /**
+     * Chi risponde della sicurezza di questo cantiere: il CSP e il CSE.
+     *
+     * Le scadenze dei documenti sono il loro lavoro e di nessun altro — il
+     * direttore lavori vede lo stesso cantiere ma quei documenti non tocca a lui
+     * sistemarli. Sta qui, sul cantiere, perché la domanda se la fanno la
+     * dashboard personale e la pagina delle scadenze, e due risposte diverse
+     * alla stessa domanda sarebbero peggio di nessuna risposta.
+     *
+     * Il legame passa dall'anagrafica: la figura di un cantiere è un tecnico, e
+     * una persona è il tecnico che porta il suo accesso.
+     */
+    public function coordinatoDa(User $utente): bool
+    {
+        return in_array($utente->id, [$this->csp?->user_id, $this->cse?->user_id], true);
+    }
+
+    /** Gli stessi cantieri, quando la domanda si fa a una query. */
+    public function scopeCoordinatiDa(Builder $query, User $utente): Builder
+    {
+        $tecnici = Tecnico::query()->where('user_id', $utente->id)->pluck('id')->all();
+
+        if ($tecnici === []) {
+            // Chi non ha una scheda fra i tecnici non coordina niente: senza
+            // questo, `whereIn` con un elenco vuoto non filtrerebbe nulla.
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where(fn ($q) => $q
+            ->whereIn('csp_tecnico_id', $tecnici)
+            ->orWhereIn('cse_tecnico_id', $tecnici));
     }
 
     /** La colonna che tiene una figura: `direttoreLavori` => `direttore_lavori_tecnico_id`. */

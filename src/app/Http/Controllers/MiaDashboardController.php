@@ -8,7 +8,6 @@ use App\Models\Document;
 use App\Models\Gantt;
 use App\Models\Lavorazione;
 use App\Models\Promemoria;
-use App\Models\Tecnico;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -138,26 +137,22 @@ class MiaDashboardController extends Controller
      * su una commessa che non gli è stata condivisa non gli apre i documenti di
      * quella commessa — la figura dice chi è, la condivisione cosa può leggere.
      *
-     * Il legame fra la persona e la figura passa dall'anagrafica: il CSE di un
-     * cantiere è un tecnico, e questa persona è il tecnico che porta il suo
-     * accesso (vedi `Tecnico::perUtente()`).
+     * La regola di chi coordina sta sul cantiere (`Cantiere::coordinatiDa`), non
+     * qui: se la fa anche la pagina delle scadenze, e due copie della stessa
+     * domanda prima o poi rispondono in modo diverso.
      *
      * @param  array<int, int>  $idCantieri
      * @return list<int>
      */
     private function cantieriCoordinati(User $utente, array $idCantieri): array
     {
-        $tecnici = Tecnico::query()->where('user_id', $utente->id)->pluck('id')->all();
-
-        if ($tecnici === [] || $idCantieri === []) {
+        if ($idCantieri === []) {
             return [];
         }
 
         return Cantiere::query()
             ->whereIn('id', $idCantieri)
-            ->where(fn ($q) => $q
-                ->whereIn('csp_tecnico_id', $tecnici)
-                ->orWhereIn('cse_tecnico_id', $tecnici))
+            ->coordinatiDa($utente)
             ->pluck('id')
             ->map(fn ($id) => (int) $id)
             ->all();
