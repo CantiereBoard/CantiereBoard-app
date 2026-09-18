@@ -105,6 +105,14 @@ class MiaDashboardController extends Controller
             'documenti' => in_array('sicurezza', $moduli, true)
                 ? $this->documenti($this->cantieriCoordinati($utente, $idCantieri))
                 : null,
+            // I preferiti, per i collegamenti rapidi in cima alla pagina. Passano
+            // dallo stesso elenco di tutto il resto: un cantiere nascosto non
+            // compare nemmeno se è fra i preferiti (vedi il commento in testa).
+            'preferiti' => $cantieri
+                ->filter(fn (string $nome, $id) => in_array((int) $id, $this->cantieriPreferiti($utente), true))
+                ->map(fn (string $nome, $id) => ['id' => (int) $id, 'nome' => $nome])
+                ->values()
+                ->all(),
             'da_fare' => $this->daFare($utente, $idCantieri, $cantieri),
             'promemoria' => $this->promemoria($utente, $idCantieri),
             'lavorazioni' => in_array('gantt', $moduli, true)
@@ -122,6 +130,7 @@ class MiaDashboardController extends Controller
             'preferenze' => [
                 'mostra_lavorazioni_in_ritardo' => $this->mostraRitardi($utente),
                 'cantieri_spenti' => $spenti,
+                'cantieri_preferiti' => $this->cantieriPreferiti($utente),
             ],
         ]);
     }
@@ -647,6 +656,14 @@ class MiaDashboardController extends Controller
      *
      * @return array<int, int>
      */
+    /** I cantieri che questa persona ha messo fra i preferiti. */
+    private function cantieriPreferiti(User $utente): array
+    {
+        $preferiti = $utente->preferenza('cantieri_preferiti', []);
+
+        return is_array($preferiti) ? array_values(array_map('intval', $preferiti)) : [];
+    }
+
     private function cantieriSpenti(User $utente): array
     {
         $spenti = $utente->preferenza('cantieri_spenti', []);

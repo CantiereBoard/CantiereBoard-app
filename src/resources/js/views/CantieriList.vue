@@ -6,6 +6,7 @@ import FiguraCantiere from '../components/FiguraCantiere.vue';
 import { useAuthStore } from '../stores/auth';
 import FiltriElenco from '../components/FiltriElenco.vue';
 import MiniaturaCantiere from '../components/MiniaturaCantiere.vue';
+import StellinaPreferito from '../components/StellinaPreferito.vue';
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -160,6 +161,10 @@ async function salva() {
                                         <!-- La foto per riconoscerlo prima ancora di
                                              leggerne il nome; senza, l'iniziale. -->
                                         <MiniaturaCantiere :cantiere-id="c.id" :versione="c.foto_versione" :nome="c.nome" :dimensione="42" />
+                                        <!-- La stellina prima del nome: si mette
+                                             scorrendo l'elenco, ed è lì che si
+                                             cerca. Il clic non apre il cantiere. -->
+                                        <StellinaPreferito :cantiere-id="c.id" :nome="c.nome" />
                                         <div>
                                             <strong>{{ c.nome }}</strong>
                                             <span v-if="proprietarioAltrui(c)" class="pill proprietario"
@@ -239,7 +244,7 @@ async function salva() {
 .sezione-stato { margin-bottom: 22px; }
 .tabella-cantieri { table-layout: fixed; }
 .tabella-cantieri td { overflow-wrap: anywhere; }
-.cella-nome { display: flex; align-items: center; gap: 12px; }
+.cella-nome { display: flex; align-items: center; gap: 8px; }
 .cella-nome > div { min-width: 0; }
 .titolo-sezione { font-size: 1.05rem; margin: 0 0 8px; }
 

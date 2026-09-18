@@ -1,0 +1,60 @@
+import { ref } from 'vue';
+import api from './api';
+
+/**
+ * I cantieri preferiti: quelli con la stellina.
+ *
+ * Stanno nelle preferenze dell'utente — sono di chi li segna, non del cantiere —
+ * e servono in tre pagine: l'elenco dei cantieri, la scheda di un cantiere e i
+ * collegamenti rapidi della dashboard. Un elenco solo, condiviso fra i
+ * componenti, perché due copie si contraddirebbero appena si mette una stellina
+ * da una parte e si guarda dall'altra.
+ *
+ * Si chiedono una volta per sessione: sono una manciata di numeri, e riscaricarli
+ * a ogni cambio di pagina sarebbe una richiesta per niente.
+ */
+const preferiti = ref([]);
+let caricati = null;
+
+export function usaPreferiti() {
+    /** Carica l'elenco una volta sola; le chiamate successive aspettano la stessa. */
+    function carica() {
+        caricati ??= api.get('/profilo/preferenze')
+            .then((r) => {
+                preferiti.value = (r.data?.cantieri_preferiti ?? []).map(Number);
+            })
+            .catch(() => {
+                // Senza preferenze la stellina resta spenta: è un di più, e non
+                // deve impedire di usare la pagina.
+                preferiti.value = [];
+            });
+
+        return caricati;
+    }
+
+    const preferito = (id) => preferiti.value.includes(Number(id));
+
+    /**
+     * Mette o toglie la stellina, mostrando subito il risultato.
+     *
+     * Se il salvataggio non riesce si torna indietro: una stellina che resta
+     * accesa su qualcosa che il server non ha registrato è peggio di una che non
+     * si accende.
+     */
+    async function commuta(id) {
+        const numero = Number(id);
+        const prima = [...preferiti.value];
+
+        preferiti.value = preferito(numero)
+            ? preferiti.value.filter((x) => x !== numero)
+            : [...preferiti.value, numero];
+
+        try {
+            await api.put('/profilo/preferenze', { cantieri_preferiti: preferiti.value });
+        } catch {
+            preferiti.value = prima;
+        }
+    }
+
+    return { preferiti, carica, preferito, commuta };
+}

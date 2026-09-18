@@ -14,6 +14,7 @@ import DisegniCantiere from './DisegniCantiere.vue';
 import FiguraCantiere from '../components/FiguraCantiere.vue';
 import SceltaAnagrafica from '../components/SceltaAnagrafica.vue';
 import MiniaturaCantiere from '../components/MiniaturaCantiere.vue';
+import StellinaPreferito from '../components/StellinaPreferito.vue';
 import CoseDaFare from '../components/CoseDaFare.vue';
 import Verbali from '../components/Verbali.vue';
 
@@ -1105,7 +1106,10 @@ async function salvaCantiere() {
         <router-link :to="{ name: 'cantieri' }" class="muted">← Tutti i cantieri</router-link>
         <div class="toolbar" style="margin-top:8px;">
             <div>
-                <h1>{{ cantiere.nome }}</h1>
+                <h1>
+                    {{ cantiere.nome }}
+                    <StellinaPreferito :cantiere-id="cantiere.id" :nome="cantiere.nome" />
+                </h1>
                 <p class="subtitle" style="margin:0;">
                     Stato cantiere: <span class="pill">{{ cantiere.stato }}</span>
                 </p>

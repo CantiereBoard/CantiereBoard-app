@@ -39,11 +39,20 @@ class PreferenzeController extends Controller
         // spento com'era stato lasciato. Il tetto serve solo a impedire che un
         // client scriva lì dentro quanto gli pare.
         'cantieri_spenti' => ['array', 'max:500'],
+
+        // I cantieri che questa persona ha messo fra i preferiti: quelli su cui
+        // torna ogni giorno. La dashboard ne fa i collegamenti rapidi.
+        //
+        // È una preferenza e non una colonna sul cantiere perché il preferito
+        // è di chi lo segna: lo stesso cantiere è quello che uno apre dieci
+        // volte al giorno e un altro guarda una volta al mese.
+        'cantieri_preferiti' => ['array', 'max:500'],
     ];
 
     /** Regole per gli elementi delle preferenze che sono elenchi. */
     private const AMMESSI_ELEMENTI = [
         'cantieri_spenti' => ['integer'],
+        'cantieri_preferiti' => ['integer'],
     ];
 
     public function index(Request $request): JsonResponse
