@@ -49,6 +49,9 @@ const form = ref({
     // Si inserisce quello che si è deciso di fare: l'incertezza è l'eccezione
     // da segnalare, non la regola da smentire a ogni riga.
     confermata: true,
+    // Aspetta una decisione: compare nella dashboard fra le lavorazioni da
+    // programmare finché non la si toglie.
+    da_programmare: false,
     parent_id: null,
     assegnatario: '',   // "tipo:id", stringa unica per il menu a tendina
 });
@@ -160,6 +163,7 @@ onMounted(() => {
             preventivo_id: l.preventivo?.id ?? null,
             note: l.note ?? '',
             confermata: !!l.confermata,
+            da_programmare: !!l.da_programmare,
             parent_id: l.parent_id,
             assegnatario: l.assegnatario ? `${l.assegnatario.tipo}:${l.assegnatario.id}` : '',
         };
@@ -350,6 +354,7 @@ function payloadLavorazione() {
         preventivo_id: aForfait.value ? form.value.preventivo_id : null,
         note: form.value.note || null,
         confermata: form.value.confermata,
+        da_programmare: form.value.da_programmare,
         parent_id: form.value.parent_id || null,
         assegnatario_type: tipoAssegnatario,
         assegnatario_id: id ? Number(id) : null,
@@ -677,7 +682,23 @@ async function elimina() {
 
             <!-- Promemoria -->
             <fieldset class="promemoria">
-                <legend>Promemoria</legend>
+                <legend>Promemoria e cose da definire</legend>
+
+                <!-- Non è un promemoria — quello è una data in cui farsi
+                     avvisare, questo è uno stato — ma sta qui perché è qui che
+                     uno lo cerca: sono le due cose che si fanno su una
+                     lavorazione per non perderla di vista. -->
+                <label class="riga-check">
+                    <input v-model="form.da_programmare" type="checkbox" />
+                    <span>
+                        <strong>Da programmare</strong>
+                        <small class="muted">
+                            Aspetta una decisione — un preventivo, una pratica, il committente —
+                            e finché è spuntata compare nella dashboard fra le lavorazioni da
+                            programmare.
+                        </small>
+                    </span>
+                </label>
 
                 <label class="riga-check">
                     <input v-model="promemoria.attivo" type="checkbox" />

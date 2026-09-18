@@ -221,6 +221,7 @@ class LavorazioneController extends Controller
             ],
             'note' => ['nullable', 'string'],
             'confermata' => ['boolean'],
+            'da_programmare' => ['boolean'],
             'ordine' => ['integer', 'min:0'],
             'parent_id' => [
                 'nullable',
@@ -441,6 +442,7 @@ class LavorazioneController extends Controller
             'preventivo' => $this->preventivo($lavorazione),
             'note' => $lavorazione->note,
             'confermata' => $lavorazione->confermata,
+            'da_programmare' => $lavorazione->da_programmare,
             'ordine' => $lavorazione->ordine,
             'assegnatario' => $this->assegnatario($lavorazione),
             'dipende_da' => $lavorazione->dipendenze->pluck('id')->all(),

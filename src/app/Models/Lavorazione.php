@@ -48,6 +48,9 @@ class Lavorazione extends Model
         'preventivo_id',
         'note',
         'confermata',
+        // Aspetta una decisione — un preventivo, una pratica, il committente —
+        // e compare nella dashboard fra le lavorazioni da programmare.
+        'da_programmare',
         'ordine',
     ];
 
@@ -59,6 +62,7 @@ class Lavorazione extends Model
         // di righe accumulerebbe un errore visibile proprio dove non deve.
         'importo' => 'decimal:2',
         'confermata' => 'boolean',
+        'da_programmare' => 'boolean',
         'ordine' => 'integer',
     ];
 

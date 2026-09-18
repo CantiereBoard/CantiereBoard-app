@@ -549,6 +549,9 @@ class EsportazioneCantiere
             'durata' => $l->isMilestone() || ! $l->haDate() ? null : (int) $l->durataGiorni() + 1,
             'avanzamento' => $l->avanzamento,
             'confermata' => $l->confermata ? 'sì' : 'da confermare',
+            // Quella che aspetta una decisione: nel fascicolo si legge accanto
+            // allo stato, che è dove si guarda per sapere a che punto è.
+            'da_programmare' => $l->da_programmare ? 'da programmare' : '',
             'note' => $l->note,
             'importo' => $economia ? ($forfait === null ? $this->euro($importo) : 'a forfait') : '',
             'maturato' => $economia ? ($forfait === null ? $this->euro($maturato) : '—') : '',
@@ -604,7 +607,7 @@ class EsportazioneCantiere
     {
         $intestazioni = [
             'Lavorazione', 'Livello', 'Tipo', 'Assegnata a', 'Periodo', 'Inizio', 'Fine',
-            'Durata (giorni)', 'Avanzamento %', 'Stato', 'Importo', 'Maturato', 'Preventivo a forfait', 'Note',
+            'Durata (giorni)', 'Avanzamento %', 'Stato', 'Da programmare', 'Importo', 'Maturato', 'Preventivo a forfait', 'Note',
         ];
 
         $flusso = fopen('php://temp', 'r+');
@@ -622,6 +625,7 @@ class EsportazioneCantiere
                 $r['durata'],
                 $r['avanzamento'],
                 $r['confermata'],
+                $r['da_programmare'],
                 // Numero grezzo con la virgola decimale: così Excel lo somma
                 // invece di trattarlo come testo.
                 $r['importo_valore'] === null ? '' : number_format($r['importo_valore'], 2, ',', ''),

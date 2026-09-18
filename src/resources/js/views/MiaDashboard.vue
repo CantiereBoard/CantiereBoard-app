@@ -137,7 +137,8 @@ const tuttoAPosto = computed(() => {
         && !d.da_fare.studio_altre
         && !d.da_fare.cantiere_totale
         && !d.promemoria.length
-        && !d.lavorazioni?.in_ritardo.length;
+        && !d.lavorazioni?.in_ritardo.length
+        && !d.da_programmare?.length;
 });
 </script>
 
@@ -350,6 +351,40 @@ const tuttoAPosto = computed(() => {
                             </router-link><template v-if="i < dati.da_fare.cantiere_per_cantiere.length - 1">, </template>
                         </template>
                     </p>
+                </section>
+
+                <!-- Le lavorazioni che aspettano una decisione. Non sono un
+                     ritardo: sono ferme perché manca qualcosa, e finché
+                     restano dentro al diagramma nessuno se le ricorda. -->
+                <section v-if="dati.da_programmare?.length" class="card">
+                    <h2>
+                        Da programmare
+                        <span class="badge badge-arancione">{{ dati.da_programmare.length }}</span>
+                    </h2>
+                    <p class="muted spiega">
+                        Lavorazioni in attesa di una decisione: un preventivo, una pratica,
+                        una scelta del committente.
+                    </p>
+
+                    <ul class="elenco">
+                        <li v-for="l in dati.da_programmare" :key="`p${l.id}`">
+                            <span class="pallino arancione"></span>
+                            <div class="corpo">
+                                <strong>{{ l.nome }}</strong>
+                                <small class="muted">
+                                    {{ l.cantiere }}<template v-if="l.gantt"> · {{ l.gantt }}</template>
+                                    <template v-if="l.data_inizio">
+                                        · date provvisorie: {{ formatData(l.data_inizio) }} — {{ formatData(l.data_fine) }}
+                                    </template>
+                                    <template v-else> · senza date</template>
+                                </small>
+                            </div>
+                            <router-link class="btn btn-light btn-sm"
+                                         :to="{ name: 'cantiere', params: { id: l.cantiere_id }, query: { scheda: 'pianificazione' } }">
+                                Apri
+                            </router-link>
+                        </li>
+                    </ul>
                 </section>
 
                 <!-- Prossime notifiche -->

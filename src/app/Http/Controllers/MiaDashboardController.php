@@ -110,6 +110,9 @@ class MiaDashboardController extends Controller
             'lavorazioni' => in_array('gantt', $moduli, true)
                 ? $this->lavorazioni($idCantieri, $utente)
                 : null,
+            'da_programmare' => in_array('gantt', $moduli, true)
+                ? $this->daProgrammare($idCantieri, $cantieri)
+                : null,
             'settimana' => in_array('gantt', $moduli, true)
                 ? $this->settimana($idCantieri, $cantieri)
                 : null,
@@ -420,6 +423,52 @@ class MiaDashboardController extends Controller
                 'notifica_il' => $p->notifica_il?->toIso8601String(),
                 'nota' => $p->nota,
             ])
+            ->all();
+    }
+
+    /**
+     * Le lavorazioni segnate «da programmare»: quelle che aspettano una
+     * decisione prima di poter avere una data.
+     *
+     * Non sono un ritardo e non sono una scadenza: sono le cose che restano
+     * ferme finché qualcuno non decide — il preventivo che non arriva, la
+     * pratica da presentare, il committente che deve scegliere i serramenti.
+     * Dentro al diagramma nessuno se le ricorda, perché lì si guarda cosa
+     * comincia adesso; qui chiedono la decisione che aspettano.
+     *
+     * In ordine di cantiere e di nome: non hanno una data con cui ordinarle —
+     * è proprio quello che manca.
+     *
+     * @param  list<int>  $idCantieri
+     * @return array<int, array<string, mixed>>
+     */
+    private function daProgrammare(array $idCantieri, $nomiCantieri): array
+    {
+        if ($idCantieri === []) {
+            return [];
+        }
+
+        return Lavorazione::query()
+            ->where('da_programmare', true)
+            ->whereHas('gantt', fn ($q) => $q->whereIn('cantiere_id', $idCantieri))
+            ->with('gantt:id,cantiere_id,nome')
+            ->orderBy('nome')
+            ->limit(self::PER_RIQUADRO)
+            ->get()
+            ->map(fn (Lavorazione $l) => [
+                'id' => $l->id,
+                'nome' => $l->nome,
+                'cantiere' => $nomiCantieri[$l->gantt?->cantiere_id] ?? null,
+                'cantiere_id' => $l->gantt?->cantiere_id,
+                'gantt' => $l->gantt?->nome,
+                // Se una data ce l'ha, è una da rivedere: dirlo evita di
+                // riaprirla per scoprire che c'era.
+                'data_inizio' => $l->data_inizio?->toDateString(),
+                'data_fine' => $l->data_fine?->toDateString(),
+                'note' => $l->note,
+            ])
+            ->sortBy(fn (array $r) => [$r['cantiere'] ?? '', $r['nome']])
+            ->values()
             ->all();
     }
 
