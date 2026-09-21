@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\ManagesEntitySharing;
 use App\Models\Mansione;
 use App\Models\Artigiano;
 use App\Models\User;
+use App\Services\ConversioneAnagrafica;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -145,6 +146,33 @@ class ArtigianoController extends Controller
         $artigiano->delete();
 
         return response()->json(null, 204);
+    }
+
+    /** Cosa succederebbe convertendo questo artigiano in impresa. */
+    public function anteprimaConversione(Request $request, Artigiano $artigiano, ConversioneAnagrafica $conversione): JsonResponse
+    {
+        $this->ensureVisible($artigiano, $request);
+
+        return response()->json([
+            // Nome e cognome diventano una ragione sociale nell'ordine in cui
+            // si legge un'insegna: «Mario Rossi», non «Rossi Mario».
+            'suggerimento' => ['ragione_sociale' => trim("{$artigiano->nome} {$artigiano->cognome}")],
+            'avvertenze' => $conversione->avvertenze($artigiano, 'impresa'),
+        ]);
+    }
+
+    /** Da artigiano a impresa: l'artigiano che ha assunto qualcuno. */
+    public function convertiInImpresa(Request $request, Artigiano $artigiano, ConversioneAnagrafica $conversione): JsonResponse
+    {
+        $this->ensureVisible($artigiano, $request);
+
+        $dati = $request->validate([
+            'ragione_sociale' => ['required', 'string', 'max:255'],
+        ]);
+
+        $impresa = $conversione->aImpresa($artigiano, $dati);
+
+        return response()->json($impresa->load(['mansioni:id,nome', 'indirizziEmail', 'referenti']));
     }
 
     protected function ensureVisible(Artigiano $artigiano, Request $request): void

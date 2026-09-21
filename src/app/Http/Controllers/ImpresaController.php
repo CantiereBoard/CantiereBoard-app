@@ -6,6 +6,8 @@ use App\Http\Controllers\Concerns\ManagesEntitySharing;
 use App\Models\Mansione;
 use App\Models\Impresa;
 use App\Models\User;
+use App\Services\ConversioneAnagrafica;
+use App\Support\Nomi;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -143,6 +145,46 @@ class ImpresaController extends Controller
         $impresa->delete();
 
         return response()->json(null, 204);
+    }
+
+    /**
+     * Cosa succederebbe convertendo questa impresa in artigiano: i campi
+     * proposti e quello che si perde per strada.
+     *
+     * Si chiede prima di convertire, perché la conversione si conferma da un
+     * modulo che deve poter dire cosa comporta. Vedi `ConversioneAnagrafica`.
+     */
+    public function anteprimaConversione(Request $request, Impresa $impresa, ConversioneAnagrafica $conversione): JsonResponse
+    {
+        $this->ensureVisible($impresa, $request);
+
+        [, $nome, $cognome] = Nomi::scomponi($impresa->ragione_sociale);
+
+        return response()->json([
+            'suggerimento' => ['nome' => $nome, 'cognome' => $cognome, 'attivita' => null],
+            'avvertenze' => $conversione->avvertenze($impresa, 'artigiano'),
+        ]);
+    }
+
+    /**
+     * Da impresa ad artigiano: l'impresa che resta senza dipendenti, o che era
+     * stata inserita nel posto sbagliato.
+     */
+    public function convertiInArtigiano(Request $request, Impresa $impresa, ConversioneAnagrafica $conversione): JsonResponse
+    {
+        $this->ensureVisible($impresa, $request);
+
+        $dati = $request->validate([
+            // Nome e cognome non si indovinano da una ragione sociale: li
+            // conferma chi converte, con la proposta dell'anteprima davanti.
+            'nome' => ['nullable', 'string', 'max:255'],
+            'cognome' => ['required', 'string', 'max:255'],
+            'attivita' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $artigiano = $conversione->aArtigiano($impresa, $dati);
+
+        return response()->json($artigiano->load(['mansioni:id,nome', 'indirizziEmail', 'referenti']));
     }
 
     protected function ensureVisible(Impresa $impresa, Request $request): void

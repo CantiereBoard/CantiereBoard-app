@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\Archiviabile;
 use App\Models\Concerns\HaContatti;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Support\Nomi;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -240,48 +241,17 @@ class Tecnico extends Model
         return $this->titolo === $titolo && $this->nome === $nome && $this->cognome === $cognome;
     }
 
-    /** I titoli che in cantiere precedono un nome, e che non sono il nome. */
-    public const TITOLI = ['ing', 'arch', 'geom', 'dott', 'dr', 'prof', 'avv', 'p.i', 'perito', 'sig'];
-
     /**
      * Da «Ing. Mario Rossi» a titolo, nome e cognome.
      *
-     * Da una parte c'è un campo solo — il nome di un utente, o quello che
-     * qualcuno aveva scritto nella casella del direttore lavori — dall'altra
-     * tre. La prima parola, se è un titolo, fa il titolo; poi la prima parola
-     * che resta fa il nome e tutto il resto il cognome, che è la divisione
-     * giusta quasi sempre.
-     *
-     * Quando non lo è si corregge dalla scheda, ed è anche il motivo per cui
-     * quella correzione poi viene rispettata invece di essere riscritta.
-     *
-     * Con una parola sola diventa tutta cognome: «Rossi» è un cognome, e in un
-     * elenco ordinato per cognome un nome finirebbe in un posto che non è il
-     * suo.
+     * La divisione vera sta in `App\Support\Nomi`: la fa anche chi converte
+     * un'impresa in artigiano, e due copie si sarebbero corrette una sola volta.
      *
      * @return array{0: string, 1: string, 2: string}
      */
     public static function scomponiNome(string $completo): array
     {
-        $parti = preg_split('/\s+/', trim($completo), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-        $titolo = '';
+        return Nomi::scomponi($completo);
 
-        if (count($parti) > 1) {
-            $primo = mb_strtolower(rtrim($parti[0], '.'));
-
-            if (in_array($primo, self::TITOLI, true)) {
-                $titolo = array_shift($parti);
-            }
-        }
-
-        if ($parti === []) {
-            return [$titolo, '', ''];
-        }
-
-        if (count($parti) === 1) {
-            return [$titolo, '', $parti[0]];
-        }
-
-        return [$titolo, array_shift($parti), implode(' ', $parti)];
     }
 }

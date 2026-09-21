@@ -216,6 +216,14 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
     // I nomi dei parametri sono forzati al singolare per combaciare con il
     // route-model binding dei controller (Impresa $impresa, ecc.): l'inflector
     // inglese non gestisce i plurali italiani (imprese -> imprese).
+    // Da impresa ad artigiano e viceversa: la differenza fra le due è una sola
+    // — l'artigiano non ha dipendenti — e cambia. Vedi ConversioneAnagrafica.
+    // L'anteprima è una lettura, la conversione una modifica come le altre.
+    Route::get('imprese/{impresa}/conversione', [ImpresaController::class, 'anteprimaConversione']);
+    Route::post('imprese/{impresa}/conversione', [ImpresaController::class, 'convertiInArtigiano']);
+    Route::get('artigiani/{artigiano}/conversione', [ArtigianoController::class, 'anteprimaConversione']);
+    Route::post('artigiani/{artigiano}/conversione', [ArtigianoController::class, 'convertiInImpresa']);
+
     Route::apiResource('imprese', ImpresaController::class)->parameters(['imprese' => 'impresa']);
     Route::apiResource('artigiani', ArtigianoController::class)->parameters(['artigiani' => 'artigiano']);
     // «Tecnici» al plurale, «tecnico» al singolare: l'inflector inglese di

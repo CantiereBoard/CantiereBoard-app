@@ -3,13 +3,22 @@ import { ref, computed, watch, onMounted } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import ShareModal from '../components/ShareModal.vue';
+import ConversioneAnagrafica from '../components/ConversioneAnagrafica.vue';
 import FiltriElenco from '../components/FiltriElenco.vue';
 import ContattiAnagrafica from '../components/ContattiAnagrafica.vue';
 import { riassuntoContatti, contattiPerModulo } from '../lib/contatti';
 
 const auth = useAuthStore();
 
-const condividi = ref(null); // impresa da condividere
+const condividi = ref(null);
+// L'anagrafica che si sta convertendo nell'altra specie, null = nessuna.
+const conversione = ref(null);
+
+async function conclusaConversione() {
+    conversione.value = null;
+    await load();
+}
+ // impresa da condividere
 
 const imprese = ref([]);
 // Filtri dell'elenco: viaggiano al server invece di essere applicati qui,
@@ -143,6 +152,9 @@ async function elimina(i) {
                             <button class="btn btn-light btn-sm" @click="condividi = i">Condividi</button>
                             <button class="btn btn-light btn-sm" @click="modifica(i)">Modifica</button>
                             <button class="btn btn-light btn-sm" @click="archivia(i)">Archivia</button>
+                            <!-- Inserita nel posto sbagliato, o cambiata:
+                                 vedi ConversioneAnagrafica. -->
+                            <button class="btn btn-light btn-sm" @click="conversione = i">Converti in artigiano</button>
                             <button class="btn btn-danger btn-sm" @click="elimina(i)">Elimina</button>
                         </td>
                     </tr>
@@ -192,6 +204,14 @@ async function elimina(i) {
                 </div>
             </form>
         </div>
+
+        <ConversioneAnagrafica
+            v-if="conversione"
+            tipo="impresa"
+            :entita="conversione"
+            @convertita="conclusaConversione"
+            @chiudi="conversione = null"
+        />
 
         <ShareModal v-if="condividi" resource="imprese" :id="condividi.id" with-capabilities
                     :title="condividi.ragione_sociale" @close="condividi = null" />
