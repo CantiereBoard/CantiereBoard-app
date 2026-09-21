@@ -139,7 +139,7 @@ class PubGanttController extends Controller
         // l'anagrafica: da qui non si apre niente, e sono riferimenti a righe
         // di un archivio che chi guarda non deve nemmeno sapere che esiste.
         return [
-            'nome' => $entita->ragione_sociale ?? $entita->nominativo ?? '',
+            'nome' => $entita->etichetta(),
             'colore' => $this->colori[$chiave] ?? $entita->colore,
         ];
     }

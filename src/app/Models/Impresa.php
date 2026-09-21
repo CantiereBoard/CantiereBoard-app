@@ -42,6 +42,21 @@ class Impresa extends Model
         'archiviato_il' => 'datetime',
     ];
 
+    /**
+     * Come si chiama questa anagrafica dove compare una riga sola: nel
+     * diagramma, nel computo, nel calendario, nell'elenco dei documenti.
+     *
+     * Un metodo e non `ragione_sociale ?? nominativo` sparso in dieci posti:
+     * quella catena si è rotta il giorno in cui anche l'artigiano ha avuto una
+     * ragione sociale, e ognuno di quei dieci posti avrebbe cominciato a
+     * chiamarlo con la ditta invece che con il suo nome, senza che nessuno lo
+     * avesse deciso.
+     */
+    public function etichetta(): string
+    {
+        return $this->ragione_sociale;
+    }
+
     public function mansioni(): MorphToMany
     {
         // Il nome della tabella pivot è indicato esplicitamente: senza, Laravel

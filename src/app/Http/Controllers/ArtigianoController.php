@@ -24,6 +24,7 @@ class ArtigianoController extends Controller
             $query->where(function ($q) use ($search) {
                 $q->where('cognome', 'like', "%{$search}%")
                     ->orWhere('nome', 'like', "%{$search}%")
+                    ->orWhere('ragione_sociale', 'like', "%{$search}%")
                     ->orWhere('partita_iva', 'like', "%{$search}%")
                     ->orWhere('codice_fiscale', 'like', "%{$search}%")
                     ->orWhere('attivita', 'like', "%{$search}%")
@@ -156,7 +157,12 @@ class ArtigianoController extends Controller
         return response()->json([
             // Nome e cognome diventano una ragione sociale nell'ordine in cui
             // si legge un'insegna: «Mario Rossi», non «Rossi Mario».
-            'suggerimento' => ['ragione_sociale' => trim("{$artigiano->nome} {$artigiano->cognome}")],
+            // La sua ditta individuale se ce l'ha: diventando impresa è già
+            // quello il nome giusto. Altrimenti il nominativo, nell'ordine in
+            // cui si legge un'insegna: «Mario Rossi», non «Rossi Mario».
+            'suggerimento' => [
+                'ragione_sociale' => $artigiano->ragione_sociale ?: trim("{$artigiano->nome} {$artigiano->cognome}"),
+            ],
             'avvertenze' => $conversione->avvertenze($artigiano, 'impresa'),
         ]);
     }
@@ -202,6 +208,7 @@ class ArtigianoController extends Controller
         return $request->validate([
             'nome' => ['required', 'string', 'max:255'],
             'cognome' => ['required', 'string', 'max:255'],
+            'ragione_sociale' => ['nullable', 'string', 'max:255'],
             'attivita' => ['nullable', 'string', 'max:255'],
             'partita_iva' => ['nullable', 'string', 'max:20'],
             'codice_fiscale' => ['nullable', 'string', 'max:20'],

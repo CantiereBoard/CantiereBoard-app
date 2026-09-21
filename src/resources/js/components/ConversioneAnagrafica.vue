@@ -54,7 +54,12 @@ async function converti() {
 
     try {
         const corpo = verso.value === 'artigiano'
-            ? { nome: form.value.nome || null, cognome: form.value.cognome, attivita: form.value.attivita || null }
+            ? {
+                nome: form.value.nome || null,
+                cognome: form.value.cognome,
+                attivita: form.value.attivita || null,
+                ragione_sociale: form.value.ragione_sociale || null,
+            }
             : { ragione_sociale: form.value.ragione_sociale };
 
         const { data } = await api.post(percorso.value, corpo);
@@ -103,6 +108,14 @@ async function converti() {
                         <label>Attività / mestiere</label>
                         <input v-model="form.attivita" placeholder="idraulico, elettricista…" />
                     </div>
+                    <div class="form-field">
+                        <label>Ragione sociale</label>
+                        <input v-model="form.ragione_sociale" />
+                        <p class="muted piccolo sotto-campo">
+                            La ditta individuale: resta quella con cui fattura. Svuotala solo se
+                            lavora davvero a nome proprio.
+                        </p>
+                    </div>
                 </template>
 
                 <div v-else class="form-field">
@@ -134,6 +147,9 @@ async function converti() {
 
 <style scoped>
 .piccolo { font-size: .84rem; margin: -6px 0 12px; }
+/* Sotto un campo solo, invece che sotto una riga di campi: il margine
+   negativo lo farebbe toccare il bordo. */
+.piccolo.sotto-campo { margin: 4px 0 0; }
 
 .avvisi {
     margin-top: 6px;

@@ -81,10 +81,10 @@ class Tecnico extends Model
     ];
 
     /**
-     * `nominativo` si chiama così anche sull'artigiano, e non è un caso: il
-     * computo metrico e l'esportazione scrivono il nome dell'assegnatario
-     * chiedendo `ragione_sociale ?? nominativo`, e un terzo nome per la stessa
-     * cosa avrebbe voluto dire un terzo ramo in ognuno di quei posti.
+     * `nominativo` si chiama così anche sull'artigiano, per coerenza: è il nome
+     * della persona. Dove l'anagrafica compare su una riga sola — computo,
+     * esportazione, diagramma — non lo si legge direttamente ma da
+     * `etichetta()`.
      */
     protected $appends = ['nominativo', 'nominativo_esteso'];
 
@@ -104,6 +104,12 @@ class Tecnico extends Model
     public function getNominativoEstesoAttribute(): string
     {
         return trim(implode(' ', array_filter([$this->titolo, $this->nome, $this->cognome])));
+    }
+
+    /** Come si chiama dove compare una riga sola. Vedi `Impresa::etichetta()`. */
+    public function etichetta(): string
+    {
+        return $this->nominativo;
     }
 
     /** L'utente del gestionale che è questa persona, se è uno di casa. */

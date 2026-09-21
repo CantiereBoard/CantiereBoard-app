@@ -193,7 +193,7 @@ class GanttController extends Controller
             'sotto_lavorazione' => $l->isSottoLavorazione(),
             'gantt' => ['id' => $l->gantt_id, 'nome' => $l->gantt?->nome],
             'assegnatario' => $l->assegnatario === null ? null : [
-                'nome' => $l->assegnatario->ragione_sociale ?? $l->assegnatario->nominativo,
+                'nome' => $l->assegnatario->etichetta(),
                 'colore' => $colori["{$l->assegnatario_type}:{$l->assegnatario_id}"]
                     ?? $l->assegnatario->colore,
             ],

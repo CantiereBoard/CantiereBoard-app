@@ -31,7 +31,7 @@ const saving = ref(false);
 const form = ref(blank());
 
 function blank() {
-    return { id: null, nome: '', cognome: '', attivita: '', partita_iva: '', codice_fiscale: '', pec: '', indirizzo: '', comune: '', note: '', mansioni: [], indirizzi_email: [], referenti: [] };
+    return { id: null, nome: '', cognome: '', ragione_sociale: '', attivita: '', partita_iva: '', codice_fiscale: '', pec: '', indirizzo: '', comune: '', note: '', mansioni: [], indirizzi_email: [], referenti: [] };
 }
 
 
@@ -131,7 +131,10 @@ async function elimina(a) {
                 </thead>
                 <tbody>
                     <tr v-for="a in artigiani" :key="a.id">
-                        <td><strong>{{ a.cognome }} {{ a.nome }}</strong></td>
+                        <td>
+                            <strong>{{ a.cognome }} {{ a.nome }}</strong>
+                            <div v-if="a.ragione_sociale" class="muted piccolo">{{ a.ragione_sociale }}</div>
+                        </td>
                         <td data-label="Attività">{{ a.attivita || '—' }}</td>
                         <td data-label="Mansioni">
                             <span v-for="m in (a.mansioni ?? [])" :key="m.id" class="pill" style="margin:0 4px 3px 0; display:inline-block;">
@@ -164,6 +167,13 @@ async function elimina(a) {
                     <div><label>Nome *</label><input v-model="form.nome" required /></div>
                 </div>
                 <div class="form-field"><label>Attività / mestiere</label><input v-model="form.attivita" /></div>
+                <!-- Anche un artigiano fattura con la sua ditta individuale. Il
+                     nominativo però resta quello della persona: è così che lo
+                     si cerca e così che compare nel gantt e nel computo. -->
+                <div class="form-field">
+                    <label>Ragione sociale</label>
+                    <input v-model="form.ragione_sociale" placeholder="la ditta individuale, se ce l'ha" />
+                </div>
                 <div class="form-row">
                     <div><label>Partita IVA</label><input v-model="form.partita_iva" /></div>
                     <div><label>Codice fiscale</label><input v-model="form.codice_fiscale" /></div>
@@ -235,6 +245,9 @@ async function elimina(a) {
 }
 
 .tag:hover { border-color: var(--primary); }
+
+/* La ditta sotto al nominativo: si legge se serve, non ruba la riga. */
+.piccolo { font-size: .84rem; }
 
 .tag.attivo {
     background: var(--primary);

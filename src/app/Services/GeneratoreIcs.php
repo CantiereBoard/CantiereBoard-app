@@ -124,7 +124,7 @@ class GeneratoreIcs
     {
         $entita = $lavorazione->assegnatario;
 
-        return $entita->ragione_sociale ?? $entita->nominativo ?? (string) $entita->getKey();
+        return $entita->etichetta();
     }
 
     /** Marca temporale UTC completa, richiesta da DTSTAMP. */

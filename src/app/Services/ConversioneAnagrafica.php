@@ -60,14 +60,12 @@ class ConversioneAnagrafica
     public function aArtigiano(Impresa $impresa, array $dati): Artigiano
     {
         return DB::transaction(function () use ($impresa, $dati) {
-            $artigiano = new Artigiano($dati + [
-                'partita_iva' => $impresa->partita_iva,
-                'codice_fiscale' => $impresa->codice_fiscale,
-                'indirizzo' => $impresa->indirizzo,
-                'comune' => $impresa->comune,
-                'pec' => $impresa->pec,
-                'note' => $impresa->note,
-                'colore' => $impresa->colore,
+            $artigiano = new Artigiano($dati + $this->campiComuni($impresa) + [
+                // La ragione sociale non si perde: anche un artigiano può avere
+                // la sua ditta individuale, ed è quella che sta sulle fatture.
+                // Il nominativo resta quello della persona (vedi
+                // `Artigiano::etichetta()`).
+                'ragione_sociale' => $impresa->ragione_sociale,
             ]);
 
             $artigiano->organization_id = $impresa->organization_id;
@@ -90,15 +88,7 @@ class ConversioneAnagrafica
     public function aImpresa(Artigiano $artigiano, array $dati): Impresa
     {
         return DB::transaction(function () use ($artigiano, $dati) {
-            $impresa = new Impresa($dati + [
-                'partita_iva' => $artigiano->partita_iva,
-                'codice_fiscale' => $artigiano->codice_fiscale,
-                'indirizzo' => $artigiano->indirizzo,
-                'comune' => $artigiano->comune,
-                'pec' => $artigiano->pec,
-                'note' => $artigiano->note,
-                'colore' => $artigiano->colore,
-            ]);
+            $impresa = new Impresa($dati + $this->campiComuni($artigiano));
 
             $impresa->organization_id = $artigiano->organization_id;
             $impresa->archiviato_il = $artigiano->archiviato_il;
@@ -111,6 +101,29 @@ class ConversioneAnagrafica
 
             return $impresa;
         });
+    }
+
+    /**
+     * I campi che le due anagrafiche hanno uguali.
+     *
+     * I nulli si tolgono invece di copiarli: il colore è l'unica colonna che
+     * non li accetta, e un'anagrafica appena creata può averlo ancora vuoto in
+     * memoria anche se nel database il valore predefinito c'è. Lasciando fuori
+     * la chiave, quel valore predefinito torna a valere.
+     *
+     * @return array<string, mixed>
+     */
+    private function campiComuni(Model $anagrafica): array
+    {
+        return array_filter([
+            'partita_iva' => $anagrafica->partita_iva,
+            'codice_fiscale' => $anagrafica->codice_fiscale,
+            'indirizzo' => $anagrafica->indirizzo,
+            'comune' => $anagrafica->comune,
+            'pec' => $anagrafica->pec,
+            'note' => $anagrafica->note,
+            'colore' => $anagrafica->colore,
+        ], fn ($v) => $v !== null);
     }
 
     /**

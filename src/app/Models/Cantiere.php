@@ -127,6 +127,12 @@ class Cantiere extends Model
         return $this->belongsTo(Tecnico::class, 'cse_tecnico_id');
     }
 
+    /** Come si chiama dove compare una riga sola. Vedi `Impresa::etichetta()`. */
+    public function etichetta(): string
+    {
+        return $this->nome;
+    }
+
     public function imprese(): BelongsToMany
     {
         return $this->belongsToMany(Impresa::class, 'cantiere_impresa')

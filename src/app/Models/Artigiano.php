@@ -24,6 +24,9 @@ class Artigiano extends Model
     protected $fillable = [
         'nome',
         'cognome',
+        // La ditta individuale, quando ce l'ha: «Rossi Mario Impianti». Il
+        // nominativo resta quello della persona — è con quello che si cerca.
+        'ragione_sociale',
         'attivita',
         'partita_iva',
         'codice_fiscale',
@@ -50,6 +53,19 @@ class Artigiano extends Model
     protected $casts = [
         'archiviato_il' => 'datetime',
     ];
+
+    /**
+     * Il nome della persona, non quello della ditta.
+     *
+     * Un artigiano può avere una ragione sociale — la sua ditta individuale —
+     * ma in cantiere lo si chiama per nome, ed è per nome che lo si cerca in
+     * un elenco. La ditta si legge nella sua scheda e nel fascicolo, dove
+     * serve a chi emette una fattura. Vedi `Impresa::etichetta()`.
+     */
+    public function etichetta(): string
+    {
+        return $this->nominativo;
+    }
 
     public function mansioni(): MorphToMany
     {

@@ -262,7 +262,7 @@ class ComputoMetrico
                 $l->data_inizio?->format('d/m/Y'),
                 $l->isMilestone() ? null : $l->data_fine?->format('d/m/Y'),
                 $l->importo === null ? '' : number_format((float) $l->importo, 2, ',', ''),
-                $assegnatario?->ragione_sociale ?? $assegnatario?->nominativo,
+                $assegnatario?->etichetta(),
             ], ';');
         }
 

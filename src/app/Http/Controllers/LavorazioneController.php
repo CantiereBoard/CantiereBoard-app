@@ -525,9 +525,9 @@ class LavorazioneController extends Controller
         return [
             'tipo' => $lavorazione->assegnatario_type,
             'id' => $entita->getKey(),
-            // Artigiani e tecnici hanno entrambi `nominativo`: vedi il perché
-            // sul modello Tecnico.
-            'nome' => $entita->ragione_sociale ?? $entita->nominativo ?? (string) $entita->getKey(),
+            // Come si chiama ognuno lo dice l'anagrafica: vedi
+            // `Impresa::etichetta()`.
+            'nome' => $entita->etichetta(),
             // Il colore scelto su questo cantiere vince su quello
             // dell'anagrafica: la leggibilità dipende da cosa gli sta accanto.
             'colore' => $this->colori($lavorazione)[$chiave] ?? $entita->colore,

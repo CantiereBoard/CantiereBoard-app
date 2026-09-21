@@ -161,7 +161,14 @@ class ImpresaController extends Controller
         [, $nome, $cognome] = Nomi::scomponi($impresa->ragione_sociale);
 
         return response()->json([
-            'suggerimento' => ['nome' => $nome, 'cognome' => $cognome, 'attivita' => null],
+            'suggerimento' => [
+                'nome' => $nome,
+                'cognome' => $cognome,
+                'attivita' => null,
+                // La ditta resta quella: cambia chi la manda avanti, non il
+                // nome con cui fattura.
+                'ragione_sociale' => $impresa->ragione_sociale,
+            ],
             'avvertenze' => $conversione->avvertenze($impresa, 'artigiano'),
         ]);
     }
@@ -180,6 +187,7 @@ class ImpresaController extends Controller
             'nome' => ['nullable', 'string', 'max:255'],
             'cognome' => ['required', 'string', 'max:255'],
             'attivita' => ['nullable', 'string', 'max:255'],
+            'ragione_sociale' => ['nullable', 'string', 'max:255'],
         ]);
 
         $artigiano = $conversione->aArtigiano($impresa, $dati);

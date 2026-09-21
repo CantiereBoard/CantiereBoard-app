@@ -152,6 +152,12 @@
                         <td>
                             <span class="pallino" style="background: {{ $a->pivot->colore ?? '#7a8794' }}"></span>
                             {{ $a->nominativo }}
+                            {{-- La ditta sotto al nome, come lo studio del
+                                 tecnico: nel fascicolo è quella che serve a chi
+                                 deve intestarle un contratto o una fattura. --}}
+                            @if ($a->ragione_sociale)
+                                <br><span class="muted">{{ $a->ragione_sociale }}</span>
+                            @endif
                         </td>
                         <td data-label="Ruolo">artigiano</td>
                         <td data-label="In cantiere">{{ ($a->pivot->attivo ?? true) ? 'attivo' : 'non più attivo' }}</td>

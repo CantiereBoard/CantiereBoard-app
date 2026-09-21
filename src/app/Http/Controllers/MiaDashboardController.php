@@ -287,7 +287,7 @@ class MiaDashboardController extends Controller
         return [
             'id' => $documento->id,
             'titolo' => $documento->titolo ?: ($documento->documentType?->nome ?? 'documento'),
-            'di' => $entita?->ragione_sociale ?? $entita?->nominativo ?? $entita?->nome,
+            'di' => $entita?->etichetta(),
             'cantiere' => $documento->cantiere?->nome,
             'cantiere_id' => $documento->cantiere_id,
             'data_scadenza' => $documento->data_scadenza?->toDateString(),
@@ -596,7 +596,7 @@ class MiaDashboardController extends Controller
             'cantiere' => $nomiCantieri[$cantiereId] ?? null,
             'cantiere_id' => $cantiereId,
             'colore' => $colori[$cantiereId][$chiave] ?? $l->assegnatario?->colore,
-            'assegnatario' => $l->assegnatario?->ragione_sociale ?? $l->assegnatario?->nominativo,
+            'assegnatario' => $l->assegnatario?->etichetta(),
             // Comincia o finisce proprio in questo giorno: sono i due momenti in
             // cui bisogna esserci.
             'comincia' => $l->data_inizio->isSameDay($giorno),

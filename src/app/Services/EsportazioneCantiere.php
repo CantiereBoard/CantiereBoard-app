@@ -542,7 +542,7 @@ class EsportazioneCantiere
             'nome' => $l->nome,
             'livello' => $livello,
             'tipo' => $l->isMilestone() ? 'milestone' : 'lavorazione',
-            'assegnatario' => $assegnatario?->ragione_sociale ?? $assegnatario?->nominativo,
+            'assegnatario' => $assegnatario?->etichetta(),
             'periodo' => $this->periodo($gantt, $l),
             'inizio' => $l->data_inizio?->format('d/m/Y'),
             'fine' => $l->isMilestone() ? null : $l->data_fine?->format('d/m/Y'),
