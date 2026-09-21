@@ -148,6 +148,11 @@ tbody tr:hover { background: #fafbfc; }
 .btn-light:hover { background: #e2e8ef; }
 .btn-danger { background: var(--rosso); }
 .btn-sm { padding: 5px 10px; font-size: .82rem; }
+/* I pulsanti in fila nella riga di una tabella. Lo spazio fra un tag e
+   l'altro non basta a separarli: Vue lo toglie compilando il template, e
+   restavano attaccati. Da telefono vale la regola più sotto, che li manda a
+   capo. */
+td .btn + .btn { margin-left: 6px; }
 
 /* Forms */
 label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: 4px; color: #44505d; }
