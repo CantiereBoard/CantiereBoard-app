@@ -28,7 +28,7 @@ const nome = computed(() => (props.tipo === 'impresa'
     ? props.entita.ragione_sociale
     : `${props.entita.cognome} ${props.entita.nome}`.trim()));
 
-const form = ref({ nome: '', cognome: '', attivita: '', ragione_sociale: '' });
+const form = ref({ nome: '', cognome: '', ragione_sociale: '' });
 const avvertenze = ref([]);
 const caricando = ref(true);
 const salvando = ref(false);
@@ -57,7 +57,6 @@ async function converti() {
             ? {
                 nome: form.value.nome || null,
                 cognome: form.value.cognome,
-                attivita: form.value.attivita || null,
                 ragione_sociale: form.value.ragione_sociale || null,
             }
             : { ragione_sociale: form.value.ragione_sociale };
@@ -104,10 +103,6 @@ async function converti() {
                         Proposti dalla ragione sociale: correggili, che una ragione sociale non si
                         divide sempre in nome e cognome.
                     </p>
-                    <div class="form-field">
-                        <label>Attività / mestiere</label>
-                        <input v-model="form.attivita" placeholder="idraulico, elettricista…" />
-                    </div>
                     <div class="form-field">
                         <label>Ragione sociale</label>
                         <input v-model="form.ragione_sociale" />

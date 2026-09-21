@@ -30,9 +30,6 @@ use Illuminate\Support\Facades\DB;
  *   l'associazione di un artigiano non ha: un artigiano in cantiere non è
  *   affidatario di niente. Diventando impresa nasce «esecutrice», che è il caso
  *   normale e si cambia dalla scheda del cantiere.
- * - L'**attività** dell'artigiano («idraulico»), che l'impresa non ha. Le
- *   mansioni invece passano: sono la stessa cosa detta in modo ordinato, e
- *   descrivono tutte e due le anagrafiche.
  *
  * Chi converte lo legge scritto prima di confermare, e il resto lo decide lui:
  * nome e cognome di un artigiano che nasce da una ragione sociale non si
@@ -207,9 +204,7 @@ class ConversioneAnagrafica
             }
         }
 
-        if ($verso === 'impresa' && $anagrafica->attivita) {
-            $avvisi[] = "L'attività «{$anagrafica->attivita}» non ha un campo corrispondente sull'impresa: se serve, "
-                .'tienila fra le mansioni, che passano insieme al resto.';
+        if ($verso === 'impresa') {
             $avvisi[] = 'Sui cantieri dove lavora nascerà come «esecutrice»: il ruolo si cambia dalla scheda del cantiere.';
         }
 

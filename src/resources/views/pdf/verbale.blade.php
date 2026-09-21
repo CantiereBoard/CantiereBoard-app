@@ -98,7 +98,7 @@
             <strong style="font-size:11px;">Artigiani</strong>
             <ul>
                 @foreach($verbale->artigianiPresenti as $a)
-                    <li>{{ $a->cognome }} {{ $a->nome }}@if($a->attivita) — {{ $a->attivita }}@endif</li>
+                    <li>{{ $a->cognome }} {{ $a->nome }}@if($a->mansioni->isNotEmpty()) — {{ $a->mansioni->pluck('nome')->implode(', ') }}@endif</li>
                 @endforeach
             </ul>
         @endif

@@ -345,7 +345,7 @@ const nuovoTecnico = ref({ tecnico_id: '', descrizione: '', colore: TAVOLOZZA[2]
  * Le tre anagrafiche nella forma che vuole la scelta con autocompletamento.
  *
  * `cerca` porta dentro quello con cui una voce si nomina a voce oltre al nome:
- * l'attività di un artigiano, l'incarico e lo studio di un tecnico, il comune e
+ * le mansioni di un artigiano, l'incarico e lo studio di un tecnico, il comune e
  * la partita IVA di un'impresa. «Elettricista» trova l'artigiano anche se il
  * nome non lo si ricorda.
  */
@@ -359,8 +359,8 @@ const vociImprese = computed(() => impreseDisponibili.value.map((i) => ({
 const vociArtigiani = computed(() => artigianiDisponibili.value.map((a) => ({
     id: a.id,
     etichetta: `${a.cognome} ${a.nome}`.trim(),
-    dettaglio: a.attivita ?? '',
-    cerca: [a.nome, a.attivita, a.comune, ...(a.mansioni ?? []).map((m) => m.nome)].filter(Boolean).join(' '),
+    dettaglio: [a.ragione_sociale, (a.mansioni ?? []).map((m) => m.nome).join(', ')].filter(Boolean).join(' · '),
+    cerca: [a.nome, a.ragione_sociale, a.comune, ...(a.mansioni ?? []).map((m) => m.nome)].filter(Boolean).join(' '),
 })));
 
 const vociTecnici = computed(() => tecniciDisponibili.value.map((t) => ({

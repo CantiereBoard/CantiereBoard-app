@@ -164,7 +164,6 @@ class ImpresaController extends Controller
             'suggerimento' => [
                 'nome' => $nome,
                 'cognome' => $cognome,
-                'attivita' => null,
                 // La ditta resta quella: cambia chi la manda avanti, non il
                 // nome con cui fattura.
                 'ragione_sociale' => $impresa->ragione_sociale,
@@ -186,7 +185,6 @@ class ImpresaController extends Controller
             // conferma chi converte, con la proposta dell'anteprima davanti.
             'nome' => ['nullable', 'string', 'max:255'],
             'cognome' => ['required', 'string', 'max:255'],
-            'attivita' => ['nullable', 'string', 'max:255'],
             'ragione_sociale' => ['nullable', 'string', 'max:255'],
         ]);
 

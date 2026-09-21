@@ -27,7 +27,9 @@ class ArtigianoController extends Controller
                     ->orWhere('ragione_sociale', 'like', "%{$search}%")
                     ->orWhere('partita_iva', 'like', "%{$search}%")
                     ->orWhere('codice_fiscale', 'like', "%{$search}%")
-                    ->orWhere('attivita', 'like', "%{$search}%")
+                    // Il mestiere sta nelle mansioni: «elettricista» trova
+                    // l'artigiano anche se il nome non lo si ricorda.
+                    ->orWhereHas('mansioni', fn ($m) => $m->where('nome', 'like', "%{$search}%"))
                     ->orWhere('comune', 'like', "%{$search}%")
                     ->orWhereHas('indirizziEmail', fn ($c) => $c->where('email', 'like', "%{$search}%"))
                     ->orWhereHas('referenti', fn ($c) => $c->where('nome', 'like', "%{$search}%")->orWhere('telefono', 'like', "%{$search}%"));
@@ -209,7 +211,6 @@ class ArtigianoController extends Controller
             'nome' => ['required', 'string', 'max:255'],
             'cognome' => ['required', 'string', 'max:255'],
             'ragione_sociale' => ['nullable', 'string', 'max:255'],
-            'attivita' => ['nullable', 'string', 'max:255'],
             'partita_iva' => ['nullable', 'string', 'max:20'],
             'codice_fiscale' => ['nullable', 'string', 'max:20'],
             'indirizzo' => ['nullable', 'string', 'max:255'],

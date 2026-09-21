@@ -126,7 +126,7 @@ class RicercaController extends Controller
                 ->where('cognome', 'like', $come)
                 ->orWhere('nome', 'like', $come)
                 ->orWhere('ragione_sociale', 'like', $come)
-                ->orWhere('attivita', 'like', $come)
+                ->orWhereHas('mansioni', fn ($m) => $m->where('nome', 'like', $come))
                 ->orWhere('partita_iva', 'like', $come)
                 ->orWhere('comune', 'like', $come))
             ->with('mansioni:id,nome')
@@ -138,7 +138,6 @@ class RicercaController extends Controller
                 'titolo' => $a->nominativo,
                 'dettaglio' => implode(' · ', array_filter([
                     $a->ragione_sociale,
-                    $a->attivita,
                     $a->mansioni->pluck('nome')->implode(', ') ?: null,
                 ])),
                 'rotta' => 'artigiani',

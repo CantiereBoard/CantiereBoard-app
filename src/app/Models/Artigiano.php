@@ -27,7 +27,6 @@ class Artigiano extends Model
         // La ditta individuale, quando ce l'ha: «Rossi Mario Impianti». Il
         // nominativo resta quello della persona — è con quello che si cerca.
         'ragione_sociale',
-        'attivita',
         'partita_iva',
         'codice_fiscale',
         'indirizzo',

@@ -31,7 +31,7 @@ const saving = ref(false);
 const form = ref(blank());
 
 function blank() {
-    return { id: null, nome: '', cognome: '', ragione_sociale: '', attivita: '', partita_iva: '', codice_fiscale: '', pec: '', indirizzo: '', comune: '', note: '', mansioni: [], indirizzi_email: [], referenti: [] };
+    return { id: null, nome: '', cognome: '', ragione_sociale: '', partita_iva: '', codice_fiscale: '', pec: '', indirizzo: '', comune: '', note: '', mansioni: [], indirizzi_email: [], referenti: [] };
 }
 
 
@@ -120,14 +120,14 @@ async function elimina(a) {
             v-model:q="ricerca"
             v-model:mansioni-attive="mansioniAttive"
             :mansioni="mansioni"
-            segnaposto="Cerca per nome, attività, partita IVA, comune…"
+            segnaposto="Cerca per nome, mansione, partita IVA, comune…"
             :risultati="artigiani.length"
         />
 
         <div class="card" style="padding:0;">
             <table>
                 <thead>
-                    <tr><th>Nominativo</th><th>Attività</th><th>Mansioni</th><th>P. IVA</th><th>Contatti</th><th></th></tr>
+                    <tr><th>Nominativo</th><th>Mansioni</th><th>P. IVA</th><th>Contatti</th><th></th></tr>
                 </thead>
                 <tbody>
                     <tr v-for="a in artigiani" :key="a.id">
@@ -135,7 +135,6 @@ async function elimina(a) {
                             <strong>{{ a.cognome }} {{ a.nome }}</strong>
                             <div v-if="a.ragione_sociale" class="muted piccolo">{{ a.ragione_sociale }}</div>
                         </td>
-                        <td data-label="Attività">{{ a.attivita || '—' }}</td>
                         <td data-label="Mansioni">
                             <span v-for="m in (a.mansioni ?? [])" :key="m.id" class="pill" style="margin:0 4px 3px 0; display:inline-block;">
                                 {{ m.nome }}
@@ -154,7 +153,7 @@ async function elimina(a) {
                             <button class="btn btn-danger btn-sm" @click="elimina(a)">Elimina</button>
                         </td>
                     </tr>
-                    <tr v-if="!artigiani.length"><td colspan="6" class="empty">Nessun artigiano corrisponde ai filtri.</td></tr>
+                    <tr v-if="!artigiani.length"><td colspan="5" class="empty">Nessun artigiano corrisponde ai filtri.</td></tr>
                 </tbody>
             </table>
         </div>
@@ -166,7 +165,6 @@ async function elimina(a) {
                     <div><label>Cognome *</label><input v-model="form.cognome" required /></div>
                     <div><label>Nome *</label><input v-model="form.nome" required /></div>
                 </div>
-                <div class="form-field"><label>Attività / mestiere</label><input v-model="form.attivita" /></div>
                 <!-- Anche un artigiano fattura con la sua ditta individuale. Il
                      nominativo però resta quello della persona: è così che lo
                      si cerca e così che compare nel gantt e nel computo. -->

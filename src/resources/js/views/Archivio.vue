@@ -33,7 +33,7 @@ function dettaglio(riga, chiave) {
     if (chiave === 'cantieri') return [riga.comune, riga.committente].filter(Boolean).join(' · ');
     if (chiave === 'imprese') return [riga.comune, riga.partita_iva].filter(Boolean).join(' · ');
     if (chiave === 'tecnici') return [riga.ruolo, riga.studio, riga.comune].filter(Boolean).join(' · ');
-    return [riga.attivita, riga.comune].filter(Boolean).join(' · ');
+    return [(riga.mansioni ?? []).map((m) => m.nome).join(', '), riga.comune].filter(Boolean).join(' · ');
 }
 
 async function carica() {
