@@ -1832,6 +1832,7 @@ async function salvaCantiere() {
                     <h3 style="margin:0;">
                         <span class="pill" style="margin-right:8px;">{{ sezione.tipo }}</span>
                         {{ sezione.entita.label }}
+                        <span v-if="sezione.entita.ragione_sociale" class="muted"> · {{ sezione.entita.ragione_sociale }}</span>
                         <span v-if="sezione.entita.ruolo" class="muted"> · {{ ruoloLabels[sezione.entita.ruolo] }}</span>
                         <!-- Scritto, non solo smorzato: il grigio si vede se si
                              ha un termine di paragone sotto gli occhi, e una

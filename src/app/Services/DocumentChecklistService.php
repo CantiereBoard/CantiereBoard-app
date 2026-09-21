@@ -82,6 +82,9 @@ class DocumentChecklistService
                 'entita' => [
                     'id' => $artigiano->id,
                     'label' => $artigiano->nominativo,
+                    // La ditta accanto al nome: i documenti della sicurezza
+                    // (DURC, visura) sono intestati a lei, non alla persona.
+                    'ragione_sociale' => $artigiano->ragione_sociale,
                     'descrizione' => $artigiano->pivot->descrizione ?? null,
                 ],
                 'documenti' => $this->caselle(
