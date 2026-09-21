@@ -20,8 +20,8 @@ defineProps({
     /**
      * Quali voci mostrare, se non tutte.
      *
-     * La dashboard personale elenca solo documenti scaduti o in scadenza:
-     * spiegarle lì anche «mancante» e «facoltativo» vorrebbe dire descrivere
+     * La dashboard personale elenca solo documenti mancanti, scaduti o in
+     * scadenza: spiegarle lì anche «valido» e «facoltativo» vorrebbe dire descrivere
      * puntini che in quella pagina non compaiono, che è il modo di far saltare
      * la legenda a chi legge.
      */

@@ -129,7 +129,7 @@ const tuttoAPosto = computed(() => {
     const d = dati.value;
     if (!d) return false;
 
-    return !(d.documenti?.scaduti.length || d.documenti?.in_scadenza.length)
+    return !(d.documenti?.scaduti.length || d.documenti?.in_scadenza.length || d.documenti?.mancanti.length)
         && !d.da_fare.studio.length
         // Anche quelle non urgenti: sono poche righe più giù, e dire «tutto a
         // posto» sopra un numero diverso da zero sarebbe una smentita.
@@ -211,10 +211,13 @@ const tuttoAPosto = computed(() => {
 
             <div class="riquadri">
                 <!-- Documenti scaduti: la cosa che blocca un cantiere -->
-                <section v-if="dati.documenti && (dati.documenti.scaduti.length || dati.documenti.in_scadenza.length)"
+                <section v-if="dati.documenti && (dati.documenti.scaduti.length || dati.documenti.in_scadenza.length || dati.documenti.mancanti.length)"
                          class="card">
                     <h2>
                         Documenti
+                        <span v-if="dati.documenti.mancanti_totale" class="badge badge-rosso">
+                            {{ conteggioStato(dati.documenti.mancanti_totale, 'mancante') }}
+                        </span>
                         <span v-if="dati.documenti.scaduti.length" class="badge badge-rosso">
                             {{ conteggioStato(dati.documenti.scaduti.length, 'scaduto') }}
                         </span>
@@ -229,6 +232,31 @@ const tuttoAPosto = computed(() => {
                     <p class="muted spiega">Sui cantieri di cui sei CSP o CSE.</p>
 
                     <ul class="elenco">
+                        <!-- Obbligatori e mai caricati: una riga per impresa o
+                             artigiano, con l'elenco di quello che manca. Prima
+                             degli scaduti, come nella legenda: dal peggio al
+                             meglio. -->
+                        <li v-for="m in dati.documenti.mancanti" :key="`m${m.tipo}${m.cantiere_id}-${m.di}`">
+                            <StatoDot stato="mancante" />
+                            <div class="corpo">
+                                <strong>{{ m.di }}</strong>
+                                <small class="muted">
+                                    {{ m.cantiere }} · {{ m.documenti.length === 1 ? 'manca' : 'mancano' }}
+                                    {{ m.documenti.join(', ') }}
+                                </small>
+                            </div>
+                            <router-link class="btn btn-light btn-sm"
+                                         :to="{ name: 'cantiere', params: { id: m.cantiere_id }, query: { scheda: 'sicurezza' } }">
+                                Apri
+                            </router-link>
+                        </li>
+                        <li v-if="dati.documenti.mancanti_entita > dati.documenti.mancanti.length" class="muted altre">
+                            {{ dati.documenti.mancanti_entita - dati.documenti.mancanti.length === 1
+                                ? 'C\'è 1 altra impresa o artigiano'
+                                : `Ci sono altre ${dati.documenti.mancanti_entita - dati.documenti.mancanti.length} imprese o artigiani` }}
+                            con documenti mancanti: si vedono nella scheda sicurezza dei cantieri.
+                        </li>
+
                         <li v-for="d in dati.documenti.scaduti" :key="`s${d.id}`">
                             <StatoDot stato="scaduto" />
                             <div class="corpo">
@@ -260,7 +288,7 @@ const tuttoAPosto = computed(() => {
                         </li>
                     </ul>
 
-                    <LegendaStati :stati="['scaduto', 'in_scadenza']" />
+                    <LegendaStati :stati="['mancante', 'scaduto', 'in_scadenza'].filter((s) => s !== 'mancante' || dati.documenti.mancanti.length)" />
                 </section>
 
                 <!-- Da fare in studio: le cose che si fanno da qui -->
@@ -633,6 +661,8 @@ h2 {
 }
 
 .elenco li:first-child { border-top: 0; }
+/* «Ci sono altre N imprese…»: una frase, non una voce con il puntino. */
+.elenco li.altre { display: block; font-size: .88rem; }
 
 .corpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .corpo strong { font-size: 14px; overflow-wrap: anywhere; }

@@ -4,7 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Cantiere;
 use App\Models\CosaDaFare;
+use App\Models\Artigiano;
 use App\Models\Document;
+use App\Models\DocumentType;
+use App\Models\Impresa;
 use App\Models\Gantt;
 use App\Models\Lavorazione;
 use App\Models\Promemoria;
@@ -24,7 +27,8 @@ use Illuminate\Support\Facades\DB;
  *
  * ## Cosa ci finisce e cosa no
  *
- * Solo roba **con una scadenza addosso**: documenti scaduti, cose ancora da
+ * Solo roba **con una scadenza addosso**: documenti scaduti o obbligatori e
+ * mai caricati, cose ancora da
  * fare, promemoria che stanno per arrivare, lavorazioni in ritardo. Niente
  * conteggi generali e niente grafici: un numero che non chiede un'azione
  * occupa spazio e insegna a non guardare la pagina.
@@ -185,7 +189,7 @@ class MiaDashboardController extends Controller
     private function documenti(array $idCantieri): array
     {
         if ($idCantieri === []) {
-            return ['scaduti' => [], 'in_scadenza' => []];
+            return ['scaduti' => [], 'in_scadenza' => [], ...$this->mancanti([])];
         }
 
         $query = Document::query()
@@ -257,6 +261,122 @@ class MiaDashboardController extends Controller
                 ->map(fn (Document $d) => $this->documento($d))
                 ->values()
                 ->all(),
+            ...$this->mancanti($idCantieri),
+        ];
+    }
+
+    /**
+     * I documenti obbligatori che nessuno ha ancora caricato, sui cantieri
+     * coordinati.
+     *
+     * Solo quelli di **imprese e artigiani attivi in cantiere**. Chi ha finito
+     * resta associato, ma non gli si chiede più niente: è la stessa regola
+     * delle scadenze qui sopra. I documenti del cantiere stesso restano fuori
+     * perché sono il lavoro del coordinatore, non qualcosa da chiedere ad altri.
+     *
+     * «Mancante» vuol dire quello che vuol dire nella checklist del cantiere:
+     * un tipo obbligatorio senza nessun documento di quel tipo caricato per
+     * quell'entità **su quel cantiere** (vedi `Document::statoPerTipo`). Uno
+     * scaduto non è mancante, e sta già fra gli scaduti.
+     *
+     * Si raggruppano per impresa o artigiano, una riga per ognuno con i
+     * documenti che gli mancano. A un'impresa appena entrata ne mancano
+     * facilmente sei, e sei righe con lo stesso nome coprirebbero tutto il
+     * resto.
+     *
+     * Bastano tre query, qualunque sia il numero dei cantieri: tipi
+     * obbligatori, associazioni attive, documenti caricati. Il confronto si fa
+     * in memoria.
+     *
+     * @param  list<int>  $idCantieri  i cantieri coordinati
+     * @return array{mancanti: list<array<string, mixed>>, mancanti_totale: int, mancanti_entita: int}
+     */
+    private function mancanti(array $idCantieri): array
+    {
+        $vuoto = ['mancanti' => [], 'mancanti_totale' => 0, 'mancanti_entita' => 0];
+
+        if ($idCantieri === []) {
+            return $vuoto;
+        }
+
+        $tipi = DocumentType::query()
+            ->where('obbligatorio', true)
+            ->whereIn('scope', [DocumentType::SCOPE_IMPRESA, DocumentType::SCOPE_ARTIGIANO])
+            ->orderBy('ordine')
+            ->get(['id', 'nome', 'scope'])
+            ->groupBy('scope');
+
+        if ($tipi->isEmpty()) {
+            return $vuoto;
+        }
+
+        // Chi c'è e lavora, per cantiere. Un `attivo` nullo vale acceso, come
+        // nella checklist: le righe più vecchie della colonna non l'avevano.
+        $associazioni = collect();
+        foreach (['impresa' => 'cantiere_impresa', 'artigiano' => 'cantiere_artigiano'] as $tipo => $pivot) {
+            DB::table($pivot)
+                ->whereIn('cantiere_id', $idCantieri)
+                ->where(fn ($q) => $q->where('attivo', true)->orWhereNull('attivo'))
+                ->get(['cantiere_id', "{$tipo}_id as entita_id"])
+                ->each(fn ($r) => $associazioni->push([
+                    'tipo' => $tipo,
+                    'cantiere_id' => (int) $r->cantiere_id,
+                    'entita_id' => (int) $r->entita_id,
+                ]));
+        }
+
+        if ($associazioni->isEmpty()) {
+            return $vuoto;
+        }
+
+        $caricati = Document::query()
+            ->whereIn('cantiere_id', $idCantieri)
+            ->whereIn('documentable_type', ['impresa', 'artigiano'])
+            ->whereNotNull('document_type_id')
+            ->get(['cantiere_id', 'documentable_type', 'documentable_id', 'document_type_id'])
+            ->map(fn (Document $d) => "{$d->cantiere_id}|{$d->documentable_type}|{$d->documentable_id}|{$d->document_type_id}")
+            ->flip();
+
+        $righe = $associazioni
+            ->map(function (array $a) use ($tipi, $caricati) {
+                $mancano = $tipi->get($a['tipo'], collect())
+                    ->reject(fn (DocumentType $t) => $caricati->has("{$a['cantiere_id']}|{$a['tipo']}|{$a['entita_id']}|{$t->id}"))
+                    ->pluck('nome')
+                    ->values()
+                    ->all();
+
+                return $a + ['documenti' => $mancano];
+            })
+            ->filter(fn (array $a) => $a['documenti'] !== []);
+
+        if ($righe->isEmpty()) {
+            return $vuoto;
+        }
+
+        // I nomi in due query, una per anagrafica, invece che uno per riga.
+        $nomi = [
+            'impresa' => Impresa::query()->whereIn('id', $righe->where('tipo', 'impresa')->pluck('entita_id'))->get()->keyBy('id'),
+            'artigiano' => Artigiano::query()->whereIn('id', $righe->where('tipo', 'artigiano')->pluck('entita_id'))->get()->keyBy('id'),
+        ];
+        $nomiCantieri = Cantiere::query()->whereIn('id', $righe->pluck('cantiere_id')->unique())->pluck('nome', 'id');
+
+        $elenco = $righe
+            ->map(fn (array $a) => [
+                'tipo' => $a['tipo'],
+                'di' => $nomi[$a['tipo']]->get($a['entita_id'])?->etichetta() ?? '—',
+                'cantiere' => $nomiCantieri->get($a['cantiere_id']),
+                'cantiere_id' => $a['cantiere_id'],
+                'documenti' => $a['documenti'],
+            ])
+            // Per cantiere e poi per nome: le righe dello stesso cantiere
+            // vicine, perché si sistemano insieme aprendo la sua checklist.
+            ->sortBy(fn (array $r) => mb_strtolower("{$r['cantiere']}\0{$r['di']}"))
+            ->values();
+
+        return [
+            'mancanti' => $elenco->take(self::PER_RIQUADRO)->all(),
+            'mancanti_totale' => $elenco->sum(fn (array $r) => count($r['documenti'])),
+            'mancanti_entita' => $elenco->count(),
         ];
     }
 
