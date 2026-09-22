@@ -65,6 +65,8 @@ RUN apt-get update && apt-get install -y \
     zip \
     unzip \
     libpng-dev \
+    libjpeg62-turbo-dev \
+    libwebp-dev \
     libonig-dev \
     libxml2-dev \
     libzip-dev \
@@ -72,7 +74,13 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # PHP extensions required by Laravel
-RUN docker-php-ext-install pdo_mysql mbstring exif pcntl bcmath gd zip
+#
+# GD va configurato per JPEG e WebP prima di compilarlo: senza, sa leggere
+# solo il PNG, e ogni foto fatta con un telefono — che è un JPEG — veniva
+# rifiutata come «immagine illeggibile» (foto del cantiere, copie per la
+# stampa dei verbali). Le librerie sono quelle installate qui sopra.
+RUN docker-php-ext-configure gd --with-jpeg --with-webp \
+    && docker-php-ext-install pdo_mysql mbstring exif pcntl bcmath gd zip
 
 # Composer
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
