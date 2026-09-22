@@ -14,6 +14,7 @@ import Notifiche from '../views/Notifiche.vue';
 import Moduli from '../views/Moduli.vue';
 import Audit from '../views/Audit.vue';
 import Impostazioni from '../views/Impostazioni.vue';
+import Aggiornamento from '../views/Aggiornamento.vue';
 import Dashboard from '../views/Dashboard.vue';
 import CantieriList from '../views/CantieriList.vue';
 import TimelineCantieri from '../views/TimelineCantieri.vue';
@@ -66,6 +67,9 @@ const routes = [
     // spento — la stessa ragione per cui l'API sta fuori dai moduli.
     { path: '/notifiche', name: 'notifiche', component: Notifiche },
     { path: '/impostazioni', name: 'impostazioni', component: Impostazioni },
+    // I crediti di aggiornamento del coordinatore: una pagina della persona,
+    // non di un cantiere, e di un modulo che non tutti hanno.
+    { path: '/aggiornamento', name: 'aggiornamento', component: Aggiornamento, meta: { module: 'aggiornamento' } },
     { path: '/utenti', name: 'utenti', component: Users, meta: { admin: true } },
     // Il registro delle attività: modulo `audit` e soli amministratori, le
     // stesse due condizioni dell'API. Qui il controllo è di comodità — evita di

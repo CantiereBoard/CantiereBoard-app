@@ -139,6 +139,25 @@ return [
     ],
 
     /*
+    | L'aggiornamento del coordinatore per la sicurezza: i corsi frequentati, i
+    | loro crediti e il conto dei quaranta nei cinque anni.
+    |
+    | Non riguarda un cantiere ma una persona: il CSP e il CSE che non sono in
+    | regola non possono fare quel lavoro, e il modo per non ritrovarcisi e'
+    | sapere con mesi di anticipo quando i crediti scendono sotto quota. Chi
+    | non coordina non ne ha bisogno, ed e' per questo che e' un modulo a se' e
+    | non una parte della sicurezza: in uno studio lo usano in due su dieci.
+    */
+    'aggiornamento' => [
+        'nome' => 'Aggiornamento CSP/CSE',
+        'descrizione' => 'I corsi di aggiornamento del coordinatore: i 40 crediti nei cinque anni, con le scadenze annunciate per tempo.',
+        'icona' => '🎓',
+        'edition' => 'community',
+        'core' => false,
+        'rotta' => 'aggiornamento',
+    ],
+
+    /*
     | Il registro di quello che succede nell'organizzazione: chi ha creato,
     | modificato o eliminato cosa, e quando ciascuno si e' fatto vivo l'ultima
     | volta.

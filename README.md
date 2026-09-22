@@ -20,6 +20,7 @@ Stack: **Laravel 12** (API) + **Vue.js 3** (SPA) + **MariaDB**, il tutto orchest
 | Sicurezza cantieri | `sicurezza` | Documenti con scadenze, checklist di completezza, verbali di sopralluogo. | ✅ |
 | Pianificazione e Gantt | `gantt` | Lavorazioni, diagrammi di Gantt, calendario, feed `.ics`. | 🚧 in corso (port di BuntGant) |
 | Disegni | `disegni` | Tavole DWG, DXF e planimetrie PDF da guardare nel browser, con i livelli da accendere e spegnere. | ✅ |
+| Aggiornamento CSP/CSE | `aggiornamento` | I corsi di aggiornamento del coordinatore: i 40 crediti nei cinque anni, con le scadenze annunciate per tempo. | ✅ |
 
 Le **anagrafiche sono condivise fra i moduli**: lo stesso cantiere, con le sue
 imprese e i suoi artigiani, serve al modulo sicurezza per i documenti e al modulo

@@ -14,6 +14,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
@@ -67,6 +68,20 @@ class User extends Authenticatable
         static::created(function (self $utente): void {
             if ($utente->organization_id !== null) {
                 Tecnico::perUtente($utente);
+            }
+        });
+
+        // Gli attestati dei corsi di aggiornamento: le righe se ne vanno con
+        // la foreign key, i file no.
+        static::deleting(function (self $utente): void {
+            $percorsi = CorsoAggiornamento::query()
+                ->where('user_id', $utente->getKey())
+                ->whereNotNull('attestato_path')
+                ->pluck('attestato_path')
+                ->all();
+
+            if ($percorsi !== []) {
+                Storage::disk('public')->delete($percorsi);
             }
         });
 

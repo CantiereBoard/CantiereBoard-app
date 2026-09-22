@@ -125,6 +125,11 @@ async function logout() {
                 </template>
 
                 <div class="nav-sezione">👤 Account</div>
+                <!-- Sotto l'account e non fra il lavoro: sono i titoli di chi è
+                     collegato, non di un cantiere. -->
+                <router-link v-if="auth.hasModule('aggiornamento')" :to="{ name: 'aggiornamento' }">
+                    Aggiornamento CSP/CSE
+                </router-link>
                 <router-link :to="{ name: 'impostazioni' }">Impostazioni</router-link>
             </nav>
             <div v-if="auth.user" class="user-box">

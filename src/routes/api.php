@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AggiornamentoController;
 use App\Http\Controllers\ArtigianoController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\Auth\AuthController;
@@ -99,6 +100,19 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
     // provano per tipo. Nessuna ambiguità con la rotta qui sopra, che ha un
     // segmento in meno.
     Route::post('profilo/canali/tipo/{tipo}/prova', [CanaliNotificaController::class, 'provaTipo']);
+
+    // Modulo aggiornamento: i corsi del coordinatore e il conto dei suoi
+    // crediti. Sotto `profilo/` perché sono della persona e non dello studio —
+    // ed è anche quello che li lascia scrivere a chi ha l'accesso in sola
+    // lettura: registrare i propri attestati non tocca i dati di nessuno.
+    Route::middleware('module:aggiornamento')->prefix('profilo/aggiornamento')->group(function () {
+        Route::get('/', [AggiornamentoController::class, 'index']);
+        Route::post('corsi', [AggiornamentoController::class, 'store']);
+        Route::post('corsi/{corso}', [AggiornamentoController::class, 'update']);
+        Route::delete('corsi/{corso}', [AggiornamentoController::class, 'destroy']);
+        Route::get('corsi/{corso}/attestato', [AggiornamentoController::class, 'attestato']);
+        Route::delete('corsi/{corso}/attestato', [AggiornamentoController::class, 'eliminaAttestato']);
+    });
 
     // La campanella. Fuori dai moduli di proposito: i promemoria nascono dalla
     // pianificazione, ma una notifica già recapitata deve restare leggibile

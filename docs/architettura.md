@@ -75,6 +75,7 @@ Tutto ciò che è specifico di un modo di lavorare:
 | `sicurezza` | `document_types`, `documents`, `verbali`, checklist, dashboard scadenze |
 | `gantt` | `gantt`, `lavorazioni`, `lavorazione_dipendenze`, feed `.ics` |
 | `disegni` | `disegni` (il file caricato, il DXF derivato, lo stato dei livelli) |
+| `aggiornamento` | `corsi_aggiornamento`, `avvisi_aggiornamento` — della persona, non dello studio: solo `user_id` |
 
 Un modulo si aggancia alle anagrafiche con una foreign key: `gantt.cantiere_id`
 punta al cantiere condiviso, e le lavorazioni si assegnano a imprese e artigiani

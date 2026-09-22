@@ -36,6 +36,7 @@ con un clic.
 | Cose da fare aperte assegnate a chi resta | Tornano senza incaricato. |
 | Moduli | L'utente tiene solo quelli del piano della destinazione. |
 | Registro attività, notifiche già recapitate | Restano dove sono. |
+| Corsi di aggiornamento e attestati | Seguono l'utente da soli: sono suoi e non dello studio, e la tabella ha solo `user_id`. Se la destinazione non ha il modulo `aggiornamento` restano lì, invisibili, finché non glielo concede. |
 
 Tutto avviene in una transazione: un errore a metà non sposta niente e cancella
 i file già copiati. Le regole per esteso, con il perché di ognuna, sono in

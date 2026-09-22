@@ -23,6 +23,7 @@ documentazione da correggere nello stesso commit.
 | [promemoria-e-notifiche.md](promemoria-e-notifiche.md) | Promemoria, campanella, canali di notifica (ntfy, Telegram) e feed `.ics` |
 | [disegni.md](disegni.md) | Il modulo disegni: da DWG a DXF, le planimetrie PDF, i livelli, i limiti del visualizzatore |
 | [verbali.md](verbali.md) | Le due specie di verbale, le foto numerate, i punti dalle note, il testo della mail |
+| [aggiornamento.md](aggiornamento.md) | I crediti di aggiornamento del CSP/CSE: la finestra di cinque anni, la linea del tempo, gli avvisi |
 | [port-buntgant.md](port-buntgant.md) | Il port di BuntGant nel modulo pianificazione: mappatura, stato, cosa manca |
 | [operazioni.md](operazioni.md) | Comandi quotidiani: avvio, migrazioni, build, amministratori |
 | [decisioni.md](decisioni.md) | Log delle decisioni architetturali e il perché di ognuna |
