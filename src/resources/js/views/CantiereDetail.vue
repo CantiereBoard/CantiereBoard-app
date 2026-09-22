@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted } from 'vue';
 import QrcodeVue from 'qrcode.vue';
 import api from '../lib/api';
 import { formatData as fmtData, formatEuro } from '../lib/format';
+import { alleggerisci } from '../lib/foto';
 import StatoDot from '../components/StatoDot.vue';
 import LegendaStati from '../components/LegendaStati.vue';
 import { conteggioStato } from '../lib/statiDocumento';
@@ -1057,7 +1058,9 @@ async function caricaFotoCantiere(evento) {
 
     try {
         const dati = new FormData();
-        dati.append('foto', file);
+        // Il server ne tiene un quadrato di 400 pixel: spedire i venti
+        // megabyte dello scatto originale non serve a niente. Vedi `alleggerisci`.
+        dati.append('foto', await alleggerisci(file));
         const { data } = await api.post(`/cantieri/${props.id}/foto`, dati);
         cantiere.value.foto_versione = data.foto_versione;
     } catch (e) {
