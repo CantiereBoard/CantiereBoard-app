@@ -30,3 +30,10 @@ Schedule::command('promemoria:invia')
     ->everyMinute()
     ->withoutOverlapping()
     ->runInBackground();
+
+// Una volta al giorno, di mattina: gli avvisi sui crediti di aggiornamento
+// ragionano a giorni, e arrivare all'ora in cui si apre la posta basta.
+Schedule::command('aggiornamento:avvisa')
+    ->dailyAt('08:00')
+    ->withoutOverlapping()
+    ->runInBackground();

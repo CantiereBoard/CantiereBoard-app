@@ -120,6 +120,11 @@ function numeroGiorno(iso) {
         : String(data.getDate());
 }
 
+/** I crediti come si scrivono: «8», «2,5». */
+function crediti(x) {
+    return Number(x).toLocaleString('it-IT', { maximumFractionDigits: 1 });
+}
+
 function quando(iso) {
     return iso ? new Date(iso).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : '';
 }
@@ -138,7 +143,8 @@ const tuttoAPosto = computed(() => {
         && !d.da_fare.cantiere_totale
         && !d.promemoria.length
         && !d.lavorazioni?.in_ritardo.length
-        && !d.da_programmare?.length;
+        && !d.da_programmare?.length
+        && !d.aggiornamento;
 });
 </script>
 
@@ -289,6 +295,46 @@ const tuttoAPosto = computed(() => {
                     </ul>
 
                     <LegendaStati :stati="['mancante', 'scaduto', 'in_scadenza'].filter((s) => s !== 'mancante' || dati.documenti.mancanti.length)" />
+                </section>
+
+                <!-- I crediti di aggiornamento: arriva solo quando c'è da
+                     muoversi — sotto quota, o una scadenza entro sei mesi. -->
+                <section v-if="dati.aggiornamento" class="card">
+                    <h2>
+                        Aggiornamento CSP/CSE
+                        <span v-if="!dati.aggiornamento.in_regola" class="badge badge-rosso">sotto quota</span>
+                        <span v-else class="badge badge-arancione">
+                            servono {{ crediti(dati.aggiornamento.prossima.mancano) }} crediti
+                        </span>
+                    </h2>
+
+                    <ul class="elenco">
+                        <li>
+                            <span class="pallino" :class="dati.aggiornamento.in_regola ? 'arancione' : 'rosso'"></span>
+                            <div class="corpo">
+                                <template v-if="!dati.aggiornamento.in_regola">
+                                    <strong>
+                                        {{ crediti(dati.aggiornamento.saldo) }} crediti validi su {{ dati.aggiornamento.quota }}
+                                    </strong>
+                                    <small class="muted">
+                                        Sotto quota dal {{ formatData(dati.aggiornamento.sotto_dal) }}:
+                                        ne mancano {{ crediti(dati.aggiornamento.mancano) }}.
+                                    </small>
+                                </template>
+                                <template v-else>
+                                    <strong>
+                                        Il {{ formatData(dati.aggiornamento.prossima.data) }} scendi a
+                                        {{ crediti(dati.aggiornamento.prossima.saldo_dopo) }} crediti
+                                    </strong>
+                                    <small class="muted">
+                                        Scadono {{ dati.aggiornamento.prossima.corsi.map((c) => c.titolo).join(', ') }}
+                                        · {{ fraQuanto(dati.aggiornamento.prossima.giorni) }}
+                                    </small>
+                                </template>
+                            </div>
+                            <router-link class="btn btn-light btn-sm" :to="{ name: 'aggiornamento' }">Apri</router-link>
+                        </li>
+                    </ul>
                 </section>
 
                 <!-- Da fare in studio: le cose che si fanno da qui -->

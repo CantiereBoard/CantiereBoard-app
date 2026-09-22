@@ -29,8 +29,9 @@ regola chi non lo è ancora.
 
 ## Il conto
 
-Lo fa [`CreditiAggiornamento`](../src/app/Services/CreditiAggiornamento.php).
-Ogni corso è un gradino in su il giorno della sua data e uno in giù il
+Lo fa [`CreditiAggiornamento`](../src/app/Services/CreditiAggiornamento.php), e
+lo usano in tre: la pagina, il riquadro della dashboard e il comando degli
+avvisi. Ogni corso è un gradino in su il giorno della sua data e uno in giù il
 giorno dopo l'ultimo in cui vale; fra un gradino e l'altro il saldo non cambia.
 
 Dal conto escono:
@@ -55,12 +56,32 @@ Menu *Account → Aggiornamento CSP/CSE*, rotta `/aggiornamento`:
   anni fa; *Tutto lo storico* la allarga fino all'abilitazione;
 - lo scadenziario e l'elenco dei corsi, con l'attestato da scaricare.
 
+## Gli avvisi
+
+| Dove | Quando |
+|------|--------|
+| Dashboard | Sotto quota, o una scopertura entro 180 giorni |
+| Email e canali personali | A 180, 90, 30 giorni dalla scopertura e il giorno stesso |
+
+Gli avvisi li manda `aggiornamento:avvisa`, **ogni giorno alle 8** dallo
+scheduler. Ogni soglia parte una volta sola per quella data di scopertura
+(`avvisi_aggiornamento`); se un corso nuovo sposta la scopertura più in là, gli
+avvisi ripartono per la data nuova. Chi registra un corso con la scopertura fra
+quaranta giorni riceve l'avviso dei novanta, non tre avvisi di fila.
+
+Non passano dalla campanella: quella raccoglie i promemoria delle lavorazioni e
+porta a un cantiere, e questo avviso un cantiere non ce l'ha.
+
+```bash
+docker compose exec app php artisan aggiornamento:avvisa --prova   # chi avviserebbe, senza mandare
+```
+
 ## Dati e confini
 
 | Tabella | Contenuto |
 |---------|-----------|
 | `corsi_aggiornamento` | abilitazione e corsi: `tipo`, `titolo`, `ente`, `data`, `crediti`, attestato |
-| `avvisi_aggiornamento` | gli avvisi già mandati (la usa il comando degli avvisi) |
+| `avvisi_aggiornamento` | gli avvisi già mandati, uno per utente, data di scopertura e soglia |
 
 - **Solo `user_id`, niente `organization_id`**: i titoli sono della persona. Se
   l'utente cambia organizzazione se li porta dietro senza che

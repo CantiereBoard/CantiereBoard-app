@@ -91,6 +91,7 @@ un modulo: è quello di **una persona**, attraverso tutti i cantieri che vede.
 
 | Riquadro | Cosa contiene | Modulo |
 |---|---|---|
+| Aggiornamento CSP/CSE | crediti sotto quota, o che ci scendono entro sei mesi | `aggiornamento` |
 | Documenti | scaduti e in scadenza entro 30 giorni, di cantieri e anagrafiche — **solo l'ultimo di ogni tipo** | `sicurezza` |
 | Da fare in studio | le voci aperte, più il conteggio di quelle di cantiere | nessuno |
 | Prossime notifiche | i promemoria non ancora spediti di cui si è destinatari | nessuno |

@@ -12,6 +12,7 @@ use App\Models\Gantt;
 use App\Models\Lavorazione;
 use App\Models\Promemoria;
 use App\Models\User;
+use App\Services\CreditiAggiornamento;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -109,6 +110,13 @@ class MiaDashboardController extends Controller
             'documenti' => in_array('sicurezza', $moduli, true)
                 ? $this->documenti($this->cantieriCoordinati($utente, $idCantieri))
                 : null,
+            // I crediti di aggiornamento del coordinatore. È l'unico riquadro
+            // che non parte da `$cantieri`, e non per eccezione alla regola:
+            // non parla di nessun cantiere ma di chi guarda, e spegnere un
+            // cantiere non cambia di un giorno la scadenza dei suoi corsi.
+            'aggiornamento' => in_array('aggiornamento', $moduli, true)
+                ? $this->aggiornamento($utente)
+                : null,
             // I preferiti, per i collegamenti rapidi in cima alla pagina. Passano
             // dallo stesso elenco di tutto il resto: un cantiere nascosto non
             // compare nemmeno se è fra i preferiti (vedi il commento in testa).
@@ -137,6 +145,30 @@ class MiaDashboardController extends Controller
                 'cantieri_preferiti' => $this->cantieriPreferiti($utente),
             ],
         ]);
+    }
+
+    /**
+     * I crediti di aggiornamento, solo quando c'è qualcosa da fare: sotto
+     * quota adesso, o una scopertura entro il preavviso. Un saldo in regola
+     * per i prossimi due anni non chiede niente, e sta nella sua pagina.
+     */
+    private function aggiornamento(User $utente): ?array
+    {
+        $crediti = app(CreditiAggiornamento::class);
+        $conto = $crediti->perUtente($utente);
+
+        if (! $crediti->daSegnalare($conto)) {
+            return null;
+        }
+
+        return [
+            'quota' => $conto['quota'],
+            'saldo' => $conto['saldo'],
+            'in_regola' => $conto['in_regola'],
+            'sotto_dal' => $conto['sotto_dal'],
+            'mancano' => $conto['mancano'],
+            'prossima' => $conto['prossima'],
+        ];
     }
 
     /**
