@@ -73,7 +73,12 @@ const organizzazione = computed(() => {
 async function load() {
     const params = { q: ricerca.value || undefined };
 
-    if (mansioniAttive.value.length) params.mansioni = mansioniAttive.value;
+    if (mansioniAttive.value.length) {
+        // Un'etichetta sola può valere per più studi: si mandano tutti i suoi id.
+        params.mansioni = mansioniAttive.value.flatMap(
+            (id) => mansioniPerNome.value.find((m) => m.id === id)?.ids ?? [id]
+        );
+    }
 
     artigiani.value = (await api.get('/artigiani', { params })).data;
 }
@@ -87,6 +92,41 @@ const visibili = computed(() => filtraPerOrganizzazione(
     artigiani.value, organizzazioneScelta.value, proprietarioScelto.value
 ));
 
+
+/**
+ * Le mansioni fra cui scegliere, raggruppate per nome.
+ *
+ * Il catalogo di partenza è lo stesso per ogni studio, quindi il superadmin
+ * vedeva «Elettricista» ripetuto una volta per organizzazione, e sceglierne
+ * uno filtrava le artigiani di quel solo studio. Un'etichetta per nome, che si
+ * porta dietro tutti gli id omonimi: il filtro accetta più id e vale come
+ * «almeno una di queste».
+ *
+ * Scelto uno studio, restano le sue.
+ */
+const mansioniPerNome = computed(() => {
+    const dentro = organizzazioneScelta.value === null
+        ? mansioni.value
+        : mansioni.value.filter((m) => m.organizzazione?.id === organizzazioneScelta.value);
+
+    const per = new Map();
+
+    for (const m of dentro) {
+        const voce = per.get(m.nome) ?? { id: m.id, nome: m.nome, ids: [] };
+        voce.ids.push(m.id);
+        per.set(m.nome, voce);
+    }
+
+    return [...per.values()];
+});
+
+// Cambiando studio una mansione scelta può non esserci più: si toglie, o
+// l'elenco resterebbe vuoto per un filtro che non si vede più.
+watch(organizzazioneScelta, () => {
+    const presenti = mansioniPerNome.value.map((m) => m.id);
+
+    mansioniAttive.value = mansioniAttive.value.filter((id) => presenti.includes(id));
+});
 
 watch(ricerca, load);
 watch(mansioniAttive, load);
@@ -155,7 +195,7 @@ async function elimina(a) {
         <FiltriElenco
             v-model:q="ricerca"
             v-model:mansioni-attive="mansioniAttive"
-            :mansioni="mansioni"
+            :mansioni="mansioniPerNome"
             segnaposto="Cerca per nome, mansione, partita IVA, comune…"
             :risultati="visibili.length"
         />
