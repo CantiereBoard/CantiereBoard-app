@@ -2,6 +2,7 @@
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../lib/api';
+import SchedaAnagrafica from './SchedaAnagrafica.vue';
 
 /**
  * La casella di ricerca del menu: una sola domanda, "dov'è quel nome?".
@@ -50,7 +51,28 @@ async function cerca() {
     }
 }
 
+/**
+ * Il tipo di anagrafica dietro a un risultato, se ce n'è una.
+ *
+ * I risultati di imprese, artigiani e tecnici portavano all'elenco intero —
+ * senza nemmeno la ricerca dentro — cioè a rifare a mano quello che si era
+ * appena chiesto. Adesso aprono la scheda di quella riga: chi cerca un nome
+ * quasi sempre lo cerca per chiamarlo.
+ */
+const TIPO_ANAGRAFICA = { imprese: 'impresa', artigiani: 'artigiano', tecnici: 'tecnico' };
+
+const scheda = ref(null);
+
 function vai(risultato) {
+    const tipo = TIPO_ANAGRAFICA[risultato.rotta];
+
+    if (tipo) {
+        scheda.value = { tipo, id: risultato.id, nome: risultato.titolo };
+        chiudi();
+
+        return;
+    }
+
     router.push({
         name: risultato.rotta,
         params: risultato.parametri,
@@ -131,6 +153,16 @@ onBeforeUnmount(() => {
             </template>
         </div>
     </div>
+
+    <Teleport to="body">
+        <SchedaAnagrafica
+            v-if="scheda"
+            :tipo="scheda.tipo"
+            :id="scheda.id"
+            :nome="scheda.nome"
+            @close="scheda = null"
+        />
+    </Teleport>
 </template>
 
 <style scoped>
