@@ -31,6 +31,7 @@ use App\Http\Controllers\PromemoriaController;
 use App\Http\Controllers\PubCantiereController;
 use App\Http\Controllers\PubGanttController;
 use App\Http\Controllers\RicercaController;
+use App\Http\Controllers\SchedaAnagraficaController;
 use App\Http\Controllers\TecnicoController;
 use App\Http\Controllers\TimelineCantieriController;
 use App\Http\Controllers\UserController;
@@ -225,6 +226,18 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
         Route::put('etichette-da-fare/{etichetta}', [EtichettaDaFareController::class, 'update']);
         Route::delete('etichette-da-fare/{etichetta}', [EtichettaDaFareController::class, 'destroy']);
     });
+
+    // La scheda di un'impresa, di un artigiano o di un tecnico: chi è e come
+    // lo si chiama. Serve ai nomi che compaiono dappertutto — in una
+    // lavorazione, in un preventivo, fra i presenti a un verbale — e che senza
+    // questa non portano da nessuna parte.
+    //
+    // Indirizzo suo e non `imprese/{id}` perché la regola d'accesso è un'altra
+    // e più larga: la scheda si apre anche a chi l'anagrafica non ce l'ha
+    // condivisa, purché lavori su un cantiere che vede. Vedi il controller.
+    Route::get('anagrafiche/{tipo}/{id}', SchedaAnagraficaController::class)
+        ->whereIn('tipo', ['impresa', 'artigiano', 'tecnico'])
+        ->whereNumber('id');
 
     // Anagrafiche riutilizzabili su più cantieri.
     // I nomi dei parametri sono forzati al singolare per combaciare con il
