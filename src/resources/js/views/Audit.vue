@@ -15,12 +15,17 @@ import { useAuthStore } from '../stores/auth';
 const auth = useAuthStore();
 
 const utenti = ref([]);
+// Gli studi fra cui scegliere, per il solo superadmin. Vengono dal loro
+// elenco e non dalle righe caricate, come invece fanno gli altri filtri
+// dell'applicazione: qui gli eventi arrivano sessanta per volta, e la tendina
+// si riempirebbe di volta in volta con gli studi capitati nell'ultimo blocco.
+const organizzazioni = ref([]);
 const eventi = ref([]);
 const altri = ref(false);
 const caricando = ref(true);
 const inCoda = ref(false);
 
-const filtri = ref({ utente: '', azione: '', dal: '', al: '' });
+const filtri = ref({ organizzazione: '', utente: '', azione: '', dal: '', al: '' });
 
 const AZIONI = [
     { valore: '', etichetta: 'Tutte le azioni' },
@@ -54,9 +59,38 @@ async function caricaEventi({ seguito = false } = {}) {
     altri.value = data.altri;
 }
 
+/**
+ * Le persone da mostrare e fra cui filtrare: quelle dello studio scelto.
+ *
+ * Il filtro dell'organizzazione lo applica il server, qui come sugli eventi:
+ * tagliare nel browser un elenco che arriva a blocchi mostrerebbe una manciata
+ * di righe facendo credere che non ce ne siano altre.
+ */
+async function caricaUtenti() {
+    const p = filtri.value.organizzazione ? { organizzazione: filtri.value.organizzazione } : {};
+
+    utenti.value = (await api.get('/audit/utenti', { params: p })).data;
+}
+
+/** Cambiato studio, la persona scelta può non essere più fra quelle in elenco. */
+async function cambiaOrganizzazione() {
+    filtri.value.utente = '';
+    caricando.value = true;
+
+    try {
+        await Promise.all([caricaUtenti(), caricaEventi()]);
+    } finally {
+        caricando.value = false;
+    }
+}
+
 onMounted(async () => {
     try {
-        [utenti.value] = [(await api.get('/audit/utenti')).data];
+        if (auth.isSuperadmin) {
+            organizzazioni.value = (await api.get('/organizzazioni')).data;
+        }
+
+        await caricaUtenti();
         await caricaEventi();
     } finally {
         caricando.value = false;
@@ -193,6 +227,16 @@ function descrizione(e) {
             </p>
 
             <div class="filtri">
+                <!-- Una tendina come le altre e non il riquadro usato negli
+                     elenchi: lì il filtro è dell'intera pagina e sta in cima,
+                     qui è uno dei filtri di questo riquadro e lavora insieme
+                     agli altri, sul server. -->
+                <select v-if="auth.isSuperadmin && organizzazioni.length > 1"
+                        v-model="filtri.organizzazione" @change="cambiaOrganizzazione">
+                    <option value="">Tutte le organizzazioni</option>
+                    <option v-for="o in organizzazioni" :key="o.id" :value="o.id">{{ o.nome }}</option>
+                </select>
+
                 <select v-model="filtri.utente" @change="applicaFiltri">
                     <option value="">Tutte le persone</option>
                     <option v-for="u in utenti" :key="u.id" :value="u.id">{{ u.nome }}</option>

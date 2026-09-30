@@ -18,12 +18,22 @@ class DashboardController extends Controller
         // `moduli` nullo vale «tutti», quindi entra.
         $cantieri = Cantiere::visibiliA($request->user())
             ->attivi()
+            // Il filtro del superadmin lo applica il server e non il browser,
+            // come nel registro attività e a differenza degli elenchi: i
+            // totali in cima li somma questo metodo, e tagliare le righe nel
+            // browser lascerebbe i numeri grandi a contare anche gli studi
+            // che non si stanno guardando. Per tutti gli altri non fa niente:
+            // lo scope globale li ha già confinati al proprio studio.
+            ->when(
+                $request->integer('organizzazione'),
+                fn ($q, $id) => $q->where('organization_id', $id)
+            )
             ->where(fn ($q) => $q
                 ->whereNull('moduli')
                 ->orWhereJsonContains('moduli', 'sicurezza'))
             // Le due figure della sicurezza: servono a dire, per ogni cantiere,
             // se quei documenti sono da sistemare a chi guarda o a qualcun altro.
-            ->with(['csp:id,user_id', 'cse:id,user_id'])
+            ->with(['csp:id,user_id', 'cse:id,user_id', 'organization:id,nome'])
             ->orderBy('nome')
             ->get();
 
@@ -44,6 +54,7 @@ class DashboardController extends Controller
                 'nome' => $cantiere->nome,
                 'stato' => $cantiere->stato,
                 'coordinato' => $coordinato,
+                'organizzazione' => $cantiere->organizzazioneInElenco(),
                 'riepilogo' => $checklist['riepilogo'],
             ];
 

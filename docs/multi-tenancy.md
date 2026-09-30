@@ -60,6 +60,66 @@ nessun controller deve ricordarsene.
 Per una query legittimamente trasversale c'è lo scope esplicito
 `->senzaFiltroOrganizzazione()`, che rende l'intenzione visibile nel codice.
 
+## Le pagine viste dal superadmin
+
+Attraversare i confini vuol dire che ogni elenco gli arriva con dentro le righe
+di tutti gli studi, mescolate per nome. Su un'installazione con tre clienti la
+pagina dei tipi di documento mostra tre volte il DURC, l'elenco degli utenti
+tutte le persone di tutti, e lo storico disegna sulla stessa linea del tempo
+cantieri che non si sono mai incontrati.
+
+Per questo ogni pagina che attraversa i confini ha il **filtro per
+organizzazione**, e dove la riga ha un proprietario anche quello per persona.
+Li vede **solo il superadmin**, e solo quando c'è qualcosa da separare: più di
+uno studio, o più di un proprietario. Per tutti gli altri le tendine non
+esistono — vedrebbero un menu con una voce sola.
+
+| Pagina | Filtri | Dove filtra |
+|---|---|---|
+| Tipi di documento, Mansioni, Etichette | organizzazione | browser |
+| Cantieri, Imprese, Artigiani | organizzazione, proprietario | browser |
+| Tecnici | organizzazione | browser |
+| Archivio | organizzazione | browser |
+| Utenti | organizzazione | browser |
+| Storico cantieri | organizzazione | browser |
+| Scadenze documenti | organizzazione | **server** |
+| Registro attività | organizzazione, utente | **server** |
+
+Il filtro sta quasi sempre **nel browser**, sulle righe già caricate: l'elenco
+che deve tagliare è quello, e le voci della tendina si ricavano da lì — chiedere
+altrove quali studi esistono farebbe comparire nomi che poi non selezionano
+niente. Il componente è
+[`FiltroOrganizzazione.vue`](../src/resources/js/components/FiltroOrganizzazione.vue),
+il taglio vero
+[`lib/filtroSuperadmin.js`](../src/resources/js/lib/filtroSuperadmin.js), e ogni
+riga deve portare `organizzazione: {id, nome}` — che i controller prendono da
+`organizzazioneInElenco()` sul modello, così la forma è una sola.
+
+**Due pagine filtrano lato server**, e non per incoerenza:
+
+- le **scadenze documenti** hanno i totali in cima sommati dal server; tagliando
+  le righe nel browser quei numeri conterebbero anche gli studi che non si
+  stanno guardando, e un numero grande che non torna con l'elenco sotto è
+  peggio di nessun numero;
+- il **registro attività** arriva sessanta eventi per volta; nascondere nel
+  browser quelli degli altri studi mostrerebbe una pagina quasi vuota facendo
+  credere che eventi non ce ne siano.
+
+Per queste due la tendina non si ricava dalle righe — che filtrate non
+contengono più gli altri studi — ma dall'elenco delle organizzazioni.
+
+Il parametro `organizzazione` che accettano **non è una barriera**: per chi non
+è superadmin lo scope globale ha già confinato la query, e passarlo a mano non
+apre niente. Restringe soltanto.
+
+### Quando si aggiunge una pagina che il superadmin attraversa
+
+Tre righe: `->with('organization:id,nome')` sulla query, `'organizzazione' =>
+$x->organizzazioneInElenco()` nella risposta, e il componente in cima alla
+pagina con il `computed` che filtra. Senza, la pagina nuova gli mostrerà gli
+studi mescolati e nessuno se ne accorgerà finché non ci sarà il secondo
+cliente.
+
 ### «Condivisa» ha due confini, e vanno detti entrambi
 
 Le anagrafiche sono comuni ai cantieri, ma "comuni" si ferma a due livelli:

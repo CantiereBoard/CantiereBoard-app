@@ -6,18 +6,54 @@ import { formatData as fmtData } from '../lib/format';
 import StatoDot from '../components/StatoDot.vue';
 import LegendaStati from '../components/LegendaStati.vue';
 import { nomeStatoPlurale, conteggioStato } from '../lib/statiDocumento';
+import { useAuthStore } from '../stores/auth';
+import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
 
 const router = useRouter();
+const auth = useAuthStore();
 const data = ref(null);
 const loading = ref(true);
+
+// Il filtro del superadmin, che qui vede i cantieri di tutti gli studi.
+//
+// Lo applica il **server**, a differenza degli elenchi: i totali in cima —
+// scaduti, in scadenza, mancanti — li somma il server su tutto l'insieme, e
+// nascondere delle righe nel browser lascerebbe quei numeri a contare anche
+// gli studi che non si stanno guardando. Un numero grande che non torna con
+// l'elenco sotto è peggio di nessun numero.
+const organizzazioni = ref([]);
+const organizzazioneScelta = ref(null);
 
 // Stato apertura accordion: chiuso di default per ogni cantiere.
 const aperti = ref({});
 
+async function carica() {
+    const params = organizzazioneScelta.value ? { organizzazione: organizzazioneScelta.value } : {};
+
+    data.value = (await api.get('/dashboard', { params })).data;
+}
+
+async function cambiaOrganizzazione(id) {
+    organizzazioneScelta.value = id;
+    loading.value = true;
+
+    try {
+        await carica();
+    } finally {
+        loading.value = false;
+    }
+}
+
 onMounted(async () => {
-    const res = await api.get('/dashboard');
-    data.value = res.data;
-    loading.value = false;
+    try {
+        if (auth.isSuperadmin) {
+            organizzazioni.value = (await api.get('/organizzazioni')).data;
+        }
+
+        await carica();
+    } finally {
+        loading.value = false;
+    }
 });
 
 /**
@@ -104,6 +140,12 @@ function vaiAlCantiere(id) {
             Lo stato documentale dei cantieri, diviso fra quelli di cui sei CSP o CSE —
             dove i documenti tocca a te — e gli altri.
         </p>
+
+        <FiltroOrganizzazione
+            :model-value="organizzazioneScelta"
+            :organizzazioni="organizzazioni"
+            @update:model-value="cambiaOrganizzazione"
+        />
 
         <div v-if="loading" class="empty">Caricamento…</div>
 

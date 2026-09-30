@@ -35,6 +35,7 @@ class AuditController extends Controller
     public function index(Request $request): JsonResponse
     {
         $filtri = $request->validate([
+            'organizzazione' => ['nullable', 'integer'],
             'utente' => ['nullable', 'integer'],
             'azione' => ['nullable', 'string', 'max:20'],
             'dal' => ['nullable', 'date'],
@@ -43,6 +44,16 @@ class AuditController extends Controller
         ]);
 
         $query = AuditEvento::query()->orderByDesc('id');
+
+        // L'organizzazione la filtra il server e non il browser, a differenza
+        // degli altri elenchi: qui gli eventi arrivano sessanta per volta, e
+        // nascondere nel browser quelli degli altri studi mostrerebbe una
+        // pagina quasi vuota facendo credere che di eventi non ce ne siano.
+        // Per chi non è superadmin il filtro non serve e non fa niente: lo
+        // scope globale lo ha già confinato al proprio studio.
+        if (! empty($filtri['organizzazione'])) {
+            $query->where('organization_id', $filtri['organizzazione']);
+        }
 
         if (! empty($filtri['utente'])) {
             $query->where('user_id', $filtri['utente']);
@@ -97,6 +108,15 @@ class AuditController extends Controller
 
         if (! $richiedente->isSuperadmin()) {
             $query->where('organization_id', $richiedente->organization_id);
+        }
+
+        // Scelto uno studio, l'elenco delle persone è il suo: la tendina degli
+        // utenti e quella delle organizzazioni parlano della stessa pagina, e
+        // lasciarci dentro nomi di altri studi vorrebbe dire poter chiedere
+        // «gli eventi di Mario dello studio Bianchi» dentro lo studio Rossi,
+        // che è una domanda senza risposta.
+        if ($richiedente->isSuperadmin() && ($id = $request->integer('organizzazione'))) {
+            $query->where('organization_id', $id);
         }
 
         // Prima chi manca da più tempo, e in fondo chi è appena passato: la
