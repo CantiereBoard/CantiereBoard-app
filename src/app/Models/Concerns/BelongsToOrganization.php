@@ -33,6 +33,24 @@ trait BelongsToOrganization
     }
 
     /**
+     * L'organizzazione ridotta a quello che serve in un elenco: id e nome.
+     *
+     * Serve al filtro del superadmin, che è l'unico a vedere in una pagina sola
+     * le righe di studi diversi. Sta qui e non in ogni controller perché la
+     * forma la legge un componente solo (FiltroOrganizzazione.vue): se un
+     * elenco la scrivesse in un modo suo, lì il filtro smetterebbe di
+     * funzionare senza dare errore.
+     *
+     * Va con `->with('organization:id,nome')`, o sono n query in più.
+     *
+     * @return array{id: int, nome: string}|null
+     */
+    public function organizzazioneInElenco(): ?array
+    {
+        return $this->organization?->only(['id', 'nome']);
+    }
+
+    /**
      * Query esplicitamente non filtrata per tenant.
      * Da usare solo dove l'accesso è legittimamente trasversale, come le
      * pagine pubbliche raggiunte da un token non indovinabile.

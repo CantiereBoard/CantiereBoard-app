@@ -47,7 +47,17 @@ class ImpresaController extends Controller
         $query->when(! $request->boolean('archiviati'), fn ($q) => $q->attivi())
             ->when($request->boolean('archiviati'), fn ($q) => $q->archiviati());
 
-        return response()->json($query->with(['mansioni:id,nome', 'indirizziEmail', 'referenti'])->get());
+        $imprese = $query->with(['mansioni:id,nome', 'indirizziEmail', 'referenti', 'organization:id,nome'])->get();
+
+        // Proprietario e organizzazione: come nei cantieri, e per le stesse due
+        // ragioni — dire di chi è una scheda condivisa, e dare al superadmin di
+        // che studio è quando li vede tutti insieme.
+        $proprietari = $this->proprietariDi('impresa_user', 'impresa_id', $imprese);
+
+        return response()->json($imprese->map(fn (Impresa $i) => $i->toArray() + [
+            'proprietario' => $proprietari[$i->id] ?? null,
+            'organizzazione' => $i->organizzazioneInElenco(),
+        ]));
     }
 
     public function store(Request $request): JsonResponse

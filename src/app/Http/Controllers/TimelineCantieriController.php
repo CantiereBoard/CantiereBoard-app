@@ -82,7 +82,7 @@ class TimelineCantieriController extends Controller
             $query->where('stato', $stato);
         }
 
-        $cantieri = $query->orderBy('nome')->get();
+        $cantieri = $query->with('organization:id,nome')->orderBy('nome')->get();
 
         // Il modulo dev'essere attivo per l'utente, altrimenti i cronoprogrammi
         // per lui non esistono e non possono nemmeno fargli da ripiego.
@@ -184,6 +184,9 @@ class TimelineCantieriController extends Controller
             'comune' => $cantiere->comune,
             'committente' => $cantiere->committente,
             'stato' => $cantiere->stato,
+            // Per il filtro del superadmin: sullo storico di tutti gli studi
+            // insieme le barre sarebbero altrimenti indistinguibili.
+            'organizzazione' => $cantiere->organizzazioneInElenco(),
             'archiviato' => $cantiere->isArchiviato(),
             'archiviato_il' => $cantiere->archiviato_il?->toDateString(),
             'inizio' => $inizio,

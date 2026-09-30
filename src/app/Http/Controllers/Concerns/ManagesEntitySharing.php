@@ -8,6 +8,7 @@ use App\Notifiche\Notificatore;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -20,6 +21,35 @@ use Throwable;
  */
 trait ManagesEntitySharing
 {
+    /**
+     * Il proprietario di ogni riga di un elenco, in una query sola.
+     *
+     * Serve a dire nell'elenco quali righe sono di qualcun altro — a chi le
+     * vede perché gli sono state condivise, o perché amministra, non devono
+     * sembrare sue — ed è quello su cui il superadmin filtra quando guarda
+     * gli elenchi di tutti gli studi insieme.
+     *
+     * Non si carica la relazione `utenti` riga per riga: porterebbe dietro
+     * tutte le condivisioni di ognuna, e qui ne serve una.
+     *
+     * @param  \Illuminate\Database\Eloquent\Collection<int, Model>  $righe
+     * @return array<int, array{id: int, nome: string}>
+     */
+    protected function proprietariDi(string $pivot, string $colonna, $righe): array
+    {
+        if ($righe->isEmpty()) {
+            return [];
+        }
+
+        return DB::table($pivot)
+            ->join('users', 'users.id', '=', "{$pivot}.user_id")
+            ->whereIn("{$pivot}.{$colonna}", $righe->modelKeys())
+            ->where("{$pivot}.role", 'owner')
+            ->get(["{$pivot}.{$colonna} as chiave", 'users.id', 'users.name'])
+            ->mapWithKeys(fn ($r) => [(int) $r->chiave => ['id' => (int) $r->id, 'nome' => $r->name]])
+            ->all();
+    }
+
     /**
      * Condivide l'entità con un altro utente assegnandone le capabilities.
      * Può condividere chi possiede la capability "condividi".

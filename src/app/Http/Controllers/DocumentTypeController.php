@@ -10,13 +10,24 @@ class DocumentTypeController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = DocumentType::query()->orderBy('ordine')->orderBy('id');
+        // Ordine per organizzazione e poi per il proprio: per chi sta dentro un
+        // solo studio è l'ordine di prima, per il superadmin — che li vede
+        // tutti — tiene insieme i tipi di uno stesso studio invece di
+        // alternarli. Con più studi i nomi si ripetono (il DURC ce l'hanno
+        // tutti), ed è la pagina dove la mancanza si notava di più.
+        $query = DocumentType::query()
+            ->with('organization:id,nome')
+            ->orderBy('organization_id')
+            ->orderBy('ordine')
+            ->orderBy('id');
 
         if ($scope = $request->query('scope')) {
             $query->where('scope', $scope);
         }
 
-        return response()->json($query->get());
+        return response()->json($query->get()->map(fn (DocumentType $t) => $t->toArray() + [
+            'organizzazione' => $t->organizzazioneInElenco(),
+        ]));
     }
 
     public function store(Request $request): JsonResponse

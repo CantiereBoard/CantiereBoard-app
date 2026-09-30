@@ -51,7 +51,15 @@ class ArtigianoController extends Controller
         $query->when(! $request->boolean('archiviati'), fn ($q) => $q->attivi())
             ->when($request->boolean('archiviati'), fn ($q) => $q->archiviati());
 
-        return response()->json($query->with(['mansioni:id,nome', 'indirizziEmail', 'referenti'])->get());
+        $artigiani = $query->with(['mansioni:id,nome', 'indirizziEmail', 'referenti', 'organization:id,nome'])->get();
+
+        // Come per le imprese: di chi è la scheda, e di che studio.
+        $proprietari = $this->proprietariDi('artigiano_user', 'artigiano_id', $artigiani);
+
+        return response()->json($artigiani->map(fn (Artigiano $a) => $a->toArray() + [
+            'proprietario' => $proprietari[$a->id] ?? null,
+            'organizzazione' => $a->organizzazioneInElenco(),
+        ]));
     }
 
     public function store(Request $request): JsonResponse

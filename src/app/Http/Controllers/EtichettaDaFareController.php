@@ -106,7 +106,7 @@ class EtichettaDaFareController extends Controller
             // Serve solo al superadmin, che vede l'elenco di tutte le
             // organizzazioni: senza il nome accanto, sei etichette per due
             // studi sembrano sei etichette scritte due volte.
-            'organizzazione' => $etichetta->organization?->only(['id', 'nome']),
+            'organizzazione' => $etichetta->organizzazioneInElenco(),
         ];
     }
 }

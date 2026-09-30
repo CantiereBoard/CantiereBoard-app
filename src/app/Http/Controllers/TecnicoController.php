@@ -65,11 +65,16 @@ class TecnicoController extends Controller
                 // I cantieri con le colonne delle tre figure: servono a dire che
                 // incarico ha su ognuno, che non è detto sia quello abituale.
                 'cantieri' => fn ($q) => $q->attivi()->orderBy('nome'),
+                'organization:id,nome',
             ])
             ->get();
 
         return response()->json($tecnici->map(fn (Tecnico $t) => $t->toArray() + [
             'incarichi' => $t->incarichi(),
+            // Per il filtro del superadmin. Un proprietario qui non c'è, ed è
+            // voluto: `tecnico_user` è stata tolta perché i tecnici li vede
+            // tutta l'organizzazione (vedi la migrazione del 14/09).
+            'organizzazione' => $t->organizzazioneInElenco(),
         ]));
     }
 

@@ -87,7 +87,7 @@ class MansioneController extends Controller
             // Serve solo al superadmin, che vede l'elenco di tutte le
             // organizzazioni: senza il nome accanto, le mansioni di partenza
             // replicate per ogni studio sembrano scritte più volte.
-            'organizzazione' => $mansione->organization?->only(['id', 'nome']),
+            'organizzazione' => $mansione->organizzazioneInElenco(),
         ];
     }
 }

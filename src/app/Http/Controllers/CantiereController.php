@@ -17,7 +17,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -34,7 +33,7 @@ class CantiereController extends Controller
             // Le tre figure escono in ogni riga (vedi gli accessor su
             // Cantiere): senza il caricamento anticipato sarebbero tre query
             // per cantiere, e le pagine che elencano i cantieri sono parecchie.
-            ->with(['direttoreLavori.indirizziEmail', 'csp.indirizziEmail', 'cse.indirizziEmail'])
+            ->with(['direttoreLavori.indirizziEmail', 'csp.indirizziEmail', 'cse.indirizziEmail', 'organization:id,nome'])
             ->orderBy('nome');
 
         // Gli elenchi correnti mostrano solo ciò che è in uso: l'archivio si
@@ -71,20 +70,14 @@ class CantiereController extends Controller
 
         // Il proprietario di ogni cantiere, per dire nell'elenco quali sono di
         // qualcun altro: a chi li vede perché gli sono stati condivisi — o
-        // perché amministra — non devono sembrare suoi. Una query sola per
-        // tutto l'elenco: caricare `utenti` per ogni riga porterebbe dietro
-        // tutte le condivisioni, e qui ne serve una.
-        $proprietari = DB::table('cantiere_user')
-            ->join('users', 'users.id', '=', 'cantiere_user.user_id')
-            ->whereIn('cantiere_user.cantiere_id', $cantieri->modelKeys())
-            ->where('cantiere_user.role', 'owner')
-            ->get(['cantiere_user.cantiere_id', 'users.id', 'users.name'])
-            ->keyBy('cantiere_id');
+        // perché amministra — non devono sembrare suoi.
+        $proprietari = $this->proprietariDi('cantiere_user', 'cantiere_id', $cantieri);
 
         return response()->json($cantieri->map(fn (Cantiere $c) => $c->toArray() + [
-            'proprietario' => isset($proprietari[$c->id])
-                ? ['id' => (int) $proprietari[$c->id]->id, 'nome' => $proprietari[$c->id]->name]
-                : null,
+            'proprietario' => $proprietari[$c->id] ?? null,
+            // Serve al solo superadmin, che vede in una pagina i cantieri di
+            // tutti gli studi: senza, non avrebbe modo di separarli.
+            'organizzazione' => $c->organizzazioneInElenco(),
         ]));
     }
 
