@@ -5,6 +5,7 @@ import api from '../lib/api';
 import FiguraCantiere from '../components/FiguraCantiere.vue';
 import { useAuthStore } from '../stores/auth';
 import FiltriElenco from '../components/FiltriElenco.vue';
+import NomeAnagrafica from '../components/NomeAnagrafica.vue';
 import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
 import { filtraPerOrganizzazione } from '../lib/filtroSuperadmin';
 
@@ -89,9 +90,9 @@ watch(ricerca, load);
  * è il valore con cui un cantiere nasce.
  */
 const SEZIONI = [
-    { stato: 'progettazione', titolo: 'In progettazione', coordinatore: 'CSP', campo: 'csp_nome' },
-    { stato: 'esecuzione', titolo: 'In esecuzione', coordinatore: 'CSE', campo: 'cse_nome' },
-    { stato: 'chiuso', titolo: 'Chiusi', coordinatore: 'CSE', campo: 'cse_nome' },
+    { stato: 'progettazione', titolo: 'In progettazione', coordinatore: 'CSP', campo: 'csp_nome', campoId: 'csp_tecnico_id' },
+    { stato: 'esecuzione', titolo: 'In esecuzione', coordinatore: 'CSE', campo: 'cse_nome', campoId: 'cse_tecnico_id' },
+    { stato: 'chiuso', titolo: 'Chiusi', coordinatore: 'CSE', campo: 'cse_nome', campoId: 'cse_tecnico_id' },
 ];
 
 // Il taglio del superadmin, che qui vede i cantieri di tutti gli studi. Sta
@@ -221,8 +222,26 @@ async function salva() {
                                 </td>
                                 <td data-label="Comune" :class="{ vuota: !c.comune }">{{ c.comune || '—' }}</td>
                                 <td data-label="Committente" :class="{ vuota: !c.committente }">{{ c.committente || '—' }}</td>
-                                <td data-label="DL" :class="{ vuota: !c.direttore_lavori_nome }">{{ c.direttore_lavori_nome || '—' }}</td>
-                                <td :data-label="sezione.coordinatore" :class="{ vuota: !c[sezione.campo] }">{{ c[sezione.campo] || '—' }}</td>
+                                <!-- I nomi aprono la scheda del tecnico, e fermano il
+                                     clic: la riga intera apre il cantiere. -->
+                                <td data-label="DL" :class="{ vuota: !c.direttore_lavori_nome }">
+                                    <NomeAnagrafica
+                                        v-if="c.direttore_lavori_nome"
+                                        tipo="tecnico"
+                                        :id="c.direttore_lavori_tecnico_id"
+                                        :nome="c.direttore_lavori_nome"
+                                    />
+                                    <template v-else>—</template>
+                                </td>
+                                <td :data-label="sezione.coordinatore" :class="{ vuota: !c[sezione.campo] }">
+                                    <NomeAnagrafica
+                                        v-if="c[sezione.campo]"
+                                        tipo="tecnico"
+                                        :id="c[sezione.campoId]"
+                                        :nome="c[sezione.campo]"
+                                    />
+                                    <template v-else>—</template>
+                                </td>
                             </tr>
                         </tbody>
                     </table>

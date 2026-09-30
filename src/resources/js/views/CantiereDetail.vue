@@ -13,6 +13,7 @@ import { useRoute, useRouter } from 'vue-router';
 import PianificazioneCantiere from './PianificazioneCantiere.vue';
 import DisegniCantiere from './DisegniCantiere.vue';
 import FiguraCantiere from '../components/FiguraCantiere.vue';
+import NomeAnagrafica from '../components/NomeAnagrafica.vue';
 import SceltaAnagrafica from '../components/SceltaAnagrafica.vue';
 import MiniaturaCantiere from '../components/MiniaturaCantiere.vue';
 import StellinaPreferito from '../components/StellinaPreferito.vue';
@@ -1192,7 +1193,7 @@ async function salvaCantiere() {
                     <div v-if="cantiere.direttore_lavori_nome">
                         <dt>Direttore lavori</dt>
                         <dd>
-                            {{ cantiere.direttore_lavori_nome }}
+                            <NomeAnagrafica tipo="tecnico" :id="cantiere.direttore_lavori_tecnico_id" :nome="cantiere.direttore_lavori_nome" />
                             <a v-if="cantiere.direttore_lavori_email" :href="`mailto:${cantiere.direttore_lavori_email}`"
                                class="muted">{{ cantiere.direttore_lavori_email }}</a>
                         </dd>
@@ -1200,7 +1201,7 @@ async function salvaCantiere() {
                     <div v-if="cantiere.csp_nome">
                         <dt>CSP</dt>
                         <dd>
-                            {{ cantiere.csp_nome }}
+                            <NomeAnagrafica tipo="tecnico" :id="cantiere.csp_tecnico_id" :nome="cantiere.csp_nome" />
                             <a v-if="cantiere.csp_email" :href="`mailto:${cantiere.csp_email}`"
                                class="muted">{{ cantiere.csp_email }}</a>
                         </dd>
@@ -1208,7 +1209,7 @@ async function salvaCantiere() {
                     <div v-if="cantiere.cse_nome">
                         <dt>CSE</dt>
                         <dd>
-                            {{ cantiere.cse_nome }}
+                            <NomeAnagrafica tipo="tecnico" :id="cantiere.cse_tecnico_id" :nome="cantiere.cse_nome" />
                             <a v-if="cantiere.cse_email" :href="`mailto:${cantiere.cse_email}`"
                                class="muted">{{ cantiere.cse_email }}</a>
                         </dd>
@@ -1364,7 +1365,12 @@ async function salvaCantiere() {
                                     <div v-if="p.note" class="muted testo">{{ p.note }}</div>
                                 </td>
                                 <td data-label="Impresa o artigiano">
-                                    <span v-if="p.fornitore.nome">{{ p.fornitore.nome }}</span>
+                                    <NomeAnagrafica
+                                        v-if="p.fornitore.nome"
+                                        :tipo="p.fornitore.tipo"
+                                        :id="p.fornitore.id"
+                                        :nome="p.fornitore.nome"
+                                    />
                                     <!-- L'anagrafica può essere stata eliminata: l'accordo
                                          resta e la cifra conta ancora, ma chi legge deve
                                          vedere che il nome manca. -->
@@ -1436,7 +1442,7 @@ async function salvaCantiere() {
                             title="Colore delle sue lavorazioni nel Gantt e nel calendario"
                             @change="salvaColore('imprese', i, $event.target.value)"
                         />
-                        <span class="associato-nome">{{ i.ragione_sociale }}</span>
+                        <NomeAnagrafica class="associato-nome" tipo="impresa" :id="i.id" :nome="i.ragione_sociale" />
                         <span v-if="i.pivot?.ruolo" class="pill">{{ i.pivot.ruolo }}</span>
                         <span v-if="i.pivot?.descrizione" class="muted">{{ i.pivot.descrizione }}</span>
                         <button class="btn btn-danger btn-sm" @click="rimuoviImpresa(i.id)">Rimuovi</button>
@@ -1449,7 +1455,7 @@ async function salvaCantiere() {
                             title="Colore delle sue lavorazioni nel Gantt e nel calendario"
                             @change="salvaColore('artigiani', a, $event.target.value)"
                         />
-                        <span class="associato-nome">{{ a.nominativo }}</span>
+                        <NomeAnagrafica class="associato-nome" tipo="artigiano" :id="a.id" :nome="a.nominativo" />
                         <span class="pill">artigiano</span>
                         <span v-if="a.pivot?.descrizione" class="muted">{{ a.pivot.descrizione }}</span>
                         <button class="btn btn-danger btn-sm" @click="rimuoviArtigiano(a.id)">Rimuovi</button>
@@ -1467,7 +1473,7 @@ async function salvaCantiere() {
                             title="Colore delle sue voci nel Gantt e nel calendario"
                             @change="salvaColore('tecnici', t, $event.target.value)"
                         />
-                        <span class="associato-nome">{{ t.nominativo }}</span>
+                        <NomeAnagrafica class="associato-nome" tipo="tecnico" :id="t.id" :nome="t.nominativo" />
                         <span v-for="f in caricheDi(t)" :key="f" class="pill carica">{{ f }}</span>
                         <span v-if="mostraRuolo(t)" class="pill">{{ t.ruolo }}</span>
                         <span v-if="mostraDescrizione(t)" class="muted">{{ t.pivot.descrizione }}</span>
@@ -1834,7 +1840,11 @@ async function salvaCantiere() {
                 <div>
                     <h3 style="margin:0;">
                         <span class="pill" style="margin-right:8px;">{{ sezione.tipo }}</span>
-                        {{ sezione.entita.label }}
+                        <NomeAnagrafica
+                            :tipo="sezione.tipo === 'cantiere' ? null : sezione.tipo"
+                            :id="sezione.entita.id"
+                            :nome="sezione.entita.label"
+                        />
                         <span v-if="sezione.entita.ragione_sociale" class="muted"> · {{ sezione.entita.ragione_sociale }}</span>
                         <span v-if="sezione.entita.ruolo" class="muted"> · {{ ruoloLabels[sezione.entita.ruolo] }}</span>
                         <!-- Scritto, non solo smorzato: il grigio si vede se si

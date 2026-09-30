@@ -6,6 +6,7 @@ import DiagrammaGantt from '../components/DiagrammaGantt.vue';
 import CalendarioLavorazioni from '../components/CalendarioLavorazioni.vue';
 import ListaLavorazioni from '../components/ListaLavorazioni.vue';
 import ImportaComputo from '../components/ImportaComputo.vue';
+import NomeAnagrafica from '../components/NomeAnagrafica.vue';
 import { formatEuro } from '../lib/format';
 import LavorazioneDialog from '../components/LavorazioneDialog.vue';
 import { costruisciSvg, costruisciSvgSpezzato, finestreTrimestrali, scaricaPng, scaricaSvg } from '../lib/ganttImmagine';
@@ -1054,7 +1055,13 @@ async function apriDalCalendario(evento) {
                 <ul class="da-collocare">
                     <li v-for="l in senzaDate" :key="l.id">
                         <button class="collegamento" @click="apriEsistente(l)">{{ l.nome }}</button>
-                        <span v-if="l.assegnatario" class="pill">{{ l.assegnatario.nome }}</span>
+                        <span v-if="l.assegnatario" class="pill">
+                            <NomeAnagrafica
+                                :tipo="l.assegnatario.tipo"
+                                :id="l.assegnatario.id"
+                                :nome="l.assegnatario.nome"
+                            />
+                        </span>
                     </li>
                 </ul>
             </div>

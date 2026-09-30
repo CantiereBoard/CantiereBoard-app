@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from 'vue';
 import api from '../lib/api';
 import { formatData, formatDataOra } from '../lib/format';
 import { usaFoto } from '../lib/foto';
+import NomeAnagrafica from './NomeAnagrafica.vue';
 
 /**
  * I verbali di un cantiere, di una specie sola.
@@ -712,18 +713,27 @@ function messaggioDi(e) {
                     <div>
                         <div class="muted colonnina">Imprese</div>
                         <div v-if="!imprese.length" class="muted piccolo">Nessuna impresa associata.</div>
-                        <label v-for="i in imprese" :key="i.id" class="spunta">
-                            <input type="checkbox" :value="i.id" v-model="verbale.imprese_presenti" :disabled="verbale.readonly" />
-                            {{ etichettaImpresa(i) }}
-                        </label>
+                        <!-- Il segno ⓘ sta FUORI dalla label: dentro, cliccarlo
+                             spunterebbe anche il presente, e le due azioni si
+                             ruberebbero il clic a vicenda. -->
+                        <div v-for="i in imprese" :key="i.id" class="riga-spunta">
+                            <label class="spunta">
+                                <input type="checkbox" :value="i.id" v-model="verbale.imprese_presenti" :disabled="verbale.readonly" />
+                                {{ etichettaImpresa(i) }}
+                            </label>
+                            <NomeAnagrafica icona tipo="impresa" :id="i.id" :nome="etichettaImpresa(i)" />
+                        </div>
                     </div>
                     <div>
                         <div class="muted colonnina">Artigiani</div>
                         <div v-if="!artigiani.length" class="muted piccolo">Nessun artigiano associato.</div>
-                        <label v-for="a in artigiani" :key="a.id" class="spunta">
-                            <input type="checkbox" :value="a.id" v-model="verbale.artigiani_presenti" :disabled="verbale.readonly" />
-                            {{ etichettaArtigiano(a) }}
-                        </label>
+                        <div v-for="a in artigiani" :key="a.id" class="riga-spunta">
+                            <label class="spunta">
+                                <input type="checkbox" :value="a.id" v-model="verbale.artigiani_presenti" :disabled="verbale.readonly" />
+                                {{ etichettaArtigiano(a) }}
+                            </label>
+                            <NomeAnagrafica icona tipo="artigiano" :id="a.id" :nome="etichettaArtigiano(a)" />
+                        </div>
                     </div>
                 </div>
             </div>
@@ -742,7 +752,13 @@ function messaggioDi(e) {
                 <ul class="soggetti">
                     <li v-for="sg in soggettiDestinatari" :key="sg.chiave" class="soggetto">
                         <div class="soggetto-testa">
-                            <strong>{{ sg.nome || 'senza nome' }}</strong>
+                            <strong>
+                                <NomeAnagrafica
+                                    :tipo="sg.chiave.split(':')[0]"
+                                    :id="sg.chiave.split(':')[1]"
+                                    :nome="sg.nome || 'senza nome'"
+                                />
+                            </strong>
                             <small class="muted">{{ sg.ruolo }}</small>
                         </div>
 
@@ -984,6 +1000,10 @@ function messaggioDi(e) {
 </template>
 
 <style scoped>
+/* La riga di una spunta con accanto il segno della scheda. */
+.riga-spunta { display: flex; align-items: center; gap: 4px; }
+.riga-spunta .spunta { flex: 1; min-width: 0; }
+
 .elenco-verbali { list-style: none; margin: 0; padding: 0; }
 
 .elenco-verbali li {

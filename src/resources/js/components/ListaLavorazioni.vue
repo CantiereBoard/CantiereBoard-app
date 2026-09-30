@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { formatData, formatEuro } from '../lib/format';
+import NomeAnagrafica from './NomeAnagrafica.vue';
 
 /**
  * Le lavorazioni in tabella: la terza lettura dello stesso piano.
@@ -150,9 +151,17 @@ const totali = computed(() => {
                     </td>
 
                     <td data-label="Assegnata a">
+                        <!-- Il nome apre la scheda dell'anagrafica, fermando il clic
+                             che aprirebbe la lavorazione. Nella pagina pubblica non
+                             succede niente: da lì il server manda nome e colore ma
+                             non l'id, e senza id il nome resta testo. -->
                         <template v-if="l.assegnatario">
-                            <span class="pallino" :style="{ background: l.assegnatario.colore || '#7a8794' }"></span>
-                            {{ l.assegnatario.nome }}
+                            <NomeAnagrafica
+                                :tipo="l.assegnatario.tipo"
+                                :id="l.assegnatario.id"
+                                :nome="l.assegnatario.nome"
+                                :colore="l.assegnatario.colore || '#7a8794'"
+                            />
                         </template>
                         <span v-else class="muted">—</span>
                     </td>

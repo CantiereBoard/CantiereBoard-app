@@ -4,6 +4,7 @@ import api from '../lib/api';
 import { formatData } from '../lib/format';
 import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
 import { filtraPerOrganizzazione } from '../lib/filtroSuperadmin';
+import NomeAnagrafica from '../components/NomeAnagrafica.vue';
 
 /**
  * Quello che è stato messo da parte: cantieri chiusi, imprese con cui non si
@@ -14,10 +15,10 @@ import { filtraPerOrganizzazione } from '../lib/filtroSuperadmin';
  * più gli elenchi di tutti i giorni.
  */
 const sezioni = [
-    { chiave: 'cantieri', titolo: 'Cantieri', icona: '🏗', rotta: 'cantiere' },
-    { chiave: 'imprese', titolo: 'Imprese', icona: '🏢', rotta: null },
-    { chiave: 'artigiani', titolo: 'Artigiani', icona: '🔧', rotta: null },
-    { chiave: 'tecnici', titolo: 'Tecnici', icona: '📐', rotta: null },
+    { chiave: 'cantieri', titolo: 'Cantieri', icona: '🏗', rotta: 'cantiere', tipo: null },
+    { chiave: 'imprese', titolo: 'Imprese', icona: '🏢', rotta: null, tipo: 'impresa' },
+    { chiave: 'artigiani', titolo: 'Artigiani', icona: '🔧', rotta: null, tipo: 'artigiano' },
+    { chiave: 'tecnici', titolo: 'Tecnici', icona: '📐', rotta: null, tipo: 'tecnico' },
 ];
 
 const dati = ref({ cantieri: [], imprese: [], artigiani: [], tecnici: [] });
@@ -121,7 +122,15 @@ async function ripristina(chiave, riga) {
                                         <router-link v-if="s.rotta" :to="{ name: s.rotta, params: { id: riga.id } }">
                                             <strong>{{ etichetta(riga, s.chiave) }}</strong>
                                         </router-link>
-                                        <strong v-else>{{ etichetta(riga, s.chiave) }}</strong>
+                                        <!-- Le anagrafiche non hanno una pagina propria a cui
+                                             portare: il nome apre la loro scheda. -->
+                                        <strong v-else>
+                                            <NomeAnagrafica
+                                                :tipo="s.tipo"
+                                                :id="riga.id"
+                                                :nome="etichetta(riga, s.chiave)"
+                                            />
+                                        </strong>
                                     </td>
                                     <td data-label="Dettagli" class="muted">{{ dettaglio(riga, s.chiave) || '—' }}</td>
                                     <td data-label="Archiviato il">{{ formatData(riga.archiviato_il) }}</td>
