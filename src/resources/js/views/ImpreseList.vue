@@ -5,6 +5,9 @@ import { useAuthStore } from '../stores/auth';
 import ShareModal from '../components/ShareModal.vue';
 import ConversioneAnagrafica from '../components/ConversioneAnagrafica.vue';
 import FiltriElenco from '../components/FiltriElenco.vue';
+import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
+import { filtraPerOrganizzazione } from '../lib/filtroSuperadmin';
+
 import ContattiAnagrafica from '../components/ContattiAnagrafica.vue';
 import { riassuntoContatti, contattiPerModulo } from '../lib/contatti';
 
@@ -35,13 +38,37 @@ function blank() {
 }
 
 
+
+/** Gli studi presenti nell'elenco: servono solo a scrivere il nome in cima. */
+const elencoOrganizzazioni = computed(() => {
+    const viste = new Map();
+
+    for (const voce of imprese.value) {
+        if (voce.organizzazione) viste.set(voce.organizzazione.id, voce.organizzazione);
+    }
+
+    return [...viste.values()];
+});
 /**
  * Il nome dell'organizzazione, per dire con precisione dove arriva la
  * condivisione: l'anagrafica è comune ai cantieri **di questa organizzazione**,
  * non del mondo. Su un'installazione singola è comunque il nome che l'utente
  * riconosce.
+ *
+ * Il superadmin fa eccezione: la pagina gli mostra le righe di tutti gli
+ * studi, e scriverci il nome del suo direbbe una cosa falsa proprio in cima
+ * a un elenco che lo smentisce riga per riga. Scelto uno studio nel filtro,
+ * il nome torna a essere quello.
  */
-const organizzazione = computed(() => auth.organization?.nome ?? 'questa organizzazione');
+const organizzazione = computed(() => {
+    if (auth.isSuperadmin) {
+        const scelto = elencoOrganizzazioni.value.find((o) => o.id === organizzazioneScelta.value);
+
+        return scelto?.nome ?? 'tutte le organizzazioni';
+    }
+
+    return auth.organization?.nome ?? 'questa organizzazione';
+});
 
 async function load() {
     const params = { q: ricerca.value || undefined };
@@ -51,7 +78,15 @@ async function load() {
     imprese.value = (await api.get('/imprese', { params })).data;
 }
 
-// Ogni cambio di filtro ricarica: il debounce sta nel componente dei filtri.
+// Il taglio del superadmin, che vede le anagrafiche di tutti gli studi.
+const organizzazioneScelta = ref(null);
+const proprietarioScelto = ref(null);
+
+const visibili = computed(() => filtraPerOrganizzazione(
+    imprese.value, organizzazioneScelta.value, proprietarioScelto.value
+));
+
+
 watch(ricerca, load);
 watch(mansioniAttive, load);
 
@@ -123,7 +158,14 @@ async function elimina(i) {
             v-model:mansioni-attive="mansioniAttive"
             :mansioni="mansioni"
             segnaposto="Cerca per ragione sociale, partita IVA, comune, referente…"
-            :risultati="imprese.length"
+            :risultati="visibili.length"
+        />
+
+        <FiltroOrganizzazione
+            v-model="organizzazioneScelta"
+            v-model:proprietario="proprietarioScelto"
+            :voci="imprese"
+            con-proprietario
         />
 
         <div class="card" style="padding:0;">
@@ -132,7 +174,7 @@ async function elimina(i) {
                     <tr><th>Ragione sociale</th><th>P. IVA</th><th>Mansioni</th><th>Referente</th><th>Contatti</th><th></th></tr>
                 </thead>
                 <tbody>
-                    <tr v-for="i in imprese" :key="i.id">
+                    <tr v-for="i in visibili" :key="i.id">
                         <td><strong>{{ i.ragione_sociale }}</strong></td>
                         <td data-label="P. IVA">{{ i.partita_iva || '—' }}</td>
                         <td data-label="Mansioni">
@@ -158,7 +200,7 @@ async function elimina(i) {
                             <button class="btn btn-danger btn-sm" @click="elimina(i)">Elimina</button>
                         </td>
                     </tr>
-                    <tr v-if="!imprese.length"><td colspan="6" class="empty">Nessuna impresa corrisponde ai filtri.</td></tr>
+                    <tr v-if="!visibili.length"><td colspan="6" class="empty">Nessuna impresa corrisponde ai filtri.</td></tr>
                 </tbody>
             </table>
         </div>

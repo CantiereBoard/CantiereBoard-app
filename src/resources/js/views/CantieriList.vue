@@ -5,6 +5,9 @@ import api from '../lib/api';
 import FiguraCantiere from '../components/FiguraCantiere.vue';
 import { useAuthStore } from '../stores/auth';
 import FiltriElenco from '../components/FiltriElenco.vue';
+import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
+import { filtraPerOrganizzazione } from '../lib/filtroSuperadmin';
+
 import MiniaturaCantiere from '../components/MiniaturaCantiere.vue';
 import StellinaPreferito from '../components/StellinaPreferito.vue';
 
@@ -33,13 +36,37 @@ function blank() {
 }
 
 
+
+/** Gli studi presenti nell'elenco: servono solo a scrivere il nome in cima. */
+const elencoOrganizzazioni = computed(() => {
+    const viste = new Map();
+
+    for (const voce of cantieri.value) {
+        if (voce.organizzazione) viste.set(voce.organizzazione.id, voce.organizzazione);
+    }
+
+    return [...viste.values()];
+});
 /**
  * Il nome dell'organizzazione, per dire con precisione dove arriva la
  * condivisione: l'anagrafica è comune ai cantieri **di questa organizzazione**,
  * non del mondo. Su un'installazione singola è comunque il nome che l'utente
  * riconosce.
+ *
+ * Il superadmin fa eccezione: la pagina gli mostra le righe di tutti gli
+ * studi, e scriverci il nome del suo direbbe una cosa falsa proprio in cima
+ * a un elenco che lo smentisce riga per riga. Scelto uno studio nel filtro,
+ * il nome torna a essere quello.
  */
-const organizzazione = computed(() => auth.organization?.nome ?? 'questa organizzazione');
+const organizzazione = computed(() => {
+    if (auth.isSuperadmin) {
+        const scelto = elencoOrganizzazioni.value.find((o) => o.id === organizzazioneScelta.value);
+
+        return scelto?.nome ?? 'tutte le organizzazioni';
+    }
+
+    return auth.organization?.nome ?? 'questa organizzazione';
+});
 
 async function load() {
     const params = { q: ricerca.value || undefined };
@@ -67,9 +94,19 @@ const SEZIONI = [
     { stato: 'chiuso', titolo: 'Chiusi', coordinatore: 'CSE', campo: 'cse_nome' },
 ];
 
+// Il taglio del superadmin, che qui vede i cantieri di tutti gli studi. Sta
+// prima delle sezioni per stato: quelle contano le righe, e conterebbero anche
+// quelle di studi che non si stanno guardando.
+const organizzazioneScelta = ref(null);
+const proprietarioScelto = ref(null);
+
+const visibili = computed(() => filtraPerOrganizzazione(
+    cantieri.value, organizzazioneScelta.value, proprietarioScelto.value
+));
+
 const sezioni = computed(() => SEZIONI.map((sezione) => ({
     ...sezione,
-    cantieri: cantieri.value.filter((c) => (SEZIONI.some((x) => x.stato === c.stato) ? c.stato : 'progettazione') === sezione.stato),
+    cantieri: visibili.value.filter((c) => (SEZIONI.some((x) => x.stato === c.stato) ? c.stato : 'progettazione') === sezione.stato),
 })));
 
 /**
@@ -125,10 +162,17 @@ async function salva() {
             
             
             segnaposto="Cerca per nome, codice, comune, committente…"
-            :risultati="cantieri.length"
+            :risultati="visibili.length"
         />
 
-        <p v-if="!cantieri.length" class="card empty">Nessun cantiere corrisponde ai filtri.</p>
+        <FiltroOrganizzazione
+            v-model="organizzazioneScelta"
+            v-model:proprietario="proprietarioScelto"
+            :voci="cantieri"
+            con-proprietario
+        />
+
+        <p v-if="!visibili.length" class="card empty">Nessun cantiere corrisponde ai filtri.</p>
 
         <!-- Una tabella per stato. Le sezioni vuote non si mostrano: un
              titolo sopra una tabella senza righe occupa spazio e non dice

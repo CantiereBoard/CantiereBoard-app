@@ -3,6 +3,8 @@ import { ref, computed, watch, onMounted, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../lib/api';
 import { formatData } from '../lib/format';
+import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
+import { filtraPerOrganizzazione } from '../lib/filtroSuperadmin';
 
 /**
  * Lo storico dei lavori dello studio su un'unica linea del tempo.
@@ -87,14 +89,22 @@ const oggi = (() => {
 
 // --- Le righe da disegnare -------------------------------------------------
 
+// Il taglio del superadmin, prima di tutto il resto: qui le barre di studi
+// diversi finirebbero altrimenti mescolate sulla stessa linea del tempo, che è
+// esattamente il confronto che non vuol dire niente. Il proprietario non c'è:
+// lo storico è dello studio, e la riga non lo porta.
+const organizzazioneScelta = ref(null);
+
+const visibili = computed(() => filtraPerOrganizzazione(righe.value, organizzazioneScelta.value));
+
 /** Chi ha almeno la data di inizio ha un posto nel tempo. */
 const datate = computed(() => {
-    const con = righe.value.filter((r) => r.inizio);
+    const con = visibili.value.filter((r) => r.inizio);
     return dalPiuRecente.value ? [...con].reverse() : con;
 });
 
 /** Chi non ce l'ha resta in un elenco a parte, sotto la linea del tempo. */
-const senzaDate = computed(() => righe.value.filter((r) => !r.inizio));
+const senzaDate = computed(() => visibili.value.filter((r) => !r.inizio));
 
 /**
  * L'arco di tempo da disegnare, allargato agli estremi del mese.
@@ -310,7 +320,7 @@ const STATI = { progettazione: 'In progettazione', esecuzione: 'In esecuzione', 
 
 const riepilogo = computed(() => {
     const conDate = datate.value;
-    const incerte = righe.value.filter((r) => r.incerta).length;
+    const incerte = visibili.value.filter((r) => r.incerta).length;
 
     if (!conDate.length) return { incerte };
 
@@ -356,6 +366,8 @@ function apri(r) {
                     Archiviati
                 </label>
             </div>
+
+            <FiltroOrganizzazione v-model="organizzazioneScelta" :voci="righe" class="filtro-studio" />
 
             <div class="riga-vista">
                 <span class="muted etichetta">Scala</span>
@@ -502,6 +514,10 @@ function apri(r) {
 </template>
 
 <style scoped>
+/* Il filtro degli studi sta dentro la card dei filtri e non è una card a sé:
+   il componente ne porta la classe, qui gliela si toglie. */
+.filtro-studio { border: 0; box-shadow: none; padding: 0 0 10px; }
+
 /* Larghezza della colonna dei nomi: la usano la testata, la griglia e le
    righe, e devono restare allineate al pixel. */
 .storico { --colonna: 240px; padding: 0; overflow: hidden; }

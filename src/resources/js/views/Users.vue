@@ -3,6 +3,8 @@ import { ref, computed, onMounted } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import NotaSpostamentoUtente from '../components/NotaSpostamentoUtente.vue';
+import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
+import { filtraPerOrganizzazione } from '../lib/filtroSuperadmin';
 
 const auth = useAuthStore();
 const users = ref([]);
@@ -25,6 +27,12 @@ function blank() {
 const ruoloScelto = computed(
     () => ruoliDisponibili.value.find((r) => r.valore === form.value.role) ?? null
 );
+
+// Il taglio del superadmin, che qui vede le persone di tutti gli studi. Un
+// filtro per utente non ha senso: la riga *è* l'utente.
+const organizzazioneScelta = ref(null);
+
+const visibili = computed(() => filtraPerOrganizzazione(users.value, organizzazioneScelta.value));
 
 async function load() {
     const [elenco, opzioni] = await Promise.all([
@@ -142,6 +150,8 @@ async function elimina(u) {
             <button class="btn" @click="nuovo">+ Nuovo utente</button>
         </div>
 
+        <FiltroOrganizzazione v-model="organizzazioneScelta" :voci="users" />
+
         <p v-if="avviso" class="avviso">{{ avviso }}</p>
 
         <!-- Solo per il super amministratore: vedi il componente. -->
@@ -157,7 +167,7 @@ async function elimina(u) {
                     </tr>
                 </thead>
                 <tbody>
-                    <tr v-for="u in users" :key="u.id">
+                    <tr v-for="u in visibili" :key="u.id">
                         <td><strong>{{ u.name }}</strong><span v-if="u.id === auth.user?.id" class="muted"> (tu)</span></td>
                         <td data-label="Email">{{ u.email }}</td>
                         <td v-if="auth.isSuperadmin" data-label="Organizzazione">
@@ -187,7 +197,7 @@ async function elimina(u) {
                             <span v-else class="muted">—</span>
                         </td>
                     </tr>
-                    <tr v-if="!users.length"><td :colspan="auth.isSuperadmin ? 6 : 5" class="empty">Nessun utente.</td></tr>
+                    <tr v-if="!visibili.length"><td :colspan="auth.isSuperadmin ? 6 : 5" class="empty">Nessun utente.</td></tr>
                 </tbody>
             </table>
         </div>

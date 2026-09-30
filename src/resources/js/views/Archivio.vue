@@ -2,6 +2,8 @@
 import { ref, computed, onMounted } from 'vue';
 import api from '../lib/api';
 import { formatData } from '../lib/format';
+import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
+import { filtraPerOrganizzazione } from '../lib/filtroSuperadmin';
 
 /**
  * Quello che è stato messo da parte: cantieri chiusi, imprese con cui non si
@@ -46,7 +48,25 @@ async function carica() {
 }
 onMounted(carica);
 
-const vuoto = computed(() => sezioni.every((s) => dati.value[s.chiave].length === 0));
+// Il taglio del superadmin. Le quattro sezioni si filtrano insieme, con una
+// tendina sola: sono quattro elenchi di una pagina, non quattro pagine, e
+// quattro filtri uguali in fila sarebbero solo quattro modi di dimenticarne
+// uno acceso. Le voci della tendina vengono da tutte e quattro, perché uno
+// studio può avere in archivio solo imprese.
+//
+// Qui il proprietario non si filtra, a differenza degli elenchi correnti: i
+// tecnici non ne hanno uno — li vede tutto lo studio — e sceglierne uno
+// svuoterebbe quella sezione senza che si capisca perché.
+const organizzazioneScelta = ref(null);
+
+const tutteLeVoci = computed(() => sezioni.flatMap((s) => dati.value[s.chiave]));
+
+const visibili = computed(() => Object.fromEntries(sezioni.map((s) => [
+    s.chiave,
+    filtraPerOrganizzazione(dati.value[s.chiave], organizzazioneScelta.value),
+])));
+
+const vuoto = computed(() => sezioni.every((s) => visibili.value[s.chiave].length === 0));
 
 async function ripristina(chiave, riga) {
     try {
@@ -72,6 +92,8 @@ async function ripristina(chiave, riga) {
             </div>
         </div>
 
+        <FiltroOrganizzazione v-model="organizzazioneScelta" :voci="tutteLeVoci" />
+
         <p v-if="avviso" class="avviso">{{ avviso }}</p>
 
         <div v-if="caricamento" class="empty">Caricamento…</div>
@@ -83,8 +105,8 @@ async function ripristina(chiave, riga) {
 
         <template v-else>
             <div v-for="s in sezioni" :key="s.chiave">
-                <template v-if="dati[s.chiave].length">
-                    <h2>{{ s.icona }} {{ s.titolo }} <span class="muted">({{ dati[s.chiave].length }})</span></h2>
+                <template v-if="visibili[s.chiave].length">
+                    <h2>{{ s.icona }} {{ s.titolo }} <span class="muted">({{ visibili[s.chiave].length }})</span></h2>
 
                     <div class="card" style="padding:0;">
                         <table>
@@ -92,7 +114,7 @@ async function ripristina(chiave, riga) {
                                 <tr><th>Nome</th><th>Dettagli</th><th>Archiviato il</th><th aria-label="Azioni"></th></tr>
                             </thead>
                             <tbody>
-                                <tr v-for="riga in dati[s.chiave]" :key="riga.id">
+                                <tr v-for="riga in visibili[s.chiave]" :key="riga.id">
                                     <td>
                                         <!-- Il cantiere resta apribile: archiviare non
                                              chiude la porta, toglie dagli elenchi. -->

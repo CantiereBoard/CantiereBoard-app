@@ -3,6 +3,9 @@ import { ref, computed, watch, onMounted } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import FiltriElenco from '../components/FiltriElenco.vue';
+import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
+import { filtraPerOrganizzazione } from '../lib/filtroSuperadmin';
+
 import ContattiAnagrafica from '../components/ContattiAnagrafica.vue';
 import { riassuntoContatti, contattiPerModulo } from '../lib/contatti';
 
@@ -42,7 +45,34 @@ function blank() {
     };
 }
 
-const organizzazione = computed(() => auth.organization?.nome ?? 'questa organizzazione');
+/** Gli studi presenti nell'elenco: servono solo a scrivere il nome in cima. */
+const elencoOrganizzazioni = computed(() => {
+    const viste = new Map();
+
+    for (const voce of tecnici.value) {
+        if (voce.organizzazione) viste.set(voce.organizzazione.id, voce.organizzazione);
+    }
+
+    return [...viste.values()];
+});
+
+/**
+ * Il nome dello studio, per dire di chi è l'anagrafica.
+ *
+ * Il superadmin fa eccezione: la pagina gli mostra i tecnici di tutti gli
+ * studi, e scriverci il nome del suo direbbe una cosa falsa proprio in cima a
+ * un elenco che lo smentisce riga per riga. Scelto uno studio nel filtro, il
+ * nome torna a essere quello.
+ */
+const organizzazione = computed(() => {
+    if (auth.isSuperadmin) {
+        const scelto = elencoOrganizzazioni.value.find((o) => o.id === organizzazioneScelta.value);
+
+        return scelto?.nome ?? 'tutte le organizzazioni';
+    }
+
+    return auth.organization?.nome ?? 'questa organizzazione';
+});
 
 /**
  * La propria scheda per prima, le altre in ordine di cognome.
@@ -56,10 +86,16 @@ const organizzazione = computed(() => auth.organization?.nome ?? 'questa organiz
  * L'ordine degli altri è quello che manda il server: qui si sposta una riga
  * sola, senza riordinare niente.
  */
-const tecniciOrdinati = computed(() => {
-    const mio = tecnici.value.findIndex((t) => t.user_id && t.user_id === auth.user?.id);
+// Il taglio del superadmin. I tecnici non hanno un proprietario — li vede
+// tutta l'organizzazione — quindi qui c'è solo lo studio.
+const organizzazioneScelta = ref(null);
 
-    return mio <= 0 ? tecnici.value : [tecnici.value[mio], ...tecnici.value.filter((_, i) => i !== mio)];
+const visibili = computed(() => filtraPerOrganizzazione(tecnici.value, organizzazioneScelta.value));
+
+const tecniciOrdinati = computed(() => {
+    const mio = visibili.value.findIndex((t) => t.user_id && t.user_id === auth.user?.id);
+
+    return mio <= 0 ? visibili.value : [visibili.value[mio], ...visibili.value.filter((_, i) => i !== mio)];
 });
 
 const sonoIo = (t) => !!t.user_id && t.user_id === auth.user?.id;
@@ -160,8 +196,10 @@ async function elimina(t) {
         <FiltriElenco
             v-model:q="ricerca"
             segnaposto="Cerca per nome, incarico, studio, comune…"
-            :risultati="tecnici.length"
+            :risultati="tecniciOrdinati.length"
         />
+
+        <FiltroOrganizzazione v-model="organizzazioneScelta" :voci="tecnici" />
 
         <div class="provenienza">
             <button class="tag" :class="{ attivo: provenienza === '' }" @click="provenienza = ''">Tutti</button>
@@ -215,7 +253,7 @@ async function elimina(t) {
                             </button>
                         </td>
                     </tr>
-                    <tr v-if="!tecnici.length"><td colspan="5" class="empty">Nessun tecnico corrisponde ai filtri.</td></tr>
+                    <tr v-if="!tecniciOrdinati.length"><td colspan="5" class="empty">Nessun tecnico corrisponde ai filtri.</td></tr>
                 </tbody>
             </table>
         </div>

@@ -1,6 +1,8 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import api from '../lib/api';
+import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
+import { filtraPerOrganizzazione } from '../lib/filtroSuperadmin';
 
 const tipi = ref([]);
 const showModal = ref(false);
@@ -12,9 +14,17 @@ function blank() {
 }
 
 const scopeLabels = { cantiere: 'Cantiere', impresa: 'Impresa', artigiano: 'Artigiano' };
+
+// Il taglio del superadmin. È la pagina dove serve di più: i tipi di partenza
+// sono gli stessi per ogni studio, e senza filtro le tre tabelle mostrano lo
+// stesso DURC ripetuto una volta per organizzazione, senza modo di distinguerle.
+const organizzazioneScelta = ref(null);
+
+const visibili = computed(() => filtraPerOrganizzazione(tipi.value, organizzazioneScelta.value));
+
 const gruppi = computed(() => {
     const g = { cantiere: [], impresa: [], artigiano: [] };
-    for (const t of tipi.value) g[t.scope].push(t);
+    for (const t of visibili.value) g[t.scope].push(t);
     return g;
 });
 
@@ -57,6 +67,8 @@ async function elimina(t) {
             </div>
             <button class="btn" @click="nuovo">+ Nuovo tipo</button>
         </div>
+
+        <FiltroOrganizzazione v-model="organizzazioneScelta" :voci="tipi" />
 
         <div v-for="(lista, scope) in gruppi" :key="scope" class="card">
             <h3 style="margin-top:0;">{{ scopeLabels[scope] }}</h3>
