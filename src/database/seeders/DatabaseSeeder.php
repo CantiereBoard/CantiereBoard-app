@@ -31,16 +31,12 @@ class DatabaseSeeder extends Seeder
     {
         $mansioni = [
             'Edile / muratore',
-            'Movimento terra e scavi',
-            'Carpenteria metallica',
-            'Coperture e lattoneria',
-            'Impermeabilizzazioni',
             'Elettricista',
-            'Idraulico / termoidraulico',
+            'Idraulico',
             'Infissi e serramenti',
             'Cartongesso',
             'Pavimenti e rivestimenti',
-            'Pittore e decoratore',
+            'Pitture',
             'Ponteggi',
         ];
 
@@ -108,14 +104,14 @@ class DatabaseSeeder extends Seeder
             // ['impresa', 'DVR - Documento Valutazione Rischi', true, false],
             // ['impresa', 'Assicurazione RC', true, true],
             ['impresa', 'Organico medio annuo', false, false],
-            ['impresa', 'Attestati formazione', false, true],
+            // ['impresa', 'Attestati formazione', false, true],
 
             // --- Documenti di artigiano / lavoratore autonomo ---
             ['artigiano', 'Visura / Iscrizione CCIAA', true, true],
             ['artigiano', 'DURC', true, true],
             // ['artigiano', 'Assicurazione RC', false, true],
-            ['artigiano', 'Documento di identità', true, false],
-            ['artigiano', 'Attestati formazione', false, true],
+            // ['artigiano', 'Documento di identità', true, false],
+            // ['artigiano', 'Attestati formazione', false, true],
         ];
 
         // updateOrCreate (anziché firstOrCreate): mantiene allineati attributi
