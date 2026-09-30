@@ -5,6 +5,7 @@ import api from '../lib/api';
 import { formatData as fmtData } from '../lib/format';
 import StatoDot from '../components/StatoDot.vue';
 import LegendaStati from '../components/LegendaStati.vue';
+import NomeAnagrafica from '../components/NomeAnagrafica.vue';
 import { nomeStatoPlurale, conteggioStato } from '../lib/statiDocumento';
 import { useAuthStore } from '../stores/auth';
 import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
@@ -204,7 +205,14 @@ function vaiAlCantiere(id) {
                             <StatoDot :stato="n.tipo" />
                             <div style="flex:1;">
                                 <strong>{{ n.documento }}</strong>
-                                <span class="muted"> — {{ n.entita }} <span class="pill">{{ n.entita_tipo }}</span></span>
+                                <span class="muted"> —
+                                    <NomeAnagrafica
+                                        :tipo="n.entita_tipo === 'cantiere' ? null : n.entita_tipo"
+                                        :id="n.entita_id"
+                                        :nome="n.entita"
+                                    />
+                                    <span class="pill">{{ n.entita_tipo }}</span>
+                                </span>
                                 <div class="muted">
                                     <template v-if="n.tipo === 'scaduto'">scaduto il {{ fmtData(n.data_scadenza) }}</template>
                                     <template v-else-if="n.tipo === 'in_scadenza'">scade il {{ fmtData(n.data_scadenza) }}</template>

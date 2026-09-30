@@ -7,6 +7,7 @@ import StatoDot from '../components/StatoDot.vue';
 import LegendaStati from '../components/LegendaStati.vue';
 import { conteggioStato } from '../lib/statiDocumento';
 import TestoConLink from '../components/TestoConLink.vue';
+import NomeAnagrafica from '../components/NomeAnagrafica.vue';
 
 /**
  * La pagina che risponde a «cosa devo fare adesso».
@@ -245,7 +246,9 @@ const tuttoAPosto = computed(() => {
                         <li v-for="m in dati.documenti.mancanti" :key="`m${m.tipo}${m.cantiere_id}-${m.di}`">
                             <StatoDot stato="mancante" />
                             <div class="corpo">
-                                <strong>{{ m.di }}</strong>
+                                <strong>
+                                    <NomeAnagrafica :tipo="m.tipo" :id="m.di_id" :nome="m.di" />
+                                </strong>
                                 <small class="muted">
                                     {{ m.cantiere }} · {{ m.documenti.length === 1 ? 'manca' : 'mancano' }}
                                     {{ m.documenti.join(', ') }}
@@ -268,7 +271,7 @@ const tuttoAPosto = computed(() => {
                             <div class="corpo">
                                 <strong>{{ d.titolo }}</strong>
                                 <small class="muted">
-                                    {{ d.di }}<template v-if="d.cantiere"> · {{ d.cantiere }}</template>
+                                    <NomeAnagrafica :tipo="d.di_tipo" :id="d.di_id" :nome="d.di" /><template v-if="d.cantiere"> · {{ d.cantiere }}</template>
                                     · scaduto {{ fraQuanto(d.giorni) }} ({{ formatData(d.data_scadenza) }})
                                 </small>
                             </div>
@@ -283,7 +286,7 @@ const tuttoAPosto = computed(() => {
                             <div class="corpo">
                                 <strong>{{ d.titolo }}</strong>
                                 <small class="muted">
-                                    {{ d.di }}<template v-if="d.cantiere"> · {{ d.cantiere }}</template>
+                                    <NomeAnagrafica :tipo="d.di_tipo" :id="d.di_id" :nome="d.di" /><template v-if="d.cantiere"> · {{ d.cantiere }}</template>
                                     · scade {{ fraQuanto(d.giorni) }} ({{ formatData(d.data_scadenza) }})
                                 </small>
                             </div>

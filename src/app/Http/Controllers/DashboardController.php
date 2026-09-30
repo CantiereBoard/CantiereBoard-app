@@ -87,6 +87,11 @@ class DashboardController extends Controller
                         'coordinato' => $coordinato,
                         'entita' => $sezione['entita']['label'],
                         'entita_tipo' => $sezione['tipo'],
+                        // Con l'id il nome diventa apribile: da qui si vede di
+                        // chi e' il documento e si trova subito chi chiamare
+                        // per averlo. Sul cantiere resta null: la scheda che
+                        // apre questo nome e' quella di un'anagrafica.
+                        'entita_id' => $sezione['tipo'] === 'cantiere' ? null : ($sezione['entita']['id'] ?? null),
                         'documento' => $casella['document_type']['nome'],
                         'data_scadenza' => $casella['documento']['data_scadenza'] ?? null,
                     ];

@@ -396,6 +396,9 @@ class MiaDashboardController extends Controller
             ->map(fn (array $a) => [
                 'tipo' => $a['tipo'],
                 'di' => $nomi[$a['tipo']]->get($a['entita_id'])?->etichetta() ?? '—',
+                // Serve al nome per aprire la scheda con i recapiti: e' l'impresa
+                // a cui quel documento va chiesto.
+                'di_id' => $a['entita_id'],
                 'cantiere' => $nomiCantieri->get($a['cantiere_id']),
                 'cantiere_id' => $a['cantiere_id'],
                 'documenti' => $a['documenti'],
@@ -440,6 +443,11 @@ class MiaDashboardController extends Controller
             'id' => $documento->id,
             'titolo' => $documento->titolo ?: ($documento->documentType?->nome ?? 'documento'),
             'di' => $entita?->etichetta(),
+            // Tipo e id dell'anagrafica a cui il documento appartiene: rendono
+            // apribile il nome. Un documento del cantiere non ne ha — la sua
+            // scheda e' la pagina del cantiere, che e' gia' un clic accanto.
+            'di_tipo' => $documento->documentable_type === 'cantiere' ? null : $documento->documentable_type,
+            'di_id' => $documento->documentable_type === 'cantiere' ? null : $documento->documentable_id,
             'cantiere' => $documento->cantiere?->nome,
             'cantiere_id' => $documento->cantiere_id,
             'data_scadenza' => $documento->data_scadenza?->toDateString(),
