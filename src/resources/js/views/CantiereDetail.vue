@@ -14,6 +14,7 @@ import PianificazioneCantiere from './PianificazioneCantiere.vue';
 import DisegniCantiere from './DisegniCantiere.vue';
 import FiguraCantiere from '../components/FiguraCantiere.vue';
 import NomeAnagrafica from '../components/NomeAnagrafica.vue';
+import ContattiUtili from '../components/ContattiUtili.vue';
 import SceltaAnagrafica from '../components/SceltaAnagrafica.vue';
 import MiniaturaCantiere from '../components/MiniaturaCantiere.vue';
 import StellinaPreferito from '../components/StellinaPreferito.vue';
@@ -371,6 +372,17 @@ const vociTecnici = computed(() => tecniciDisponibili.value.map((t) => ({
     dettaglio: [t.titolo, t.ruolo, t.studio].filter(Boolean).join(' · '),
     cerca: [t.titolo, t.nome, t.ruolo, t.studio].filter(Boolean).join(' '),
 })));
+
+/**
+ * Le stesse voci, tutte insieme, per i contatti utili: lì l'anagrafica si
+ * sceglie fra le tre senza doverlo dire prima, perché chi cerca un numero ha in
+ * mente un nome e non la tabella in cui sta. L'id porta il tipo con sé.
+ */
+const vociContatti = computed(() => [
+    ...vociImprese.value.map((v) => ({ ...v, id: `impresa:${v.id}`, dettaglio: ['impresa', v.dettaglio].filter(Boolean).join(' · ') })),
+    ...vociArtigiani.value.map((v) => ({ ...v, id: `artigiano:${v.id}`, dettaglio: ['artigiano', v.dettaglio].filter(Boolean).join(' · ') })),
+    ...vociTecnici.value.map((v) => ({ ...v, id: `tecnico:${v.id}`, dettaglio: ['tecnico', v.dettaglio].filter(Boolean).join(' · ') })),
+]);
 
 // Se l'ultima ricerca in ciascuna scelta non ha trovato niente: comanda la nota
 // che rimanda all'anagrafica.
@@ -1585,6 +1597,17 @@ async function salvaCantiere() {
                 averne uno diverso altrove.
             </p>
         </div>
+
+        <!-- La rubrica del cantiere: chi c'entra senza lavorarci. Sta qui,
+             sotto a chi lavora, perché è la stessa domanda — «chi c'è dietro a
+             questo cantiere» — e perché è qui che uno viene a cercare un
+             numero di telefono. -->
+        <ContattiUtili
+            :cantiere-id="props.id"
+            :voci="vociContatti"
+            :modificabile="auth.canWrite"
+            @aggiornati="loadCantiere"
+        />
         </div>
 
         <!-- ======================== NOTE ======================== -->

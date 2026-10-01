@@ -419,6 +419,18 @@ class Cantiere extends Model
     }
 
     /**
+     * I contatti utili: chi c'entra col cantiere senza lavorarci.
+     *
+     * In ordine di inserimento e non alfabetico: una rubrica di cantiere si
+     * scrive man mano che le persone saltano fuori, e chi la rilegge ritrova le
+     * prime righe dove le aveva lasciate.
+     */
+    public function contattiUtili(): HasMany
+    {
+        return $this->hasMany(ContattoCantiere::class)->orderBy('id');
+    }
+
+    /**
      * I preventivi a forfait: le cifre pattuite con le imprese e gli artigiani.
      *
      * Dalla più recente, come le note: su un cantiere in corso l'ultimo accordo

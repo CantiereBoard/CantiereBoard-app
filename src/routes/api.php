@@ -8,6 +8,7 @@ use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\CanaliNotificaController;
 use App\Http\Controllers\CantiereController;
 use App\Http\Controllers\ComputoController;
+use App\Http\Controllers\ContattoCantiereController;
 use App\Http\Controllers\CosaDaFareController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
@@ -291,6 +292,16 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
     Route::post('cantieri/{cantiere}/pratiche', [PraticaEdiliziaController::class, 'store']);
     Route::put('cantieri/{cantiere}/pratiche/{pratica}', [PraticaEdiliziaController::class, 'update']);
     Route::delete('cantieri/{cantiere}/pratiche/{pratica}', [PraticaEdiliziaController::class, 'destroy']);
+
+    // I contatti utili del cantiere: l'amministratore di condominio, il
+    // custode che apre il cancello, l'ufficio tecnico. Fuori dai moduli come le
+    // note e le pratiche — un numero di telefono serve a chi segue i documenti
+    // come a chi segue il programma lavori — e **mai** nelle pagine pubbliche:
+    // quelle espongono lo stato documentale, non la rubrica del cantiere.
+    Route::get('cantieri/{cantiere}/contatti', [ContattoCantiereController::class, 'index']);
+    Route::post('cantieri/{cantiere}/contatti', [ContattoCantiereController::class, 'store']);
+    Route::put('cantieri/{cantiere}/contatti/{contatto}', [ContattoCantiereController::class, 'update']);
+    Route::delete('cantieri/{cantiere}/contatti/{contatto}', [ContattoCantiereController::class, 'destroy']);
 
     // I preventivi a forfait: le cifre pattuite con un'impresa o un artigiano.
     // Fuori dai moduli come le pratiche — l'accordo economico è del cantiere, e

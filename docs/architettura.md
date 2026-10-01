@@ -63,6 +63,18 @@ falla, quindi la barriera è nel middleware o nello scope, non in un `if`.
   illeggibile — oppure nel primo commento, che è un'altra cosa: i commenti sono
   la storia della voce, e le istruzioni ci scivolano via man mano che la
   discussione cresce.
+- **Contatti utili** (`contatti_cantiere`): la rubrica della commessa — chi
+  c'entra senza lavorarci. L'amministratore di condominio, il custode che apre
+  il cancello, l'ufficio tecnico, il vicino. Un contatto o **punta a
+  un'anagrafica** già registrata (e allora nome e recapiti restano quelli, anche
+  quando cambiano) o **si scrive a mano**, e in quel caso i dati sono del
+  cantiere e non entrano nell'anagrafica dello studio: quella è condivisa fra
+  tutte le commesse e si tiene in ordine, il custode di via Tuscolana lì dentro
+  non ci va. Ogni contatto ha il **ruolo su questo cantiere** e una **nota**,
+  che è il campo che serve di più e che un'anagrafica non ha dove mettere
+  («risponde solo il mattino», «le chiavi le tiene lui»). Li vede chi vede il
+  cantiere, li scrive chi può scrivere, e **non compaiono nella pagina
+  pubblica**: quella espone lo stato documentale, non la rubrica.
 - **Canali di notifica** (`canali_notifica`): dove ogni utente vuole ricevere i
   propri avvisi.
 

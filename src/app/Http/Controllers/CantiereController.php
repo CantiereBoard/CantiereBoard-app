@@ -109,6 +109,12 @@ class CantiereController extends Controller
             'artigiani' => fn ($q) => $q->orderBy('cognome')->with(['indirizziEmail', 'referenti']),
             'tecnici' => fn ($q) => $q->orderBy('cognome')->with(['indirizziEmail', 'referenti']),
             'utenti' => fn ($q) => $q->orderBy('name'),
+            // I contatti utili viaggiano con il cantiere e non solo sulla loro
+            // rotta: il verbale li pesca dalla rubrica dei destinatari, e
+            // chiederli a parte vorrebbe dire una seconda chiamata per una
+            // sezione che sta nella stessa pagina.
+            'contattiUtili.anagrafica.indirizziEmail',
+            'contattiUtili.anagrafica.referenti',
         ]);
 
         // I permessi viaggiano con il cantiere: senza, l'interfaccia dovrebbe
