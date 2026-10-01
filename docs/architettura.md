@@ -78,6 +78,39 @@ falla, quindi la barriera è nel middleware o nello scope, non in un `if`.
 - **Canali di notifica** (`canali_notifica`): dove ogni utente vuole ricevere i
   propri avvisi.
 
+### I recapiti si usano, non si leggono
+
+Ovunque compaia un indirizzo email o un numero di telefono, quel recapito è una
+cosa da usare: lo disegna
+[`Recapito.vue`](../src/resources/js/components/Recapito.vue), e le regole le
+decide [`lib/recapiti.js`](../src/resources/js/lib/recapiti.js).
+
+| | Cosa si vede |
+|---|---|
+| Email | il testo stesso apre il programma di posta (`mailto:`) |
+| Telefono, su un telefono | il numero, **📞 chiama** (`tel:`) e **WhatsApp** (`wa.me`, che apre l'applicazione) |
+| Telefono, su un computer | il numero e **WhatsApp**, che va su WhatsApp Web |
+
+Due distinzioni che sembrano pignolerie e non lo sono:
+
+- **«Chiama» non compare sul computer.** `tel:` lì finisce a qualunque
+  programma si sia preso l'associazione — Skype, Teams — e apre una finestra
+  che nessuno aveva chiesto;
+- **WhatsApp compare solo sui cellulari.** In Italia un fisso comincia per 0 e
+  un cellulare per 3: scrivere a un fisso aprirebbe una chat che non riceverà
+  mai niente, e l'icona avrebbe promesso una cosa falsa. Un numero con un
+  prefisso internazionale diverso dal nostro si lascia passare — lo ha scritto
+  chi lo conosce.
+
+Il numero si normalizza prima di passarlo a WhatsApp (via spazi e segni, e il
+prefisso `39` quando non ce n'è uno): `+39 333 12 34 567` e `333-1234567` sono
+lo stesso numero, e senza prefisso il collegamento si apre su una chat vuota.
+
+Restano testo, di proposito: i recapiti dentro un modulo di modifica, quelli in
+una voce di un elenco a tendina (un `<option>` non contiene collegamenti) e
+quelli dentro l'etichetta di una casella di spunta, dove il clic serve già a
+spuntare.
+
 ### Cosa sta in un modulo
 
 Tutto ciò che è specifico di un modo di lavorare:

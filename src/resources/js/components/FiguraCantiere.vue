@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import api from '../lib/api';
+import Recapito from './Recapito.vue';
 
 /**
  * Una figura del cantiere: direttore lavori, CSP, CSE.
@@ -103,7 +104,11 @@ async function crea() {
              tecnico giusto aveva l'indirizzo sbagliato. -->
         <small v-if="scelto" class="muted recapito">
             <template v-if="scelto.indirizzi_email?.length">
-                {{ scelto.indirizzi_email.map((r) => r.email).join(', ') }}
+                <!-- Uno per uno e non incollati con una virgola: da qui si
+                     scrive, e un indirizzo dentro una stringa non si clicca. -->
+                <template v-for="(r, i) in scelto.indirizzi_email" :key="r.email">
+                    <Recapito tipo="email" :valore="r.email" /><template v-if="i < scelto.indirizzi_email.length - 1">, </template>
+                </template>
             </template>
             <template v-else>Senza email: i verbali non gli arrivano.</template>
         </small>

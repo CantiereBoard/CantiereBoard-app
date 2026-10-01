@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import api from '../lib/api';
+import Recapito from '../components/Recapito.vue';
 import { useAuthStore } from '../stores/auth';
 
 /**
@@ -199,7 +200,7 @@ function descrizione(e) {
                         <tr v-for="u in utenti" :key="u.id" :class="{ assente: assente(u.ultima_attivita_il) }">
                             <td data-label="Persona">
                                 <strong>{{ u.nome }}</strong>
-                                <small class="muted">{{ u.email }}</small>
+                                <small class="muted"><Recapito tipo="email" :valore="u.email" /></small>
                             </td>
                             <td data-label="Ruolo"><span class="pill">{{ u.ruolo }}</span></td>
                             <td v-if="auth.isSuperadmin" data-label="Organizzazione">

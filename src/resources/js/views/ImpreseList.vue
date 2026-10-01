@@ -9,7 +9,9 @@ import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
 import { filtraPerOrganizzazione } from '../lib/filtroSuperadmin';
 
 import ContattiAnagrafica from '../components/ContattiAnagrafica.vue';
-import { riassuntoContatti, contattiPerModulo } from '../lib/contatti';
+import { contattiPerModulo } from '../lib/contatti';
+import RiassuntoContatti from '../components/RiassuntoContatti.vue';
+import Recapito from '../components/Recapito.vue';
 
 const auth = useAuthStore();
 
@@ -226,11 +228,21 @@ async function elimina(i) {
                         </td>
                         <td data-label="Referente">
                             <template v-if="i.referenti?.length">
-                                {{ i.referenti[0].nome || i.referenti[0].telefono }}<span v-if="i.referenti.length > 1" class="muted"> (+{{ i.referenti.length - 1 }})</span>
+                                <!-- Il nome e il numero sono due cose: prima si cerca a
+                                     occhio il nome, poi si telefona. Prima il numero
+                                     compariva solo se il referente non aveva un nome. -->
+                                <span class="referente">
+                                    <span v-if="i.referenti[0].nome">
+                                        {{ i.referenti[0].nome }}
+                                        <span v-if="i.referenti.length > 1" class="muted">(+{{ i.referenti.length - 1 }})</span>
+                                    </span>
+                                    <Recapito v-if="i.referenti[0].telefono" tipo="telefono"
+                                              :valore="i.referenti[0].telefono" />
+                                </span>
                             </template>
                             <template v-else>—</template>
                         </td>
-                        <td data-label="Contatti" class="muted">{{ riassuntoContatti(i) }}</td>
+                        <td data-label="Contatti"><RiassuntoContatti :entita="i" /></td>
                         <td style="text-align:right; white-space:nowrap;">
                             <button class="btn btn-light btn-sm" @click="condividi = i">Condividi</button>
                             <button class="btn btn-light btn-sm" @click="modifica(i)">Modifica</button>
@@ -302,6 +314,10 @@ async function elimina(i) {
 </template>
 
 <style scoped>
+/* Il nome sopra, il numero sotto: incollati sulla stessa riga si leggevano
+   come un'unica stringa. */
+.referente { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+
 /* Le mansioni si scelgono a vista, come etichette da accendere: un menu a
    selezione multipla nasconderebbe quali sono attive. */
 .scelta-mansioni {

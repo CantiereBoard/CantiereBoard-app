@@ -15,6 +15,7 @@ import DisegniCantiere from './DisegniCantiere.vue';
 import FiguraCantiere from '../components/FiguraCantiere.vue';
 import NomeAnagrafica from '../components/NomeAnagrafica.vue';
 import ContattiUtili from '../components/ContattiUtili.vue';
+import Recapito from '../components/Recapito.vue';
 import SceltaAnagrafica from '../components/SceltaAnagrafica.vue';
 import MiniaturaCantiere from '../components/MiniaturaCantiere.vue';
 import StellinaPreferito from '../components/StellinaPreferito.vue';
@@ -1198,32 +1199,28 @@ async function salvaCantiere() {
                         <dt>Committente</dt>
                         <dd>
                             {{ cantiere.committente }}
-                            <a v-if="cantiere.committente_email" :href="`mailto:${cantiere.committente_email}`"
-                               class="muted">{{ cantiere.committente_email }}</a>
+                            <Recapito class="muted" tipo="email" :valore="cantiere.committente_email" se-vuoto="" />
                         </dd>
                     </div>
                     <div v-if="cantiere.direttore_lavori_nome">
                         <dt>Direttore lavori</dt>
                         <dd>
                             <NomeAnagrafica tipo="tecnico" :id="cantiere.direttore_lavori_tecnico_id" :nome="cantiere.direttore_lavori_nome" />
-                            <a v-if="cantiere.direttore_lavori_email" :href="`mailto:${cantiere.direttore_lavori_email}`"
-                               class="muted">{{ cantiere.direttore_lavori_email }}</a>
+                            <Recapito class="muted" tipo="email" :valore="cantiere.direttore_lavori_email" se-vuoto="" />
                         </dd>
                     </div>
                     <div v-if="cantiere.csp_nome">
                         <dt>CSP</dt>
                         <dd>
                             <NomeAnagrafica tipo="tecnico" :id="cantiere.csp_tecnico_id" :nome="cantiere.csp_nome" />
-                            <a v-if="cantiere.csp_email" :href="`mailto:${cantiere.csp_email}`"
-                               class="muted">{{ cantiere.csp_email }}</a>
+                            <Recapito class="muted" tipo="email" :valore="cantiere.csp_email" se-vuoto="" />
                         </dd>
                     </div>
                     <div v-if="cantiere.cse_nome">
                         <dt>CSE</dt>
                         <dd>
                             <NomeAnagrafica tipo="tecnico" :id="cantiere.cse_tecnico_id" :nome="cantiere.cse_nome" />
-                            <a v-if="cantiere.cse_email" :href="`mailto:${cantiere.cse_email}`"
-                               class="muted">{{ cantiere.cse_email }}</a>
+                            <Recapito class="muted" tipo="email" :valore="cantiere.cse_email" se-vuoto="" />
                         </dd>
                     </div>
                     <div v-if="cantiere.data_inizio || cantiere.data_fine_presunta">
@@ -1424,7 +1421,7 @@ async function salvaCantiere() {
                          e su un cantiere condiviso con omonimi o con indirizzi
                          di servizio il proprio nome non basta a riconoscersi. -->
                     <li v-for="u in cantiere.utenti" :key="u.id">
-                        {{ u.name }} <span class="muted">{{ u.email }}</span>
+                        {{ u.name }} <span class="muted"><Recapito tipo="email" :valore="u.email" /></span>
                         <span v-if="u.id === auth.user?.id" class="badge badge-grigio">me stesso</span>
                     </li>
                 </ul>

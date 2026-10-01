@@ -9,7 +9,8 @@ import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
 import { filtraPerOrganizzazione } from '../lib/filtroSuperadmin';
 
 import ContattiAnagrafica from '../components/ContattiAnagrafica.vue';
-import { riassuntoContatti, contattiPerModulo } from '../lib/contatti';
+import { contattiPerModulo } from '../lib/contatti';
+import RiassuntoContatti from '../components/RiassuntoContatti.vue';
 
 const auth = useAuthStore();
 
@@ -225,7 +226,7 @@ async function elimina(a) {
                             <span v-if="!(a.mansioni ?? []).length" class="muted">—</span>
                         </td>
                         <td data-label="P. IVA">{{ a.partita_iva || '—' }}</td>
-                        <td data-label="Contatti" class="muted">{{ riassuntoContatti(a) }}</td>
+                        <td data-label="Contatti"><RiassuntoContatti :entita="a" /></td>
                         <td style="text-align:right; white-space:nowrap;">
                             <button class="btn btn-light btn-sm" @click="condividi = a">Condividi</button>
                             <button class="btn btn-light btn-sm" @click="modifica(a)">Modifica</button>

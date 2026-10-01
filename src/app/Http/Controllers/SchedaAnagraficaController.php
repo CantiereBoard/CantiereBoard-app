@@ -138,14 +138,19 @@ class SchedaAnagraficaController extends Controller
         };
     }
 
-    /** @return list<array{etichetta: string, valore: mixed}> */
+/**
+     * @return list<array{etichetta: string, valore: mixed, tipo?: string}>
+     */
     private function dati(string $tipo, Model $a): array
     {
         $comuni = [
             ['etichetta' => 'Partita IVA', 'valore' => $a->partita_iva],
             ['etichetta' => 'Codice fiscale', 'valore' => $a->codice_fiscale],
             ['etichetta' => 'Indirizzo', 'valore' => trim(implode(', ', array_filter([$a->indirizzo, $a->comune])))],
-            ['etichetta' => 'PEC', 'valore' => $a->pec],
+            // Con il `tipo`, perché una PEC è un indirizzo a cui si scrive e non
+            // un dato da leggere: è l'unica riga di questo elenco che la scheda
+            // disegna come recapito invece che come testo.
+            ['etichetta' => 'PEC', 'valore' => $a->pec, 'tipo' => 'email'],
         ];
 
         return match ($tipo) {

@@ -7,7 +7,8 @@ import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
 import { filtraPerOrganizzazione } from '../lib/filtroSuperadmin';
 
 import ContattiAnagrafica from '../components/ContattiAnagrafica.vue';
-import { riassuntoContatti, contattiPerModulo } from '../lib/contatti';
+import { contattiPerModulo } from '../lib/contatti';
+import RiassuntoContatti from '../components/RiassuntoContatti.vue';
 
 /**
  * L'anagrafica dei tecnici: progettisti, strutturisti, geologi, collaudatori,
@@ -241,7 +242,7 @@ async function elimina(t) {
                             </div>
                         </td>
                         <td data-label="Studio" :class="{ vuota: !t.studio }">{{ t.studio || '—' }}</td>
-                        <td data-label="Contatti" class="muted">{{ riassuntoContatti(t) }}</td>
+                        <td data-label="Contatti"><RiassuntoContatti :entita="t" /></td>
                         <td style="text-align:right; white-space:nowrap;">
                             <button class="btn btn-light btn-sm" @click="modifica(t)">Modifica</button>
                             <button class="btn btn-light btn-sm" @click="archivia(t)">Archivia</button>

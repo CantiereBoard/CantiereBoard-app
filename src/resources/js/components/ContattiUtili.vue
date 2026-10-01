@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from 'vue';
 import api from '../lib/api';
 import SceltaAnagrafica from './SceltaAnagrafica.vue';
 import NomeAnagrafica from './NomeAnagrafica.vue';
+import Recapito from './Recapito.vue';
 
 /**
  * I contatti utili del cantiere: chi c'entra senza lavorarci.
@@ -165,10 +166,6 @@ function dettagli(c) {
         .filter(Boolean)
         .join(' · ');
 }
-
-function telefonabile(numero) {
-    return String(numero ?? '').replace(/\s/g, '');
-}
 </script>
 
 <template>
@@ -219,16 +216,8 @@ function telefonabile(numero) {
                         <div v-if="dettagli(c)" class="muted piccolo">{{ dettagli(c) }}</div>
                     </td>
                     <td data-label="Ruolo">{{ c.ruolo || '—' }}</td>
-                    <td data-label="Telefono">
-                        <a v-if="c.recapito_telefono" :href="`tel:${telefonabile(c.recapito_telefono)}`">
-                            {{ c.recapito_telefono }}
-                        </a>
-                        <span v-else class="muted">—</span>
-                    </td>
-                    <td data-label="Email">
-                        <a v-if="c.recapito_email" :href="`mailto:${c.recapito_email}`">{{ c.recapito_email }}</a>
-                        <span v-else class="muted">—</span>
-                    </td>
+                    <td data-label="Telefono"><Recapito tipo="telefono" :valore="c.recapito_telefono" /></td>
+                    <td data-label="Email"><Recapito tipo="email" :valore="c.recapito_email" /></td>
                     <td data-label="Nota" class="nota">{{ c.nota }}</td>
                     <td v-if="modificabile" style="text-align:right; white-space:nowrap;">
                         <button class="btn btn-light btn-sm" @click="modifica(c)">Modifica</button>

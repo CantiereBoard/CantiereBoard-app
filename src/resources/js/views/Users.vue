@@ -4,6 +4,7 @@ import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import NotaSpostamentoUtente from '../components/NotaSpostamentoUtente.vue';
 import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
+import Recapito from '../components/Recapito.vue';
 import { filtraPerOrganizzazione } from '../lib/filtroSuperadmin';
 
 const auth = useAuthStore();
@@ -169,7 +170,7 @@ async function elimina(u) {
                 <tbody>
                     <tr v-for="u in visibili" :key="u.id">
                         <td><strong>{{ u.name }}</strong><span v-if="u.id === auth.user?.id" class="muted"> (tu)</span></td>
-                        <td data-label="Email">{{ u.email }}</td>
+                        <td data-label="Email"><Recapito tipo="email" :valore="u.email" /></td>
                         <td v-if="auth.isSuperadmin" data-label="Organizzazione">
                             {{ u.organizzazione?.nome ?? '—' }}
                         </td>

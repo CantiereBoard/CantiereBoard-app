@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import api from '../lib/api';
+import Recapito from './Recapito.vue';
 import { useAuthStore } from '../stores/auth';
 
 const props = defineProps({
@@ -90,7 +91,7 @@ async function rimuovi(userId) {
                 <div class="card" style="padding:8px; margin-bottom:12px;">
                     <div v-for="u in condivisi" :key="u.id" class="share-row">
                         <div>
-                            {{ u.name }} <span class="muted">{{ u.email }}</span>
+                            {{ u.name }} <span class="muted"><Recapito tipo="email" :valore="u.email" /></span>
                             <span v-if="withCapabilities && u.pivot?.role === 'owner'" class="badge badge-verde" style="margin-left:6px;">Proprietario</span>
                             <span v-else-if="withCapabilities" class="badge badge-grigio" style="margin-left:6px;">Membro</span>
                             <span v-else-if="u.is_admin" class="pill" style="margin-left:6px;">admin</span>

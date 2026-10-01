@@ -4,6 +4,7 @@ import api from '../lib/api';
 import { formatData, formatDataOra } from '../lib/format';
 import { usaFoto } from '../lib/foto';
 import NomeAnagrafica from './NomeAnagrafica.vue';
+import Recapito from './Recapito.vue';
 
 /**
  * I verbali di un cantiere, di una specie sola.
@@ -777,7 +778,7 @@ function messaggioDi(e) {
                         </p>
 
                         <p v-else-if="sg.indirizzi.length === 1" class="muted piccolo" style="margin:2px 0 0;">
-                            {{ sg.indirizzi[0].email }}
+                            <Recapito tipo="email" :valore="sg.indirizzi[0].email" />
                         </p>
 
                         <template v-else>
@@ -936,8 +937,12 @@ function messaggioDi(e) {
                         v-if="verbale.inviato_at">, il {{ formatDataOra(verbale.inviato_at) }}</template>.
                 </p>
                 <div>
+                    <!-- A chi è andato: da qui si riscrive a uno di loro senza
+                         ricopiare l'indirizzo. È uno storico, non un modulo. -->
                     <span v-for="e in verbale.destinatari" :key="e" class="pill"
-                          style="margin:0 4px 4px 0; display:inline-block;">{{ e }}</span>
+                          style="margin:0 4px 4px 0; display:inline-block;">
+                        <Recapito tipo="email" :valore="e" />
+                    </span>
                 </div>
             </div>
 

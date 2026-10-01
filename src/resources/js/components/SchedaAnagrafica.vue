@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch } from 'vue';
 import api from '../lib/api';
+import Recapito from './Recapito.vue';
 
 /**
  * La scheda di un'impresa, di un artigiano o di un tecnico, in un modale.
@@ -82,10 +83,7 @@ watch(() => [props.tipo, props.id], carica, { immediate: true });
                             {{ r.nome }}
                             <small v-if="r.ruolo" class="muted">{{ r.ruolo }}</small>
                         </span>
-                        <a v-if="r.telefono" class="valore" :href="`tel:${r.telefono.replace(/\s/g, '')}`">
-                            📞 {{ r.telefono }}
-                        </a>
-                        <span v-else class="muted valore">—</span>
+                        <Recapito class="valore" tipo="telefono" :valore="r.telefono" />
                     </div>
 
                     <div v-for="(e, i) in scheda.email" :key="`e${i}`" class="riga">
@@ -93,7 +91,7 @@ watch(() => [props.tipo, props.id], carica, { immediate: true });
                             Email
                             <small v-if="e.etichetta" class="muted">{{ e.etichetta }}</small>
                         </span>
-                        <a class="valore" :href="`mailto:${e.email}`">✉️ {{ e.email }}</a>
+                        <Recapito class="valore" tipo="email" :valore="e.email" />
                     </div>
                 </div>
                 <p v-else class="muted nessun-recapito">
@@ -103,7 +101,10 @@ watch(() => [props.tipo, props.id], carica, { immediate: true });
                 <dl v-if="scheda.dati.length" class="dati">
                     <template v-for="d in scheda.dati" :key="d.etichetta">
                         <dt>{{ d.etichetta }}</dt>
-                        <dd>{{ d.valore }}</dd>
+                        <dd>
+                            <Recapito v-if="d.tipo" :tipo="d.tipo" :valore="d.valore" />
+                            <template v-else>{{ d.valore }}</template>
+                        </dd>
                     </template>
                 </dl>
 
