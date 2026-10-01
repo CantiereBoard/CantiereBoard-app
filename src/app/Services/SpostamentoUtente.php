@@ -759,6 +759,15 @@ class SpostamentoUtente
                     ->where('assegnatario_id', $vecchio)
                     ->update(['assegnatario_id' => $nuovo]);
 
+                // I contatti utili che puntano a un'anagrafica: vale per tutte
+                // e tre, tecnici compresi, a differenza di documenti e
+                // preventivi qui sotto.
+                DB::table('contatti_cantiere')
+                    ->whereIn('cantiere_id', $cantieri)
+                    ->where('anagrafica_type', $tipo)
+                    ->where('anagrafica_id', $vecchio)
+                    ->update(['anagrafica_id' => $nuovo]);
+
                 if ($tipo === 'tecnico') {
                     foreach (self::FIGURE as $colonna) {
                         DB::table('cantieri')->whereIn('id', $cantieri)->where($colonna, $vecchio)->update([$colonna => $nuovo]);

@@ -188,6 +188,36 @@
         </div>
     @endif
 
+    @if ($contatti->isNotEmpty())
+        <div class="scheda">
+            <h2>Contatti utili</h2>
+            {{-- Chi c'entra col cantiere senza lavorarci: l'amministratore di
+                 condominio, il custode, l'ufficio tecnico. --}}
+            <table>
+                <thead><tr><th>Chi</th><th>Ruolo</th><th>Telefono</th><th>Email</th><th>Nota</th></tr></thead>
+                <tbody>
+                @foreach ($contatti as $contatto)
+                    <tr>
+                        <td>
+                            {{ $contatto->etichetta }}
+                            @if ($contatto->isCollegato())<br><span class="muted">in anagrafica</span>@endif
+                            @if (! $contatto->isCollegato() && $contatto->partita_iva)<br><span class="muted">P. IVA {{ $contatto->partita_iva }}</span>@endif
+                            @if (! $contatto->isCollegato() && ($contatto->indirizzo || $contatto->comune))<br><span class="muted">{{ trim($contatto->indirizzo.' '.$contatto->comune) }}</span>@endif
+                        </td>
+                        <td data-label="Ruolo">{{ $contatto->ruolo }}</td>
+                        <td data-label="Telefono">{{ $contatto->recapito_telefono }}</td>
+                        <td data-label="Email">
+                            {{ $contatto->recapito_email }}
+                            @if (! $contatto->isCollegato() && $contatto->pec)<br><span class="muted">PEC {{ $contatto->pec }}</span>@endif
+                        </td>
+                        <td data-label="Nota">{{ $contatto->nota }}</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
     @if ($pratiche->isNotEmpty())
         <div class="scheda">
             <h2>Pratiche edilizie</h2>

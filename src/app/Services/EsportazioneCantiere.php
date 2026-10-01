@@ -89,6 +89,11 @@ class EsportazioneCantiere
             'coseDaFare.etichette',
             'coseDaFare.commenti',
             'praticheEdilizie',
+            // La rubrica del cantiere va nel fascicolo come il resto: a chi lo
+            // riapre fra due anni il numero del custode serve esattamente
+            // quanto il nome dell'impresa.
+            'contattiUtili.anagrafica.indirizziEmail',
+            'contattiUtili.anagrafica.referenti',
             'preventivi.fornitore',
         ]);
 
@@ -148,6 +153,7 @@ class EsportazioneCantiere
             'diagrammi' => $diagrammi,
             'note' => $cantiere->note,
             'pratiche' => $cantiere->praticheEdilizie,
+            'contatti' => $cantiere->contattiUtili,
             // Vuoti dove la gestione economica è spenta: la scheda non deve
             // nemmeno poterli elencare.
             'preventivi' => $cantiere->usaGestioneEconomica() ? $cantiere->preventivi : collect(),
