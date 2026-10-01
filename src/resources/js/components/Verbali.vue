@@ -233,6 +233,16 @@ const rubrica = computed(() => {
         ...perIndirizzo(c.cse_nome, 'CSE', c.cse?.indirizzi_email),
         ...imprese.value.flatMap((i) => perIndirizzo(etichettaImpresa(i), 'impresa', i.indirizzi_email)),
         ...artigiani.value.flatMap((a) => perIndirizzo(etichettaArtigiano(a), 'artigiano', a.indirizzi_email)),
+        // I contatti utili del cantiere: l'amministratore di condominio, il
+        // committente tecnico, chiunque sia stato annotato lì con un indirizzo.
+        // Stanno nella rubrica e non fra i destinatari automatici, ed è
+        // voluto: a un ufficio tecnico il verbale si manda quando serve, e
+        // mandarglieli tutti e' il modo di farglieli smettere di leggere.
+        ...(c.contatti_utili ?? []).map((k) => ({
+            nome: k.etichetta,
+            ruolo: k.ruolo || 'contatto del cantiere',
+            email: k.recapito_email,
+        })),
     ];
 
     // Un contatto senza indirizzo non è un destinatario: nella rubrica di un

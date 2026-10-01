@@ -117,7 +117,12 @@ ricevere lo stesso. Oppure il CSP, che di norma non lo riceve.
 Il campo accetta un indirizzo qualunque battuto a mano **e** suggerisce quelli
 che il cantiere già conosce: committente, direttore lavori, CSP, CSE, le imprese
 e gli artigiani associati — **tutti i loro indirizzi**, uno per voce, con
-l'etichetta accanto al ruolo. Si filtra scrivendo, per nome, per ruolo o per
+l'etichetta accanto al ruolo — più i **contatti utili** del cantiere, con il
+ruolo che hanno lì (l'amministratore di condominio, l'ufficio tecnico).
+
+I contatti utili stanno nella rubrica e **non** fra i destinatari automatici, ed
+è voluto: a un ufficio tecnico il verbale si manda quando serve, e mandarglieli
+tutti è il modo di fargli smettere di leggerli. Si filtra scrivendo, per nome, per ruolo o per
 indirizzo. Andarselo a cercare in un'altra scheda è il modo migliore per
 sbagliarlo.
 
