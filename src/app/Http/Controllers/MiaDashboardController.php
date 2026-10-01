@@ -496,17 +496,22 @@ class MiaDashboardController extends Controller
         // seconda query direbbe la stessa cosa pagandola due volte.
         $urgenti = $studio->where('priorita', CosaDaFare::ALTA);
         $medie = $studio->where('priorita', CosaDaFare::MEDIA);
+        // Tutto quello che non è alto né medio: le basse, e qualunque priorità
+        // dovesse arrivare un domani. Scritto per differenza e non con un
+        // `where` sulla bassa, perché una voce senza priorità sparirebbe dalla
+        // pagina senza che nessuno se ne accorga.
+        $basse = $studio->whereNotIn('priorita', [CosaDaFare::ALTA, CosaDaFare::MEDIA]);
 
         return [
             'studio' => $this->vociDaFare($urgenti, $nomiCantieri),
             'studio_totale' => $urgenti->count(),
-            // Le medie hanno la stessa forma delle alte perché l'interfaccia le
-            // disegna con lo stesso elenco: cambia dove stanno, non cosa sono.
+            // Medie e basse hanno la stessa forma delle alte perché
+            // l'interfaccia le disegna con lo stesso elenco: cambia dove
+            // stanno — ripiegate invece che aperte — non cosa sono.
             'studio_medie' => $this->vociDaFare($medie, $nomiCantieri),
             'studio_medie_totale' => $medie->count(),
-            // Le basse restano un numero: «ci sono, non le hai perse», che da
-            // qui è tutto quello che c'è bisogno di sapere.
-            'studio_altre' => $studio->count() - $urgenti->count() - $medie->count(),
+            'studio_basse' => $this->vociDaFare($basse, $nomiCantieri),
+            'studio_basse_totale' => $basse->count(),
             // Di quelle di cantiere basta sapere quante e su quali cantieri:
             // l'elenco vero si legge sul posto, dalla scheda del cantiere.
             'cantiere_totale' => $cantiere->count(),

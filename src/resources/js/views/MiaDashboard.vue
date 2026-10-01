@@ -140,7 +140,7 @@ const tuttoAPosto = computed(() => {
         // Anche quelle non urgenti: sono poche righe più giù, e dire «tutto a
         // posto» sopra un numero diverso da zero sarebbe una smentita.
         && !d.da_fare.studio_medie.length
-        && !d.da_fare.studio_altre
+        && !d.da_fare.studio_basse.length
         && !d.da_fare.cantiere_totale
         && !d.promemoria.length
         && !d.lavorazioni?.in_ritardo.length
@@ -341,7 +341,7 @@ const tuttoAPosto = computed(() => {
                 </section>
 
                 <!-- Da fare in studio: le cose che si fanno da qui -->
-                <section v-if="dati.da_fare.studio.length || dati.da_fare.studio_medie.length || dati.da_fare.studio_altre || dati.da_fare.cantiere_totale" class="card">
+                <section v-if="dati.da_fare.studio.length || dati.da_fare.studio_medie.length || dati.da_fare.studio_basse.length || dati.da_fare.cantiere_totale" class="card">
                     <h2>
                         Da fare in studio
                         <span v-if="dati.da_fare.studio_totale" class="badge badge-rosso">
@@ -349,10 +349,15 @@ const tuttoAPosto = computed(() => {
                         </span>
                     </h2>
 
-                    <!-- Solo le voci a priorità alta: questa pagina risponde a
-                         «cosa faccio adesso», e l'elenco intero risponderebbe a
-                         un'altra domanda coprendo la prima. -->
-                    <p class="muted spiega">Le voci a priorità alta, su tutti i cantieri accesi.</p>
+                    <!-- Ci sono tutte, ma aperte solo le urgenti: la pagina
+                         risponde a «cosa faccio adesso», e un elenco intero
+                         spiegato per esteso risponderebbe a un'altra domanda
+                         coprendo la prima. Le altre restano a un clic, che è
+                         meno del giro dalla scheda del cantiere. -->
+                    <p class="muted spiega">
+                        Tutte le voci aperte, su tutti i cantieri accesi. Quelle a
+                        priorità alta sono qui sotto; le altre si aprono.
+                    </p>
 
                     <ul v-if="dati.da_fare.studio.length" class="elenco">
                         <li v-for="c in dati.da_fare.studio" :key="c.id">
@@ -415,19 +420,54 @@ const tuttoAPosto = computed(() => {
                                     Apri
                                 </router-link>
                             </li>
+                            <li v-if="dati.da_fare.studio_medie_totale > dati.da_fare.studio_medie.length" class="muted altre">
+                                Ce ne sono altre {{ dati.da_fare.studio_medie_totale - dati.da_fare.studio_medie.length }}:
+                                si leggono dalla scheda «Da fare» del cantiere.
+                            </li>
                         </ul>
                     </details>
 
-                    <!-- Le basse non spariscono, si contano: chi le ha scritte
-                         deve vedere che sono ancora lì, o la prossima la
-                         segnerà alta per sicurezza. -->
-                    <p v-if="dati.da_fare.studio_altre" class="muted in-cantiere">
-                        {{ dati.da_fare.studio_altre === 1 ? 'C\'è' : 'Ci sono' }}
-                        <strong>{{ dati.da_fare.studio_altre }}</strong>
-                        {{ dati.da_fare.studio_altre === 1 ? 'altra voce' : 'altre voci' }}
-                        a priorità bassa: si {{ dati.da_fare.studio_altre === 1 ? 'legge' : 'leggono' }}
-                        dalla scheda «Da fare» del cantiere.
-                    </p>
+                    <!-- Le basse come le medie: ripiegate, non riassunte in un
+                         numero. Un conteggio diceva che c'erano senza dire cosa
+                         erano, e per saperlo bisognava aprire la scheda del
+                         cantiere — che è proprio il giro che questa pagina
+                         esiste per risparmiare. -->
+                    <details v-if="dati.da_fare.studio_basse.length" class="medie">
+                        <summary>
+                            <span class="freccia" aria-hidden="true">▸</span>
+                            Anche a priorità bassa
+                            <span class="badge badge-grigio">{{ dati.da_fare.studio_basse_totale }}</span>
+                        </summary>
+
+                        <ul class="elenco">
+                            <li v-for="c in dati.da_fare.studio_basse" :key="c.id">
+                                <span class="pallino grigio"></span>
+                                <div class="corpo">
+                                    <strong>
+                                        <TestoConLink :testo="c.testo" />
+                                        <span v-for="e in c.etichette" :key="e.id"
+                                              class="etichetta" :style="{ background: e.colore }">
+                                            <span v-if="e.icona">{{ e.icona }}</span> {{ e.nome }}
+                                        </span>
+                                    </strong>
+                                    <small class="muted">
+                                        {{ c.cantiere }} · {{ c.autore }}
+                                        <template v-if="c.incaricato"> · 👤 {{ c.incaricato }}</template>
+                                    </small>
+                                </div>
+                                <router-link class="btn btn-light btn-sm"
+                                             :to="{ name: 'cantiere', params: { id: c.cantiere_id }, query: { scheda: 'da-fare' } }">
+                                    Apri
+                                </router-link>
+                            </li>
+                            <!-- Oltre il tetto del riquadro: dire quante ne
+                                 restano evita di credere che siano finite. -->
+                            <li v-if="dati.da_fare.studio_basse_totale > dati.da_fare.studio_basse.length" class="muted altre">
+                                Ce ne sono altre {{ dati.da_fare.studio_basse_totale - dati.da_fare.studio_basse.length }}:
+                                si leggono dalla scheda «Da fare» del cantiere.
+                            </li>
+                        </ul>
+                    </details>
 
                     <!-- Quelle di cantiere si leggono sul posto: da qui basta
                          sapere quante e dove. -->
@@ -751,10 +791,17 @@ h2 {
 /* Lo stesso arancione della priorità media nella scheda del cantiere: il
    colore di una priorità viene da un posto solo. */
 .pallino.arancione { background: var(--arancione); }
+/* La priorità bassa è grigia qui come nella scheda del cantiere. */
+.pallino.grigio { background: var(--grigio); }
 
-/* Le medie stanno sotto un'apertura, e si vedono che sono di meno prima ancora
-   di aprirle: nessun bordo, testo più piccolo, il triangolino di sistema. */
+/* Medie e basse stanno sotto un'apertura — la classe è una sola perché la
+   forma è la stessa — e si vedono che contano meno prima ancora di aprirle:
+   nessun bordo, testo più piccolo, il triangolino di sistema. */
 .medie { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+
+/* Fra le due aperture basta il filo sopra: due separazioni di fila sarebbero
+   un rigo doppio. */
+.medie + .medie { margin-top: 6px; padding-top: 8px; }
 
 .medie > summary {
     cursor: pointer;
