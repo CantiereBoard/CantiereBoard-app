@@ -116,17 +116,16 @@ class PromemoriaInvia extends Command
      */
     private function inoltra(Promemoria $promemoria, $destinatari): void
     {
-        if ($promemoria->via_email) {
-            // Chi ha spento l'email dalle proprie impostazioni non la riceve
-            // nemmeno qui: la spunta è una scelta di **chi scrive** il
-            // promemoria, quella delle impostazioni è di **chi lo riceve**, e
-            // sulla propria casella decide il destinatario.
-            foreach ($destinatari->filter(fn (User $u) => $u->vuoleCanale('email')) as $utente) {
-                try {
-                    Mail::to($utente->email)->send(new PromemoriaLavorazione($promemoria));
-                } catch (Throwable $e) {
-                    Log::error("[promemoria] email a {$utente->email} non riuscita: {$e->getMessage()}");
-                }
+        // L'email del promemoria parte sempre, e sempre in questa forma: è la
+        // più completa che abbiamo — cantiere, diagramma, date, avanzamento,
+        // nota — e non c'è ragione di mandarne una più povera. Va solo a chi
+        // il canale email ce l'ha acceso: quella è la scelta che conta, ed è
+        // di chi riceve.
+        foreach ($destinatari->filter(fn (User $u) => $u->vuoleCanale('email')) as $utente) {
+            try {
+                Mail::to($utente->email)->send(new PromemoriaLavorazione($promemoria));
+            } catch (Throwable $e) {
+                Log::error("[promemoria] email a {$utente->email} non riuscita: {$e->getMessage()}");
             }
         }
 
@@ -140,13 +139,12 @@ class PromemoriaInvia extends Command
             link: $this->link($promemoria),
         );
 
-        // Se l'email del promemoria è già partita, il canale email di questo
-        // giro va saltato: è lo stesso mezzo per lo stesso avviso, e il
-        // messaggio del canale direbbe meno di quello appena spedito.
-        $esclusi = $promemoria->via_email ? ['email'] : [];
-
+        // L'email l'abbiamo già mandata qui sopra, nella sua forma dedicata:
+        // il canale email di questo giro si salta sempre, o chi ce l'ha acceso
+        // riceverebbe due messaggi per lo stesso avviso e il secondo direbbe
+        // meno del primo.
         foreach ($destinatari as $utente) {
-            $this->notificatore->inviaA($utente, $messaggio, $esclusi);
+            $this->notificatore->inviaA($utente, $messaggio, ['email']);
         }
     }
 
@@ -163,6 +161,10 @@ class PromemoriaInvia extends Command
             $lavorazione?->haDate()
                 ? 'Date: '.$lavorazione->data_inizio->format('d/m/Y').' → '.$lavorazione->data_fine->format('d/m/Y')
                 : 'Date: non ancora definite',
+            // Anche l'avanzamento, che prima era solo nell'email dedicata: su
+            // ogni canale deve arrivare la stessa cosa, o «dettagliata» vuol
+            // dire una cosa diversa a seconda di dove si legge.
+            $lavorazione === null ? null : "Avanzamento: {$lavorazione->avanzamento}%",
             $promemoria->nota,
         ]);
 

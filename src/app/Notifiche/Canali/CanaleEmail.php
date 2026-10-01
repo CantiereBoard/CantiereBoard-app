@@ -39,19 +39,19 @@ use Throwable;
  * esistere una volta sola, perché due sarebbero indistinguibili e
  * manderebbero lo stesso messaggio due volte.
  *
- * ## Il rapporto con `via_email` dei promemoria
+ * ## I promemoria mandano la loro email, non questa
  *
- * Sono due cose diverse che si sovrappongono, e la sovrapposizione va gestita:
+ * Un promemoria ha un'email sua, dedicata — cantiere, diagramma, date,
+ * avanzamento, nota — e la manda **a chi ha questo canale acceso**, prima di
+ * passare dal dispatcher. Per quel giro il canale viene quindi escluso (vedi
+ * `Notificatore::inviaA()`), o chi ce l'ha acceso riceverebbe due messaggi per
+ * lo stesso avviso.
  *
- * - `promemoria.via_email` è una scelta **sul singolo promemoria**, fatta da
- *   chi lo imposta, e manda un'email ricca e specifica;
- * - questo canale è una scelta **permanente del destinatario**, che vale per
- *   ogni notifica.
- *
- * Quando un promemoria ha già mandato la sua email, il dispatcher esclude
- * questo canale per quel giro: vedi `Notificatore::inviaA()`. Senza quella
- * regola chi ha il canale attivo riceverebbe due messaggi per lo stesso
- * avviso.
+ * Qui c'era una spunta sul singolo promemoria, `via_email`, che decideva se
+ * mandare quell'email. Si sovrapponeva a questa scelta — permanente e del
+ * destinatario — e il risultato era che togliendola l'email arrivava lo stesso,
+ * mandata dal canale. È stata tolta: la forma della notifica non è una scelta
+ * di chi scrive, e dove recapitarla lo decide chi riceve.
  */
 class CanaleEmail extends CanaleBase
 {

@@ -18,7 +18,6 @@ distinta da una modifica.
 |-------|-------------|
 | `notifica_il` | Quando far scattare l'avviso |
 | `nota` | Testo libero che finisce in tutti i canali |
-| `via_email` | Se spedire l'email **dettagliata**. Senza, ne arriva comunque una breve dal canale email: vedi più sotto |
 | `destinatari` | `autore` (solo chi lo ha impostato) oppure `cantiere` (tutti quelli con cui il cantiere è condiviso) |
 
 L'autore riceve sempre il promemoria, anche quando è rivolto a tutto il
@@ -88,17 +87,23 @@ Quando c'è almeno un canale attivo, **ogni** notifica in-app viene rilanciata
 lì, indipendentemente dalla scelta sull'email: sono due cose diverse, una è un
 archivio e l'altra è un avviso immediato.
 
-### `via_email` del promemoria e il canale email non sono la stessa cosa
+### La notifica ha una forma sola
 
-Con la spunta tolta **un'email arriva lo stesso**, ed è il canale che la manda:
-breve — titolo, poche righe, un link — invece della dettagliata del promemoria.
-La spunta decide quindi **quale** email, non **se**. Il perché delle due, e la
-regola che impedisce di riceverle tutte e due insieme, stanno in
-[Il doppione con `via_email`](#il-doppione-con-via_email).
+Un promemoria manda **sempre** la stessa cosa — nome della lavorazione,
+cantiere, diagramma, date, avanzamento, nota, link — su tutti i canali attivi
+del destinatario. Non c'è niente da scegliere quando lo si imposta: dove
+riceverlo lo decide chi lo riceve, dalle proprie impostazioni.
 
-Chi non vuole email le sospende da *Impostazioni → Canali di notifica*, dove si
-governano anche gli altri: da lì in poi non riceve nemmeno le dettagliate — la
-scelta di chi riceve vale più di quella di chi scrive, perché la casella è sua.
+L'email ha un formato suo, dedicato (`emails.promemoria`: tabella, pulsante,
+oggetto «Promemoria: …») e la manda `PromemoriaInvia` a chi ha il canale email
+acceso, **prima** del dispatcher; per quel giro il canale email viene quindi
+escluso, o arriverebbero due messaggi per lo stesso avviso. Gli altri canali
+ricevono lo stesso contenuto in testo semplice.
+
+Qui c'era una spunta sul promemoria, «manda anche una email»
+(`via_email`): si sovrapponeva alla scelta dei canali, e togliendola l'email
+arrivava lo stesso — mandata dal canale, che c'è sempre. È sparita con la
+migrazione `2026_10_02_000001`; il perché in [D61](decisioni.md).
 
 Un canale si può **sospendere** senza cancellarlo — durante le ferie, o mentre
 si capisce perché un bot non risponde: `attivo = false` lo esclude dall'invio e
@@ -323,25 +328,21 @@ spunta sul promemoria — senza che nessuna delle due fosse *quella giusta*. La
 migrazione `2026_08_15_000001` cancella le righe salvate nel frattempo, che
 altrimenti farebbero arrivare tutto in doppia copia.
 
-#### Il doppione con `via_email`
+#### Il doppione con `via_email`, e come è finito
 
-L'email compare in due posti e non è una svista:
+L'email è stata per un po' in due posti: una spunta sul promemoria, decisa da
+chi lo imposta, e il canale, scelto da chi riceve. Sembravano due scelte
+legittime di due persone diverse, e il dispatcher escludeva il canale quando la
+spunta aveva già mandato la sua email, per non consegnarne due.
 
-| Dove | Chi decide | Cosa manda |
-|---|---|---|
-| `promemoria.via_email` | chi **imposta** il promemoria | un'email ricca e specifica, con cantiere, diagramma, date e avanzamento |
-| il canale email | chi **riceve** | la notifica generica, come su ogni altro canale |
+Restava però il caso che nessuno aveva guardato: **con la spunta tolta l'email
+arrivava lo stesso**, mandata dal canale. La casella prometteva una cosa e ne
+faceva un'altra.
 
-Sono due scelte diverse fatte da due persone diverse, e vanno tenute entrambe.
-Ma chi ha il canale attivo riceverebbe **due messaggi per lo stesso avviso**, e
-il secondo direbbe meno del primo. Per questo, quando un promemoria ha già
-mandato la sua email, il dispatcher esclude il canale email per quel giro —
-`Notificatore::inviaA($utente, $messaggio, ['email'])`.
-
-Ne segue la cosa che più ha confuso: **senza la spunta l'email arriva comunque**,
-solo più povera. Chi non ne vuole nessuna sospende il canale email, e da quel
-momento non riceve nemmeno le dettagliate: `PromemoriaInvia` salta i
-destinatari che l'hanno spento.
+La spunta è stata tolta (migrazione `2026_10_02_000001`, [D61](decisioni.md)):
+la forma della notifica non è una scelta di chi scrive, e il mezzo lo decide chi
+riceve. L'esclusione del canale email resta, perché l'email dedicata parte
+comunque — `Notificatore::inviaA($utente, $messaggio, ['email'])`.
 
 Se la posta non parte, il fallimento è quasi sempre `MAIL_*` non configurato in
 `src/.env`: con `MAIL_MAILER=log` le email finiscono in

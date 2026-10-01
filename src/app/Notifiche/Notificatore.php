@@ -26,10 +26,10 @@ use Illuminate\Support\Facades\Log;
  *
  * ## Un mezzo, un messaggio
  *
- * `$tipiEsclusi` serve a un caso solo ma reale: un promemoria con `via_email`
- * ha già spedito la sua email, più ricca e specifica di quella del canale. Chi
- * ha anche il canale email attivo ne riceverebbe due per lo stesso avviso, e
- * la seconda direbbe meno della prima.
+ * `$tipiEsclusi` serve a un caso solo ma reale: un promemoria ha già spedito
+ * la sua email — quella dedicata, con l'avanzamento e il pulsante — prima di
+ * passare di qui. Chi ha il canale email acceso ne riceverebbe due per lo
+ * stesso avviso, e la seconda direbbe meno della prima.
  */
 class Notificatore
 {

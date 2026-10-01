@@ -1983,3 +1983,40 @@ si scrive «punti del foglio» invece di inventare un'unità.
 contenuto facoltativo del PDF, la stessa cosa dei livelli del CAD. Dove non ci
 sono il pannello dice dov'è la spunta che li produce, invece di mostrare una
 fila vuota di interruttori.
+
+---
+
+## D61 — La notifica ha una forma sola, e dove arriva lo decide chi la riceve
+
+**2026-10-02 · accettata**
+
+Sparisce la spunta «manda anche una email» dei promemoria
+(`lavorazione_promemoria.via_email`). Un promemoria manda sempre la sua
+notifica, nella forma completa, su tutti i canali che il **destinatario** ha
+acceso — campanella compresa, che non si spegne.
+
+**Il difetto che l'ha fatta cadere.** Con la spunta tolta l'email arrivava lo
+stesso, perché il canale email è sempre presente e rilancia ogni notifica. La
+casella prometteva una cosa e ne faceva un'altra, e per capirlo bisognava
+conoscere il dispatcher. Fosco lo ha trovato usandolo, e la domanda era la
+più semplice possibile: «come mai?».
+
+**Perché togliere la spunta invece di aggiustarla.** Erano due interruttori
+sulla stessa cosa, azionati da due persone diverse: chi scrive il promemoria
+sceglieva la *forma*, chi lo riceve sceglie il *mezzo*. Ma la forma non è una
+scelta di chi scrive — non c'è una ragione per mandare a qualcuno una notifica
+più povera — mentre il mezzo è una scelta che riguarda solo la casella di chi
+riceve. Tolta la prima, resta una regola sola e in un posto solo: *la notifica
+va, intera, dove il destinatario ha detto di volerla*.
+
+**Cosa cambia in pratica.** L'email del promemoria — cantiere, diagramma, date,
+avanzamento, nota — parte sempre, a chi ha il canale email acceso; il canale
+email viene escluso dal dispatcher per quel giro, o arriverebbero due messaggi
+per lo stesso avviso. Sugli altri canali il testo porta adesso anche
+l'avanzamento, che prima era solo nell'email: «completa» deve voler dire la
+stessa cosa ovunque si legga.
+
+**Chi non vuole email** sospende il canale dalle impostazioni (vedi D34), e vale
+per tutte le notifiche invece che promemoria per promemoria. Quella sospensione
+batte la volontà di chi scrive: a canale spento non arriva nemmeno l'email del
+promemoria.

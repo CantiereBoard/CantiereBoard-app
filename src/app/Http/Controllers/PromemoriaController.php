@@ -24,7 +24,6 @@ class PromemoriaController extends Controller
         $data = $request->validate([
             'notifica_il' => ['required', 'date'],
             'nota' => ['nullable', 'string', 'max:2000'],
-            'via_email' => ['boolean'],
             'destinatari' => ['required', Rule::in([
                 Promemoria::DESTINATARI_AUTORE,
                 Promemoria::DESTINATARI_CANTIERE,
@@ -70,7 +69,6 @@ class PromemoriaController extends Controller
             'lavorazione_id' => $promemoria->lavorazione_id,
             'notifica_il' => $promemoria->notifica_il?->toIso8601String(),
             'nota' => $promemoria->nota,
-            'via_email' => $promemoria->via_email,
             'destinatari' => $promemoria->destinatari,
             'inviato' => $promemoria->inviato(),
             'autore' => $promemoria->autore?->only(['id', 'name']),

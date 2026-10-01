@@ -146,7 +146,6 @@ const promemoria = ref({
     attivo: false,
     notifica_il: '',
     nota: '',
-    via_email: false,
     destinatari: 'autore',
 });
 
@@ -201,7 +200,6 @@ onMounted(() => {
                 // datetime-local vuole "YYYY-MM-DDTHH:MM" senza fuso.
                 notifica_il: String(l.promemoria.notifica_il ?? '').slice(0, 16),
                 nota: l.promemoria.nota ?? '',
-                via_email: !!l.promemoria.via_email,
                 destinatari: l.promemoria.destinatari ?? 'autore',
             };
         }
@@ -419,7 +417,6 @@ async function salvaPromemoria(id) {
         await api.put(`/lavorazioni/${id}/promemoria`, {
             notifica_il: promemoria.value.notifica_il,
             nota: promemoria.value.nota || null,
-            via_email: promemoria.value.via_email,
             destinatari: promemoria.value.destinatari,
         });
     } else if (eraAttivo) {
@@ -725,20 +722,17 @@ async function elimina() {
                         <input v-model="promemoria.nota" placeholder="Cosa ricordare" />
                     </div>
 
-                    <label class="riga-check">
-                        <input v-model="promemoria.via_email" type="checkbox" />
-                        <span>
-                            Manda una email dettagliata
-                            <small class="muted">
-                                Con il cantiere, il diagramma, le date e la nota. Senza
-                                la spunta <strong>una email arriva lo stesso</strong>, ma
-                                breve: titolo e collegamento. L'email è il recapito
-                                sempre acceso, e si sospende da Impostazioni → Canali di
-                                notifica, dove ci sono anche gli altri (ntfy, Telegram…).
-                                La notifica nella campanella arriva in ogni caso.
-                            </small>
-                        </span>
-                    </label>
+                    <!-- Qui c'era la spunta «manda anche una email», che si
+                         sovrapponeva alla scelta dei canali e faceva arrivare
+                         un'email anche quando era tolta. La forma della
+                         notifica non è una scelta di chi scrive il promemoria:
+                         dove riceverla lo decide chi la riceve. -->
+                    <p class="muted dove-arriva">
+                        Arriva nella campanella e su tutti i canali di notifica attivi di
+                        chi la riceve — email, ntfy, Telegram, push — con cantiere, date,
+                        avanzamento e questa nota. Ognuno sceglie i propri da
+                        <router-link :to="{ name: 'impostazioni' }">Impostazioni</router-link>.
+                    </p>
 
                     <p v-if="lavorazione?.promemoria?.inviato" class="muted" style="margin-bottom:0;">
                         Questo promemoria è già stato spedito: salvando con una data futura
@@ -763,6 +757,9 @@ async function elimina() {
 </template>
 
 <style scoped>
+/* La riga che dice dove finisce l'avviso: una spiegazione, non un comando. */
+.dove-arriva { margin: 10px 0 0; font-size: .86rem; line-height: 1.45; }
+
 /* --- Dipendenze --- */
 
 .dipendenze {

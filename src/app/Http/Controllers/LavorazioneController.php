@@ -490,7 +490,6 @@ class LavorazioneController extends Controller
         return [
             'notifica_il' => $promemoria->notifica_il?->toIso8601String(),
             'nota' => $promemoria->nota,
-            'via_email' => $promemoria->via_email,
             'destinatari' => $promemoria->destinatari,
             'inviato' => $promemoria->inviato(),
         ];

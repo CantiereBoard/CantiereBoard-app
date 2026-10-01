@@ -34,14 +34,12 @@ class Promemoria extends Model
         'creato_da',
         'notifica_il',
         'nota',
-        'via_email',
         'destinatari',
     ];
 
     protected $casts = [
         'notifica_il' => 'datetime',
         'inviato_il' => 'datetime',
-        'via_email' => 'boolean',
     ];
 
     public function lavorazione(): BelongsTo
