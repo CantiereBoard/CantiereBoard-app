@@ -117,6 +117,38 @@ class User extends Authenticatable
         return ($this->preferenze ?? [])[$chiave] ?? $predefinito;
     }
 
+    /**
+     * Se vuole ricevere le notifiche su un canale **sempre presente**.
+     *
+     * L'email è l'unico recapito che il sistema sa di avere per certo, e per
+     * questo è accesa di suo: chi non configura niente riceve comunque i propri
+     * promemoria. Ma «di suo» non vuol dire «per forza» — chi guarda la
+     * campanella ogni giorno, o riceve tutto su Telegram, deve poterla
+     * spegnere, e il posto dove farlo è quello dove si governano gli altri
+     * canali.
+     *
+     * La scelta sta nelle preferenze e non in `canali_notifica`, dove questi
+     * canali non hanno una riga: una riga cancellabile contraddirebbe il fatto
+     * che il canale non si aggiunge e non si elimina. Qui si spegne, non
+     * sparisce.
+     */
+    public function vuoleCanale(string $chiave): bool
+    {
+        return ! in_array($chiave, $this->preferenza('canali_spenti', []), true);
+    }
+
+    /** Accende o spegne un canale sempre presente. */
+    public function impostaCanale(string $chiave, bool $acceso): void
+    {
+        $spenti = array_values(array_diff($this->preferenza('canali_spenti', []), [$chiave]));
+
+        $this->preferenze = array_merge($this->preferenze ?? [], [
+            'canali_spenti' => $acceso ? $spenti : [...$spenti, $chiave],
+        ]);
+
+        $this->save();
+    }
+
     // --- Relazioni ---------------------------------------------------------
 
     public function organization(): BelongsTo

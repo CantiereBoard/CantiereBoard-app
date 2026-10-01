@@ -102,6 +102,9 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
     // provano per tipo. Nessuna ambiguità con la rotta qui sopra, che ha un
     // segmento in meno.
     Route::post('profilo/canali/tipo/{tipo}/prova', [CanaliNotificaController::class, 'provaTipo']);
+    // Accendere e spegnere un canale sempre presente: per tipo, perché quei
+    // canali non hanno un id da indirizzare. Vedi `commutaImplicito()`.
+    Route::put('profilo/canali/tipo/{tipo}', [CanaliNotificaController::class, 'commutaImplicito']);
 
     // Modulo aggiornamento: i corsi del coordinatore e il conto dei suoi
     // crediti. Sotto `profilo/` perché sono della persona e non dello studio —

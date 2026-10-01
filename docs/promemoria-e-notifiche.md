@@ -18,7 +18,7 @@ distinta da una modifica.
 |-------|-------------|
 | `notifica_il` | Quando far scattare l'avviso |
 | `nota` | Testo libero che finisce in tutti i canali |
-| `via_email` | Se spedire anche una email, oltre alla notifica in-app |
+| `via_email` | Se spedire l'email **dettagliata**. Senza, ne arriva comunque una breve dal canale email: vedi più sotto |
 | `destinatari` | `autore` (solo chi lo ha impostato) oppure `cantiere` (tutti quelli con cui il cantiere è condiviso) |
 
 L'autore riceve sempre il promemoria, anche quando è rivolto a tutto il
@@ -88,9 +88,27 @@ Quando c'è almeno un canale attivo, **ogni** notifica in-app viene rilanciata
 lì, indipendentemente dalla scelta sull'email: sono due cose diverse, una è un
 archivio e l'altra è un avviso immediato.
 
+### `via_email` del promemoria e il canale email non sono la stessa cosa
+
+Con la spunta tolta **un'email arriva lo stesso**, ed è il canale che la manda:
+breve — titolo, poche righe, un link — invece della dettagliata del promemoria.
+La spunta decide quindi **quale** email, non **se**. Il perché delle due, e la
+regola che impedisce di riceverle tutte e due insieme, stanno in
+[Il doppione con `via_email`](#il-doppione-con-via_email).
+
+Chi non vuole email le sospende da *Impostazioni → Canali di notifica*, dove si
+governano anche gli altri: da lì in poi non riceve nemmeno le dettagliate — la
+scelta di chi riceve vale più di quella di chi scrive, perché la casella è sua.
+
 Un canale si può **sospendere** senza cancellarlo — durante le ferie, o mentre
 si capisce perché un bot non risponde: `attivo = false` lo esclude dall'invio e
 conserva la configurazione.
+
+Anche i canali **sempre presenti** si sospendono, pur non avendo una riga da
+spegnere: la scelta sta nelle preferenze dell'utente
+(`users.preferenze.canali_spenti`, vedi `User::vuoleCanale()`) e si commuta con
+`PUT profilo/canali/tipo/{tipo}`. Restano in elenco, spenti, perché non si
+aggiungono e non si eliminano: quello che si può fare è smettere di riceverli.
 
 ### Perché non tre colonne su `users`
 
@@ -319,6 +337,11 @@ Ma chi ha il canale attivo riceverebbe **due messaggi per lo stesso avviso**, e
 il secondo direbbe meno del primo. Per questo, quando un promemoria ha già
 mandato la sua email, il dispatcher esclude il canale email per quel giro —
 `Notificatore::inviaA($utente, $messaggio, ['email'])`.
+
+Ne segue la cosa che più ha confuso: **senza la spunta l'email arriva comunque**,
+solo più povera. Chi non ne vuole nessuna sospende il canale email, e da quel
+momento non riceve nemmeno le dettagliate: `PromemoriaInvia` salta i
+destinatari che l'hanno spento.
 
 Se la posta non parte, il fallimento è quasi sempre `MAIL_*` non configurato in
 `src/.env`: con `MAIL_MAILER=log` le email finiscono in

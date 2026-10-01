@@ -119,7 +119,12 @@ async function prova(canale) {
 }
 
 async function commuta(canale) {
-    const { data } = await api.put(`/profilo/canali/${canale.id}`, { attivo: !canale.attivo });
+    // I canali sempre presenti non hanno un id: si indirizzano per tipo, e la
+    // scelta sta nelle preferenze dell'utente invece che in una riga.
+    const { data } = canale.implicito
+        ? await api.put(`/profilo/canali/tipo/${canale.tipo}`, { attivo: !canale.attivo })
+        : await api.put(`/profilo/canali/${canale.id}`, { attivo: !canale.attivo });
+
     aggiorna(data);
 }
 
@@ -145,7 +150,12 @@ function chiaveDi(canale) {
 const tipiAggiungibili = computed(() => tipi.value.filter((t) => t.modo !== 'account'));
 
 function aggiorna(canale, aggiungiSeManca = false) {
-    const i = canali.value.findIndex((c) => c.id === canale.id);
+    // I canali sempre presenti hanno `id` nullo: cercarli per id farebbe
+    // combaciare il primo che ne ha uno nullo, cioè un altro canale appena
+    // ce ne fosse un secondo. Si riconoscono dal tipo, che per loro è unico.
+    const i = canale.implicito
+        ? canali.value.findIndex((c) => c.implicito && c.tipo === canale.tipo)
+        : canali.value.findIndex((c) => c.id === canale.id);
 
     if (i >= 0) canali.value[i] = canale;
     else if (aggiungiSeManca) canali.value.push(canale);
@@ -182,8 +192,8 @@ function quando(iso) {
                         <div class="chi">
                             <span class="badge badge-grigio">{{ canale.nome_tipo }}</span>
                             <strong>{{ canale.descrizione }}</strong>
-                            <span v-if="canale.implicito" class="badge badge-verde">Sempre attivo</span>
-                            <span v-else-if="!canale.attivo" class="badge badge-arancione">Sospeso</span>
+                            <span v-if="!canale.attivo" class="badge badge-arancione">Sospeso</span>
+                            <span v-else-if="canale.implicito" class="badge badge-verde">Attivo di suo</span>
                         </div>
 
                         <div class="azioni">
@@ -192,14 +202,17 @@ function quando(iso) {
                                 {{ provando === chiaveDi(canale) ? 'Invio…' : 'Prova' }}
                             </button>
 
-                            <!-- Un canale sempre presente non si modifica, non
-                                 si sospende e non si elimina: l'unica cosa che
-                                 si può fare è provarlo. -->
+                            <!-- Un canale sempre presente non si modifica e non
+                                 si elimina — non c'è niente da configurare e
+                                 l'indirizzo è quello dell'account — ma si può
+                                 sospendere: resta in elenco, spento, e si
+                                 riaccende da qui. -->
+                            <button class="btn btn-light btn-sm" @click="commuta(canale)">
+                                {{ canale.attivo ? 'Sospendi' : 'Riattiva' }}
+                            </button>
+
                             <template v-if="!canale.implicito">
                                 <button class="btn btn-light btn-sm" @click="modifica(canale)">Modifica</button>
-                                <button class="btn btn-light btn-sm" @click="commuta(canale)">
-                                    {{ canale.attivo ? 'Sospendi' : 'Riattiva' }}
-                                </button>
                                 <button class="btn btn-danger btn-sm" @click="elimina(canale)">Elimina</button>
                             </template>
                         </div>
@@ -207,8 +220,17 @@ function quando(iso) {
 
                     <small class="muted stato">
                         <template v-if="canale.implicito">
-                            Va all'indirizzo con cui accedi e non si spegne: è il recapito su
-                            cui il sistema sa di poterti trovare.
+                            Va all'indirizzo con cui accedi, e non si può cambiare.
+                            <template v-if="canale.attivo">
+                                È acceso di suo: è il recapito su cui il sistema sa di
+                                poterti trovare, e ci arriva <strong>ogni</strong> notifica,
+                                promemoria compresi.
+                            </template>
+                            <template v-else>
+                                Sospeso: le notifiche restano nella campanella e sugli altri
+                                canali, ma per email non ti arriva più niente — nemmeno i
+                                promemoria con la spunta «email dettagliata».
+                            </template>
                         </template>
                         <template v-else-if="canale.provato_il">
                             Ultima prova riuscita il {{ quando(canale.provato_il) }}.

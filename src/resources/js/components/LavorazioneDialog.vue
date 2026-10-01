@@ -728,11 +728,14 @@ async function elimina() {
                     <label class="riga-check">
                         <input v-model="promemoria.via_email" type="checkbox" />
                         <span>
-                            Manda anche una email
+                            Manda una email dettagliata
                             <small class="muted">
-                                La notifica nell'applicazione arriva comunque, e viene
-                                rilanciata su tutti i canali che hai attivato nelle
-                                impostazioni (ntfy, Telegram…).
+                                Con il cantiere, il diagramma, le date e la nota. Senza
+                                la spunta <strong>una email arriva lo stesso</strong>, ma
+                                breve: titolo e collegamento. L'email è il recapito
+                                sempre acceso, e si sospende da Impostazioni → Canali di
+                                notifica, dove ci sono anche gli altri (ntfy, Telegram…).
+                                La notifica nella campanella arriva in ogni caso.
                             </small>
                         </span>
                     </label>

@@ -117,7 +117,11 @@ class PromemoriaInvia extends Command
     private function inoltra(Promemoria $promemoria, $destinatari): void
     {
         if ($promemoria->via_email) {
-            foreach ($destinatari as $utente) {
+            // Chi ha spento l'email dalle proprie impostazioni non la riceve
+            // nemmeno qui: la spunta è una scelta di **chi scrive** il
+            // promemoria, quella delle impostazioni è di **chi lo riceve**, e
+            // sulla propria casella decide il destinatario.
+            foreach ($destinatari->filter(fn (User $u) => $u->vuoleCanale('email')) as $utente) {
                 try {
                     Mail::to($utente->email)->send(new PromemoriaLavorazione($promemoria));
                 } catch (Throwable $e) {

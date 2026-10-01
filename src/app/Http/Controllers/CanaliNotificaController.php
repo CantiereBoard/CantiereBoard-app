@@ -84,7 +84,7 @@ class CanaliNotificaController extends Controller
                 // L'indirizzo lo sa solo chi conosce l'utente: il canale, che
                 // non ha configurazione, non potrebbe ricavarlo da sé.
                 'descrizione' => $canale->descrizione(['indirizzo' => $utente->email]),
-                'attivo' => true,
+                'attivo' => $utente->vuoleCanale($chiave),
                 'implicito' => true,
                 'provato_il' => null,
                 'configurazione' => [],
@@ -93,6 +93,28 @@ class CanaliNotificaController extends Controller
         }
 
         return $righe;
+    }
+
+    /**
+     * Accende o spegne un canale sempre presente.
+     *
+     * Ha una rotta sua, per tipo, perché quei canali **non hanno un id**: non
+     * stanno in `canali_notifica`, e la scelta vive nelle preferenze
+     * dell'utente. Spegnerlo non lo elimina — resta in elenco, sospeso, e si
+     * riaccende da lì.
+     */
+    public function commutaImplicito(Request $request, string $tipo): JsonResponse
+    {
+        abort_unless(array_key_exists($tipo, $this->registro->impliciti()), 404);
+
+        $dati = $request->validate(['attivo' => ['required', 'boolean']]);
+
+        $utente = $request->user();
+        $utente->impostaCanale($tipo, $dati['attivo']);
+
+        $riga = collect($this->impliciti($utente->fresh()))->firstWhere('tipo', $tipo);
+
+        return response()->json($riga);
     }
 
     public function store(Request $request): JsonResponse

@@ -73,6 +73,14 @@ class Notificatore
                 continue;
             }
 
+            // Acceso di suo, ma spegnibile: chi lo ha spento dalle impostazioni
+            // non lo riceve. È l'unica preferenza che questo ciclo guarda, e la
+            // guarda perché è una scelta esplicita del destinatario — non una
+            // dimenticanza di configurazione.
+            if (! $utente->vuoleCanale($chiave)) {
+                continue;
+            }
+
             if ($canale->invia([], $messaggio, $utente)->riuscito) {
                 $riusciti++;
             }
