@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\ManagesEntitySharing;
 use App\Models\Mansione;
 use App\Models\Impresa;
-use App\Models\User;
 use App\Services\ConversioneAnagrafica;
 use App\Support\Nomi;
 use Illuminate\Http\JsonResponse;
@@ -96,20 +95,6 @@ class ImpresaController extends Controller
         return response()->json($impresa->load(['mansioni:id,nome', 'indirizziEmail', 'referenti']));
     }
 
-    public function attachUtente(Request $request, Impresa $impresa): JsonResponse
-    {
-        return $this->attachUtenteTo($impresa, $request);
-    }
-
-    public function updateUtente(Request $request, Impresa $impresa, User $user): JsonResponse
-    {
-        return $this->updateUtenteOf($impresa, $user, $request);
-    }
-
-    public function detachUtente(Request $request, Impresa $impresa, User $user): JsonResponse
-    {
-        return $this->detachUtenteFrom($impresa, $user, $request);
-    }
 
     /**
      * Mette da parte senza eliminare: la scheda resta apribile e i documenti

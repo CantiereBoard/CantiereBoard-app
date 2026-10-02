@@ -55,8 +55,23 @@ dimenticasse di applicare i controlli puntuali.
 
 ## Condivisione per entità
 
-Indipendente dal ruolo e invariata rispetto a prima dei moduli. Cantieri,
-imprese e artigiani hanno una tabella pivot con gli utenti
+Indipendente dal ruolo. **Si condividono i cantieri, non le anagrafiche**:
+imprese, artigiani e tecnici li vede tutta l'organizzazione (vedi
+[`VisibileATuttaLOrganizzazione`](../src/app/Models/Concerns/VisibileATuttaLOrganizzazione.php)).
+
+Sono la rubrica dello studio, non la rubrica di chi le ha scritte: se uno
+registra un'impresa e un collega la completa con la mail e il telefono, chi non
+ce l'avesse condivisa si ritroverebbe davanti una scheda a metà — o non la
+troverebbe affatto e la riscriverebbe, ed è così che un'anagrafica si riempie
+di doppioni che divergono. Il cantiere invece resta condiviso persona per
+persona: quello è il lavoro di qualcuno, e vederlo tutto non è affar di tutti.
+
+Il pivot delle anagrafiche (`impresa_user`, `artigiano_user`) **non sparisce**:
+dice chi ha creato la scheda, e l'elenco lo scrive accanto al nome. Non dice più
+chi può vederla, e non c'è più niente da condividere — i pulsanti e le rotte di
+condivisione delle due anagrafiche sono stati tolti.
+
+Cantieri, imprese e artigiani hanno una tabella pivot con gli utenti
 (`cantiere_user`, `impresa_user`, `artigiano_user`) che porta:
 
 | Colonna | Significato |
@@ -68,7 +83,7 @@ Le capacità concedibili sono dichiarate nella costante `CAPABILITIES` di ogni
 modello. Un membro non-owner può concedere ad altri solo capacità che possiede a
 sua volta.
 
-### La scheda di un'anagrafica: una regola più larga, e volutamente
+### La scheda di un'anagrafica
 
 Il nome di un'impresa, di un artigiano o di un tecnico compare dappertutto: in
 una lavorazione, in un preventivo, fra i presenti a un verbale, nella checklist
@@ -76,25 +91,12 @@ della sicurezza. Ovunque compaia lo si apre, e si vede una **scheda in sola
 lettura** con i recapiti — `GET /api/anagrafiche/{tipo}/{id}`,
 [`SchedaAnagraficaController`](../src/app/Http/Controllers/SchedaAnagraficaController.php).
 
-Quella rotta **non** applica la condivisione per entità, e non è una svista:
-
-> la scheda si apre se l'anagrafica è tua o condivisa con te, **oppure** se
-> lavora su un cantiere che vedi.
-
-Senza la seconda condizione la funzione non servirebbe proprio a chi ne ha
-bisogno. Un'impresa può lavorare su un cantiere condiviso con te senza che la
-sua scheda ti sia stata condivisa: il nome lo leggi, `GET /imprese/{id}` ti
-risponde 403, e il numero di telefono lo chiedi al collega. È la situazione
-normale di chi riceve un cantiere da un altro.
-
-Quello che la regola larga lascia passare è **solo l'anagrafica e i recapiti**:
-niente documenti, niente cantieri, niente importi. Chi vuole quelli passa dalle
-rotte di sempre, con la condivisione di sempre. E i confini che restano sono
-due: lo scope sul tenant — un'anagrafica di un altro studio non esiste — e il
-cantiere, che deve essere fra quelli che l'utente vede.
-
-I **tecnici** non hanno condivisione (li vede tutta l'organizzazione), quindi
-per loro la prima condizione basta già.
+La vede chiunque dentro la propria organizzazione, come il resto
+dell'anagrafica. La rotta è nata quando imprese e artigiani si condividevano
+una per una e portava una regola più larga — «si apre anche se l'anagrafica non
+è tua, purché lavori su un cantiere che vedi» —, che oggi non serve più. Resta
+perché la forma della risposta è sua, fatta per il modale: `GET /imprese/{id}`
+porta documenti, cantieri e condivisioni che lì non c'entrano.
 
 Nelle **pagine pubbliche** non si apre niente: il server non manda `id` né
 `tipo` degli assegnatari, e senza quelli il nome resta testo — è la stessa

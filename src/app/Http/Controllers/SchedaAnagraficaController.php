@@ -3,14 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Artigiano;
-use App\Models\Cantiere;
 use App\Models\Impresa;
 use App\Models\Tecnico;
-use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 /**
  * La scheda di un'impresa, di un artigiano o di un tecnico: chi è e come lo si
@@ -22,44 +19,40 @@ use Illuminate\Support\Facades\DB;
  * chi chiamo?». Fino a ieri la risposta era andare nell'elenco delle imprese,
  * cercarlo e aprirlo, uscendo dalla pagina su cui si stava lavorando.
  *
- * ## Perché non bastano `GET /imprese/{id}` e compagnia
+ * ## Chi la vede
  *
- * Quelli rispondono a chi ha l'anagrafica **condivisa**. Ma un'impresa può
- * benissimo lavorare su un cantiere condiviso con te senza che la sua scheda
- * sia condivisa con te: il nome lo vedi, la scheda no. È la situazione normale
- * di chi riceve un cantiere da un collega, ed è proprio quella in cui il numero
- * di telefono serve.
+ * Chiunque, dentro la sua organizzazione: le tre anagrafiche sono la rubrica
+ * dello studio (vedi `VisibileATuttaLOrganizzazione`). Il confine è lo scope
+ * sul tenant, che vale a monte: un'impresa di un altro studio qui non esiste
+ * proprio.
  *
- * Qui la regola è quindi **un'altra, e più larga di proposito**: la scheda si
- * apre se l'anagrafica è tua o condivisa con te, **oppure** se lavora su un
- * cantiere che vedi. Niente di più: un'impresa di un altro studio resta fuori
- * per lo scope sul tenant, e una di cui non tocchi nessun cantiere resta
- * invisibile come prima.
- *
- * I tecnici non hanno condivisione — li vede tutta l'organizzazione — quindi
- * per loro la prima condizione basta già.
+ * Questa rotta è nata quando imprese e artigiani si condividevano una per una
+ * e portava una regola più larga — «la scheda si apre anche se l'anagrafica
+ * non è tua, purché lavori su un cantiere che vedi». Quella regola non serve
+ * più: la rotta resta perché la forma della risposta è sua, fatta per il
+ * modale, e `GET /imprese/{id}` porta documenti, cantieri e condivisioni che
+ * qui non c'entrano.
  *
  * ## Cosa NON c'è dentro
  *
  * Solo l'anagrafica e i recapiti. Niente documenti, niente cantieri, niente
  * importi: chi apre questa scheda vuole sapere chi chiamare, e il resto ha già
- * la sua pagina. Ed è anche il motivo per cui la regola d'accesso larga non
- * apre niente di delicato.
+ * la sua pagina.
  */
 class SchedaAnagraficaController extends Controller
 {
-    /** tipo => [classe, tabella pivot col cantiere, colonna] */
+    /** tipo => classe del modello */
     private const TIPI = [
-        'impresa' => [Impresa::class, 'cantiere_impresa', 'impresa_id'],
-        'artigiano' => [Artigiano::class, 'cantiere_artigiano', 'artigiano_id'],
-        'tecnico' => [Tecnico::class, 'cantiere_tecnico', 'tecnico_id'],
+        'impresa' => Impresa::class,
+        'artigiano' => Artigiano::class,
+        'tecnico' => Tecnico::class,
     ];
 
     public function __invoke(Request $request, string $tipo, int $id): JsonResponse
     {
         abort_unless(isset(self::TIPI[$tipo]), 404);
 
-        [$classe, $pivot, $colonna] = self::TIPI[$tipo];
+        $classe = self::TIPI[$tipo];
 
         $relazioni = $tipo === 'tecnico'
             ? ['indirizziEmail', 'referenti']
@@ -69,30 +62,11 @@ class SchedaAnagraficaController extends Controller
         // di un'altra organizzazione qui non esiste proprio.
         $anagrafica = $classe::with($relazioni)->findOrFail($id);
 
-        abort_unless(
-            $anagrafica->isVisibleTo($request->user())
-                || $this->lavoraSuUnCantiereVisibile($request->user(), $pivot, $colonna, $id),
-            403,
-            'Questa anagrafica non lavora su nessuno dei tuoi cantieri.'
-        );
+        abort_unless($anagrafica->isVisibleTo($request->user()), 403, 'Anagrafica non accessibile.');
 
         return response()->json($this->scheda($tipo, $anagrafica));
     }
 
-    /**
-     * Se l'anagrafica è associata ad almeno un cantiere che l'utente vede.
-     *
-     * Con `exists()` e una sottoquery invece di portarsi in memoria gli id dei
-     * cantieri: chi amministra li vede tutti, e su uno studio con trecento
-     * commesse sarebbe una lista lunga per rispondere sì o no.
-     */
-    private function lavoraSuUnCantiereVisibile(User $utente, string $pivot, string $colonna, int $id): bool
-    {
-        return DB::table($pivot)
-            ->where($colonna, $id)
-            ->whereIn('cantiere_id', Cantiere::visibiliA($utente)->select('cantieri.id'))
-            ->exists();
-    }
 
     /**
      * I dati della scheda, nella forma che il modale disegna.

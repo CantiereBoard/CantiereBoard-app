@@ -2,7 +2,6 @@
 import { ref, computed, watch, onMounted } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
-import ShareModal from '../components/ShareModal.vue';
 import ConversioneAnagrafica from '../components/ConversioneAnagrafica.vue';
 import FiltriElenco from '../components/FiltriElenco.vue';
 import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
@@ -15,7 +14,6 @@ import Recapito from '../components/Recapito.vue';
 
 const auth = useAuthStore();
 
-const condividi = ref(null);
 // L'anagrafica che si sta convertendo nell'altra specie, null = nessuna.
 const conversione = ref(null);
 
@@ -244,7 +242,6 @@ async function elimina(i) {
                         </td>
                         <td data-label="Contatti"><RiassuntoContatti :entita="i" /></td>
                         <td style="text-align:right; white-space:nowrap;">
-                            <button class="btn btn-light btn-sm" @click="condividi = i">Condividi</button>
                             <button class="btn btn-light btn-sm" @click="modifica(i)">Modifica</button>
                             <button class="btn btn-light btn-sm" @click="archivia(i)">Archivia</button>
                             <!-- Inserita nel posto sbagliato, o cambiata:
@@ -308,8 +305,6 @@ async function elimina(i) {
             @chiudi="conversione = null"
         />
 
-        <ShareModal v-if="condividi" resource="imprese" :id="condividi.id" with-capabilities
-                    :title="condividi.ragione_sociale" @close="condividi = null" />
     </div>
 </template>
 

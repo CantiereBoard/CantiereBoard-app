@@ -27,6 +27,8 @@ richiesta
    │
    └─▶ 3. RUOLO       middleware scrittura  "il tuo ruolo ti permette di scrivere?"
        + PERMESSI     BelongsToUsers        "sei proprietario o ti è stato condiviso?"
+                                             (sui cantieri; le anagrafiche le
+                                             vede tutta l'organizzazione)
 ```
 
 1. **Tenant** — [`OrganizationScope`](../src/app/Models/Scopes/OrganizationScope.php)
@@ -48,9 +50,14 @@ falla, quindi la barriera è nel middleware o nello scope, non in un `if`.
 ### Cosa sta nella base
 
 - Autenticazione, profilo, gestione utenti, organizzazioni.
-- **Anagrafiche condivise**: `cantieri`, `imprese`, `artigiani` e le loro
-  associazioni (`cantiere_impresa`, `cantiere_artigiano`) e condivisioni
-  (`cantiere_user`, `impresa_user`, `artigiano_user`).
+- **Anagrafiche condivise**: `cantieri`, `imprese`, `artigiani`, `tecnici` e le
+  loro associazioni (`cantiere_impresa`, `cantiere_artigiano`,
+  `cantiere_tecnico`). «Condivise» a due livelli diversi, e la differenza conta:
+  **le tre anagrafiche le vede tutta l'organizzazione** — sono la rubrica dello
+  studio — mentre **il cantiere si condivide persona per persona**
+  (`cantiere_user`), perché è il lavoro di qualcuno. I pivot `impresa_user` e
+  `artigiano_user` restano, ma dicono solo chi ha creato la scheda. Vedi
+  [ruoli-e-permessi.md](ruoli-e-permessi.md).
 - **Note del cantiere** (`note_cantiere`): il taccuino della commessa, leggibile
   a chi ha un modulo solo come a chi li ha tutti.
 - **Cose da fare** (`cose_da_fare`): due liste con la spunta — in cantiere e in

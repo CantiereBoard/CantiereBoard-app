@@ -5,7 +5,10 @@ import Recapito from './Recapito.vue';
 import { useAuthStore } from '../stores/auth';
 
 const props = defineProps({
-    resource: { type: String, required: true }, // 'cantieri' | 'imprese' | 'artigiani'
+    // Solo 'cantieri': imprese e artigiani non si condividono più uno per uno,
+    // li vede tutta l'organizzazione. La prop resta perché il componente non ha
+    // ragione di sapere che oggi ne esiste uno solo.
+    resource: { type: String, required: true },
     id: { type: [String, Number], required: true },
     title: { type: String, default: '' },
     // Abilita ruolo/capabilities (solo per i cantieri)

@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\ManagesEntitySharing;
 use App\Models\Mansione;
 use App\Models\Artigiano;
-use App\Models\User;
 use App\Services\ConversioneAnagrafica;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -98,20 +97,6 @@ class ArtigianoController extends Controller
         return response()->json($artigiano->load(['mansioni:id,nome', 'indirizziEmail', 'referenti']));
     }
 
-    public function attachUtente(Request $request, Artigiano $artigiano): JsonResponse
-    {
-        return $this->attachUtenteTo($artigiano, $request);
-    }
-
-    public function updateUtente(Request $request, Artigiano $artigiano, User $user): JsonResponse
-    {
-        return $this->updateUtenteOf($artigiano, $user, $request);
-    }
-
-    public function detachUtente(Request $request, Artigiano $artigiano, User $user): JsonResponse
-    {
-        return $this->detachUtenteFrom($artigiano, $user, $request);
-    }
 
     /**
      * Mette da parte senza eliminare: la scheda resta apribile e i documenti

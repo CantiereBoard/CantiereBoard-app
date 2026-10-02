@@ -6,6 +6,7 @@ use App\Models\Concerns\Archiviabile;
 use App\Models\Concerns\HaContatti;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\BelongsToUsers;
+use App\Models\Concerns\VisibileATuttaLOrganizzazione;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -14,7 +15,16 @@ use Illuminate\Database\Eloquent\Relations\MorphToMany;
 
 class Impresa extends Model
 {
-    use HasFactory, Archiviabile, HaContatti, BelongsToOrganization, BelongsToUsers;
+    /**
+     * La rubrica dello studio, non quella di chi l'ha scritta: la vede tutta
+     * l'organizzazione. Il pivot con gli utenti resta e dice **chi l'ha
+     * creata**, che l'elenco mostra accanto al nome — non più chi può vederla.
+     */
+    use HasFactory, Archiviabile, HaContatti, BelongsToOrganization;
+    use BelongsToUsers, VisibileATuttaLOrganizzazione {
+        VisibileATuttaLOrganizzazione::scopeVisibiliA insteadof BelongsToUsers;
+        VisibileATuttaLOrganizzazione::isVisibleTo insteadof BelongsToUsers;
+    }
 
     /** Capacità assegnabili agli utenti con cui l'impresa è condivisa. */
     public const CAPABILITIES = ['condividi'];

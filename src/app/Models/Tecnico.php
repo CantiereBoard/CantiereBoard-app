@@ -5,8 +5,8 @@ namespace App\Models;
 use App\Models\Concerns\Archiviabile;
 use App\Models\Concerns\HaContatti;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\VisibileATuttaLOrganizzazione;
 use App\Support\Nomi;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -50,7 +50,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  */
 class Tecnico extends Model
 {
-    use HasFactory, Archiviabile, HaContatti, BelongsToOrganization;
+    use HasFactory, Archiviabile, HaContatti, BelongsToOrganization, VisibileATuttaLOrganizzazione;
 
     protected $table = 'tecnici';
 
@@ -165,24 +165,9 @@ class Tecnico extends Model
     }
 
     // --- Visibilità --------------------------------------------------------
-
-    /**
-     * Li vede tutta l'organizzazione.
-     *
-     * La firma è la stessa di `BelongsToUsers::scopeVisibiliA` perché i
-     * controller chiamano `visibiliA($utente)` senza sapere quale delle tre
-     * anagrafiche hanno davanti. Qui l'utente non serve: a separare le
-     * organizzazioni ci pensa già lo scope globale sul tenant.
-     */
-    public function scopeVisibiliA(Builder $query, User $user): Builder
-    {
-        return $query;
-    }
-
-    public function isVisibleTo(User $user): bool
-    {
-        return $this->organization_id === $user->organization_id || $user->isSuperadmin();
-    }
+    //
+    // Li vede tutta l'organizzazione: la regola sta in
+    // `VisibileATuttaLOrganizzazione`, la stessa di imprese e artigiani.
 
     // --- I tecnici che sono utenti del gestionale --------------------------
 
