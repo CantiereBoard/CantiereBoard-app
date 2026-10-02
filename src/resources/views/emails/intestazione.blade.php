@@ -1,0 +1,58 @@
+{{--
+    La fascia in testa alle mail: di chi è questo messaggio.
+
+    A sinistra lo **studio** che lo manda — il suo logo, quando ce l'ha, e il
+    suo nome —, a destra il marchio di **CantiereBoard**, che resta sempre
+    visibile. Chi riceve un verbale conosce lo studio, non il gestionale: il
+    nome in evidenza dev'essere quello di chi gliel'ha mandato.
+
+    ## Perché un'immagine e non l'SVG del sito
+
+    Gmail e Outlook l'SVG non lo disegnano: resta un riquadro vuoto o una «x».
+    Il logo viaggia quindi come PNG allegato in linea (`$message->embed()`,
+    cioè un `cid:`), che è l'unico modo che funziona dappertutto senza
+    dipendere da un indirizzo pubblico raggiungibile — su un'installazione in
+    rete locale un `<img src="https://...">` non si carica affatto.
+
+    Il PNG è a doppia risoluzione (420 px per 210 di spazio) o sugli schermi
+    densi il marchio si vede sgranato.
+
+    ## Il logo dello studio
+
+    Oggi nessuno lo ha ancora caricato e la parte a sinistra è il solo nome. Il
+    giorno in cui si potranno caricare, basta che `Organization::logoPath()`
+    restituisca un file: qui dentro non cambia niente.
+
+    @param \App\Models\Organization|null $organizzazione
+--}}
+@php
+    $logoStudio = $organizzazione?->logoPath();
+    // Sull'installazione self-hosted l'organizzazione si chiama come il
+    // prodotto: scriverlo accanto al marchio sarebbe la stessa parola due
+    // volte.
+    $nomeStudio = $organizzazione?->nome === config('app.name') ? null : $organizzazione?->nome;
+@endphp
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+       style="background:#0F2231; border-collapse:collapse;">
+    <tr>
+        <td style="padding:14px 22px; vertical-align:middle;">
+            @if($logoStudio)
+                <img src="{{ $message->embed($logoStudio) }}" alt="{{ $organizzazione->nome }}"
+                     style="display:block; max-height:40px; border:0;">
+            @endif
+            @if($nomeStudio)
+                <div style="color:#ffffff; font-weight:700; font-size:16px; {{ $logoStudio ? 'margin-top:6px;' : '' }}">
+                    {{ $nomeStudio }}
+                </div>
+            @endif
+        </td>
+        <td style="padding:14px 22px; vertical-align:middle; text-align:right;">
+            {{-- Il marchio resta anche quando lo studio ha il suo: dice con
+                 cosa è stato fatto il documento che segue. --}}
+            <img src="{{ $message->embed(public_path('brand/logo-email.png')) }}"
+                 alt="CantiereBoard" width="170"
+                 style="display:inline-block; width:170px; height:auto; border:0;">
+        </td>
+    </tr>
+</table>

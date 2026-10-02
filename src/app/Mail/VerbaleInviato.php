@@ -49,6 +49,9 @@ class VerbaleInviato extends Mailable
                 // Il corpo lo scrive lo studio nelle impostazioni, con i
                 // segnaposti già sostituiti. Vedi `TestoMailVerbale`.
                 'corpo' => app(TestoMailVerbale::class)->componi($this->verbale),
+                // Lo studio che manda: il suo nome, e un domani il suo logo,
+                // stanno in testa alla mail. Vedi `emails.intestazione`.
+                'organizzazione' => $this->verbale->cantiere?->organization,
             ],
         );
     }

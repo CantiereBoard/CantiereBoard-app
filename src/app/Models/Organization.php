@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Il tenant: il contenitore a cui appartengono utenti e dati.
@@ -43,6 +44,32 @@ class Organization extends Model
     public function impostazione(string $chiave, mixed $predefinito = null): mixed
     {
         return ($this->impostazioni ?? [])[$chiave] ?? $predefinito;
+    }
+
+    /**
+     * Il file del logo dello studio, se ce n'è uno.
+     *
+     * Oggi non c'è modo di caricarlo e questo metodo risponde sempre `null`:
+     * esiste perché il posto dove il logo va a finire sia **uno solo** — le
+     * mail lo chiedono già, e il giorno in cui si potrà caricare non ci sarà
+     * da andare a cercare chi lo disegna.
+     *
+     * Il percorso sta fra le impostazioni dell'organizzazione, come il testo
+     * delle mail dei verbali, e punta al disco `public` come ogni altro file
+     * caricato. Si risponde `null` anche quando il file non c'è più: un logo
+     * cancellato dal disco non deve rompere una mail.
+     */
+    public function logoPath(): ?string
+    {
+        $percorso = $this->impostazione('logo_path');
+
+        if (! is_string($percorso) || $percorso === '') {
+            return null;
+        }
+
+        $assoluto = Storage::disk('public')->path($percorso);
+
+        return is_file($assoluto) ? $assoluto : null;
     }
 
     /** Cambia una sola impostazione lasciando le altre dove sono. */

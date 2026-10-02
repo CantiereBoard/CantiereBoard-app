@@ -198,6 +198,41 @@ già partita.
 Un testo svuotato torna al predefinito: una mail con solo un allegato finisce
 nello spam e non dice nemmeno di cosa si tratta.
 
+### L'intestazione: prima lo studio, poi il gestionale
+
+In testa alla mail c'è una fascia scura con, a sinistra, **lo studio che
+manda** — il suo nome e, quando ce l'ha, il suo logo — e a destra il marchio
+**CantiereBoard**, che resta sempre visibile. Chi riceve un verbale conosce lo
+studio, non il gestionale: il nome in evidenza dev'essere quello di chi
+gliel'ha mandato. Prima c'era un'emoji, diversa per specie di verbale, e la
+parola «CantiereBoard».
+
+La disegna una vista sola,
+[`emails/intestazione.blade.php`](../src/resources/views/emails/intestazione.blade.php),
+che si può includere in qualunque altra mail.
+
+Due dettagli tecnici che sembrano cavilli:
+
+- **il logo è un PNG, non l'SVG del sito**: Gmail e Outlook l'SVG non lo
+  disegnano, e al suo posto resta un riquadro vuoto. Il file è a doppia
+  risoluzione (420 px per 210 di spazio), o sugli schermi densi si vede
+  sgranato;
+- **viaggia allegato in linea** (`$message->embed()`, cioè un `cid:`) invece
+  che a un indirizzo pubblico: un `<img src="https://…">` su
+  un'installazione raggiungibile solo dalla rete dell'ufficio non si
+  caricherebbe affatto.
+
+**Il logo dello studio non si può ancora caricare**, e per adesso a sinistra
+c'è il solo nome. Il posto dove andrà a finire però è già deciso e c'è un
+metodo solo che lo sa, `Organization::logoPath()`: il giorno in cui si potrà
+caricare, le mail non cambiano di una riga. Sull'installazione self-hosted,
+dove l'organizzazione si chiama come il prodotto, il nome non si ripete.
+
+In fondo alla mail, al posto di «documento di sola lettura generato
+automaticamente dal gestionale», c'è **«Documento generato da CantiereBoard,
+l'ERP per i tuoi cantieri»**: dice chi l'ha fatto invece di scusarsi di averlo
+fatto da solo.
+
 La sostituzione produce **testo semplice**; a farlo diventare HTML — con
 l'escatura e i ritorni a capo — ci pensa la vista. Quel testo lo batte una
 persona, e i valori che ci finiscono dentro li battono altre persone ancora.
