@@ -4,6 +4,7 @@ import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import CanaleNotificaForm from '../components/CanaleNotificaForm.vue';
 import Avviso from '../components/Avviso.vue';
+import Recapito from '../components/Recapito.vue';
 import { disdici } from '../lib/push';
 
 const auth = useAuthStore();
@@ -31,7 +32,7 @@ async function carica() {
  * riguarda: chi non fa sicurezza non deve trovarsi qui una casella per una mail
  * che non manderà mai. L'elenco lo decide il server, che i moduli li conosce.
  */
-const testiVerbale = ref(null);       // { sezioni, segnaposti, modificabile }
+const testiVerbale = ref(null);       // { sezioni, segnaposti, modificabile, gestori }
 const bozzeTesto = ref({});           // quello che si sta scrivendo, per tipo
 const salvandoTesto = ref(null);      // il tipo in salvataggio
 
@@ -288,12 +289,15 @@ function quando(iso) {
                 non capisce se parlano della stessa cosa.
             </p>
 
-            <div class="form-field">
+            <!-- Il campo e l'elenco dei segnaposti servono a **scrivere** il
+                 testo: a chi non può cambiarlo si mostra solo come viene, che è
+                 la sola cosa che gli serve sapere — parte a suo nome. Un campo
+                 grigio e spento era un invito a provare a scriverci. -->
+            <div v-if="testiVerbale.modificabile" class="form-field">
                 <label :for="`corpo-${sezione.tipo}`">Testo della mail</label>
                 <textarea
                     :id="`corpo-${sezione.tipo}`"
                     v-model="bozzeTesto[sezione.tipo]"
-                    :disabled="!testiVerbale.modificabile"
                     rows="9"
                     maxlength="5000"
                     :placeholder="sezione.predefinito"
@@ -311,7 +315,7 @@ function quando(iso) {
             <!-- I segnaposti. Si cliccano per copiarli? No: si leggono e si
                  battono. Sono tredici parole, e un pulsante «copia» per ognuna
                  riempirebbe la pagina di pulsanti per risparmiare due secondi. -->
-            <div class="form-field">
+            <div v-if="testiVerbale.modificabile" class="form-field">
                 <label>Dati variabili</label>
                 <p class="muted" style="margin:0 0 6px; font-size:.85rem;">
                     Scrivili nel testo così come sono: al momento dell'invio diventano i
@@ -327,11 +331,17 @@ function quando(iso) {
             </div>
 
             <div class="form-field">
-                <label>Come verrà</label>
+                <label>{{ testiVerbale.modificabile ? 'Come verrà' : 'Il testo che parte a tuo nome' }}</label>
                 <p class="muted" style="margin:0 0 6px; font-size:.85rem;">
-                    Con dei dati d'esempio: le impostazioni si aprono anche quando di
-                    verbali non ce n'è ancora nessuno, ed è proprio allora che uno scrive
-                    il testo.
+                    <template v-if="testiVerbale.modificabile">
+                        Con dei dati d'esempio: le impostazioni si aprono anche quando di
+                        verbali non ce n'è ancora nessuno, ed è proprio allora che uno
+                        scrive il testo.
+                    </template>
+                    <template v-else>
+                        Con dei dati d'esempio: in un verbale vero diventano quelli di
+                        quel cantiere.
+                    </template>
                 </p>
                 <div class="anteprima-mail">{{ sezione.anteprima }}</div>
             </div>
@@ -346,11 +356,23 @@ function quando(iso) {
                 </button>
             </div>
 
+            <!-- Chi lo gestisce, con nome e indirizzo: a chi vuole una
+                 correzione serve una persona a cui chiederla, e la pagina
+                 Utenti — dove li troverebbe — non la vede. -->
             <p v-else class="muted nota">
-                Lo cambia un amministratore: è la voce dello studio verso committenti e
-                imprese, e un testo che ognuno riscrive a modo suo farebbe arrivare allo
-                stesso cantiere tre mail diverse. Qui lo puoi leggere, perché è quello che
-                parte a tuo nome quando premi «invia».
+                <template v-if="testiVerbale.gestori?.length">
+                    Lo gestisce chi amministra lo studio:
+                    <template v-for="(g, i) in testiVerbale.gestori" :key="g.email">
+                        <strong>{{ g.nome }}</strong> (<Recapito tipo="email" :valore="g.email" />)<template
+                            v-if="i < testiVerbale.gestori.length - 1">, </template>
+                    </template>.
+                </template>
+                <template v-else>
+                    Lo gestisce chi amministra lo studio.
+                </template>
+                È la voce dello studio verso committenti e imprese, e un testo che ognuno
+                riscrive a modo suo farebbe arrivare allo stesso cantiere tre mail diverse.
+                Qui lo leggi perché è quello che parte a tuo nome quando premi «invia».
             </p>
         </div>
     </div>

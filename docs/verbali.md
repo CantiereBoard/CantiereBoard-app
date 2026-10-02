@@ -188,6 +188,14 @@ stesso chiunque prema «invia», altrimenti lo stesso cantiere riceve tre mail
 scritte in tre modi. Lo legge chiunque — parte a suo nome — e lo cambia un
 amministratore, come per mansioni ed etichette.
 
+**A chi non può cambiarlo la pagina mostra solo l'anteprima**: niente campo di
+scrittura spento e niente elenco dei segnaposti, che servono a scrivere. Sotto
+c'è la nota con **i nomi di chi lo gestisce** e il loro indirizzo, perché a chi
+vuole una correzione serve una persona a cui chiederla — e la pagina Utenti,
+dove la troverebbe, non la vede. I nomi li manda il server (`gestori` nella
+risposta di `GET impostazioni/verbali`): sono gli amministratori della **sua**
+organizzazione, non di tutta l'installazione.
+
 I dati che cambiano si scrivono come segnaposti: `{{cantiere}}`,
 `{{data_verbale}}`, `{{imprese_presenti}}` e gli altri, elencati nella pagina
 con la loro spiegazione e un'anteprima. Un segnaposto **sconosciuto resta

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\Ruolo;
+use App\Models\User;
 use App\Models\Verbale;
 use App\Services\TestoMailVerbale;
 use Illuminate\Http\JsonResponse;
@@ -67,7 +69,37 @@ class ImpostazioniVerbaleController extends Controller
                 array_values(TestoMailVerbale::segnaposti()),
             ),
             'modificabile' => $utente->amministra(),
+            // A chi non può cambiarlo non basta sapere che «lo cambia un
+            // amministratore»: deve sapere **chi**, o per chiedere una
+            // correzione dovrebbe prima scoprire chi amministra — e la pagina
+            // Utenti non la vede.
+            'gestori' => $utente->amministra() ? [] : $this->gestori($utente),
         ]);
+    }
+
+    /**
+     * Chi, in questo studio, può cambiare il testo.
+     *
+     * Gli amministratori dell'**organizzazione dell'utente**, non quelli
+     * dell'installazione: a chi chiede una correzione serve un collega a cui
+     * parlare, non il nome di chi gestisce il server. Con l'indirizzo, così
+     * la richiesta parte da qui.
+     *
+     * @return list<array{nome: string, email: string}>
+     */
+    private function gestori(User $utente): array
+    {
+        if ($utente->organization_id === null) {
+            return [];
+        }
+
+        return User::query()
+            ->where('organization_id', $utente->organization_id)
+            ->whereIn('role', [Ruolo::Admin->value, Ruolo::Superadmin->value])
+            ->orderBy('name')
+            ->get(['name', 'email'])
+            ->map(fn (User $u) => ['nome' => $u->name, 'email' => $u->email])
+            ->all();
     }
 
     public function update(Request $request, TestoMailVerbale $testi): JsonResponse
