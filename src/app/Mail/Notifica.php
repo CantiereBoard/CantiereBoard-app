@@ -3,6 +3,7 @@
 namespace App\Mail;
 
 use Illuminate\Bus\Queueable;
+use App\Models\Organization;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
@@ -26,6 +27,10 @@ class Notifica extends Mailable
         public string $titolo,
         public string $testo,
         public ?string $link = null,
+        // Lo studio di chi riceve: la fascia in testa porta il suo nome e, un
+        // domani, il suo logo. Facoltativo perché una notifica di prova può
+        // partire anche senza un'organizzazione a cui riferirsi.
+        public ?Organization $organizzazione = null,
     ) {}
 
     public function envelope(): Envelope
@@ -39,6 +44,7 @@ class Notifica extends Mailable
             'titolo' => $this->titolo,
             'testo' => $this->testo,
             'link' => $this->link,
+            'organizzazione' => $this->organizzazione,
         ]);
     }
 }

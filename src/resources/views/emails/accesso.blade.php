@@ -5,7 +5,9 @@
     <title>{{ $invito ? 'Il tuo accesso' : 'Reimposta la password' }}</title>
 </head>
 <body style="margin:0; padding:24px; background:#f5f6f7; font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; color:#1f2933;">
-<div style="max-width:520px; margin:0 auto; background:#fff; border-radius:10px; padding:30px;">
+<div style="max-width:520px; margin:0 auto; background:#fff; border-radius:10px; overflow:hidden;">
+@include('emails.intestazione', ['organizzazione' => $organizzazione])
+<div style="padding:30px;">
 
     <h1 style="margin:0 0 16px; font-size:20px;">
         @if ($invito)
@@ -54,6 +56,7 @@
         Se il pulsante non funziona, copia questo indirizzo nel browser:<br>
         <span style="word-break:break-all;">{{ $url }}</span>
     </p>
+</div>
 </div>
 </body>
 </html>

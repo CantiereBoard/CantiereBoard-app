@@ -5,11 +5,9 @@
     <title>{{ $titolo }}</title>
 </head>
 <body style="margin:0; padding:24px; background:#f5f6f7; font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; color:#1f2933;">
-<div style="max-width:560px; margin:0 auto; background:#fff; border-radius:10px; padding:28px;">
-
-    <p style="margin:0 0 4px; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:#6b7280;">
-        {{ config('app.name') }}
-    </p>
+<div style="max-width:560px; margin:0 auto; background:#fff; border-radius:10px; overflow:hidden;">
+@include('emails.intestazione', ['organizzazione' => $organizzazione])
+<div style="padding:28px;">
 
     <h1 style="margin:0 0 18px; font-size:20px;">{{ $titolo }}</h1>
 
@@ -29,6 +27,7 @@
         Ricevi questo messaggio perché hai attivato il canale email nelle
         impostazioni di {{ config('app.name') }}. Puoi sospenderlo da lì.
     </p>
+</div>
 </div>
 </body>
 </html>

@@ -5,7 +5,9 @@
     <title>Promemoria</title>
 </head>
 <body style="margin:0; padding:24px; background:#f5f6f7; font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; color:#1f2933;">
-<div style="max-width:560px; margin:0 auto; background:#fff; border-radius:10px; padding:28px;">
+<div style="max-width:560px; margin:0 auto; background:#fff; border-radius:10px; overflow:hidden;">
+@include('emails.intestazione', ['organizzazione' => $organizzazione])
+<div style="padding:28px;">
 
     <p style="margin:0 0 4px; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:#6b7280;">
         Promemoria
@@ -69,6 +71,7 @@
         Ricevi questo messaggio perché è stato impostato un promemoria su questa
         lavorazione in {{ config('app.name') }}.
     </p>
+</div>
 </div>
 </body>
 </html>

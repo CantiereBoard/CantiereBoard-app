@@ -209,7 +209,9 @@ parola «CantiereBoard».
 
 La disegna una vista sola,
 [`emails/intestazione.blade.php`](../src/resources/views/emails/intestazione.blade.php),
-che si può includere in qualunque altra mail.
+ed è la stessa in **tutte** le mail che partono dal gestionale: verbale,
+promemoria di una lavorazione, notifica di un canale, invito e recupero
+password. Una mail che si presenta in un altro modo sembra di qualcun altro.
 
 Due dettagli tecnici che sembrano cavilli:
 

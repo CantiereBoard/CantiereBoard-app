@@ -49,6 +49,9 @@ class AccessoUtente extends Mailable
             view: 'emails.accesso',
             with: [
                 'utente' => $this->utente,
+                // Lo studio in cui è stato creato l'accesso: chi riceve
+                // l'invito riconosce quello, non il nome del gestionale.
+                'organizzazione' => $this->utente->organization,
                 'invito' => $this->invito(),
                 'url' => $this->url(),
                 // Il token scade: dirlo evita che qualcuno apra il link fra una

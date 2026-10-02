@@ -108,6 +108,7 @@ class CanaleEmail extends CanaleBase
                 titolo: $messaggio->titolo,
                 testo: $messaggio->testo,
                 link: $messaggio->link,
+                organizzazione: $destinatario->organization,
             ));
 
             return Esito::ok();
