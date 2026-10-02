@@ -121,6 +121,21 @@ function numeroGiorno(iso) {
         : String(data.getDate());
 }
 
+/** Da quanto una voce aspetta un riscontro: giorni finché contano, poi mesi. */
+function daQuanto(iso) {
+    if (!iso) return '';
+
+    const giorni = Math.floor((Date.now() - new Date(iso)) / 86_400_000);
+
+    if (giorni <= 0) return 'da oggi';
+    if (giorni === 1) return 'da ieri';
+    if (giorni < 30) return `da ${giorni} giorni`;
+
+    const mesi = Math.round(giorni / 30.44);
+
+    return mesi === 1 ? 'da un mese' : `da ${mesi} mesi`;
+}
+
 /** I crediti come si scrivono: «8», «2,5». */
 function crediti(x) {
     return Number(x).toLocaleString('it-IT', { maximumFractionDigits: 1 });
@@ -141,6 +156,7 @@ const tuttoAPosto = computed(() => {
         // posto» sopra un numero diverso da zero sarebbe una smentita.
         && !d.da_fare.studio_medie.length
         && !d.da_fare.studio_basse.length
+        && !d.da_fare.studio_attesa.length
         && !d.da_fare.cantiere_totale
         && !d.promemoria.length
         && !d.lavorazioni?.in_ritardo.length
@@ -341,7 +357,7 @@ const tuttoAPosto = computed(() => {
                 </section>
 
                 <!-- Da fare in studio: le cose che si fanno da qui -->
-                <section v-if="dati.da_fare.studio.length || dati.da_fare.studio_medie.length || dati.da_fare.studio_basse.length || dati.da_fare.cantiere_totale" class="card">
+                <section v-if="dati.da_fare.studio.length || dati.da_fare.studio_medie.length || dati.da_fare.studio_basse.length || dati.da_fare.studio_attesa.length || dati.da_fare.cantiere_totale" class="card">
                     <h2>
                         Da fare in studio
                         <span v-if="dati.da_fare.studio_totale" class="badge badge-rosso">
@@ -469,6 +485,45 @@ const tuttoAPosto = computed(() => {
                         </ul>
                     </details>
 
+                    <!-- In attesa di riscontro: fuori dalle priorità perché non
+                         c'è niente da fare finché non risponde qualcuno, ma in
+                         pagina perché «da quanto aspetta» è la cosa che fa
+                         prendere il telefono. -->
+                    <details v-if="dati.da_fare.studio_attesa.length" class="medie">
+                        <summary>
+                            <span class="freccia" aria-hidden="true">▸</span>
+                            In attesa di riscontro
+                            <span class="badge badge-grigio">{{ dati.da_fare.studio_attesa_totale }}</span>
+                        </summary>
+
+                        <ul class="elenco">
+                            <li v-for="c in dati.da_fare.studio_attesa" :key="c.id">
+                                <span class="pallino grigio"></span>
+                                <div class="corpo">
+                                    <strong>
+                                        <TestoConLink :testo="c.testo" />
+                                        <span v-for="e in c.etichette" :key="e.id"
+                                              class="etichetta" :style="{ background: e.colore }">
+                                            <span v-if="e.icona">{{ e.icona }}</span> {{ e.nome }}
+                                        </span>
+                                    </strong>
+                                    <small class="muted">
+                                        {{ c.cantiere }} · in attesa {{ daQuanto(c.in_attesa_dal) }}
+                                        <template v-if="c.incaricato"> · 👤 {{ c.incaricato }}</template>
+                                    </small>
+                                </div>
+                                <router-link class="btn btn-light btn-sm"
+                                             :to="{ name: 'cantiere', params: { id: c.cantiere_id }, query: { scheda: 'da-fare' } }">
+                                    Apri
+                                </router-link>
+                            </li>
+                            <li v-if="dati.da_fare.studio_attesa_totale > dati.da_fare.studio_attesa.length" class="muted altre">
+                                Ce ne sono altre {{ dati.da_fare.studio_attesa_totale - dati.da_fare.studio_attesa.length }}:
+                                si leggono dalla scheda «Da fare» del cantiere.
+                            </li>
+                        </ul>
+                    </details>
+
                     <!-- Quelle di cantiere si leggono sul posto: da qui basta
                          sapere quante e dove. -->
                     <p v-if="dati.da_fare.cantiere_totale" class="muted in-cantiere">
@@ -478,6 +533,27 @@ const tuttoAPosto = computed(() => {
                             <router-link :to="{ name: 'cantiere', params: { id: c.cantiere_id }, query: { scheda: 'da-fare' } }">
                                 {{ c.cantiere }} ({{ c.quante }})
                             </router-link><template v-if="i < dati.da_fare.cantiere_per_cantiere.length - 1">, </template>
+                        </template>
+                    </p>
+
+                    <!-- Quelle di cantiere che aspettano un riscontro si contano
+                         a parte: il numero sopra deve dire quante cose si
+                         possono davvero fare andando là. -->
+                    <p v-if="dati.da_fare.cantiere_attesa" class="muted in-cantiere">
+                        <!-- «Altre» solo se sopra c'è davvero un elenco a cui
+                             riferirsi: quando le altre sono zero, questa riga è
+                             la prima che parla di cantiere e deve dirlo. -->
+                        <template v-if="dati.da_fare.cantiere_totale">
+                            {{ dati.da_fare.cantiere_attesa === 1
+                                ? 'Un\'altra aspetta'
+                                : `Altre ${dati.da_fare.cantiere_attesa} aspettano` }}
+                            un riscontro.
+                        </template>
+                        <template v-else>
+                            In cantiere {{ dati.da_fare.cantiere_attesa === 1
+                                ? 'c\'è una cosa che aspetta'
+                                : `ci sono ${dati.da_fare.cantiere_attesa} cose che aspettano` }}
+                            un riscontro.
                         </template>
                     </p>
                 </section>

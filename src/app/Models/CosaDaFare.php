@@ -65,9 +65,16 @@ class CosaDaFare extends Model
      */
     public const PRIORITA_PREDEFINITA = self::MEDIA;
 
-    protected $fillable = ['cantiere_id', 'ambito', 'priorita', 'user_id', 'assegnato_a', 'testo', 'descrizione', 'fatto_il', 'fatto_da', 'foto_path', 'foto_nome'];
+    protected $fillable = ['cantiere_id', 'ambito', 'priorita', 'in_attesa_dal', 'nascosta_fino_al', 'user_id', 'assegnato_a', 'testo', 'descrizione', 'fatto_il', 'fatto_da', 'foto_path', 'foto_nome'];
 
-    protected $casts = ['fatto_il' => 'datetime'];
+    protected $casts = [
+        'fatto_il' => 'datetime',
+        'in_attesa_dal' => 'datetime',
+        // Con il formato: una data serializzata a mezzanotte di Roma e
+        // convertita in UTC tornerebbe indietro di un giorno, e una voce
+        // nascosta «fino a lunedì» ricomparirebbe la domenica.
+        'nascosta_fino_al' => 'date:Y-m-d',
+    ];
 
     public function cantiere(): BelongsTo
     {
@@ -150,6 +157,52 @@ class CosaDaFare extends Model
     public function scopeDaFare(Builder $query): Builder
     {
         return $query->whereNull('fatto_il');
+    }
+
+    // --- Messe da parte senza essere fatte ---------------------------------
+
+    /**
+     * Quelle che adesso si devono vedere: le non nascoste, e quelle la cui
+     * data è arrivata.
+     *
+     * Il confronto con oggi basta e non serve nessun lavoro pianificato che le
+     * risvegli: una voce nascosta «fino al 10» il giorno 10 è di nuovo qui, e
+     * **nello stato esatto in cui era** — nessuna colonna è stata toccata nel
+     * frattempo.
+     */
+    public function scopeVisibili(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $q) => $q
+            ->whereNull('nascosta_fino_al')
+            ->orWhere('nascosta_fino_al', '<=', now()->toDateString()));
+    }
+
+    /** Quelle rinviate a una data che non è ancora arrivata. */
+    public function scopeNascoste(Builder $query): Builder
+    {
+        return $query->whereNotNull('nascosta_fino_al')
+            ->where('nascosta_fino_al', '>', now()->toDateString());
+    }
+
+    /** Quelle che aspettano una risposta da qualcun altro. */
+    public function scopeInAttesa(Builder $query): Builder
+    {
+        return $query->whereNotNull('in_attesa_dal');
+    }
+
+    public function isInAttesa(): bool
+    {
+        return $this->in_attesa_dal !== null;
+    }
+
+    /**
+     * Se adesso è nascosta. Il giorno scelto è quello in cui **torna**: chi
+     * scrive «fino al 10» il 10 se la ritrova davanti.
+     */
+    public function isNascosta(): bool
+    {
+        return $this->nascosta_fino_al !== null
+            && $this->nascosta_fino_al->toDateString() > now()->toDateString();
     }
 
     public function scopeFatte(Builder $query): Builder

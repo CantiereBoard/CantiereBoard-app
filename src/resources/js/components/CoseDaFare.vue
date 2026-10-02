@@ -111,7 +111,10 @@ const telefono = daTelefono();
  * rimescola i pari fa perdere di vista la riga che si stava guardando.
  */
 function aperte(ambito) {
-    const elenco = voci.value.filter((v) => !v.fatta && v.ambito === ambito);
+    // Fuori chi aspetta un riscontro e chi è rinviata a una data: sono messe da
+    // parte di proposito, e qui dentro coprirebbero quello su cui si può fare
+    // qualcosa adesso. Stanno nei due elenchi in fondo alla pagina.
+    const elenco = voci.value.filter((v) => !v.fatta && !v.in_attesa && !v.nascosta && v.ambito === ambito);
     const criterio = ordine.value[ambito];
 
     if (criterio === 'priorita') {
@@ -135,6 +138,17 @@ function aperte(ambito) {
 }
 
 const fatte = computed(() => voci.value.filter((v) => v.fatta));
+
+/**
+ * Le messe da parte, dei due ambiti insieme come le fatte.
+ *
+ * In fondo alla pagina e non sparite: una voce che aspetta da tre settimane
+ * deve potersi ritrovare, o il «mettila in attesa» diventa un modo di
+ * perderla.
+ */
+const inAttesa = computed(() => voci.value.filter((v) => !v.fatta && v.in_attesa && !v.nascosta));
+
+const nascoste = computed(() => voci.value.filter((v) => !v.fatta && v.nascosta));
 
 async function carica() {
     voci.value = (await api.get(`/cantieri/${props.cantiereId}/cose-da-fare`)).data;
@@ -401,6 +415,56 @@ function messaggioDi(e) {
             </template>
         </div>
 
+        <!-- In attesa di riscontro: fuori dalle priorità, ma sotto gli occhi.
+             La palla è a qualcun altro, e l'unica cosa che si può fare è
+             sollecitare — per quello serve sapere da quanto. -->
+        <div v-if="inAttesa.length" class="card">
+            <h3 style="margin-top:0;">In attesa di riscontro <span class="muted">({{ inAttesa.length }})</span></h3>
+            <p class="muted" style="margin-top:0;">
+                Aspettano una risposta: un preventivo, una mail, un ufficio. Non contano
+                fra le priorità finché non torna il riscontro.
+            </p>
+
+            <ul class="voci">
+                <VoceDaFare
+                    v-for="v in inAttesa"
+                    :key="v.id"
+                    :voce="v"
+                    :cantiere-id="cantiereId"
+                    :etichette="etichette"
+                    :utenti="utenti"
+                    @commuta="commuta"
+                    @elimina="elimina"
+                    @aggiornata="aggiorna"
+                />
+            </ul>
+        </div>
+
+        <!-- Le rinviate: chiuse di default, perché il senso è non averle
+             davanti. Si aprono per correggere una data sbagliata. -->
+        <details v-if="nascoste.length" class="card rinviate">
+            <summary>
+                Rinviate a una data <span class="muted">({{ nascoste.length }})</span>
+            </summary>
+            <p class="muted">
+                Tornano da sole nell'elenco il giorno scelto, nello stato in cui erano.
+            </p>
+
+            <ul class="voci">
+                <VoceDaFare
+                    v-for="v in nascoste"
+                    :key="v.id"
+                    :voce="v"
+                    :cantiere-id="cantiereId"
+                    :etichette="etichette"
+                    :utenti="utenti"
+                    @commuta="commuta"
+                    @elimina="elimina"
+                    @aggiornata="aggiorna"
+                />
+            </ul>
+        </details>
+
         <!-- Le fatte insieme, dei due ambiti: chiuse, ma non sparite. -->
         <div v-if="fatte.length" class="card">
             <h3 style="margin-top:0;">Fatte</h3>
@@ -423,6 +487,11 @@ function messaggioDi(e) {
 </template>
 
 <style scoped>
+/* Le rinviate stanno chiuse: averle davanti sarebbe il contrario del loro
+   senso, ma devono potersi aprire per correggere una data. */
+.rinviate > summary { cursor: pointer; font-weight: 600; }
+.rinviate > summary::marker { color: #97a1ab; }
+
 .nuova { margin-bottom: 14px; }
 .nuova > input { width: 100%; }
 

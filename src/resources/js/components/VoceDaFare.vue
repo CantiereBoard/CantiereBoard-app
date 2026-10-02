@@ -219,6 +219,65 @@ async function fotoDellaVoce(evento) {
 function quando(iso) {
     return iso ? new Date(iso).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : '';
 }
+
+function giorno(iso) {
+    return iso ? new Date(`${String(iso).slice(0, 10)}T00:00:00`).toLocaleDateString('it-IT') : '';
+}
+
+/** Da quanto aspetta: è il numero che fa decidere se sollecitare. */
+const daQuantoAspetta = computed(() => {
+    if (!props.voce.in_attesa_dal) return '';
+
+    const giorni = Math.floor((Date.now() - new Date(props.voce.in_attesa_dal)) / 86_400_000);
+
+    if (giorni <= 0) return 'da oggi';
+    if (giorni === 1) return 'da ieri';
+    if (giorni < 30) return `da ${giorni} giorni`;
+
+    const mesi = Math.round(giorni / 30.44);
+
+    return mesi === 1 ? 'da un mese' : `da ${mesi} mesi`;
+});
+
+/** Aspetta una risposta da qualcun altro, o ha smesso di aspettarla. */
+async function commutaAttesa() {
+    try {
+        const { data } = await api.put(base.value, { in_attesa: !props.voce.in_attesa });
+        emit('aggiornata', { ...data, commenti: props.voce.commenti });
+    } catch (e) {
+        errore.value = e.response?.data?.message || 'Stato non salvato.';
+    }
+}
+
+// Il campo della data si apre su richiesta: è un gesto raro, e un selettore di
+// date aperto su ogni riga sarebbe rumore su tutte quelle che non si rinviano.
+const dataRinvio = ref(null);
+
+function apriRinvio() {
+    dataRinvio.value = props.voce.nascosta_fino_al ?? '';
+}
+
+async function salvaRinvio() {
+    try {
+        const { data } = await api.put(base.value, { nascosta_fino_al: dataRinvio.value || null });
+        dataRinvio.value = null;
+        emit('aggiornata', { ...data, commenti: props.voce.commenti });
+    } catch (e) {
+        errore.value = e.response?.data?.errors?.nascosta_fino_al?.[0]
+            || e.response?.data?.message
+            || 'Data non salvata.';
+    }
+}
+
+async function annullaRinvio() {
+    try {
+        const { data } = await api.put(base.value, { nascosta_fino_al: null });
+        dataRinvio.value = null;
+        emit('aggiornata', { ...data, commenti: props.voce.commenti });
+    } catch (e) {
+        errore.value = e.response?.data?.message || 'Data non salvata.';
+    }
+}
 </script>
 
 <template>
@@ -231,6 +290,10 @@ function quando(iso) {
                 <span v-if="suaPriorita" class="priorita" :class="suaPriorita.classe">
                     {{ suaPriorita.nome }}
                 </span>
+                <!-- Lo stato prima del testo come la priorità: dice se questa
+                     riga chiede qualcosa adesso o no. -->
+                <span v-if="voce.in_attesa" class="stato attesa">in attesa {{ daQuantoAspetta }}</span>
+                <span v-if="voce.nascosta" class="stato rinviata">torna il {{ giorno(voce.nascosta_fino_al) }}</span>
                 <TestoConLink :testo="voce.testo" />
                 <!-- Le etichette accanto al testo e non sotto: dicono che
                      genere di lavoro è, e serve saperlo mentre si legge la
@@ -317,11 +380,35 @@ function quando(iso) {
                     🏷 {{ aperteEtichette ? 'chiudi' : 'Etichette' }}
                 </button>
 
+                <!-- Solo su quelle aperte: su una fatta «aspetto una risposta»
+                     non vuol dire più niente. -->
+                <button v-if="!voce.fatta" class="btn btn-light btn-sm" @click="commutaAttesa">
+                    {{ voce.in_attesa ? '✅ Riscontro arrivato' : '⏳ In attesa di riscontro' }}
+                </button>
+
+                <button v-if="!voce.fatta && dataRinvio === null" class="btn btn-light btn-sm" @click="apriRinvio">
+                    🕐 {{ voce.nascosta_fino_al ? 'Cambia la data' : 'Nascondi fino al…' }}
+                </button>
+
                 <button v-if="voce.eliminabile" class="btn btn-danger btn-sm" @click="emit('elimina', voce)">
                     Elimina
                 </button>
             </div>
         </div>
+
+        <!-- Il giorno scelto è quello in cui la voce TORNA: scritto così non
+             serve chiedersi se la data è compresa o esclusa. -->
+        <form v-if="dataRinvio !== null" class="rinvio" @submit.prevent="salvaRinvio">
+            <label>
+                <span class="muted">Torna in elenco il</span>
+                <input v-model="dataRinvio" type="date" required />
+            </label>
+            <button class="btn btn-sm">Nascondi</button>
+            <button v-if="voce.nascosta_fino_al" type="button" class="btn btn-light btn-sm" @click="annullaRinvio">
+                Rimettila subito
+            </button>
+            <button type="button" class="btn btn-light btn-sm" @click="dataRinvio = null">Annulla</button>
+        </form>
 
         <div v-if="aperteEtichette" class="etichette-scelta">
             <button v-for="e in etichette" :key="e.id" type="button"
@@ -400,6 +487,27 @@ function quando(iso) {
 </template>
 
 <style scoped>
+/* Lo stato di una voce messa da parte: una pastiglia smorzata, non un allarme.
+   Dice perché quella riga non è fra quelle da fare adesso. */
+.stato {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: .72rem;
+    font-weight: 600;
+    vertical-align: middle;
+}
+
+.stato.attesa { background: #eef0f2; color: #5d6873; }
+.stato.rinviata { background: #e8eef7; color: #44607f; }
+
+/* Il campo della data: una riga sola sotto le azioni, come la modifica della
+   descrizione. */
+.rinvio { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.rinvio label { display: flex; align-items: center; gap: 6px; font-size: .88rem; }
+.rinvio input { width: auto; }
+
 li { padding: 10px 0; border-top: 1px solid var(--border); }
 li:last-child { border-bottom: 1px solid var(--border); }
 

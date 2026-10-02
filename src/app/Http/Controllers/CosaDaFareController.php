@@ -113,12 +113,41 @@ class CosaDaFareController extends Controller
             'assegnato_a' => ['sometimes', 'nullable', 'integer'],
             'priorita' => ['sometimes', 'nullable', Rule::in(CosaDaFare::PRIORITA)],
             'descrizione' => ['sometimes', 'nullable', 'string', 'max:5000'],
+            // «Aspetto una risposta»: un sì/no, perché il quando lo mette il
+            // server — è il momento in cui si è smesso di aspettarla da sé.
+            'in_attesa' => ['sometimes', 'boolean'],
+            // «Non serve vederla fino al…»: una data futura, o `null` per
+            // rimetterla subito in elenco. Oggi non si accetta: nasconderla
+            // fino a stamattina vorrebbe dire non nasconderla.
+            'nascosta_fino_al' => ['sometimes', 'nullable', 'date', 'after:today'],
+        ], [
+            'nascosta_fino_al.after' => 'Scegli un giorno futuro: è quello in cui la voce torna in elenco.',
         ]);
 
         // Come per l'incaricato: `exists` e non `array_key_exists`, perché una
         // descrizione cancellata arriva come `descrizione: null` ed è un caso
         // che serve — «quel di più non serviva più» — da distinguere dal non
         // averla mandata affatto.
+        // Le due si toccano a mano e non seguono nessuna regola automatica:
+        // una voce può aspettare un riscontro **ed** essere rinviata al giorno
+        // in cui ha senso sollecitare.
+        if ($request->exists('in_attesa')) {
+            // Si riscrive solo quando cambia: ripremere «in attesa» su una voce
+            // che già aspetta non deve azzerare da quanto aspetta, che è
+            // l'informazione per cui la data esiste.
+            $vuole = (bool) ($dati['in_attesa'] ?? false);
+
+            if ($vuole !== $cosa->isInAttesa()) {
+                $cosa->in_attesa_dal = $vuole ? now() : null;
+                $cosa->save();
+            }
+        }
+
+        if ($request->exists('nascosta_fino_al')) {
+            $cosa->nascosta_fino_al = $dati['nascosta_fino_al'] ?? null;
+            $cosa->save();
+        }
+
         if ($request->exists('descrizione')) {
             $cosa->descrizione = $this->descrizione($dati['descrizione'] ?? null);
             $cosa->save();
@@ -467,6 +496,13 @@ class CosaDaFareController extends Controller
             'testo' => $cosa->testo,
             'descrizione' => $cosa->descrizione,
             'fatta' => $cosa->isFatta(),
+            // I due modi di metterla da parte senza averla fatta. `in_attesa_dal`
+            // viaggia perché l'elenco scrive «in attesa da tre settimane», che è
+            // quello che fa prendere il telefono.
+            'in_attesa' => $cosa->isInAttesa(),
+            'in_attesa_dal' => $cosa->in_attesa_dal?->toIso8601String(),
+            'nascosta' => $cosa->isNascosta(),
+            'nascosta_fino_al' => $cosa->nascosta_fino_al?->toDateString(),
             'autore' => $cosa->autore?->name,
             'assegnato_a' => $cosa->assegnato_a,
             'incaricato' => $cosa->incaricato?->name,

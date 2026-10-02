@@ -63,6 +63,25 @@ falla, quindi la barriera è nel middleware o nello scope, non in un `if`.
   illeggibile — oppure nel primo commento, che è un'altra cosa: i commenti sono
   la storia della voce, e le istruzioni ci scivolano via man mano che la
   discussione cresce.
+  Una voce si può **mettere da parte senza dichiararla fatta**, in due modi che
+  rispondono a due situazioni diverse:
+
+  | | Cosa vuol dire | Come torna |
+  |---|---|---|
+  | **In attesa di riscontro** (`in_attesa_dal`) | la palla è a qualcun altro: preventivo chiesto, mail mandata, pratica aperta | la toglie una persona, quando la risposta arriva |
+  | **Nascosta fino al** (`nascosta_fino_al`) | adesso non serve guardarla: il sopralluogo è a novembre, il materiale arriva lunedì | **da sola**, il giorno scelto, nello stato esatto in cui era |
+
+  Chi aspetta un riscontro **esce dalle priorità** — non è roba che si possa
+  fare adesso, e lasciarla fra le urgenti vuol dire rileggerla ogni giorno — ma
+  resta in un elenco suo, con scritto **da quanto** aspetta: è il numero che fa
+  prendere il telefono. Chi è rinviata sparisce del tutto, conteggi compresi:
+  «nascondi fino al» vuol dire che fino a quel giorno non se ne parla.
+
+  Il ritorno non ha bisogno di nessun lavoro pianificato: la data si confronta
+  con oggi (`CosaDaFare::scopeVisibili()`), e il giorno in cui arriva la voce è
+  di nuovo lì — nessuna colonna è stata toccata nel frattempo, quindi ritrova la
+  sua priorità e il suo incaricato.
+
 - **Contatti utili** (`contatti_cantiere`): la rubrica della commessa — chi
   c'entra senza lavorarci. L'amministratore di condominio, il custode che apre
   il cancello, l'ufficio tecnico, il vicino. Un contatto o **punta a
@@ -138,7 +157,7 @@ un modulo: è quello di **una persona**, attraverso tutti i cantieri che vede.
 |---|---|---|
 | Aggiornamento CSP/CSE | crediti sotto quota, o che ci scendono entro sei mesi | `aggiornamento` |
 | Documenti | scaduti e in scadenza entro 30 giorni, di cantieri e anagrafiche — **solo l'ultimo di ogni tipo** | `sicurezza` |
-| Da fare in studio | le voci aperte, più il conteggio di quelle di cantiere | nessuno |
+| Da fare in studio | tutte le voci aperte — alte in chiaro, medie e basse ripiegate — più quelle in attesa di riscontro e il conteggio di quelle di cantiere. Le rinviate a una data non ci sono finché quel giorno non arriva | nessuno |
 | Prossime notifiche | i promemoria non ancora spediti di cui si è destinatari | nessuno |
 | Lavorazioni | in ritardo | `gantt` |
 | Prossimi 7 giorni | un calendario con tutte le lavorazioni in corso, su tutti i cantieri | `gantt` |

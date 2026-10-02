@@ -484,12 +484,25 @@ class MiaDashboardController extends Controller
         $aperte = CosaDaFare::query()
             ->whereIn('cantiere_id', $idCantieri)
             ->daFare()
+            // Le voci rinviate a una data futura non ci sono, e non ci sono
+            // nemmeno come numero: «nascondi fino al» vuol dire che fino a quel
+            // giorno non se ne parla, e un conteggio in pagina sarebbe un modo
+            // di parlarne. Tornano da sole quel giorno.
+            ->visibili()
             ->with('autore:id,name', 'incaricato:id,name', 'etichette')
             ->orderBy('created_at')
             ->get();
 
         $studio = $aperte->where('ambito', CosaDaFare::STUDIO);
         $cantiere = $aperte->where('ambito', CosaDaFare::CANTIERE);
+
+        // Chi aspetta una risposta esce dalle priorità: non è roba che si può
+        // fare adesso, e lasciarla fra le urgenti vorrebbe dire rileggere ogni
+        // giorno una voce su cui non si può fare niente. Resta in pagina, in
+        // un elenco suo, perché «da quanto aspetta» è la domanda che prima o
+        // poi fa prendere il telefono.
+        $attesa = $studio->filter(fn (CosaDaFare $c) => $c->isInAttesa());
+        $studio = $studio->reject(fn (CosaDaFare $c) => $c->isInAttesa());
 
         // Il filtro si fa qui e non in SQL: le voci aperte dei cantieri
         // visibili sono già state lette per contare quelle di cantiere, e una
@@ -512,10 +525,17 @@ class MiaDashboardController extends Controller
             'studio_medie_totale' => $medie->count(),
             'studio_basse' => $this->vociDaFare($basse, $nomiCantieri),
             'studio_basse_totale' => $basse->count(),
+            // In attesa di riscontro: fuori dalle priorità, in un elenco suo.
+            'studio_attesa' => $this->vociDaFare($attesa, $nomiCantieri),
+            'studio_attesa_totale' => $attesa->count(),
             // Di quelle di cantiere basta sapere quante e su quali cantieri:
             // l'elenco vero si legge sul posto, dalla scheda del cantiere.
-            'cantiere_totale' => $cantiere->count(),
+            // Anche qui chi aspetta un riscontro si conta a parte: il numero
+            // in pagina deve dire quante cose si possono fare andando là.
+            'cantiere_totale' => $cantiere->reject(fn (CosaDaFare $c) => $c->isInAttesa())->count(),
+            'cantiere_attesa' => $cantiere->filter(fn (CosaDaFare $c) => $c->isInAttesa())->count(),
             'cantiere_per_cantiere' => $cantiere
+                ->reject(fn (CosaDaFare $c) => $c->isInAttesa())
                 ->groupBy('cantiere_id')
                 ->map(fn ($voci, $id) => [
                     'cantiere_id' => $id,
@@ -549,6 +569,8 @@ class MiaDashboardController extends Controller
             'autore' => $c->autore?->name,
             'incaricato' => $c->incaricato?->name,
             'creata_il' => $c->created_at?->toIso8601String(),
+            // Da quando aspetta un riscontro, per chi sta nell'elenco apposta.
+            'in_attesa_dal' => $c->in_attesa_dal?->toIso8601String(),
             // Che genere di lavoro è: qui più che altrove, perché questa
             // pagina si guarda per scegliere cosa fare adesso, e una
             // telefonata e un disegno non si scelgono allo stesso modo.
