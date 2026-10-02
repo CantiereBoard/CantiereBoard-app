@@ -13,7 +13,15 @@ use Illuminate\Mail\Mailables\Envelope;
 
 class VerbaleInviato extends Mailable
 {
-    public function __construct(public Verbale $verbale)
+    /**
+     * @param  list<string>  $destinatari  gli indirizzi di questo invio.
+     *
+     * Arrivano da fuori e non si leggono da `verbale->destinatari`, che al
+     * momento in cui questa mail si costruisce è ancora vuoto: si scrive dopo,
+     * a invio riuscito. Senza, il PDF allegato — l'unica copia che molti
+     * riceveranno — resterebbe l'unico a non dire a chi è andato.
+     */
+    public function __construct(public Verbale $verbale, public array $destinatari = [])
     {
     }
 
@@ -52,13 +60,20 @@ class VerbaleInviato extends Mailable
                 // Lo studio che manda: il suo nome, e un domani il suo logo,
                 // stanno in testa alla mail. Vedi `emails.intestazione`.
                 'organizzazione' => $this->verbale->cantiere?->organization,
+                // In chiaro nel corpo, oltre che nelle intestazioni: chi apre
+                // la mail deve vedere subito a chi altri è arrivata, senza
+                // andare a cercare il campo «a» fra i dettagli del messaggio.
+                'destinatari' => $this->destinatari,
             ],
         );
     }
 
     public function attachments(): array
     {
-        $pdf = Pdf::loadView('pdf.verbale', ['verbale' => $this->verbale]);
+        $pdf = Pdf::loadView('pdf.verbale', [
+            'verbale' => $this->verbale,
+            'destinatari' => $this->destinatari,
+        ]);
         $specie = $this->verbale->isDiCantiere() ? 'cantiere' : 'sopralluogo';
         $nome = "verbale-{$specie}-".$this->verbale->data_verbale->format('Y-m-d').'.pdf';
 

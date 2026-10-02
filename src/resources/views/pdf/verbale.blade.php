@@ -170,9 +170,11 @@
          mandato è un fatto, e i contatti nel frattempo cambiano. Su un verbale
          è la parte che conta quanto il contenuto — dice chi era tenuto a
          sapere. --}}
-    @if(!empty($verbale->destinatari))
+    @php($aChiVa = !empty($destinatari ?? []) ? $destinatari : ($verbale->destinatari ?? []))
+
+    @if(!empty($aChiVa))
         <h2>Inviato a</h2>
-        <p class="contenuto">{{ implode(', ', $verbale->destinatari) }}</p>
+        <p class="contenuto">{{ implode(', ', $aChiVa) }}</p>
     @endif
 
     <div class="footer">

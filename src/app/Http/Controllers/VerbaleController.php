@@ -138,8 +138,17 @@ class VerbaleController extends Controller
 
         $destinatari = $this->destinatari($verbale);
 
-        foreach ($destinatari as $indirizzo) {
-            Mail::to($indirizzo)->send(new VerbaleInviato($verbale));
+        // Un messaggio solo con tutti gli indirizzi nel campo «a», non uno per
+        // destinatario: su un verbale chi lo riceve deve vedere **a chi altri è
+        // andato**. È la stessa ragione per cui su carta il verbale si firma in
+        // calce da tutti: dice chi era tenuto a saperlo, e toglie la domanda
+        // «lo avranno mandato anche all'impresa?».
+        //
+        // Gli indirizzi viaggiano con la mail perché il PDF allegato li stampa
+        // in fondo, e lì dentro `verbale->destinatari` è ancora vuoto: si
+        // scrive qui sotto, a invio riuscito.
+        if ($destinatari !== []) {
+            Mail::to($destinatari)->send(new VerbaleInviato($verbale, $destinatari));
         }
 
         $verbale->update([
@@ -171,6 +180,8 @@ class VerbaleController extends Controller
 
         $verbale->load(['cantiere', 'impresePresenti', 'artigianiPresenti', 'creatore', 'foto', 'puntiNota']);
 
+        // Niente `destinatari` esplicito: qui vale quello fissato all'invio,
+        // che per una bozza non c'è ancora.
         $pdf = Pdf::loadView('pdf.verbale', ['verbale' => $verbale]);
 
         return $pdf->download($this->nomeFilePdf($verbale));

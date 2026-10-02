@@ -39,6 +39,18 @@
                 </p>
             @endif
 
+            {{-- A chi è andato, scritto per esteso. Gli indirizzi sono già
+                 tutti nel campo «a» del messaggio, ma quel campo i programmi di
+                 posta lo accorciano — «e altri 4» — proprio quando la domanda
+                 è se l'abbia ricevuto anche l'impresa. Qui restano leggibili, e
+                 restano anche quando la mail viene inoltrata. --}}
+            @if(!empty($destinatari))
+                <p style="margin:16px 0 0; color:#6b7785; font-size:13px;">
+                    <strong>Inviato a:</strong>
+                    {{ implode(', ', $destinatari) }}
+                </p>
+            @endif
+
             <p style="margin:16px 0 0; color:#9aa3ad; font-size:12px;">
                 Documento generato da CantiereBoard, l'ERP per i tuoi cantieri.
             </p>

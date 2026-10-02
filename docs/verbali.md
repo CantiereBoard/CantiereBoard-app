@@ -198,6 +198,30 @@ già partita.
 Un testo svuotato torna al predefinito: una mail con solo un allegato finisce
 nello spam e non dice nemmeno di cosa si tratta.
 
+### Chi l'ha ricevuto si vede, e resta scritto
+
+Il verbale parte come **un messaggio solo con tutti gli indirizzi nel campo
+«a»**, non come una mail per destinatario: chi lo riceve deve vedere a chi
+altri è andato. È la stessa ragione per cui su carta il verbale si firma in
+calce da tutti — dice chi era tenuto a saperlo, e toglie la domanda «lo avranno
+mandato anche all'impresa?».
+
+Gli indirizzi compaiono in tre posti, e nessuno è di troppo:
+
+| Dove | Perché |
+|---|---|
+| nel campo «a» del messaggio | è la prova tecnica di chi l'ha ricevuto |
+| **nel corpo della mail**, per esteso | i programmi di posta accorciano il campo «a» in «e altri 4» proprio quando la domanda è se ci fosse l'impresa, e la riga resta anche se la mail viene inoltrata |
+| **in fondo al PDF**, sezione *Inviato a* | il PDF è l'unica copia che molti archiviano, ed è quella che si rilegge fra due anni |
+
+Nel PDF l'elenco è quello **fissato al momento dell'invio** e non quello che si
+ricaverebbe oggi dai contatti del cantiere: un verbale mandato è un fatto, e i
+contatti nel frattempo cambiano. Il PDF allegato alla mail riceve quegli
+indirizzi dall'invio stesso — nel database si scrivono subito dopo, a invio
+riuscito, e senza passarglieli la copia allegata sarebbe l'unica a non dire a
+chi è andata. Su una **bozza** la sezione non c'è: non è ancora andata a
+nessuno.
+
 ### L'intestazione: prima lo studio, poi il gestionale
 
 In testa alla mail c'è una fascia scura con, a sinistra, **lo studio che
