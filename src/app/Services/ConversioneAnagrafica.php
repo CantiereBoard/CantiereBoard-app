@@ -159,7 +159,11 @@ class ConversioneAnagrafica
 
     /**
      * Tutto quello che la nomina con un alias polimorfo: documenti, mansioni,
-     * contatti, lavorazioni assegnate, preventivi.
+     * contatti, lavorazioni assegnate, preventivi, contatti utili di cantiere.
+     *
+     * L'elenco è lo stesso che tiene `FusioneAnagrafica`: aggiungendo un posto
+     * in cui un'anagrafica è nominata, va aggiunto in tutti e due — o la
+     * conversione e l'unione lascerebbero indietro cose diverse.
      *
      * Qui basta cambiare tipo e id, perché la forma delle righe non dipende da
      * quale delle due anagrafiche sia.
@@ -173,6 +177,10 @@ class ConversioneAnagrafica
             'referenti' => ['contattabile_type', 'contattabile_id'],
             'lavorazioni' => ['assegnatario_type', 'assegnatario_id'],
             'preventivi' => ['fornitore_type', 'fornitore_id'],
+            // I contatti utili di cantiere: un'anagrafica può essere fra i
+            // numeri da avere sotto mano di una commessa, e la conversione
+            // lasciava quella riga a puntare a una scheda che non c'è più.
+            'contatti_cantiere' => ['anagrafica_type', 'anagrafica_id'],
         ];
 
         foreach ($colonne as $tabella => [$tipo, $id]) {
