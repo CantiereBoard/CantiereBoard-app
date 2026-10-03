@@ -128,8 +128,29 @@ class RegistraAttivita
         ]);
     }
 
+    /**
+     * Gesti che il verbo HTTP racconterebbe male.
+     *
+     * Unire due anagrafiche è un POST, ma quello che succede è che una scheda
+     * **sparisce**: segnarlo «creato» nel registro sarebbe il contrario. Si
+     * guarda l'ultimo pezzo del percorso, e solo per i gesti che qui dentro
+     * sono nominati — il resto resta al verbo, che per le operazioni normali
+     * dice la cosa giusta.
+     *
+     * @var array<string, string>
+     */
+    private const GESTI = [
+        'unisci' => 'unito',
+    ];
+
     private function azione(Request $request): string
     {
+        $ultimo = basename($request->path());
+
+        if (isset(self::GESTI[$ultimo])) {
+            return self::GESTI[$ultimo];
+        }
+
         return match ($request->method()) {
             'POST' => 'creato',
             'PUT', 'PATCH' => 'modificato',

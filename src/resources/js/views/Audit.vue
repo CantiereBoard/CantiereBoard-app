@@ -34,6 +34,9 @@ const AZIONI = [
     { valore: 'creato', etichetta: 'Creazioni' },
     { valore: 'modificato', etichetta: 'Modifiche' },
     { valore: 'eliminato', etichetta: 'Eliminazioni' },
+    // Due anagrafiche che diventano una: un POST che però fa sparire una
+    // scheda, e il registro lo segna col suo nome. Vedi RegistraAttivita.
+    { valore: 'unito', etichetta: 'Unioni' },
 ];
 
 /** I filtri vuoti non vanno mandati: `?utente=` diventerebbe una stringa. */
@@ -155,7 +158,7 @@ function assente(iso) {
 function descrizione(e) {
     if (e.azione === 'accesso') return 'Accesso al gestionale';
 
-    const verbo = { creato: 'Creato', modificato: 'Modificato', eliminato: 'Eliminato' }[e.azione] ?? e.azione;
+    const verbo = { creato: 'Creato', modificato: 'Modificato', eliminato: 'Eliminato', unito: 'Unito' }[e.azione] ?? e.azione;
     const dove = e.risorsa
         ? `${e.risorsa}${e.risorsa_id ? ` n. ${e.risorsa_id}` : ''}`
         : 'qualcosa';
