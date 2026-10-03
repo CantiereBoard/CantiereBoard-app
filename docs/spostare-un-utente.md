@@ -28,15 +28,15 @@ con un clic.
 |------|--------|
 | Cantieri | Partono quelli di cui l'utente è proprietario. Quelli condivisi da altri restano, e lui li perde. |
 | Condivisioni | Sui cantieri che partono si tolgono quelle con chi resta. |
-| Imprese, artigiani, tecnici | Si portano quelli usati dai cantieri che partono, più la rubrica dell'utente. **Si spostano** se di là non servono più a nessuno, **si copiano** se li usa ancora un cantiere che resta o un collega. |
+| Imprese, artigiani, tecnici | **La rubrica è dello studio e allo studio resta.** Si copia quello che serve ai cantieri che partono — associati, incaricati, fornitori, presenti a un verbale, contatti utili — e l'originale non si tocca. Non si sposta niente: l'anagrafica la vede tutta l'organizzazione, quindi non c'è un'impresa «di chi parte». |
 | Documenti, email e referenti di un'anagrafica copiata | Si copiano anche loro, file compreso. |
-| Tecnici | Un collega che resta si copia come esterno. Il tecnico che è l'utente stesso lo segue. |
+| Tecnici | Un collega che resta si copia come esterno. La scheda dell'utente stesso è l'unica cosa che **si sposta**, ed è una persona, non un contatto: se di qua la usa ancora un cantiere resta — senza il legame con l'accesso — e di là ne nasce una copia. |
 | Tipi di documento, mansioni, etichette | Si abbinano per nome a quelli della destinazione; quelli che mancano si creano. |
 | Promemoria non ancora inviati scritti da colleghi | Passano all'utente. |
 | Cose da fare aperte assegnate a chi resta | Tornano senza incaricato. |
 | Moduli | L'utente tiene solo quelli del piano della destinazione. |
 | Registro attività, notifiche già recapitate | Restano dove sono. |
-| Contatti utili del cantiere | Seguono il cantiere. Quelli che puntano a un'impresa, un artigiano o un tecnico vengono ripuntati alla copia come le lavorazioni. |
+| Contatti utili del cantiere | Seguono il cantiere. Quelli che puntano a un'impresa, un artigiano o un tecnico contano come un uso — l'anagrafica si copia anche se il cantiere la nomina solo lì — e vengono ripuntati alla copia come le lavorazioni. |
 | Corsi di aggiornamento e attestati | Seguono l'utente da soli: sono suoi e non dello studio, e la tabella ha solo `user_id`. Se la destinazione non ha il modulo `aggiornamento` restano lì, invisibili, finché non glielo concede. |
 
 Tutto avviene in una transazione: un errore a metà non sposta niente e cancella

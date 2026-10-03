@@ -28,24 +28,27 @@ use Throwable;
  * altri utenti: sono persone dell'organizzazione di partenza, e continuerebbero
  * a vedere dati di un'altra organizzazione.
  *
- * **Imprese, artigiani e tecnici.** Sono dell'organizzazione e condivisi fra i
- * suoi cantieri. Si portano quelli usati dai cantieri che partono — associati,
- * incaricati di una lavorazione, fornitori di un preventivo, presenti a un
- * verbale, autori di un documento — più le imprese e gli artigiani di cui
- * l'utente è proprietario. Poi, uno per uno:
+ * **Imprese, artigiani e tecnici.** Sono **dello studio**, e lo studio se li
+ * tiene: la rubrica la vede tutta l'organizzazione (vedi
+ * `VisibileATuttaLOrganizzazione`), quindi non esiste un'impresa che se ne vada
+ * perché «era di chi parte». Si guarda solo cosa serve ai cantieri in partenza —
+ * associati, incaricati di una lavorazione, fornitori di un preventivo, presenti
+ * a un verbale, autori di un documento, nominati fra i contatti utili — e di
+ * quello si fa una **copia**. L'originale resta dov'è, intatto, e i cantieri che
+ * partono puntano alla copia.
  *
- * - **si sposta** chi di là non serve più a nessuno: nessun cantiere che resta
- *   lo usa e — per imprese e artigiani — nessun altro utente ce l'ha condiviso;
- * - **si copia** chi serve ancora anche di là. L'originale resta dov'è, intatto,
- *   e i cantieri che partono puntano alla copia. I documenti che l'anagrafica
- *   porta per conto suo — il DURC caricato dalla sua scheda — si copiano anche
- *   loro, **file compreso**: due schede con lo stesso file sotto vorrebbero dire
- *   che eliminarne una lascia l'altra con un collegamento rotto.
+ * I documenti che l'anagrafica porta per conto suo — il DURC caricato dalla sua
+ * scheda — si copiano anche loro, **file compreso**: due schede con lo stesso
+ * file sotto vorrebbero dire che eliminarne una lascia l'altra con un
+ * collegamento rotto. Alla fine, da **tutta** la rubrica rimasta si toglie la
+ * riga che diceva che quella scheda l'aveva creata l'utente: indicherebbe una
+ * persona di un altro studio.
  *
- * Un tecnico che è un collega dell'organizzazione di partenza si copia sempre:
- * il collega resta. Il tecnico che è l'utente stesso segue l'utente; se di là
- * serve ancora, la sua scheda resta ma senza il legame con l'accesso, come
- * quella di chiunque sia uscito dallo studio.
+ * L'unica cosa che se ne va davvero è la **scheda dell'utente fra i tecnici**,
+ * che è una persona e non un contatto della rubrica: segue l'utente se di qua
+ * non la usa più nessun cantiere, altrimenti resta — senza il legame con
+ * l'accesso, come quella di chiunque sia uscito dallo studio — e di là ne nasce
+ * una copia.
  *
  * **Tipi di documento, mansioni, etichette.** Ogni organizzazione ha i suoi. Si
  * abbinano per nome — e per ambito, i tipi di documento — a quelli della
@@ -213,19 +216,10 @@ class SpostamentoUtente
     {
         $conf = self::ANAGRAFICHE[$tipo];
 
+        // Solo quello che i cantieri in partenza usano davvero. Un'impresa che
+        // l'utente ha scritto ma che nessuno di quei cantieri tocca non c'entra
+        // con questo trasloco: è nella rubrica dello studio, e lì resta.
         $ids = $this->riferimenti($tipo, $cantieri);
-
-        // Imprese e artigiani dell'utente, anche se nessun cantiere che parte li
-        // usa: sono la sua rubrica, e se la porta.
-        if ($conf['pivotUtenti'] !== null) {
-            $ids = array_merge($ids, DB::table($conf['pivotUtenti'])
-                ->join($conf['tabella'], "{$conf['tabella']}.id", '=', "{$conf['pivotUtenti']}.{$conf['colonna']}")
-                ->where("{$conf['pivotUtenti']}.user_id", $utente->id)
-                ->where("{$conf['pivotUtenti']}.role", 'owner')
-                ->where("{$conf['tabella']}.organization_id", $origine)
-                ->pluck("{$conf['tabella']}.id")
-                ->all());
-        }
 
         // Il tecnico che è l'utente stesso segue sempre l'utente.
         if ($tipo === 'tecnico') {
@@ -253,32 +247,35 @@ class SpostamentoUtente
 
         foreach ($righe as $riga) {
             $nome = $tipo === 'impresa' ? $riga->ragione_sociale : trim("{$riga->cognome} {$riga->nome}");
-            $motivi = [];
 
             $utenteStesso = $tipo === 'tecnico' && (int) $riga->user_id === $utente->id;
 
-            if (isset($usatiDiLa[$riga->id])) {
-                $motivi[] = $utenteStesso
-                    ? 'è l\'utente stesso, ma è ancora usato da cantieri che restano: di là la scheda resta senza il legame con l\'accesso'
-                    : 'usato anche da cantieri che restano';
-            }
+            // L'unica cosa che se ne va davvero è la scheda dell'utente fra i
+            // tecnici, e solo se di qua non la usa più nessuno: è una persona,
+            // non un contatto della rubrica, e tenere la scheda di chi è uscito
+            // senza che compaia da nessuna parte vorrebbe dire solo una riga in
+            // più nell'elenco.
+            if ($utenteStesso && ! isset($usatiDiLa[$riga->id])) {
+                $decisioni[] = [
+                    'id' => (int) $riga->id,
+                    'nome' => $nome,
+                    'azione' => 'sposta',
+                    'motivo' => 'è la scheda dell\'utente, e di qua non la usa più nessun cantiere',
+                    'utente_stesso' => true,
+                ];
 
-            if ($conf['pivotUtenti'] !== null && DB::table($conf['pivotUtenti'])
-                ->where($conf['colonna'], $riga->id)
-                ->where('user_id', '<>', $utente->id)
-                ->exists()) {
-                $motivi[] = 'condiviso con altri utenti, che tengono l\'originale';
-            }
-
-            if ($tipo === 'tecnico' && $riga->user_id !== null && (int) $riga->user_id !== $utente->id) {
-                $motivi[] = 'è un collega che resta';
+                continue;
             }
 
             $decisioni[] = [
                 'id' => (int) $riga->id,
                 'nome' => $nome,
-                'azione' => $motivi === [] ? 'sposta' : 'copia',
-                'motivo' => $motivi === [] ? 'non serve più all\'organizzazione di partenza' : implode(', ', $motivi),
+                'azione' => 'copia',
+                'motivo' => match (true) {
+                    $utenteStesso => 'è la scheda dell\'utente, ma la usano ancora cantieri che restano: di qua resta senza il legame con l\'accesso',
+                    $tipo === 'tecnico' && $riga->user_id !== null => 'è un collega che resta',
+                    default => 'l\'anagrafica è dello studio: l\'originale resta a chi resta',
+                },
                 'utente_stesso' => $utenteStesso,
             ];
         }
@@ -310,6 +307,17 @@ class SpostamentoUtente
             ->whereIn('gantt.cantiere_id', $cantieri)
             ->where('lavorazioni.assegnatario_type', $tipo)
             ->pluck('lavorazioni.assegnatario_id')
+            ->all());
+
+        // I contatti utili del cantiere: vale per tutte e tre le anagrafiche.
+        // `ripuntaCantieri` li ripunta già, ma se non si contano qui un'impresa
+        // che un cantiere nomina **solo** fra i suoi contatti utili non viene
+        // portata, e quella riga resta a indicare un'anagrafica di un'altra
+        // organizzazione.
+        $ids = array_merge($ids, DB::table('contatti_cantiere')
+            ->whereIn('cantiere_id', $cantieri)
+            ->where('anagrafica_type', $tipo)
+            ->pluck('anagrafica_id')
             ->all());
 
         if ($tipo === 'tecnico') {
@@ -497,7 +505,10 @@ class SpostamentoUtente
                 DB::table('cose_da_fare')->whereIn('id', array_column($piano['incarichi_tolti'], 'id') ?: [0])
                     ->update(['assegnato_a' => null, 'updated_at' => now()]);
 
-                // 9. L'utente, e la sua scheda fra i tecnici della destinazione:
+                // 9. La rubrica che resta smette di indicare chi se ne va.
+                $this->scollegaRubricaRimasta($utente, (int) $piano['origine']['id']);
+
+                // 10. L'utente, e la sua scheda fra i tecnici della destinazione:
                 //    se di là non ne aveva una, qui la crea come per ogni accesso
                 //    nuovo (vedi Tecnico::perUtente).
                 DB::table('users')->where('id', $utente->id)->update(['organization_id' => $o2, 'updated_at' => now()]);
@@ -540,38 +551,22 @@ class SpostamentoUtente
         return $mappa;
     }
 
+    /**
+     * Sposta l'anagrafica di peso nell'organizzazione di destinazione.
+     *
+     * Oggi ci passa **solo la scheda dell'utente fra i tecnici**, quando di qua
+     * non la usa più nessun cantiere: imprese e artigiani sono la rubrica dello
+     * studio e si copiano sempre (vedi `decidiAnagrafiche`). Un tecnico non
+     * porta mansioni né documenti, quindi non c'è altro da riportare — e il
+     * pivot con gli utenti, che qui non esiste, non c'è da ripulire.
+     */
     private function spostaAnagrafica(string $tipo, array $voce, User $utente, int $destinazione, array $mansioni, array $tipi): int
     {
-        $conf = self::ANAGRAFICHE[$tipo];
-        $id = $voce['id'];
+        DB::table(self::ANAGRAFICHE[$tipo]['tabella'])
+            ->where('id', $voce['id'])
+            ->update(['organization_id' => $destinazione, 'updated_at' => now()]);
 
-        DB::table($conf['tabella'])->where('id', $id)->update(['organization_id' => $destinazione, 'updated_at' => now()]);
-
-        if ($conf['pivotUtenti'] !== null) {
-            DB::table($conf['pivotUtenti'])->where($conf['colonna'], $id)->where('user_id', '<>', $utente->id)->delete();
-            $this->proprietario($conf, $id, $utente);
-
-            foreach ($mansioni as $vecchia => $nuova) {
-                DB::table('mansionabili')
-                    ->where('mansionabile_type', $tipo)
-                    ->where('mansionabile_id', $id)
-                    ->where('mansione_id', $vecchia)
-                    ->update(['mansione_id' => $nuova]);
-            }
-
-            // I documenti che l'anagrafica porta per conto suo vanno con lei, e
-            // prendono i tipi della destinazione.
-            foreach ($tipi as $vecchio => $nuovo) {
-                DB::table('documents')
-                    ->whereNull('cantiere_id')
-                    ->where('documentable_type', $tipo)
-                    ->where('documentable_id', $id)
-                    ->where('document_type_id', $vecchio)
-                    ->update(['document_type_id' => $nuovo]);
-            }
-        }
-
-        return $id;
+        return $voce['id'];
     }
 
     private function copiaAnagrafica(string $tipo, array $voce, User $utente, int $destinazione, array $mansioni, array $tipi): int
@@ -613,7 +608,6 @@ class SpostamentoUtente
         }
 
         $this->proprietario($conf, $nuovo, $utente);
-        $this->lasciaOriginale($tipo, $voce['id'], $utente);
 
         foreach (DB::table('mansionabili')->where('mansionabile_type', $tipo)->where('mansionabile_id', $voce['id'])->get() as $m) {
             DB::table('mansionabili')->insert([
@@ -648,64 +642,37 @@ class SpostamentoUtente
     }
 
     /**
-     * L'originale di una copia resta di chi è rimasto.
+     * Quello che resta allo studio perde il legame con chi se n'è andato.
      *
-     * L'utente se ne va con la copia, quindi dall'originale si toglie: una
-     * condivisione con una persona di un'altra organizzazione non vuol dire
-     * niente. Poi l'originale deve restare di qualcuno, o nessuno potrebbe più
-     * condividerlo né trovarlo nella propria anagrafica:
+     * Non c'è niente da riassegnare: le tre anagrafiche le vede tutta
+     * l'organizzazione (vedi `VisibileATuttaLOrganizzazione`), e il pivot con
+     * gli utenti dice soltanto **chi ha creato** la scheda. Finché diceva anche
+     * chi la poteva vedere, togliere l'utente senza metterci qualcun altro
+     * voleva dire far sparire quell'impresa dall'elenco di tutti; adesso
+     * l'elenco non lo guarda più.
      *
-     * - se c'è ancora chi ce l'ha condiviso, il più anziano ne diventa
-     *   proprietario;
-     * - se non c'è nessuno, lo diventano i proprietari dei cantieri che restano
-     *   e lo usano — sono loro ad averne bisogno, ed è per loro che è rimasto.
+     * Quelle righe però vanno tolte: indicherebbero una persona di un'altra
+     * organizzazione, e il suo nome comparirebbe come proprietario — e nel
+     * filtro per proprietario — di uno studio in cui non lavora più. Vale per
+     * **tutta** la rubrica rimasta, non solo per gli originali di una copia:
+     * un'impresa che l'utente aveva scritto e che nessun cantiere in partenza
+     * usa non si muove di un millimetro, ed è proprio quella che resterebbe
+     * intestata a lui per sempre.
+     *
+     * Resta una scheda senza creatore, che è la verità: chi l'aveva scritta se
+     * n'è andato.
      */
-    private function lasciaOriginale(string $tipo, int $id, User $utente): void
+    private function scollegaRubricaRimasta(User $utente, int $origine): void
     {
-        $conf = self::ANAGRAFICHE[$tipo];
-        $pivot = $conf['pivotUtenti'];
+        foreach (self::ANAGRAFICHE as $conf) {
+            if ($conf['pivotUtenti'] === null) {
+                continue;
+            }
 
-        DB::table($pivot)->where($conf['colonna'], $id)->where('user_id', $utente->id)->delete();
-
-        if (DB::table($pivot)->where($conf['colonna'], $id)->where('role', 'owner')->exists()) {
-            return;
-        }
-
-        $erede = DB::table($pivot)->where($conf['colonna'], $id)->orderBy('created_at')->orderBy('id')->first();
-
-        if ($erede !== null) {
-            DB::table($pivot)->where('id', $erede->id)->update([
-                'role' => 'owner',
-                'capabilities' => json_encode(['condividi']),
-                'updated_at' => now(),
-            ]);
-
-            return;
-        }
-
-        $origine = (int) DB::table($conf['tabella'])->where('id', $id)->value('organization_id');
-        $cantieri = DB::table('cantieri')->where('organization_id', $origine)->pluck('id')->map(fn ($c) => (int) $c)->all();
-
-        // Gli stessi riferimenti con cui si è deciso di copiarla, ma sui cantieri
-        // rimasti — che a questo punto sono tutti quelli dell'organizzazione.
-        $usata = array_filter($cantieri, fn ($c) => in_array($id, $this->riferimenti($tipo, [$c]), true));
-
-        $proprietari = DB::table('cantiere_user')
-            ->whereIn('cantiere_id', $usata ?: [0])
-            ->where('role', 'owner')
-            ->where('user_id', '<>', $utente->id)
-            ->distinct()
-            ->pluck('user_id');
-
-        foreach ($proprietari as $proprietario) {
-            DB::table($pivot)->insert([
-                $conf['colonna'] => $id,
-                'user_id' => $proprietario,
-                'role' => 'owner',
-                'capabilities' => json_encode(['condividi']),
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+            DB::table($conf['pivotUtenti'])
+                ->where('user_id', $utente->id)
+                ->whereIn($conf['colonna'], DB::table($conf['tabella'])->where('organization_id', $origine)->select('id'))
+                ->delete();
         }
     }
 
