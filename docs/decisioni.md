@@ -2020,3 +2020,69 @@ stessa cosa ovunque si legga.
 per tutte le notifiche invece che promemoria per promemoria. Quella sospensione
 batte la volontà di chi scrive: a canale spento non arriva nemmeno l'email del
 promemoria.
+
+---
+
+## D62 — Due gesti per i doppioni dell'anagrafica: unire, oppure sostituire ed eliminare
+
+**2026-10-03 · accettata**
+
+Un'anagrafica che tutta l'organizzazione vede (D61 e
+[ruoli-e-permessi.md](ruoli-e-permessi.md)) si riempie di doppioni. Nascono da
+un gesto solo e sempre lo stesso: qualcuno cerca «Edil Rossi», non la trova
+perché l'altra volta era stata scritta «EDILROSSI S.R.L.», e la riscrive.
+Da quel momento i documenti stanno su una scheda e le lavorazioni sull'altra, e
+chi apre l'anagrafica non sa quale guardare.
+
+**Prevenire, non solo rimediare.** Il momento in cui il doppione si può evitare
+è quello in cui lo si sta creando, e costa una riga in meno di lavoro a tutti.
+Due aiuti nello stesso modulo: il campo del nome propone quello che c'è già
+(anche gli **archiviati**, perché è proprio il non vederli che fa riscrivere),
+e un avviso prima di salvare confronta nome, partita IVA e codice fiscale.
+L'avviso **non blocca**: due ditte che si chiamano quasi uguale esistono — due
+fratelli, due società dello stesso gruppo — e un programma che rifiutasse di
+registrarle avrebbe sempre ragione per principio.
+
+**Perché i rimedi sono due e non uno.** Si somigliano nel codice e non nel
+significato:
+
+- **unisci** — sono la stessa ditta. Non c'è niente da perdere: contatti,
+  mansioni, documenti, cantieri, preventivi e presenze ai verbali si sommano, e
+  l'unica domanda è cosa scrivere nei campi dove le due si contraddicono.
+- **sostituisci ed elimina** — sono due ditte diverse, e quella che se ne va
+  stava nel posto di un'altra. Qui i dati **non** passano (sarebbero i dati di
+  un'altra ditta) e i documenti si decidono: un DURC è dell'impresa che l'ha
+  ottenuto, e intestarlo a un'altra è un falso.
+
+Averne uno solo vorrebbe dire o perdere i dati del doppione, o intestare a una
+ditta i documenti di un'altra.
+
+**La sostituta è obbligatoria quando la scheda è usata.** Il passaggio di una
+ditta su un cantiere e la sua presenza a un verbale non sono suoi: sono di quel
+cantiere e di quel verbale. Cancellarli perché l'anagrafica va riordinata
+vorrebbe dire riscrivere un giorno di cantiere, e un verbale che perde i
+presenti non è più un verbale. I riferimenti ai verbali passano quindi
+**sempre**, senza chiedere.
+
+**I documenti si scelgono per tipo, non uno per uno.** Davanti a quaranta
+allegati, decidere documento per documento vuol dire non decidere. E il
+silenzio vale «passa»: un documento spostato per sbaglio si sposta indietro, un
+file cancellato no.
+
+**Un tecnico che rispecchia un accesso non può essere quello che sparisce.** La
+sua scheda nasce dall'account e al prossimo giro tornerebbe comunque, con gli
+incarichi già spostati su un altro. Può essere la superstite — ed è il caso
+tipico: assorbe il doppione scritto a mano prima che quella persona avesse un
+accesso.
+
+**Come si riconoscono due nomi uguali scritti diversi.** Si tolgono le
+differenze che non sono differenze (maiuscole, accenti, punteggiatura) e si
+confronta in due modi, perché i doppioni nascono in due modi: **a parole**,
+senza ordine, per «Rossi Edilizia» ed «Edilizia Rossi»; **a caratteri**, con la
+distanza di edit, per «edilrossi» ed «edilrosi». Le forme giuridiche escono dal
+confronto a parole — fra «Rossi srl» e «Rossi S.r.l.» quello che conta è
+«rossi» — ma restano in quello a caratteri, perché è l'unico dei due che vede
+la differenza fra «Rossi srl» e «Rossi snc». Per lo stesso motivo il confronto a
+parole **non può dichiarare l'identità**: ha un tetto sotto 1, e due società
+diverse con lo stesso cognome si segnalano come sospetto, non come fatto.
+L'unica certezza senza sfumature è la partita IVA: o è quella, o non lo è.

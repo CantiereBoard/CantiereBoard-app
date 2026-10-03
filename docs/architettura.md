@@ -58,6 +58,25 @@ falla, quindi la barriera è nel middleware o nello scope, non in un `if`.
   (`cantiere_user`), perché è il lavoro di qualcuno. I pivot `impresa_user` e
   `artigiano_user` restano, ma dicono solo chi ha creato la scheda. Vedi
   [ruoli-e-permessi.md](ruoli-e-permessi.md).
+- **Doppioni e riordino delle anagrafiche** (`MaestranzeSimili`,
+  `FusioneAnagrafica`, `MaestranzeController`): un'anagrafica condivisa da tutto
+  lo studio si riempie di doppioni, perché chi non trova «Edil Rossi» la
+  riscrive. Tre pezzi, nati insieme:
+  - **mentre si scrive**, il campo del nome propone quello che c'è già, e prima
+    di salvare un avviso dice «forse è questa» confrontando nome, partita IVA e
+    codice fiscale. Avvisa e non impedisce: due ditte che si chiamano quasi
+    uguale esistono.
+  - **unisci**: due schede della stessa ditta diventano una. Si tiene tutto —
+    contatti, mansioni, documenti, cantieri, preventivi, presenze ai verbali — e
+    si scelgono solo i campi dove le due si contraddicono.
+  - **sostituisci ed elimina**: la scheda è di un'altra ditta e va via. I
+    riferimenti passano alla sostituta, i dati no, e i documenti si decidono
+    **per tipo**. Finché è agganciata a qualcosa, una sostituta è obbligatoria:
+    un verbale dice chi c'era quel giorno, e quel giorno non si riscrive.
+
+  Gli **archiviati** stanno in fondo allo stesso elenco, in una sezione chiusa:
+  quando si riordina l'anagrafica serve averli sotto gli occhi, perché è lì che
+  finisce la scheda che qualcuno non ha trovato. La pagina Archivio resta.
 - **Note del cantiere** (`note_cantiere`): il taccuino della commessa, leggibile
   a chi ha un modulo solo come a chi li ha tutti.
 - **Cose da fare** (`cose_da_fare`): due liste con la spunta — in cantiere e in

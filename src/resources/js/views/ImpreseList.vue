@@ -3,6 +3,10 @@ import { ref, computed, watch, onMounted } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import ConversioneAnagrafica from '../components/ConversioneAnagrafica.vue';
+import CampoNomeMaestranza from '../components/CampoNomeMaestranza.vue';
+import AvvisoDoppioni from '../components/AvvisoDoppioni.vue';
+import UnisciMaestranze from '../components/UnisciMaestranze.vue';
+import EliminaMaestranza from '../components/EliminaMaestranza.vue';
 import FiltriElenco from '../components/FiltriElenco.vue';
 import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
 import { filtraPerOrganizzazione } from '../lib/filtroSuperadmin';
@@ -24,6 +28,15 @@ async function conclusaConversione() {
  // impresa da condividere
 
 const imprese = ref([]);
+// Gli archiviati stanno in fondo alla stessa pagina, in una sezione chiusa: non
+// sono lavoro di tutti i giorni, ma cercarli in un'altra pagina quando si sta
+// riordinando l'anagrafica vuol dire perdere il filo. Vedi la sezione in fondo.
+const archiviate = ref([]);
+const mostraArchivio = ref(false);
+
+// L'impresa che si sta unendo a un'altra, e quella che si sta togliendo.
+const unione = ref(null);
+const eliminazione = ref(null);
 // Filtri dell'elenco: viaggiano al server invece di essere applicati qui,
 // così restano corretti anche quando le righe non ci stanno tutte in memoria.
 const ricerca = ref('');
@@ -80,7 +93,16 @@ async function load() {
         );
     }
 
-    imprese.value = (await api.get('/imprese', { params })).data;
+    // Due chiamate perché l'elenco corrente e l'archivio sono due insiemi
+    // distinti lato server (vedi ImpresaController::index): così i filtri
+    // valgono per entrambi senza che il browser debba separarli.
+    const [correnti, archivio] = await Promise.all([
+        api.get('/imprese', { params }),
+        api.get('/imprese', { params: { ...params, archiviati: 1 } }),
+    ]);
+
+    imprese.value = correnti.data;
+    archiviate.value = archivio.data;
 }
 
 // Il taglio del superadmin, che vede le anagrafiche di tutti gli studi.
@@ -90,6 +112,21 @@ const proprietarioScelto = ref(null);
 const visibili = computed(() => filtraPerOrganizzazione(
     imprese.value, organizzazioneScelta.value, proprietarioScelto.value
 ));
+
+const archiviateVisibili = computed(() => filtraPerOrganizzazione(
+    archiviate.value, organizzazioneScelta.value, proprietarioScelto.value
+));
+
+/**
+ * Fra chi scegliere quando si unisce o si sostituisce: tutte, archiviate
+ * comprese.
+ *
+ * L'archivio ci sta dentro di proposito — un doppione nasce proprio perché
+ * quello che c'era non si vedeva più — e i filtri dell'elenco no: si sta
+ * cercando una scheda precisa, e una mansione spuntata in cima alla pagina non
+ * c'entra niente con quella ricerca.
+ */
+const tutte = computed(() => [...imprese.value, ...archiviate.value]);
 
 
 /**
@@ -166,14 +203,35 @@ async function archivia(i) {
     await load();
 }
 
-async function elimina(i) {
-    if (!confirm(`Eliminare l'impresa "${i.ragione_sociale}"? Verranno eliminati anche i suoi documenti.`)) return;
-    try {
-        await api.delete(`/imprese/${i.id}`);
-        await load();
-    } catch (e) {
-        alert(e.response?.data?.message || 'Eliminazione non riuscita.');
-    }
+async function ripristina(i) {
+    await api.delete(`/imprese/${i.id}/archivia`);
+    await load();
+}
+
+/**
+ * Dal modulo alla scheda che già c'era.
+ *
+ * È la scorciatoia dell'avviso dei doppioni: chi stava creando «Edil Rossi»
+ * scopre che c'è, e quasi sempre quello che voleva era aprirla — non crearne
+ * un'altra e unirle dopo. Se è in archivio si ripristina da sola: averla
+ * cercata vuol dire che serve.
+ */
+async function apriEsistente(doppione) {
+    const presente = tutte.value.find((i) => i.id === doppione.id);
+
+    if (!presente) return;
+
+    if (presente.archiviato_il) await ripristina(presente);
+
+    const aggiornata = tutte.value.find((i) => i.id === doppione.id) ?? presente;
+
+    modifica(aggiornata);
+}
+
+async function conclusa() {
+    unione.value = null;
+    eliminazione.value = null;
+    await load();
 }
 </script>
 
@@ -185,10 +243,8 @@ async function elimina(i) {
                 <p class="subtitle" style="margin:0;">
                     Anagrafica di <strong>{{ organizzazione }}</strong>: un'impresa si
                     registra una volta sola e si riusa su tutti i cantieri
-                    dell'organizzazione.
-                    <template v-if="!auth.isAdmin">
-                        Qui vedi quelle che hai creato o che ti sono state condivise.
-                    </template>
+                    dell'organizzazione. La vedono tutti i colleghi: è la rubrica
+                    dello studio, non la tua.
                 </p>
             </div>
             <button class="btn" @click="nuovo">+ Nuova impresa</button>
@@ -241,16 +297,56 @@ async function elimina(i) {
                             <template v-else>—</template>
                         </td>
                         <td data-label="Contatti"><RiassuntoContatti :entita="i" /></td>
-                        <td style="text-align:right; white-space:nowrap;">
+                        <td class="azioni">
                             <button class="btn btn-light btn-sm" @click="modifica(i)">Modifica</button>
                             <button class="btn btn-light btn-sm" @click="archivia(i)">Archivia</button>
                             <!-- Inserita nel posto sbagliato, o cambiata:
                                  vedi ConversioneAnagrafica. -->
                             <button class="btn btn-light btn-sm" @click="conversione = i">Converti in artigiano</button>
-                            <button class="btn btn-danger btn-sm" @click="elimina(i)">Elimina</button>
+                            <!-- La stessa ditta scritta due volte: si uniscono
+                                 invece di eliminarne una, o i documenti di una
+                                 delle due andrebbero persi. -->
+                            <button class="btn btn-light btn-sm" @click="unione = i">Unisci</button>
+                            <button class="btn btn-danger btn-sm" @click="eliminazione = i">Elimina</button>
                         </td>
                     </tr>
-                    <tr v-if="!visibili.length"><td colspan="6" class="empty">Nessuna impresa corrisponde ai filtri.</td></tr>
+                    <tr v-if="!visibili.length && !archiviateVisibili.length"><td colspan="6" class="empty">Nessuna impresa corrisponde ai filtri.</td></tr>
+                    <tr v-else-if="!visibili.length"><td colspan="6" class="empty">Nessuna impresa attiva corrisponde ai filtri: guarda in archivio, qui sotto.</td></tr>
+
+                    <!-- L'archivio in fondo alla stessa tabella, chiuso: quando
+                         si riordina l'anagrafica serve averlo sotto gli occhi,
+                         ma non deve allungare la lista di ogni giorno. -->
+                    <tr v-if="archiviateVisibili.length" class="riga-archivio">
+                        <td colspan="6">
+                            <button type="button" class="apri-archivio" @click="mostraArchivio = !mostraArchivio">
+                                {{ mostraArchivio ? '▾' : '▸' }}
+                                In archivio ({{ archiviateVisibili.length }})
+                            </button>
+                        </td>
+                    </tr>
+                    <tr v-for="i in (mostraArchivio ? archiviateVisibili : [])" :key="`arch-${i.id}`" class="archiviata">
+                        <td><strong>{{ i.ragione_sociale }}</strong></td>
+                        <td data-label="P. IVA">{{ i.partita_iva || '—' }}</td>
+                        <td data-label="Mansioni">
+                            <span v-for="m in (i.mansioni ?? [])" :key="m.id" class="pill" style="margin:0 4px 3px 0; display:inline-block;">
+                                {{ m.nome }}
+                            </span>
+                            <span v-if="!(i.mansioni ?? []).length" class="muted">—</span>
+                        </td>
+                        <td data-label="Referente">
+                            <span v-if="i.referenti?.length" class="referente">
+                                <span v-if="i.referenti[0].nome">{{ i.referenti[0].nome }}</span>
+                                <Recapito v-if="i.referenti[0].telefono" tipo="telefono" :valore="i.referenti[0].telefono" />
+                            </span>
+                            <template v-else>—</template>
+                        </td>
+                        <td data-label="Contatti"><RiassuntoContatti :entita="i" /></td>
+                        <td class="azioni">
+                            <button class="btn btn-light btn-sm" @click="ripristina(i)">Ripristina</button>
+                            <button class="btn btn-light btn-sm" @click="unione = i">Unisci</button>
+                            <button class="btn btn-danger btn-sm" @click="eliminazione = i">Elimina</button>
+                        </td>
+                    </tr>
                 </tbody>
             </table>
         </div>
@@ -258,11 +354,24 @@ async function elimina(i) {
         <div v-if="showModal" class="modal-backdrop" @click.self="showModal = false">
             <form class="modal" @submit.prevent="salva">
                 <h3>{{ form.id ? 'Modifica impresa' : 'Nuova impresa' }}</h3>
-                <div class="form-field"><label>Ragione sociale *</label><input v-model="form.ragione_sociale" required /></div>
+                <!-- Il nome propone quello che c'è già: trovare l'originale è
+                     il modo più economico di non creare un doppione. -->
+                <div class="form-field">
+                    <CampoNomeMaestranza
+                        v-model="form.ragione_sociale"
+                        tipo="impresa"
+                        etichetta="Ragione sociale"
+                        obbligatorio
+                        :escludi="form.id"
+                        @scelta="apriEsistente"
+                    />
+                </div>
                 <div class="form-row">
                     <div><label>Partita IVA</label><input v-model="form.partita_iva" /></div>
                     <div><label>Codice fiscale</label><input v-model="form.codice_fiscale" /></div>
                 </div>
+                <!-- E qui l'altro caso: nome scritto diverso, ditta uguale. -->
+                <AvvisoDoppioni tipo="impresa" :campi="form" :escludi="form.id" @apri="apriEsistente" />
                 <!-- Più indirizzi e più referenti: vedi ContattiAnagrafica. -->
                 <ContattiAnagrafica v-model:indirizzi="form.indirizzi_email" v-model:referenti="form.referenti" />
                 <div class="form-field"><label>PEC</label><input v-model="form.pec" type="email" /></div>
@@ -305,10 +414,56 @@ async function elimina(i) {
             @chiudi="conversione = null"
         />
 
+        <UnisciMaestranze
+            v-if="unione"
+            tipo="impresa"
+            :entita="unione"
+            :candidate="tutte"
+            @unite="conclusa"
+            @chiudi="unione = null"
+        />
+
+        <EliminaMaestranza
+            v-if="eliminazione"
+            tipo="impresa"
+            :entita="eliminazione"
+            :candidate="tutte"
+            @eliminata="conclusa"
+            @chiudi="eliminazione = null"
+        />
+
     </div>
 </template>
 
 <style scoped>
+/* I pulsanti di riga vanno a capo invece di sbordare: sono cinque, e su una
+   riga sola l'ultimo — che è «Elimina» — finiva fuori dalla scheda. */
+.azioni {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+}
+
+/* La riga che apre l'archivio: un separatore, non una voce dell'elenco. */
+.riga-archivio td { background: #f3f6f9; padding: 0; }
+
+.apri-archivio {
+    width: 100%;
+    padding: 8px 12px;
+    border: 0;
+    background: none;
+    text-align: left;
+    font-size: .85rem;
+    font-weight: 600;
+    color: #5a6672;
+    cursor: pointer;
+}
+
+/* Archiviata: si legge, ma non chiede attenzione come le altre. */
+.archiviata > td { opacity: .62; }
+.archiviata > td:last-child { opacity: 1; }
+
 /* Il nome sopra, il numero sotto: incollati sulla stessa riga si leggevano
    come un'unica stringa. */
 .referente { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; }

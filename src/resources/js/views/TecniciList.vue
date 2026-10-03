@@ -9,6 +9,10 @@ import { filtraPerOrganizzazione } from '../lib/filtroSuperadmin';
 import ContattiAnagrafica from '../components/ContattiAnagrafica.vue';
 import { contattiPerModulo } from '../lib/contatti';
 import RiassuntoContatti from '../components/RiassuntoContatti.vue';
+import CampoNomeMaestranza from '../components/CampoNomeMaestranza.vue';
+import AvvisoDoppioni from '../components/AvvisoDoppioni.vue';
+import UnisciMaestranze from '../components/UnisciMaestranze.vue';
+import EliminaMaestranza from '../components/EliminaMaestranza.vue';
 
 /**
  * L'anagrafica dei tecnici: progettisti, strutturisti, geologi, collaudatori,
@@ -26,6 +30,14 @@ import RiassuntoContatti from '../components/RiassuntoContatti.vue';
 const auth = useAuthStore();
 
 const tecnici = ref([]);
+// Gli archiviati in fondo alla stessa pagina, in una sezione chiusa: come nelle
+// altre due anagrafiche.
+const archiviati = ref([]);
+const mostraArchivio = ref(false);
+
+// Il tecnico che si sta unendo a un altro, e quello che si sta togliendo.
+const unione = ref(null);
+const eliminazione = ref(null);
 const ricerca = ref('');
 // '' = tutti, '1' = le persone dello studio, '0' = i professionisti esterni.
 // Sono due elenchi diversi nella testa di chi cerca: «chi di noi segue questo?»
@@ -93,6 +105,11 @@ const organizzazioneScelta = ref(null);
 
 const visibili = computed(() => filtraPerOrganizzazione(tecnici.value, organizzazioneScelta.value));
 
+const archiviatiVisibili = computed(() => filtraPerOrganizzazione(archiviati.value, organizzazioneScelta.value));
+
+/** Fra chi scegliere quando si unisce o si sostituisce: tutti, archivio compreso. */
+const tutti = computed(() => [...tecnici.value, ...archiviati.value]);
+
 const tecniciOrdinati = computed(() => {
     const mio = visibili.value.findIndex((t) => t.user_id && t.user_id === auth.user?.id);
 
@@ -118,12 +135,20 @@ function altriIncarichi(t) {
 }
 
 async function load() {
-    tecnici.value = (await api.get('/tecnici', {
-        params: {
-            q: ricerca.value || undefined,
-            interni: provenienza.value === '' ? undefined : provenienza.value,
-        },
-    })).data;
+    const params = {
+        q: ricerca.value || undefined,
+        interni: provenienza.value === '' ? undefined : provenienza.value,
+    };
+
+    // Due chiamate: l'elenco corrente e l'archivio sono due insiemi distinti
+    // lato server, e così i filtri valgono per entrambi.
+    const [correnti, archivio] = await Promise.all([
+        api.get('/tecnici', { params }),
+        api.get('/tecnici', { params: { ...params, archiviati: 1 } }),
+    ]);
+
+    tecnici.value = correnti.data;
+    archiviati.value = archivio.data;
 }
 
 watch([ricerca, provenienza], load);
@@ -165,14 +190,26 @@ async function archivia(t) {
     await load();
 }
 
-async function elimina(t) {
-    if (!confirm(`Eliminare il tecnico «${t.cognome} ${t.nome}»?`)) return;
-    try {
-        await api.delete(`/tecnici/${t.id}`);
-        await load();
-    } catch (e) {
-        alert(e.response?.data?.message || 'Eliminazione non riuscita.');
-    }
+async function ripristina(t) {
+    await api.delete(`/tecnici/${t.id}/archivia`);
+    await load();
+}
+
+/** Dal modulo alla scheda che già c'era: vedi ImpreseList. */
+async function apriEsistente(doppione) {
+    const presente = tutti.value.find((t) => t.id === doppione.id);
+
+    if (!presente) return;
+
+    if (presente.archiviato_il) await ripristina(presente);
+
+    modifica(tutti.value.find((t) => t.id === doppione.id) ?? presente);
+}
+
+async function conclusa() {
+    unione.value = null;
+    eliminazione.value = null;
+    await load();
 }
 </script>
 
@@ -243,18 +280,52 @@ async function elimina(t) {
                         </td>
                         <td data-label="Studio" :class="{ vuota: !t.studio }">{{ t.studio || '—' }}</td>
                         <td data-label="Contatti"><RiassuntoContatti :entita="t" /></td>
-                        <td style="text-align:right; white-space:nowrap;">
+                        <td class="azioni">
                             <button class="btn btn-light btn-sm" @click="modifica(t)">Modifica</button>
                             <button class="btn btn-light btn-sm" @click="archivia(t)">Archivia</button>
                             <!-- Chi è dello studio non si elimina da qui: la sua
                                  scheda rispecchia un accesso, e tornerebbe. Si
                                  archivia, oppure si toglie l'accesso. -->
-                            <button v-if="!t.user_id" class="btn btn-danger btn-sm" @click="elimina(t)">
+                            <!-- «Unisci» c'è anche per chi è dello studio: la
+                                 sua scheda può essere la superstite, e assorbire
+                                 il doppione esterno scritto a mano prima che
+                                 avesse un accesso. Quella che sparisce non può
+                                 essere la sua, e il server lo rifiuta. -->
+                            <button class="btn btn-light btn-sm" @click="unione = t">Unisci</button>
+                            <button v-if="!t.user_id" class="btn btn-danger btn-sm" @click="eliminazione = t">
                                 Elimina
                             </button>
                         </td>
                     </tr>
-                    <tr v-if="!tecniciOrdinati.length"><td colspan="5" class="empty">Nessun tecnico corrisponde ai filtri.</td></tr>
+                    <tr v-if="!tecniciOrdinati.length && !archiviatiVisibili.length"><td colspan="5" class="empty">Nessun tecnico corrisponde ai filtri.</td></tr>
+                    <tr v-else-if="!tecniciOrdinati.length"><td colspan="5" class="empty">Nessun tecnico attivo corrisponde ai filtri: guarda in archivio, qui sotto.</td></tr>
+
+                    <!-- L'archivio in fondo alla stessa tabella, chiuso: vedi
+                         ImpreseList. -->
+                    <tr v-if="archiviatiVisibili.length" class="riga-archivio">
+                        <td colspan="5">
+                            <button type="button" class="apri-archivio" @click="mostraArchivio = !mostraArchivio">
+                                {{ mostraArchivio ? '▾' : '▸' }}
+                                In archivio ({{ archiviatiVisibili.length }})
+                            </button>
+                        </td>
+                    </tr>
+                    <tr v-for="t in (mostraArchivio ? archiviatiVisibili : [])" :key="`arch-${t.id}`" class="archiviata">
+                        <td>
+                            <span v-if="t.titolo" class="muted titolo">{{ t.titolo }}</span>
+                            <strong>{{ t.cognome }} {{ t.nome }}</strong>
+                            <span v-if="t.user_id" class="pill">dello studio</span>
+                            <div v-if="t.albo" class="muted">{{ t.albo }}</div>
+                        </td>
+                        <td data-label="Incarico abituale" :class="{ vuota: !t.ruolo }">{{ t.ruolo || '—' }}</td>
+                        <td data-label="Studio" :class="{ vuota: !t.studio }">{{ t.studio || '—' }}</td>
+                        <td data-label="Contatti"><RiassuntoContatti :entita="t" /></td>
+                        <td class="azioni">
+                            <button class="btn btn-light btn-sm" @click="ripristina(t)">Ripristina</button>
+                            <button class="btn btn-light btn-sm" @click="unione = t">Unisci</button>
+                            <button v-if="!t.user_id" class="btn btn-danger btn-sm" @click="eliminazione = t">Elimina</button>
+                        </td>
+                    </tr>
                 </tbody>
             </table>
         </div>
@@ -268,11 +339,22 @@ async function elimina(t) {
                     ogni accesso al gestionale.
                 </p>
 
+                <!-- Il cognome propone chi c'è già: è da lì che si cerca una
+                     persona in un elenco. Vedi CampoNomeMaestranza. -->
                 <div class="form-row tre-campi">
                     <div><label>Titolo</label><input v-model="form.titolo" placeholder="Ing." /></div>
-                    <div><label>Cognome *</label><input v-model="form.cognome" required /></div>
+                    <CampoNomeMaestranza
+                        v-model="form.cognome"
+                        tipo="tecnico"
+                        etichetta="Cognome"
+                        obbligatorio
+                        :escludi="form.id"
+                        @scelta="apriEsistente"
+                    />
                     <div><label>Nome</label><input v-model="form.nome" /></div>
                 </div>
+                <!-- E qui l'altro caso: nome scritto diverso, persona uguale. -->
+                <AvvisoDoppioni tipo="tecnico" :campi="form" :escludi="form.id" @apri="apriEsistente" />
                 <div class="form-row">
                     <div>
                         <label>Incarico abituale</label>
@@ -327,10 +409,56 @@ async function elimina(t) {
             </form>
         </div>
 
+        <UnisciMaestranze
+            v-if="unione"
+            tipo="tecnico"
+            :entita="unione"
+            :candidate="tutti"
+            @unite="conclusa"
+            @chiudi="unione = null"
+        />
+
+        <EliminaMaestranza
+            v-if="eliminazione"
+            tipo="tecnico"
+            :entita="eliminazione"
+            :candidate="tutti"
+            @eliminata="conclusa"
+            @chiudi="eliminazione = null"
+        />
+
     </div>
 </template>
 
 <style scoped>
+/* I pulsanti di riga vanno a capo invece di sbordare: sono cinque, e su una
+   riga sola l'ultimo — che è «Elimina» — finiva fuori dalla scheda. */
+.azioni {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+}
+
+/* La riga che apre l'archivio: un separatore, non una voce dell'elenco. */
+.riga-archivio td { background: #f3f6f9; padding: 0; }
+
+.apri-archivio {
+    width: 100%;
+    padding: 8px 12px;
+    border: 0;
+    background: none;
+    text-align: left;
+    font-size: .85rem;
+    font-weight: 600;
+    color: #5a6672;
+    cursor: pointer;
+}
+
+/* Archiviato: si legge, ma non chiede attenzione come gli altri. */
+.archiviata > td { opacity: .62; }
+.archiviata > td:last-child { opacity: 1; }
+
 /* Titolo, cognome e nome su una riga sola: sono un dato solo spezzato in tre,
    e separarli in righe diverse li farebbe sembrare tre domande. */
 .form-row.tre-campi { grid-template-columns: 90px 1fr 1fr; }

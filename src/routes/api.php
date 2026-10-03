@@ -32,6 +32,7 @@ use App\Http\Controllers\PromemoriaController;
 use App\Http\Controllers\PubCantiereController;
 use App\Http\Controllers\PubGanttController;
 use App\Http\Controllers\RicercaController;
+use App\Http\Controllers\MaestranzeController;
 use App\Http\Controllers\SchedaAnagraficaController;
 use App\Http\Controllers\TecnicoController;
 use App\Http\Controllers\TimelineCantieriController;
@@ -234,12 +235,36 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
     // lavorazione, in un preventivo, fra i presenti a un verbale — e che senza
     // questa non portano da nessuna parte.
     //
-    // Indirizzo suo e non `imprese/{id}` perché la regola d'accesso è un'altra
-    // e più larga: la scheda si apre anche a chi l'anagrafica non ce l'ha
-    // condivisa, purché lavori su un cantiere che vede. Vedi il controller.
+    // Indirizzo suo e non `imprese/{id}` perché la forma della risposta è
+    // fatta per il modale: solo chi è e come lo si chiama, mentre
+    // `GET imprese/{id}` porta documenti, cantieri e condivisioni che qui non
+    // c'entrano. Vedi il controller.
     Route::get('anagrafiche/{tipo}/{id}', SchedaAnagraficaController::class)
         ->whereIn('tipo', ['impresa', 'artigiano', 'tecnico'])
         ->whereNumber('id');
+
+    // Le maestranze come insieme: non creare doppioni, e togliere quelli che ci
+    // sono. Un indirizzo solo per le tre specie, come la scheda qui sopra: chi
+    // sta scrivendo un nome non sta pensando a quale delle tre tabelle finirà.
+    // Vedi MaestranzeController, FusioneAnagrafica e MaestranzeSimili.
+    Route::prefix('anagrafiche/{tipo}')
+        ->whereIn('tipo', ['impresa', 'artigiano', 'tecnico'])
+        ->group(function () {
+            // Mentre si scrive un nome, e appena prima di salvarlo.
+            Route::get('simili', [MaestranzeController::class, 'simili']);
+            Route::post('doppioni', [MaestranzeController::class, 'doppioni']);
+
+            // Prima di togliere o di unire: dove compare, e i due valori di
+            // ogni campo affiancati.
+            Route::get('{id}/utilizzo', [MaestranzeController::class, 'utilizzo'])->whereNumber('id');
+            Route::get('{id}/confronto', [MaestranzeController::class, 'confronto'])->whereNumber('id');
+
+            Route::post('{id}/unisci', [MaestranzeController::class, 'unisci'])->whereNumber('id');
+            // In DELETE, col corpo che dice con cosa sostituirla: quello che
+            // succede è che una scheda sparisce, e così lo legge anche il
+            // registro delle attività.
+            Route::delete('{id}', [MaestranzeController::class, 'sostituisci'])->whereNumber('id');
+        });
 
     // Anagrafiche riutilizzabili su più cantieri.
     // I nomi dei parametri sono forzati al singolare per combaciare con il

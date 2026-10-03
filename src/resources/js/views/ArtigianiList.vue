@@ -3,6 +3,10 @@ import { ref, computed, watch, onMounted } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import ConversioneAnagrafica from '../components/ConversioneAnagrafica.vue';
+import CampoNomeMaestranza from '../components/CampoNomeMaestranza.vue';
+import AvvisoDoppioni from '../components/AvvisoDoppioni.vue';
+import UnisciMaestranze from '../components/UnisciMaestranze.vue';
+import EliminaMaestranza from '../components/EliminaMaestranza.vue';
 import FiltriElenco from '../components/FiltriElenco.vue';
 import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
 import { filtraPerOrganizzazione } from '../lib/filtroSuperadmin';
@@ -23,6 +27,14 @@ async function conclusaConversione() {
  // artigiano da condividere
 
 const artigiani = ref([]);
+// Gli archiviati stanno in fondo alla stessa pagina, in una sezione chiusa:
+// come nelle imprese.
+const archiviati = ref([]);
+const mostraArchivio = ref(false);
+
+// L'artigiano che si sta unendo a un altro, e quello che si sta togliendo.
+const unione = ref(null);
+const eliminazione = ref(null);
 // Filtri dell'elenco: viaggiano al server invece di essere applicati qui,
 // così restano corretti anche quando le righe non ci stanno tutte in memoria.
 const ricerca = ref('');
@@ -79,7 +91,15 @@ async function load() {
         );
     }
 
-    artigiani.value = (await api.get('/artigiani', { params })).data;
+    // Due chiamate: l'elenco corrente e l'archivio sono due insiemi distinti
+    // lato server, e così i filtri valgono per entrambi.
+    const [correnti, archivio] = await Promise.all([
+        api.get('/artigiani', { params }),
+        api.get('/artigiani', { params: { ...params, archiviati: 1 } }),
+    ]);
+
+    artigiani.value = correnti.data;
+    archiviati.value = archivio.data;
 }
 
 // Ogni cambio di filtro ricarica: il debounce sta nel componente dei filtri.
@@ -90,6 +110,13 @@ const proprietarioScelto = ref(null);
 const visibili = computed(() => filtraPerOrganizzazione(
     artigiani.value, organizzazioneScelta.value, proprietarioScelto.value
 ));
+
+const archiviatiVisibili = computed(() => filtraPerOrganizzazione(
+    archiviati.value, organizzazioneScelta.value, proprietarioScelto.value
+));
+
+/** Fra chi scegliere quando si unisce o si sostituisce: tutti, archivio compreso. */
+const tutti = computed(() => [...artigiani.value, ...archiviati.value]);
 
 
 /**
@@ -163,14 +190,26 @@ async function archivia(a) {
     await load();
 }
 
-async function elimina(a) {
-    if (!confirm(`Eliminare l'artigiano "${a.cognome} ${a.nome}"? Verranno eliminati anche i suoi documenti.`)) return;
-    try {
-        await api.delete(`/artigiani/${a.id}`);
-        await load();
-    } catch (e) {
-        alert(e.response?.data?.message || 'Eliminazione non riuscita.');
-    }
+async function ripristina(a) {
+    await api.delete(`/artigiani/${a.id}/archivia`);
+    await load();
+}
+
+/** Dal modulo alla scheda che già c'era: vedi ImpreseList. */
+async function apriEsistente(doppione) {
+    const presente = tutti.value.find((a) => a.id === doppione.id);
+
+    if (!presente) return;
+
+    if (presente.archiviato_il) await ripristina(presente);
+
+    modifica(tutti.value.find((a) => a.id === doppione.id) ?? presente);
+}
+
+async function conclusa() {
+    unione.value = null;
+    eliminazione.value = null;
+    await load();
 }
 </script>
 
@@ -182,10 +221,8 @@ async function elimina(a) {
                 <p class="subtitle" style="margin:0;">
                     Lavoratori autonomi. Anagrafica di <strong>{{ organizzazione }}</strong>:
                     un artigiano si registra una volta sola e si riusa su tutti i cantieri
-                    dell'organizzazione.
-                    <template v-if="!auth.isAdmin">
-                        Qui vedi quelli che hai creato o che ti sono stati condivisi.
-                    </template>
+                    dell'organizzazione. La vedono tutti i colleghi: è la rubrica
+                    dello studio, non la tua.
                 </p>
             </div>
             <button class="btn" @click="nuovo">+ Nuovo artigiano</button>
@@ -225,16 +262,50 @@ async function elimina(a) {
                         </td>
                         <td data-label="P. IVA">{{ a.partita_iva || '—' }}</td>
                         <td data-label="Contatti"><RiassuntoContatti :entita="a" /></td>
-                        <td style="text-align:right; white-space:nowrap;">
+                        <td class="azioni">
                             <button class="btn btn-light btn-sm" @click="modifica(a)">Modifica</button>
                             <button class="btn btn-light btn-sm" @click="archivia(a)">Archivia</button>
                             <!-- Inserita nel posto sbagliato, o cambiata:
                                  vedi ConversioneAnagrafica. -->
                             <button class="btn btn-light btn-sm" @click="conversione = a">Converti in impresa</button>
-                            <button class="btn btn-danger btn-sm" @click="elimina(a)">Elimina</button>
+                            <!-- Lo stesso artigiano scritto due volte: si
+                                 uniscono invece di eliminarne uno. -->
+                            <button class="btn btn-light btn-sm" @click="unione = a">Unisci</button>
+                            <button class="btn btn-danger btn-sm" @click="eliminazione = a">Elimina</button>
                         </td>
                     </tr>
-                    <tr v-if="!visibili.length"><td colspan="5" class="empty">Nessun artigiano corrisponde ai filtri.</td></tr>
+                    <tr v-if="!visibili.length && !archiviatiVisibili.length"><td colspan="5" class="empty">Nessun artigiano corrisponde ai filtri.</td></tr>
+                    <tr v-else-if="!visibili.length"><td colspan="5" class="empty">Nessun artigiano attivo corrisponde ai filtri: guarda in archivio, qui sotto.</td></tr>
+
+                    <!-- L'archivio in fondo alla stessa tabella, chiuso: vedi
+                         ImpreseList. -->
+                    <tr v-if="archiviatiVisibili.length" class="riga-archivio">
+                        <td colspan="5">
+                            <button type="button" class="apri-archivio" @click="mostraArchivio = !mostraArchivio">
+                                {{ mostraArchivio ? '▾' : '▸' }}
+                                In archivio ({{ archiviatiVisibili.length }})
+                            </button>
+                        </td>
+                    </tr>
+                    <tr v-for="a in (mostraArchivio ? archiviatiVisibili : [])" :key="`arch-${a.id}`" class="archiviata">
+                        <td>
+                            <strong>{{ a.cognome }} {{ a.nome }}</strong>
+                            <div v-if="a.ragione_sociale" class="muted piccolo">{{ a.ragione_sociale }}</div>
+                        </td>
+                        <td data-label="Mansioni">
+                            <span v-for="m in (a.mansioni ?? [])" :key="m.id" class="pill" style="margin:0 4px 3px 0; display:inline-block;">
+                                {{ m.nome }}
+                            </span>
+                            <span v-if="!(a.mansioni ?? []).length" class="muted">—</span>
+                        </td>
+                        <td data-label="P. IVA">{{ a.partita_iva || '—' }}</td>
+                        <td data-label="Contatti"><RiassuntoContatti :entita="a" /></td>
+                        <td class="azioni">
+                            <button class="btn btn-light btn-sm" @click="ripristina(a)">Ripristina</button>
+                            <button class="btn btn-light btn-sm" @click="unione = a">Unisci</button>
+                            <button class="btn btn-danger btn-sm" @click="eliminazione = a">Elimina</button>
+                        </td>
+                    </tr>
                 </tbody>
             </table>
         </div>
@@ -242,8 +313,17 @@ async function elimina(a) {
         <div v-if="showModal" class="modal-backdrop" @click.self="showModal = false">
             <form class="modal" @submit.prevent="salva">
                 <h3>{{ form.id ? 'Modifica artigiano' : 'Nuovo artigiano' }}</h3>
+                <!-- Il cognome propone chi c'è già: è da lì che si cerca una
+                     persona in un elenco. Vedi CampoNomeMaestranza. -->
                 <div class="form-row">
-                    <div><label>Cognome *</label><input v-model="form.cognome" required /></div>
+                    <CampoNomeMaestranza
+                        v-model="form.cognome"
+                        tipo="artigiano"
+                        etichetta="Cognome"
+                        obbligatorio
+                        :escludi="form.id"
+                        @scelta="apriEsistente"
+                    />
                     <div><label>Nome *</label><input v-model="form.nome" required /></div>
                 </div>
                 <!-- Anche un artigiano fattura con la sua ditta individuale. Il
@@ -257,6 +337,8 @@ async function elimina(a) {
                     <div><label>Partita IVA</label><input v-model="form.partita_iva" /></div>
                     <div><label>Codice fiscale</label><input v-model="form.codice_fiscale" /></div>
                 </div>
+                <!-- E qui l'altro caso: nome scritto diverso, persona uguale. -->
+                <AvvisoDoppioni tipo="artigiano" :campi="form" :escludi="form.id" @apri="apriEsistente" />
                 <!-- Più indirizzi e più referenti: vedi ContattiAnagrafica. -->
                 <ContattiAnagrafica v-model:indirizzi="form.indirizzi_email" v-model:referenti="form.referenti" />
                 <div class="form-field"><label>PEC</label><input v-model="form.pec" type="email" /></div>
@@ -299,10 +381,56 @@ async function elimina(a) {
             @chiudi="conversione = null"
         />
 
+        <UnisciMaestranze
+            v-if="unione"
+            tipo="artigiano"
+            :entita="unione"
+            :candidate="tutti"
+            @unite="conclusa"
+            @chiudi="unione = null"
+        />
+
+        <EliminaMaestranza
+            v-if="eliminazione"
+            tipo="artigiano"
+            :entita="eliminazione"
+            :candidate="tutti"
+            @eliminata="conclusa"
+            @chiudi="eliminazione = null"
+        />
+
     </div>
 </template>
 
 <style scoped>
+/* I pulsanti di riga vanno a capo invece di sbordare: sono cinque, e su una
+   riga sola l'ultimo — che è «Elimina» — finiva fuori dalla scheda. */
+.azioni {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+}
+
+/* La riga che apre l'archivio: un separatore, non una voce dell'elenco. */
+.riga-archivio td { background: #f3f6f9; padding: 0; }
+
+.apri-archivio {
+    width: 100%;
+    padding: 8px 12px;
+    border: 0;
+    background: none;
+    text-align: left;
+    font-size: .85rem;
+    font-weight: 600;
+    color: #5a6672;
+    cursor: pointer;
+}
+
+/* Archiviato: si legge, ma non chiede attenzione come gli altri. */
+.archiviata > td { opacity: .62; }
+.archiviata > td:last-child { opacity: 1; }
+
 /* Le mansioni si scelgono a vista, come etichette da accendere: un menu a
    selezione multipla nasconderebbe quali sono attive. */
 .scelta-mansioni {

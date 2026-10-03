@@ -39,9 +39,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  *
  * Tutta l'organizzazione, senza condivisione per utente: è l'elenco delle
  * persone dello studio e di chi ci lavora insieme, e nascondere un collega a un
- * collega non vorrebbe dire niente. È l'unica delle tre anagrafiche fatta così
- * — imprese e artigiani restano condivisibili una per una — ed è per questo che
- * qui non c'è il trait `BelongsToUsers`.
+ * collega non vorrebbe dire niente. È la regola di tutte e tre le anagrafiche
+ * (vedi `VisibileATuttaLOrganizzazione`); qui è nata, e per questo il tecnico è
+ * il solo a non portare nemmeno il pivot con gli utenti — imprese e artigiani
+ * lo tengono per dire chi ha creato la scheda.
  *
  * Documenti non ne porta, a differenza delle altre due anagrafiche: la polizza
  * e l'iscrizione all'albo di un professionista non sono la stessa cosa del DURC
