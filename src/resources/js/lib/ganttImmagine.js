@@ -224,6 +224,15 @@ export function costruisciSvg({
                 + '/>'
             );
 
+            // Il nome a destra della punta, come sullo schermo; solo se ci sta
+            // fino al bordo del foglio, per la stessa ragione delle barre.
+            const dimensione = riga.livello > 0 ? 9 : 10.5;
+            const xNome = cx + r + 5;
+
+            if (xNome + larghezzaStimata(l.nome, dimensione) <= x0 + larghezzaTempo) {
+                parti.push(testo(xNome, cy + 3.5, esc(l.nome), { dimensione, peso: 600, colore }));
+            }
+
             return;
         }
 

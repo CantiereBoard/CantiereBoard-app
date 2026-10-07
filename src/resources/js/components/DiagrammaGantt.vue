@@ -362,6 +362,22 @@ function statoLeggibile(lavorazione) {
         + (lavorazione.da_programmare ? '\nDa programmare' : '');
 }
 
+/**
+ * Dove comincia il nome di una milestone: oltre la punta destra del rombo, che
+ * girato di 45° sporge di mezza diagonale dal centro del giorno.
+ */
+function stileNomeMilestone(riga) {
+    const { sinistra } = geometria(riga.lavorazione);
+    const lato = riga.livello > 0 ? LATO_MILESTONE_FIGLIA : LATO_MILESTONE;
+    const scarto = anteprima(riga.lavorazione);
+    const centro = sinistra + scarto.sinistra + props.pixelPerGiorno / 2;
+
+    return {
+        left: `${centro + (lato * Math.SQRT2) / 2 + 6}px`,
+        color: coloreMilestone(riga.lavorazione),
+    };
+}
+
 /** Il colore della lavorazione: quello dell'assegnatario, o il grigio di serie. */
 function coloreDi(lavorazione) {
     return lavorazione.colore ?? lavorazione.assegnatario?.colore ?? '#7a8794';
@@ -1020,6 +1036,18 @@ function anteprima(lavorazione) {
                                       @pointerdown="avviaTrascinamento($event, riga, 'fine')"></span>
                             </template>
                         </div>
+
+                        <!-- Il nome della milestone, a destra del rombo come
+                             quello che non ci sta in una barra corta: dentro un
+                             quadrato girato non c'è posto, e senza nome nel
+                             diagramma bisognava risalire alla colonna di
+                             sinistra per sapere cosa cade quel giorno. -->
+                        <span
+                            v-if="riga.lavorazione.data_inizio && isMilestone(riga.lavorazione)"
+                            class="gantt-testo-milestone"
+                            :class="{ figlia: riga.livello > 0 }"
+                            :style="stileNomeMilestone(riga)"
+                        >{{ riga.lavorazione.nome }}</span>
                     </div>
 
                     <!-- Le pratiche: rombi come le milestone, perché è ciò che
@@ -1384,9 +1412,8 @@ function anteprima(lavorazione) {
 
 /* Il rombo di una milestone: un quadrato girato di 45°, che è il modo più
    semplice di ottenerne uno senza SVG né maschere. La rotazione è sul
-   contenitore perché dentro non c'è niente da tenere dritto: il nome sta già
-   nella colonna di sinistra, e ripeterlo qui lo farebbe sbordare sul giorno
-   successivo. */
+   contenitore perché dentro non c'è niente da tenere dritto: il nome sta in
+   un'etichetta a parte, accanto, che resta orizzontale. */
 .gantt-rombo {
     position: absolute;
     border: 1.5px solid;
@@ -1505,6 +1532,22 @@ function anteprima(lavorazione) {
     overflow: hidden;
     text-overflow: ellipsis;
 }
+
+/* Il nome accanto al rombo: stessa voce del nome scritto fuori da una barra,
+   e come quello un'etichetta che non ruba il clic alle barre vicine. */
+.gantt-testo-milestone {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.gantt-testo-milestone.figlia { font-size: 10.5px; }
 
 /* Scritto a destra della barra, con il colore della lavorazione.
    `pointer-events: none` perché è un'etichetta, non un bersaglio: sopra una
