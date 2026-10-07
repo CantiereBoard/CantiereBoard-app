@@ -153,7 +153,7 @@ const totali = computed(() => {
                         <span v-if="livello > 0" class="ramo">└─</span>
                         <span v-if="l.tipo === 'milestone'" class="rombo" title="Milestone">◆</span>
                         {{ l.nome }}
-                        <span v-if="!l.confermata" class="pill">da confermare</span>
+                        <span v-if="!l.confermata" class="pill provvisoria">da confermare</span>
                         <!-- Aspetta una decisione: si vede qui e nella dashboard,
                              senza dover aprire la lavorazione. -->
                         <span v-if="l.da_programmare" class="pill da-programmare">da programmare</span>
@@ -273,8 +273,11 @@ tbody tr.figlia .nome { padding-left: 26px; font-weight: 400; color: #48545f; }
 /* Stessa grammatica del diagramma: attenuato vuol dire "non ancora collocato",
    tratteggiato vuol dire "ancora un'ipotesi". */
 tbody tr.non-collocata .nome { color: #98a2ad; }
-tbody tr.provvisoria .nome .pill { background: #fcefd9; color: var(--arancione); }
-.nome .pill.da-programmare { background: #fcefd9; color: #8a5a06; font-weight: 600; }
+/* I due stati di attesa con gli stessi segni del diagramma: tratteggio per
+   l'ipotesi, puntini viola per la decisione che manca. Erano due bollini
+   arancioni quasi identici, e per distinguerli bisognava leggerli. */
+.nome .pill.provvisoria { background: #fff; border: 1.5px dashed #8b95a1; color: #5f6b77; }
+.nome .pill.da-programmare { background: #fff; border: 2px dotted #7c4dbd; color: #7c4dbd; font-weight: 600; }
 
 /* Su mobile la prima cella fa da titolo della scheda, come nelle altre
    tabelle del progetto: niente etichetta sopra, ma un po' più di corpo. */

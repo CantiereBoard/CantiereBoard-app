@@ -992,6 +992,8 @@ async function apriDalCalendario(evento) {
                     allungarla o accorciarla: chi dipende da lei slitta di conseguenza.
                     Con la maniglia a sinistra del nome cambi invece l'ordine delle righe,
                     e con la casella a destra segni la lavorazione come terminata.
+                    Il bordo tratteggiato indica le lavorazioni da confermare, l'alone
+                    viola punteggiato quelle da programmare.
                 </p>
 
                 <!-- Da dove escono i rombi blu in fondo, e dove si spengono:

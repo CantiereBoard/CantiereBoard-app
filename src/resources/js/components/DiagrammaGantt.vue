@@ -356,6 +356,12 @@ function stileMilestone(riga) {
     };
 }
 
+/** Gli stati di attesa in coda al suggerimento della barra, uno per riga. */
+function statoLeggibile(lavorazione) {
+    return (lavorazione.confermata ? '' : '\nDa confermare')
+        + (lavorazione.da_programmare ? '\nDa programmare' : '');
+}
+
 /** Il colore della lavorazione: quello dell'assegnatario, o il grigio di serie. */
 function coloreDi(lavorazione) {
     return lavorazione.colore ?? lavorazione.assegnatario?.colore ?? '#7a8794';
@@ -943,6 +949,19 @@ function anteprima(lavorazione) {
                         @mouseenter="evidenziata = i"
                         @mouseleave="evidenziata = null"
                     >
+                        <!-- Senza date non c'è una barra che porti il segno
+                             dello stato, e la corsia rigata da sola le farebbe
+                             sembrare tutte uguali: lo stato lo dice una
+                             scritta, ferma a sinistra mentre si scorre. -->
+                        <div
+                            v-if="!riga.lavorazione.data_inizio
+                                && (!riga.lavorazione.confermata || riga.lavorazione.da_programmare)"
+                            class="gantt-stati"
+                        >
+                            <span v-if="!riga.lavorazione.confermata" class="gantt-stato provvisoria">da confermare</span>
+                            <span v-if="riga.lavorazione.da_programmare" class="gantt-stato da-programmare">da programmare</span>
+                        </div>
+
                         <!-- Una milestone non è una barra corta: è un
                              istante, e si disegna come tale. -->
                         <div
@@ -950,11 +969,12 @@ function anteprima(lavorazione) {
                             class="gantt-rombo"
                             :class="{
                                 provvisoria: !riga.lavorazione.confermata,
+                                'da-programmare': riga.lavorazione.da_programmare,
                                 trascinabile: modificabile,
                                 'in-movimento': trascinamento?.id === riga.lavorazione.id,
                             }"
                             :style="stileMilestone(riga)"
-                            :title="`${riga.lavorazione.nome}\n${etichettaPeriodo(riga.lavorazione)}`"
+                            :title="`${riga.lavorazione.nome}\n${etichettaPeriodo(riga.lavorazione)}${statoLeggibile(riga.lavorazione)}`"
                             @pointerdown="avviaTrascinamento($event, riga, 'sposta')"
                             @click="clicSenzaTrascinamento(riga)"
                         ></div>
@@ -965,11 +985,12 @@ function anteprima(lavorazione) {
                             :class="{
                                 figlia: riga.livello > 0,
                                 provvisoria: !riga.lavorazione.confermata,
+                                'da-programmare': riga.lavorazione.da_programmare,
                                 trascinabile: modificabile,
                                 'in-movimento': trascinamento?.id === riga.lavorazione.id,
                             }"
                             :style="stileBarra(riga)"
-                            :title="`${riga.lavorazione.nome}\n${etichettaPeriodo(riga.lavorazione)}${riga.lavorazione.assegnatario ? '\n' + riga.lavorazione.assegnatario.nome : ''}`"
+                            :title="`${riga.lavorazione.nome}\n${etichettaPeriodo(riga.lavorazione)}${riga.lavorazione.assegnatario ? '\n' + riga.lavorazione.assegnatario.nome : ''}${statoLeggibile(riga.lavorazione)}`"
                             @pointerdown="avviaTrascinamento($event, riga, 'sposta')"
                             @click="clicSenzaTrascinamento(riga)"
                         >
@@ -1032,6 +1053,7 @@ function anteprima(lavorazione) {
 
 <style scoped>
 .gantt {
+    --viola-da-programmare: #7c4dbd;
     display: flex;
     border: 1px solid var(--border);
     border-radius: 10px;
@@ -1374,6 +1396,7 @@ function anteprima(lavorazione) {
 }
 
 .gantt-rombo.provvisoria { border-style: dashed; }
+.gantt-rombo.da-programmare { outline: 2px dotted var(--viola-da-programmare); outline-offset: 3px; }
 .gantt-rombo.trascinabile { cursor: grab; }
 
 .gantt-rombo.in-movimento {
@@ -1404,6 +1427,40 @@ function anteprima(lavorazione) {
 .gantt-barra.figlia { top: 10px; height: 14px; font-size: 10.5px; }
 
 .gantt-barra.provvisoria { border-style: dashed; }
+
+/* Da programmare: aspetta una decisione su quando farla. Un alone punteggiato
+   attorno alla barra, viola e non arancione — l'arancione nell'applicazione
+   vuol già dire «attenzione» — e fuori dal bordo, così si somma al tratteggio
+   del «da confermare» invece di contendergli lo stesso segno. */
+.gantt-barra.da-programmare { outline: 2px dotted var(--viola-da-programmare); outline-offset: 2px; }
+
+/* Le scritte di stato delle corsie vuote: ferme al bordo sinistro dell'area
+   che scorre, perché la corsia è larga quanto tutto il piano e una scritta
+   all'inizio della tela sparirebbe al primo scorrimento. */
+.gantt-stati {
+    position: sticky;
+    left: 8px;
+    display: inline-flex;
+    gap: 6px;
+    height: 100%;
+    align-items: center;
+    pointer-events: none;
+}
+
+.gantt-stato {
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1;
+    padding: 3px 7px;
+    border-radius: 999px;
+    background: #fff;
+    white-space: nowrap;
+}
+
+/* Gli stessi segni delle barre, in piccolo: tratteggio grigio per l'ipotesi,
+   puntini viola per la decisione che manca. */
+.gantt-stato.provvisoria { border: 1.5px dashed #8b95a1; color: #5f6b77; }
+.gantt-stato.da-programmare { border: 2px dotted var(--viola-da-programmare); color: var(--viola-da-programmare); }
 .gantt-barra.trascinabile { cursor: grab; }
 
 /* Durante il gesto la barra si stacca dalle altre e ignora il puntatore, così
