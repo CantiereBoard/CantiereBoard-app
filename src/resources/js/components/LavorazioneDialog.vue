@@ -20,6 +20,9 @@ const props = defineProps({
     preventivi: { type: Array, default: () => [] },
     // Se valorizzato, la nuova lavorazione nasce figlia di questa.
     padreIniziale: { type: Number, default: null },
+    // Se valorizzato, la nuova lavorazione si inserisce subito prima di questa
+    // invece di andare in coda.
+    primaDi: { type: Number, default: null },
     // 'reale' oppure 'relativa': decide se si chiedono date o giorni.
     scala: { type: String, default: 'reale' },
     // Il giorno che vale "Giorno 1", per tradurre giorni in date e viceversa.
@@ -388,7 +391,10 @@ async function salva() {
         let id = props.lavorazione?.id;
 
         if (nuova.value) {
-            const { data } = await api.post(`/gantt/${props.ganttId}/lavorazioni`, payloadLavorazione());
+            const { data } = await api.post(`/gantt/${props.ganttId}/lavorazioni`, {
+                ...payloadLavorazione(),
+                prima_di: props.primaDi,
+            });
             id = data.id;
         } else {
             await api.put(`/lavorazioni/${id}`, payloadLavorazione());

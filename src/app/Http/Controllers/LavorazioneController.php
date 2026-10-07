@@ -42,12 +42,65 @@ class LavorazioneController extends Controller
 
         $data = $this->valida($request, $gantt);
 
-        $lavorazione = $gantt->lavorazioni()->create($data + [
-            // In coda all'elenco: l'ordine esplicito si cambia trascinando.
-            'ordine' => (int) $gantt->lavorazioni()->max('ordine') + 1,
-        ]);
+        // Dove inserirla: il «+» fra due righe manda la lavorazione che sta
+        // sotto. Senza, la nuova va in coda come sempre.
+        $primaDi = $request->validate([
+            'prima_di' => [
+                'nullable',
+                'integer',
+                Rule::exists('lavorazioni', 'id')->where('gantt_id', $gantt->id),
+            ],
+        ])['prima_di'] ?? null;
+
+        $lavorazione = DB::transaction(function () use ($gantt, $data, $primaDi) {
+            $lavorazione = $gantt->lavorazioni()->create($data + [
+                // In coda all'elenco: l'ordine esplicito si cambia trascinando.
+                'ordine' => (int) $gantt->lavorazioni()->max('ordine') + 1,
+            ]);
+
+            if ($primaDi !== null) {
+                $this->inserisciPrimaDi($gantt, (int) $lavorazione->id, (int) $primaDi);
+            }
+
+            return $lavorazione;
+        });
 
         return response()->json($this->riga($lavorazione->fresh()), 201);
+    }
+
+    /**
+     * Sposta la lavorazione appena creata subito prima di un'altra.
+     *
+     * Si lavora sulla sequenza come la vede chi guarda — ogni radice seguita
+     * dalle sue figlie — e la si riscrive per intero, come fa il riordino a
+     * trascinamento. Se nel dialogo si è scelto un padre diverso da quello
+     * della riga di sotto, l'albero ricostruito la mette comunque fra le sue
+     * sorelle nel punto più vicino a dove si era cliccato: l'ordine relativo
+     * fra pari è l'unica cosa che `ordine` deve garantire.
+     */
+    private function inserisciPrimaDi(Gantt $gantt, int $nuova, int $primaDi): void
+    {
+        $lavorazioni = $gantt->lavorazioni()->get(['id', 'parent_id']);
+        $perPadre = $lavorazioni->groupBy('parent_id');
+
+        $sequenza = [];
+        foreach ($lavorazioni->whereNull('parent_id') as $radice) {
+            $sequenza[] = (int) $radice->id;
+            foreach ($perPadre[$radice->id] ?? [] as $figlia) {
+                $sequenza[] = (int) $figlia->id;
+            }
+        }
+
+        $sequenza = array_values(array_diff($sequenza, [$nuova]));
+        $posizione = array_search($primaDi, $sequenza, true);
+
+        if ($posizione === false) {
+            return;
+        }
+
+        array_splice($sequenza, $posizione, 0, [$nuova]);
+
+        $this->scriviOrdine($gantt, $sequenza);
     }
 
     /**
@@ -178,19 +231,27 @@ class LavorazioneController extends Controller
             return response()->json(['riordinate' => 0]);
         }
 
+        return response()->json(['riordinate' => $this->scriviOrdine($gantt, $ids)]);
+    }
+
+    /**
+     * Assegna `ordine` per posizione agli id dati.
+     *
+     * @param  list<int>  $ids
+     */
+    private function scriviOrdine(Gantt $gantt, array $ids): int
+    {
         $casi = '';
         foreach ($ids as $posizione => $id) {
-            $casi .= " WHEN {$id} THEN {$posizione}";
+            $casi .= ' WHEN '.(int) $id." THEN {$posizione}";
         }
 
-        $riordinate = Lavorazione::where('gantt_id', $gantt->id)
+        return Lavorazione::where('gantt_id', $gantt->id)
             ->whereIn('id', $ids)
             ->update([
                 'ordine' => DB::raw("CASE id{$casi} ELSE ordine END"),
                 'updated_at' => now(),
             ]);
-
-        return response()->json(['riordinate' => $riordinate]);
     }
 
     // --- Validazione -------------------------------------------------------

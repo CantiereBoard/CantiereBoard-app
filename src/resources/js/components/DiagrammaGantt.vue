@@ -43,7 +43,7 @@ const props = defineProps({
     pratiche: { type: Array, default: () => [] },
 });
 
-const emit = defineEmits(['apri', 'sposta', 'riordina', 'nuova', 'termina']);
+const emit = defineEmits(['apri', 'sposta', 'riordina', 'nuova', 'inserisci', 'termina']);
 
 const ALTEZZA_RIGA = 34;
 
@@ -777,6 +777,18 @@ function anteprima(lavorazione) {
                 @mouseleave="evidenziata = null"
                 @click="emit('apri', riga.lavorazione)"
             >
+                <!-- Aggiunge una lavorazione sopra questa riga. Sparisce mentre
+                     si riordina: lì il bordo fra le righe è il bersaglio del
+                     trascinamento, e due gesti sullo stesso punto si pestano. -->
+                <button
+                    v-if="modificabile && !riordino"
+                    type="button"
+                    class="gantt-inserisci"
+                    title="Aggiungi una lavorazione qui"
+                    @pointerdown.stop
+                    @click.stop="emit('inserisci', riga.lavorazione)"
+                ><span>+</span></button>
+
                 <!-- La maniglia è l'unico punto da cui si trascina: sul resto
                      della riga il click apre la lavorazione, e le due cose non
                      devono contendersi lo stesso gesto. -->
@@ -1059,9 +1071,71 @@ function anteprima(lavorazione) {
     font-size: 13px;
     cursor: pointer;
     border-bottom: 1px solid #f1f4f7;
+    /* Fa da riferimento al «+» che sta a cavallo del bordo superiore. */
+    position: relative;
 }
 
 .gantt-nome.figlia { padding-left: 20px; color: #48545f; }
+
+/* Il «+» fra una riga e l'altra: una striscia sottile sul bordo superiore di
+   ogni riga, che inserisce la nuova lavorazione proprio lì invece che in coda.
+   Il pallino si affaccia appena si passa sulla riga; la linea compare solo
+   sulla striscia, per dire esattamente fra quali due righe finirà. */
+.gantt-inserisci {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -6px;
+    height: 12px;
+    z-index: 4;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
+.gantt-inserisci::before {
+    content: '';
+    position: absolute;
+    left: 20px;
+    right: 8px;
+    top: 5px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--primary);
+    opacity: 0;
+    transition: opacity .12s;
+}
+
+.gantt-inserisci span {
+    position: absolute;
+    left: 4px;
+    top: -1px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 14px;
+    text-align: center;
+    opacity: 0;
+    transition: opacity .12s;
+}
+
+.gantt-nome:hover .gantt-inserisci span { opacity: .45; }
+.gantt-inserisci:hover span,
+.gantt-inserisci:hover::before,
+.gantt-inserisci:focus-visible span,
+.gantt-inserisci:focus-visible::before { opacity: 1; }
+
+/* Senza puntatore che passa sopra non c'è niente che lo faccia affacciare:
+   sugli schermi tattili il pallino resta sempre lì, discreto. */
+@media (hover: none) {
+    .gantt-inserisci span { opacity: .45; }
+}
+
 
 /* Una riga senza barra si confonde con una la cui barra è solo fuori dalla
    finestra visibile. Il bordo tratteggiato e il testo attenuato dicono che è

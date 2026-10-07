@@ -76,7 +76,7 @@ const ZOOM = [
 // abbastanza largo da vedere un mese intero.
 const zoom = ref(3);
 
-const dialogo = ref(null);       // { lavorazione, padreIniziale }
+const dialogo = ref(null);       // { lavorazione, padreIniziale, primaDi }
 const rinomina = ref(null);      // diagramma in corso di rinomina
 const nuovoNome = ref('');
 const nuovo = ref(null);         // form del nuovo diagramma
@@ -701,12 +701,23 @@ async function esegui() {
     }
 }
 
-function apriNuova(padreIniziale = null) {
-    dialogo.value = { lavorazione: null, padreIniziale };
+/**
+ * Il dialogo di una lavorazione nuova.
+ *
+ * Senza argomenti la lavorazione va in coda. Il «+» fra due righe passa invece
+ * la riga di sotto: la nuova nasce subito prima di lei e allo stesso livello —
+ * figlia dello stesso padre, se quella è una sotto-lavorazione.
+ */
+function apriNuova(primaDi = null) {
+    dialogo.value = {
+        lavorazione: null,
+        padreIniziale: primaDi?.parent_id ?? null,
+        primaDi: primaDi?.id ?? null,
+    };
 }
 
 function apriEsistente(lavorazione) {
-    dialogo.value = { lavorazione, padreIniziale: null };
+    dialogo.value = { lavorazione, padreIniziale: null, primaDi: null };
 }
 
 async function dopoSalvataggio() {
@@ -971,6 +982,7 @@ async function apriDalCalendario(evento) {
                     @sposta="spostaDaDiagramma"
                     @riordina="riordina"
                     @nuova="apriNuova()"
+                    @inserisci="apriNuova"
                     @termina="segnaTerminata"
                 />
 
@@ -1014,6 +1026,7 @@ async function apriDalCalendario(evento) {
                     :modificabile="auth.canWrite"
                     :con-importi="conEconomia"
                     @apri="apriEsistente"
+                    @inserisci="apriNuova"
                     @termina="segnaTerminata"
                 />
 
@@ -1354,6 +1367,7 @@ async function apriDalCalendario(evento) {
             :gantt-id="attivoId"
             :lavorazione="dialogo.lavorazione"
             :padre-iniziale="dialogo.padreIniziale"
+            :prima-di="dialogo.primaDi"
             :altre="piatte"
             :assegnatari="assegnatari"
             :preventivi="preventivi"

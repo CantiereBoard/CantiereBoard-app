@@ -32,7 +32,7 @@ const props = defineProps({
     modificabile: { type: Boolean, default: true },
 });
 
-const emit = defineEmits(['apri', 'termina']);
+const emit = defineEmits(['apri', 'inserisci', 'termina']);
 
 const GIORNO_MS = 86_400_000;
 
@@ -141,6 +141,15 @@ const totali = computed(() => {
                     @click="emit('apri', l)"
                 >
                     <td class="nome">
+                        <!-- Aggiunge una lavorazione sopra questa riga, invece
+                             che in coda: si posiziona sulla riga intera. -->
+                        <button
+                            v-if="modificabile"
+                            type="button"
+                            class="inserisci"
+                            title="Aggiungi una lavorazione qui"
+                            @click.stop="emit('inserisci', l)"
+                        ><span>+</span></button>
                         <span v-if="livello > 0" class="ramo">└─</span>
                         <span v-if="l.tipo === 'milestone'" class="rombo" title="Milestone">◆</span>
                         {{ l.nome }}
@@ -253,7 +262,9 @@ th {
 td { padding: 8px 10px; border-bottom: 1px solid #f1f4f7; }
 th.numero, td.numero { text-align: right; white-space: nowrap; }
 
-tbody tr { cursor: pointer; }
+/* Relativa perché il «+» a cavallo del bordo superiore si stenda su tutta la
+   riga, non sulla sola prima cella. */
+tbody tr { cursor: pointer; position: relative; }
 tbody tr:hover { background: #eef4fb; }
 
 .nome { font-weight: 600; }
@@ -294,6 +305,65 @@ tbody tr.provvisoria .nome .pill { background: #fcefd9; color: var(--arancione);
     border-radius: 50%;
     margin-right: 6px;
     vertical-align: middle;
+}
+
+/* Il «+» fra una riga e l'altra: una striscia sottile sul bordo superiore di
+   ogni riga, che inserisce la nuova lavorazione proprio lì invece che in coda.
+   Il pallino si affaccia appena si passa sulla riga; la linea compare solo
+   sulla striscia, per dire esattamente fra quali due righe finirà. */
+.inserisci {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -6px;
+    height: 12px;
+    z-index: 4;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
+.inserisci::before {
+    content: '';
+    position: absolute;
+    left: 20px;
+    right: 8px;
+    top: 5px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--primary);
+    opacity: 0;
+    transition: opacity .12s;
+}
+
+.inserisci span {
+    position: absolute;
+    left: 4px;
+    top: -1px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 14px;
+    text-align: center;
+    opacity: 0;
+    transition: opacity .12s;
+}
+
+tbody tr:hover .inserisci span { opacity: .45; }
+.inserisci:hover span,
+.inserisci:hover::before,
+.inserisci:focus-visible span,
+.inserisci:focus-visible::before { opacity: 1; }
+
+/* Senza puntatore che passa sopra non c'è niente che lo faccia affacciare:
+   sugli schermi tattili il pallino resta sempre lì, discreto. */
+@media (hover: none) {
+    .inserisci span { opacity: .45; }
 }
 
 tfoot td {
