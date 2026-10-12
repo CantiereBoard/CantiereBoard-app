@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, defineAsyncComponent } from 'vue';
+import { ref, computed, watch, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import { formatDataOra, formatDimensione } from '../lib/format';
@@ -80,6 +80,133 @@ const formati = computed(() => (converteDwg.value ? '.dwg,.dxf,.pdf' : '.dxf,.pd
 const daConvertire = computed(() => /\.dwg$/i.test(nuovo.value?.file?.name ?? ''));
 
 onMounted(carica);
+
+// --- Disegno temporaneo: aperto per guardarlo, senza tenerlo ------------
+
+/**
+ * Capita di ricevere una tavola e volerla solo guardare, senza che finisca fra
+ * i disegni del cantiere. Il file passa dalla stessa strada di tutti gli altri
+ * — è l'unico modo di leggere un DWG, che si converte sul server — ma nasce
+ * marcato come temporaneo: lo vede solo chi l'ha aperto, non entra in elenco, e
+ * il server lo cancella con il suo file appena lo si chiude.
+ *
+ * Finché è aperto si può decidere di tenerlo: vedi `conserva()`.
+ */
+const selettoreTemporaneo = ref(null);
+const aprendoTemporaneo = ref(false);
+
+// Il modulo «salva fra i disegni», aperto sopra la tavola temporanea.
+const daConservare = ref(null);
+const conservando = ref(false);
+
+async function apriTemporaneo(evento) {
+    const file = evento.target.files[0] ?? null;
+
+    // Svuotato subito: scegliere due volte lo stesso file deve riaprirlo, e
+    // un campo che lo ricorda non farebbe partire il `change`.
+    evento.target.value = '';
+
+    if (!file) return;
+
+    aprendoTemporaneo.value = true;
+    avviso.value = null;
+
+    const modulo = new FormData();
+    modulo.append('file', file);
+    modulo.append('temporaneo', '1');
+
+    try {
+        const { data } = await api.post(`/cantieri/${props.id}/disegni`, modulo);
+
+        await apri(data);
+    } catch (e) {
+        avviso.value = {
+            testo: e.response?.data?.errors?.file?.[0]
+                || e.response?.data?.message
+                || 'Non riesco ad aprire questo file.',
+            tipo: 'errore',
+        };
+    } finally {
+        aprendoTemporaneo.value = false;
+    }
+}
+
+function apriConserva() {
+    daConservare.value = { nome: aperto.value.nome, descrizione: '' };
+}
+
+async function conserva() {
+    conservando.value = true;
+
+    try {
+        const { data } = await api.post(`/disegni/${aperto.value.id}/conserva`, {
+            nome: daConservare.value.nome,
+            descrizione: daConservare.value.descrizione || null,
+        });
+
+        // Da qui è un disegno come gli altri: entra in elenco, e la tavola
+        // aperta resta aperta — con i livelli e gli appunti dov'erano.
+        disegni.value = [{ ...data, gruppi: aperto.value.gruppi, inquadrature: aperto.value.inquadrature }, ...disegni.value];
+        aperto.value = { ...aperto.value, ...data };
+        daConservare.value = null;
+        avviso.value = { testo: 'Disegno salvato fra quelli del cantiere.', tipo: 'ok' };
+    } catch (e) {
+        avviso.value = { testo: messaggio(e, 'Non riesco a salvare il disegno.'), tipo: 'errore' };
+    } finally {
+        conservando.value = false;
+    }
+}
+
+/**
+ * Chiude la tavola. Su una temporanea con degli appunti salvati si chiede
+ * prima: sono l'unica cosa che chiudendo si perde senza averla sotto gli occhi.
+ */
+function chiudi() {
+    if (aperto.value?.temporaneo && aperto.value.lucidi?.length
+        && !confirm('Questo disegno è temporaneo: chiudendolo si perdono anche gli appunti che ci hai salvato sopra. Chiudo?')) {
+        return;
+    }
+
+    aperto.value = null;
+}
+
+// Un temporaneo se ne va quando smette di essere la tavola aperta — chiuso, o
+// sostituito da un'altra. Guardare `aperto` invece di ricordarselo in ogni
+// punto che lo cambia: sono tanti, e ne basterebbe uno dimenticato per
+// lasciare un file sul server.
+watch(aperto, (adesso, prima) => {
+    if (prima?.temporaneo && prima.id !== adesso?.id) {
+        daConservare.value = null;
+        api.delete(`/disegni/${prima.id}`).catch(() => {});
+    }
+});
+
+onBeforeUnmount(() => {
+    if (aperto.value?.temporaneo) api.delete(`/disegni/${aperto.value.id}`).catch(() => {});
+});
+
+/**
+ * La scheda che si chiude o la pagina che si ricarica.
+ *
+ * `fetch` con `keepalive` e non axios: una richiesta normale viene abbandonata
+ * insieme alla pagina. Se nemmeno questa arriva — il browser ucciso di colpo —
+ * ci pensa il server, che i temporanei vecchi di un giorno li toglie da sé.
+ */
+function allaChiusuraDellaPagina() {
+    if (!aperto.value?.temporaneo) return;
+
+    fetch(`/api/disegni/${aperto.value.id}`, {
+        method: 'DELETE',
+        keepalive: true,
+        headers: {
+            Authorization: `Bearer ${localStorage.getItem('bcse_token') ?? ''}`,
+            Accept: 'application/json',
+        },
+    }).catch(() => {});
+}
+
+window.addEventListener('pagehide', allaChiusuraDellaPagina);
+onBeforeUnmount(() => window.removeEventListener('pagehide', allaChiusuraDellaPagina));
 
 async function carica() {
     caricando.value = true;
@@ -440,8 +567,23 @@ async function scaricaOriginale(disegno) {
         <div class="card">
             <div class="toolbar" style="margin-bottom:6px;">
                 <h3 style="margin:0;">Disegni</h3>
-                <button v-if="auth.canWrite && !nuovo" class="btn btn-sm" @click="apriCaricamento">+ Carica disegno</button>
+                <div v-if="auth.canWrite && !nuovo" style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <!-- Solo per guardarlo: niente nome da dare, niente riga in
+                         elenco. Il campo del file è nascosto e lo apre il
+                         pulsante, perché qui non c'è un modulo da compilare. -->
+                    <button class="btn btn-light btn-sm" :disabled="aprendoTemporaneo"
+                            title="Apre un file per consultarlo, senza aggiungerlo ai disegni del cantiere"
+                            @click="selettoreTemporaneo.click()">
+                        {{ aprendoTemporaneo ? 'Apro…' : 'Apri senza salvare' }}
+                    </button>
+                    <input ref="selettoreTemporaneo" type="file" :accept="formati" hidden @change="apriTemporaneo" />
+                    <button class="btn btn-sm" @click="apriCaricamento">+ Carica disegno</button>
+                </div>
             </div>
+
+            <p v-if="aprendoTemporaneo" class="muted nota">
+                Apro il file: un DWG grande può metterci qualche decina di secondi, perché va convertito.
+            </p>
 
             <form v-if="nuovo" class="caricamento" @submit.prevent="salva">
                 <div class="form-field">
@@ -582,11 +724,34 @@ async function scaricaOriginale(disegno) {
                     </div>
                 </div>
                 <div style="display:flex; gap:6px;">
-                    <button v-if="auth.canWrite && disegni.length > 1" class="btn btn-light btn-sm"
+                    <button v-if="auth.canWrite && !aperto.temporaneo && disegni.length > 1" class="btn btn-light btn-sm"
                             title="Prendi gruppi e inquadrature da un'altra tavola"
                             @click="apriEredita(aperto)">Eredita…</button>
-                    <button class="btn btn-light btn-sm" @click="aperto = null">Chiudi</button>
+                    <button class="btn btn-light btn-sm" @click="chiudi">Chiudi</button>
                 </div>
+            </div>
+
+            <!-- Detto sopra la tavola e non in un avviso che sparisce: finché
+                 il disegno è temporaneo, chi lo guarda deve sapere che
+                 chiudendolo non lo ritrova. -->
+            <div v-if="aperto.temporaneo" class="temporaneo">
+                <template v-if="!daConservare">
+                    <span>
+                        <strong>Disegno temporaneo.</strong> Lo vedi solo tu e non è fra i disegni
+                        del cantiere: quando lo chiudi sparisce.
+                    </span>
+                    <button class="btn btn-sm" @click="apriConserva">Salva fra i disegni</button>
+                </template>
+
+                <form v-else class="conserva" @submit.prevent="conserva">
+                    <input v-model="daConservare.nome" required maxlength="255" placeholder="Nome, es. Pianta piano terra" />
+                    <input v-model="daConservare.descrizione" placeholder="Descrizione (facoltativa)" />
+                    <button class="btn btn-sm" :disabled="conservando || !daConservare.nome.trim()">
+                        {{ conservando ? 'Salvo…' : 'Salva' }}
+                    </button>
+                    <button type="button" class="btn btn-light btn-sm" :disabled="conservando"
+                            @click="daConservare = null">Annulla</button>
+                </form>
             </div>
 
             <!-- La chiave rimonta il visualizzatore quando si passa a un'altra
@@ -660,6 +825,24 @@ async function scaricaOriginale(disegno) {
 </template>
 
 <style scoped>
+/* L'avviso del disegno temporaneo: giallo tenue, lo stesso tono degli altri
+   «attenzione» dell'applicazione, e sempre lì finché il disegno non è salvato. */
+.temporaneo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    margin-bottom: 10px;
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: #fcefd9;
+    font-size: .9rem;
+}
+
+.conserva { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+.conserva input { flex: 1 1 180px; min-width: 0; }
+
 .caricamento { border-bottom: 1px dashed var(--border); padding-bottom: 12px; margin-bottom: 12px; }
 
 .eredita { margin: 10px 0; }

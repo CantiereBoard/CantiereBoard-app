@@ -283,7 +283,10 @@ class EsportazioneCantiere
      */
     private function aggiungiDisegni(ZipArchive $zip, string $radice, Cantiere $cantiere): Collection
     {
+        // Senza i temporanei: una tavola che qualcuno sta solo guardando non è
+        // un disegno del cantiere, e non finisce nell'archivio.
         $disegni = $cantiere->disegni()
+            ->conservati()
             ->with([
                 'utente:id,name',
                 'lucidi' => fn ($q) => $q

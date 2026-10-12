@@ -490,6 +490,10 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
         Route::put('disegni/{disegno}', [DisegnoController::class, 'update']);
         Route::delete('disegni/{disegno}', [DisegnoController::class, 'destroy']);
 
+        // Un disegno aperto solo per guardarlo (`temporaneo` al caricamento)
+        // che si decide di tenere, finché è ancora aperto.
+        Route::post('disegni/{disegno}/conserva', [DisegnoController::class, 'conserva']);
+
         // I due file dello stesso disegno: quello che legge il browser e quello
         // che è stato caricato. Sono GET perché non cambiano niente — le scarica
         // anche chi ha accesso in sola lettura, che è poi chi guarda i disegni.

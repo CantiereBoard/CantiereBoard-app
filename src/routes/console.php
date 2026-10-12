@@ -31,6 +31,13 @@ Schedule::command('promemoria:invia')
     ->withoutOverlapping()
     ->runInBackground();
 
+// Ogni ora: i disegni aperti «senza salvarli» e mai chiusi — il browser morto
+// di colpo — restano sul disco finché qualcuno non li raccoglie.
+Schedule::command('disegni:pulisci-temporanei')
+    ->hourly()
+    ->withoutOverlapping()
+    ->runInBackground();
+
 // Una volta al giorno, di mattina: gli avvisi sui crediti di aggiornamento
 // ragionano a giorni, e arrivare all'ora in cui si apre la posta basta.
 Schedule::command('aggiornamento:avvisa')

@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Un disegno di un cantiere, da guardare nel browser.
@@ -73,13 +74,18 @@ class Disegno extends Model
         'layers',
         'unita',
         'calibrazione',
+        'temporaneo',
     ];
 
     protected $casts = [
         'layers' => 'array',
         'dimensione' => 'integer',
         'calibrazione' => 'float',
+        'temporaneo' => 'boolean',
     ];
+
+    /** Dopo quante ore un temporaneo rimasto indietro si considera abbandonato. */
+    public const ORE_DI_UN_TEMPORANEO = 24;
 
     /**
      * Il nome di chi ha caricato, non l'oggetto utente intero.
@@ -233,9 +239,65 @@ class Disegno extends Model
     {
         $cantiere = $this->cantiere;
 
+        // Un disegno temporaneo è di chi l'ha aperto e di nessun altro: non è
+        // ancora roba del cantiere, e un collega che ne indovinasse l'id non
+        // deve trovarsi davanti una tavola che nessuno ha deciso di tenere.
+        if ($this->temporaneo && (int) $this->user_id !== (int) $user->id) {
+            return false;
+        }
+
         return $cantiere !== null
             && $cantiere->isVisibleTo($user)
             && $cantiere->usaModulo('disegni');
+    }
+
+    /**
+     * Solo i disegni tenuti: quelli che stanno negli elenchi.
+     *
+     * `Cantiere::disegni()` li dà **tutti**, temporanei compresi, e di
+     * proposito: è la relazione che l'eliminazione del cantiere percorre per
+     * cancellare i file, e un temporaneo lasciato fuori da lì resterebbe sul
+     * disco per sempre. Chi invece elenca — la pagina, l'esportazione —
+     * passa di qui.
+     */
+    public function scopeConservati($query)
+    {
+        return $query->where('temporaneo', false);
+    }
+
+    /**
+     * Elimina il disegno insieme ai suoi file: l'originale e il derivato.
+     *
+     * Gruppi, inquadrature e lucidi se ne vanno con la riga, per foreign key.
+     */
+    public function eliminaConIFile(): void
+    {
+        foreach ([$this->file_path, $this->dxf_path] as $percorso) {
+            if ($percorso) {
+                Storage::disk('public')->delete($percorso);
+            }
+        }
+
+        $this->delete();
+    }
+
+    /**
+     * Toglie i temporanei abbandonati: quelli che nessuno ha chiuso.
+     *
+     * @param  int|null  $userId  solo quelli di questo utente, o di tutti
+     * @return int quanti ne sono stati tolti
+     */
+    public static function eliminaTemporaneiScaduti(?int $userId = null): int
+    {
+        $scaduti = static::query()
+            ->where('temporaneo', true)
+            ->where('created_at', '<', now()->subHours(self::ORE_DI_UN_TEMPORANEO))
+            ->when($userId !== null, fn ($q) => $q->where('user_id', $userId))
+            ->get();
+
+        $scaduti->each->eliminaConIFile();
+
+        return $scaduti->count();
     }
 
     public function userCanWrite(User $user): bool

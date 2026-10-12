@@ -51,7 +51,10 @@ class DisegnoController extends Controller
         // Gruppi e inquadrature arrivano con l'elenco: sono poche righe di
         // nomi, servono al pannello appena si apre una tavola, e soprattutto
         // servono *tutte* per scegliere da quale altra tavola ereditarle.
+        // Senza i temporanei: sono tavole che qualcuno sta solo guardando, e
+        // in elenco passerebbero per disegni del cantiere.
         $disegni = $cantiere->disegni()
+            ->conservati()
             ->with(['utente:id,name', 'gruppi', 'inquadrature'])
             ->get()
             ->makeHidden('layers');
@@ -97,7 +100,17 @@ class DisegnoController extends Controller
             'file' => ['required', 'file', 'max:51200'], // 50 MB, come i documenti
             'nome' => ['nullable', 'string', 'max:255'],
             'descrizione' => ['nullable', 'string'],
+            // Aperto solo per guardarlo: vedi `conserva()`.
+            'temporaneo' => ['sometimes', 'boolean'],
         ]);
+
+        $temporaneo = $request->boolean('temporaneo');
+
+        // Chi ne apre uno nuovo si porta via i suoi vecchi rimasti indietro:
+        // così la pulizia avviene anche dove lo scheduler non gira.
+        if ($temporaneo) {
+            Disegno::eliminaTemporaneiScaduti($request->user()->id);
+        }
 
         $file = $request->file('file');
         $formato = $this->formato($file);
@@ -142,9 +155,38 @@ class DisegnoController extends Controller
             'dxf_path' => $percorsoVista,
             'layers' => $lettura['livelli'],
             'unita' => $lettura['unita'],
+            'temporaneo' => $temporaneo,
         ]);
 
         return response()->json($disegno->load(['utente:id,name', 'gruppi', 'inquadrature']), 201);
+    }
+
+    /**
+     * Un disegno aperto solo per guardarlo diventa un disegno del cantiere.
+     *
+     * Il file è già stato caricato e convertito quando lo si è aperto: tenerlo
+     * vuol dire togliere il segno di temporaneo e dargli un nome vero. Quello
+     * che ci si è fatto sopra nel frattempo — l'unità di misura corretta, la
+     * calibrazione, gli appunti salvati — resta, perché è sulla stessa riga.
+     *
+     * La data di caricamento diventa adesso: è il momento in cui la tavola
+     * entra fra i disegni, ed è quello che l'elenco deve raccontare.
+     */
+    public function conserva(Request $request, Disegno $disegno): JsonResponse
+    {
+        abort_unless($disegno->isVisibleTo($request->user()), 403, 'Disegno non accessibile.');
+        abort_unless($disegno->temporaneo, 422, 'Questo disegno è già fra quelli del cantiere.');
+
+        $data = $request->validate([
+            'nome' => ['required', 'string', 'max:255'],
+            'descrizione' => ['nullable', 'string'],
+        ]);
+
+        $disegno->fill($data + ['temporaneo' => false]);
+        $disegno->created_at = now();
+        $disegno->save();
+
+        return response()->json($disegno->load(['utente:id,name', 'gruppi', 'inquadrature'])->makeHidden('layers'));
     }
 
     /**
@@ -343,13 +385,7 @@ class DisegnoController extends Controller
     {
         abort_unless($disegno->isVisibleTo($request->user()), 403, 'Disegno non accessibile.');
 
-        foreach ([$disegno->file_path, $disegno->dxf_path] as $percorso) {
-            if ($percorso) {
-                Storage::disk('public')->delete($percorso);
-            }
-        }
-
-        $disegno->delete();
+        $disegno->eliminaConIFile();
 
         return response()->json(null, 204);
     }
