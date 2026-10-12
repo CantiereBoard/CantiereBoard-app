@@ -1,0 +1,107 @@
+import { spezzaConLink } from './collegamenti';
+
+/**
+ * La formattazione semplice delle note: un minimo di markdown, e basta.
+ *
+ * Chi scrive una nota di cantiere ogni tanto ha bisogno di far risaltare una
+ * parola o di mettere tre cose in elenco, e senza un modo per farlo finisce a
+ * scrivere in maiuscolo. Si riconoscono quindi quattro cose sole:
+ *
+ * - `**grassetto**` e `*corsivo*`, anche uno dentro l'altro;
+ * - le righe che cominciano con `-`, `*` o `•` — un elenco puntato;
+ * - le righe che cominciano con `1.` o `1)` — un elenco numerato;
+ * - gli indirizzi, che diventano collegamenti come nelle cose da fare.
+ *
+ * Niente titoli, tabelle, immagini o HTML: una nota resta un appunto, e ogni
+ * segno in più è un modo in più di ritrovarsi un testo scritto anni fa che
+ * all'improvviso si legge diverso.
+ *
+ * Come `collegamenti.js`, restituisce **pezzi** e non HTML: a stamparli è Vue
+ * con la sua escatura, e un testo che assomiglia a un tag resta un testo. La
+ * stessa regola sta in `App\Support\Testo::formattato()` per le pagine che
+ * stampa il server — la scheda esportata, il PDF del verbale — e le due vanno
+ * cambiate insieme.
+ */
+
+/**
+ * Grassetto oppure corsivo. Il contenuto non comincia e non finisce con uno
+ * spazio: «2 * 3 * 4» è una moltiplicazione, non una parola in corsivo.
+ */
+const ENFASI = /\*\*(\S|\S.*?\S)\*\*(?!\*)|\*([^\s*]|[^\s*].*?[^\s*])\*(?!\*)/;
+
+const PUNTATO = /^\s*[-*•]\s+(\S.*)$/;
+
+/** Fino a tre cifre: «2026. Anno di…» è una frase, non la voce duemilaventisei. */
+const NUMERATO = /^\s*(\d{1,3})[.)]\s+(\S.*)$/;
+
+/**
+ * Una riga in pezzi: `{ testo, grassetto, corsivo, href }`.
+ *
+ * Prima l'enfasi e poi gli indirizzi, dentro ciascun pezzo: al contrario,
+ * gli asterischi di «**https://esempio.it**» finirebbero dentro l'indirizzo.
+ */
+function pezziDi(riga, stile = { grassetto: false, corsivo: false }) {
+    const trovato = ENFASI.exec(riga);
+
+    if (!trovato) {
+        return spezzaConLink(riga).map((pezzo) => ({ ...pezzo, ...stile }));
+    }
+
+    const dentro = trovato[1] !== undefined
+        ? pezziDi(trovato[1], { ...stile, grassetto: true })
+        : pezziDi(trovato[2], { ...stile, corsivo: true });
+
+    return [
+        ...pezziDi(riga.slice(0, trovato.index), stile),
+        ...dentro,
+        ...pezziDi(riga.slice(trovato.index + trovato[0].length), stile),
+    ];
+}
+
+/**
+ * Il testo in blocchi da stampare, nell'ordine in cui sono scritti.
+ *
+ * - `{ tipo: 'paragrafo', righe: [pezzi, …] }` — righe consecutive, con i loro
+ *   a capo: chi va a capo in una nota lo fa apposta;
+ * - `{ tipo: 'puntato', voci: [pezzi, …] }`;
+ * - `{ tipo: 'numerato', da, voci: [pezzi, …] }` — `da` è il numero scritto
+ *   sulla prima voce, perché un elenco che riprende da 4 deve dire 4.
+ *
+ * @param {string} testo
+ */
+export function blocchiFormattati(testo) {
+    const blocchi = [];
+
+    const aggiungi = (tipo, pezzi, extra = {}) => {
+        const ultimo = blocchi.at(-1);
+        const lista = tipo === 'paragrafo' ? 'righe' : 'voci';
+
+        if (ultimo && ultimo.tipo === tipo && !ultimo.chiuso) {
+            ultimo[lista].push(pezzi);
+        } else {
+            blocchi.push({ tipo, [lista]: [pezzi], ...extra });
+        }
+    };
+
+    for (const riga of String(testo ?? '').split(/\r?\n/)) {
+        if (riga.trim() === '') {
+            // La riga vuota chiude il blocco: quello che segue è un altro
+            // paragrafo, o un altro elenco.
+            if (blocchi.length) blocchi.at(-1).chiuso = true;
+            continue;
+        }
+
+        const puntato = PUNTATO.exec(riga);
+        const numerato = puntato ? null : NUMERATO.exec(riga);
+
+        if (puntato) {
+            aggiungi('puntato', pezziDi(puntato[1]));
+        } else if (numerato) {
+            aggiungi('numerato', pezziDi(numerato[2]), { da: Number(numerato[1]) });
+        } else {
+            aggiungi('paragrafo', pezziDi(riga.trim()));
+        }
+    }
+
+    return blocchi;
+}

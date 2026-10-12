@@ -48,7 +48,10 @@
         .priorita-bassa { background: #eef0f2; color: #5d6873; }
         .descrizione-da-fare { margin-top: 3px; color: #44505d; font-size: .86rem; white-space: pre-line; line-height: 1.45; }
         .nota { border-top: 1px solid #f1f4f7; padding: 10px 0; }
-        .nota-testo { white-space: pre-line; }
+        /* La nota arriva già formattata — paragrafi, elenchi, grassetti — e
+           stretta: è un appunto, non un documento. */
+        .nota-testo p, .nota-testo ul, .nota-testo ol { margin: 0 0 6px; }
+        .nota-testo ul, .nota-testo ol { padding-left: 22px; }
         .piede { font-size: .8rem; color: #9aa5b1; text-align: center; }
         ul.file { list-style: none; padding: 0; margin: 0; }
         ul.file li { padding: 4px 0; border-bottom: 1px solid #f1f4f7; }
@@ -409,7 +412,7 @@
             <h2>Note</h2>
             @foreach ($note as $nota)
                 <div class="nota">
-                    <div class="nota-testo">{{ $nota->testo }}</div>
+                    <div class="nota-testo">{!! \App\Support\Testo::formattato($nota->testo) !!}</div>
                     <small class="muted">
                         {{ $nota->autore?->name ?? 'utente eliminato' }}
                         · {{ $nota->created_at?->format('d/m/Y H:i') }}

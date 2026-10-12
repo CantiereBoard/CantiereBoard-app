@@ -23,7 +23,9 @@
            deciso in riunione: e' un appunto preso prima, da qualcun altro,
            e chi legge il verbale ha diritto di saperlo. */
         .punto { border-left: 3px solid #9aa3ad; padding: 2px 0 2px 8px; margin: 0 0 10px; }
-        .punto-testo { white-space: pre-wrap; line-height: 1.45; }
+        .punto-testo { line-height: 1.45; }
+        .punto-testo p, .punto-testo ul, .punto-testo ol { margin: 0 0 4px; }
+        .punto-testo ul, .punto-testo ol { padding-left: 18px; }
         .punto-fonte { color: #6b7785; font-size: 9px; margin-top: 2px; }
 
         /* Le foto: due per riga, con il numero con cui il testo le richiama.
@@ -119,7 +121,7 @@
 
         @foreach($verbale->puntiNota as $punto)
             <div class="punto">
-                <div class="punto-testo">{{ $punto->testo }}</div>
+                <div class="punto-testo">{!! \App\Support\Testo::formattato($punto->testo) !!}</div>
                 <div class="punto-fonte">
                     Dalla lista note del cantiere · {{ $punto->autore ?: 'utente eliminato' }}
                     @if($punto->scritta_il) · {{ $punto->scritta_il->format('d/m/Y') }} @endif

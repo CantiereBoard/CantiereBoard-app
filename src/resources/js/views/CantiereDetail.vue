@@ -21,6 +21,7 @@ import MiniaturaCantiere from '../components/MiniaturaCantiere.vue';
 import StellinaPreferito from '../components/StellinaPreferito.vue';
 import CoseDaFare from '../components/CoseDaFare.vue';
 import Verbali from '../components/Verbali.vue';
+import TestoFormattato from '../components/TestoFormattato.vue';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -1617,6 +1618,10 @@ async function salvaCantiere() {
                     elimina e se ne scrive un'altra, così la data racconta le cose come
                     sono andate.
                 </p>
+                <p class="muted aiuto-formato">
+                    Puoi usare <code>**grassetto**</code>, <code>*corsivo*</code> ed elenchi:
+                    righe che cominciano con <code>-</code> oppure con <code>1.</code>
+                </p>
 
                 <form class="nuova-nota" @submit.prevent="aggiungiNota">
                     <textarea
@@ -1634,7 +1639,7 @@ async function salvaCantiere() {
 
                 <ul v-else class="note">
                     <li v-for="n in note" :key="n.id">
-                        <div class="nota-testo">{{ n.testo }}</div>
+                        <TestoFormattato class="nota-testo" :testo="n.testo" />
                         <div class="nota-piede">
                             <small class="muted">
                                 {{ n.autore ?? 'utente eliminato' }} · {{ quandoNota(n.creata_il) }}
@@ -2438,8 +2443,13 @@ async function salvaCantiere() {
 
 .note li:last-child { border-bottom: 1px solid var(--border); }
 
-/* Le note si scrivono a capo: gli a capo di chi le ha scritte vanno tenuti. */
-.nota-testo { white-space: pre-line; font-size: 14px; line-height: 1.5; }
+/* Gli a capo di chi ha scritto la nota li tiene `TestoFormattato`, insieme a
+   grassetti ed elenchi. */
+.nota-testo { font-size: 14px; line-height: 1.5; }
+
+/* I segni da scrivere, mostrati come si scrivono. */
+.aiuto-formato { margin-top: -6px; font-size: .82rem; }
+.aiuto-formato code { background: #eef1f5; padding: 1px 4px; border-radius: 3px; }
 
 .nota-piede {
     display: flex;

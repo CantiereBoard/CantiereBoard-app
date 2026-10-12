@@ -5,6 +5,7 @@ import { formatData, formatDataOra } from '../lib/format';
 import { usaFoto } from '../lib/foto';
 import NomeAnagrafica from './NomeAnagrafica.vue';
 import Recapito from './Recapito.vue';
+import TestoFormattato from './TestoFormattato.vue';
 
 /**
  * I verbali di un cantiere, di una specie sola.
@@ -832,7 +833,7 @@ function messaggioDi(e) {
                 <template v-if="verbale.readonly">
                     <p v-if="!verbale.punti_salvati?.length" class="muted piccolo">Nessun punto ripreso dalle note.</p>
                     <div v-for="p in verbale.punti_salvati" :key="p.id" class="punto">
-                        <div class="punto-testo">{{ p.testo }}</div>
+                        <TestoFormattato class="punto-testo" :testo="p.testo" />
                         <small class="muted">
                             Dalla lista note · {{ p.autore ?? 'utente eliminato' }}
                             <template v-if="p.scritta_il"> · {{ formatData(p.scritta_il) }}</template>
@@ -851,7 +852,7 @@ function messaggioDi(e) {
                                 <input type="checkbox" :checked="verbale.punti_nota.includes(n.id)"
                                        @change="commutaPunto(n.id)" />
                                 <span>
-                                    <span class="punto-testo">{{ n.testo }}</span>
+                                    <TestoFormattato class="punto-testo" :testo="n.testo" />
                                     <small class="muted">
                                         {{ n.autore ?? 'utente eliminato' }}
                                         <template v-if="n.creata_il"> · {{ formatData(n.creata_il) }}</template>
@@ -1044,7 +1045,7 @@ function messaggioDi(e) {
 /* Un punto ripreso dalle note: la barra sul fianco dice che viene da un'altra
    parte, esattamente come nel PDF. */
 .punto { border-left: 3px solid var(--grigio); padding: 2px 0 2px 8px; margin: 0 0 8px; }
-.punto-testo { display: block; white-space: pre-line; line-height: 1.45; }
+.punto-testo { display: block; line-height: 1.45; }
 
 .note-scelta { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; }
 .note-scelta li { padding: 5px 0; border-bottom: 1px solid #f1f4f7; }

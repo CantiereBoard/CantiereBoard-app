@@ -26,6 +26,108 @@ class Testo
     private const CODA = '.,;:!?»"\'’)]';
 
     /**
+     * Grassetto oppure corsivo. Il contenuto non comincia e non finisce con
+     * uno spazio: «2 * 3 * 4» è una moltiplicazione, non una parola in corsivo.
+     */
+    private const ENFASI = '~\*\*(\S|\S.*?\S)\*\*(?!\*)|\*([^\s*]|[^\s*].*?[^\s*])\*(?!\*)~u';
+
+    private const PUNTATO = '~^\s*[-*•]\s+(\S.*)$~u';
+
+    /** Fino a tre cifre: «2026. Anno di…» è una frase, non una voce d'elenco. */
+    private const NUMERATO = '~^\s*(\d{1,3})[.)]\s+(\S.*)$~u';
+
+    /**
+     * Una nota con la sua formattazione semplice.
+     *
+     * Quattro cose sole: `**grassetto**`, `*corsivo*`, gli elenchi puntati
+     * (`-`, `*`, `•`) e numerati (`1.`, `1)`), e gli indirizzi cliccabili. È
+     * la stessa regola di `resources/js/lib/formattazione.js`, che la applica
+     * a schermo: qui serve alla scheda esportata e al PDF del verbale, e le
+     * due vanno cambiate insieme.
+     *
+     * Come per i collegamenti, ogni pezzo di testo passa da `e()` prima di
+     * diventare HTML: i soli tag che escono da qui sono quelli scritti qui.
+     */
+    public static function formattato(?string $testo): HtmlString
+    {
+        if ($testo === null || trim($testo) === '') {
+            return new HtmlString('');
+        }
+
+        // [tipo, righe o voci già in HTML, numero di partenza]
+        $blocchi = [];
+        $aperto = false;
+
+        foreach (preg_split('~\R~u', $testo) ?: [$testo] as $riga) {
+            if (trim($riga) === '') {
+                // La riga vuota chiude il blocco: quello che segue è un altro
+                // paragrafo, o un altro elenco.
+                $aperto = false;
+
+                continue;
+            }
+
+            if (preg_match(self::PUNTATO, $riga, $m)) {
+                [$tipo, $contenuto, $da] = ['puntato', $m[1], null];
+            } elseif (preg_match(self::NUMERATO, $riga, $m)) {
+                [$tipo, $contenuto, $da] = ['numerato', $m[2], (int) $m[1]];
+            } else {
+                [$tipo, $contenuto, $da] = ['paragrafo', trim($riga), null];
+            }
+
+            $ultimo = array_key_last($blocchi);
+
+            if ($aperto && $ultimo !== null && $blocchi[$ultimo][0] === $tipo) {
+                $blocchi[$ultimo][1][] = self::enfasi($contenuto);
+            } else {
+                $blocchi[] = [$tipo, [self::enfasi($contenuto)], $da];
+            }
+
+            $aperto = true;
+        }
+
+        $html = '';
+
+        foreach ($blocchi as [$tipo, $voci, $da]) {
+            $html .= match ($tipo) {
+                // Gli a capo dentro un paragrafo si tengono: chi va a capo in
+                // una nota lo fa apposta.
+                'paragrafo' => '<p>'.implode('<br>', $voci).'</p>',
+                'puntato' => '<ul><li>'.implode('</li><li>', $voci).'</li></ul>',
+                // Un elenco che riprende da 4 deve dire 4.
+                'numerato' => sprintf('<ol start="%d"><li>', $da).implode('</li><li>', $voci).'</li></ol>',
+            };
+        }
+
+        return new HtmlString($html);
+    }
+
+    /**
+     * Una riga con grassetto e corsivo, anche uno dentro l'altro.
+     *
+     * Prima l'enfasi e poi gli indirizzi, dentro ciascun pezzo: al contrario,
+     * gli asterischi di «**https://esempio.it**» finirebbero nell'indirizzo.
+     */
+    private static function enfasi(string $riga): string
+    {
+        if (! preg_match(self::ENFASI, $riga, $m, PREG_OFFSET_CAPTURE)) {
+            return self::conCollegamenti($riga)->toHtml();
+        }
+
+        [$trovato, $inizio] = $m[0];
+
+        // Il corsivo è il secondo gruppo: c'è solo quando il primo non ha
+        // trovato niente.
+        $dentro = isset($m[2]) && $m[2][1] !== -1
+            ? '<em>'.self::enfasi($m[2][0]).'</em>'
+            : '<strong>'.self::enfasi($m[1][0]).'</strong>';
+
+        return self::enfasi(substr($riga, 0, $inizio))
+            .$dentro
+            .self::enfasi(substr($riga, $inizio + strlen($trovato)));
+    }
+
+    /**
      * Il testo con gli indirizzi resi cliccabili.
      *
      * Tutto passa da `e()` **prima** di diventare HTML, pezzo per pezzo: il
