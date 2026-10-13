@@ -500,6 +500,13 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
         Route::get('disegni/{disegno}/dxf', [DisegnoController::class, 'dxf']);
         Route::get('disegni/{disegno}/originale', [DisegnoController::class, 'originale']);
 
+        // La miniatura: l'immagine piccola che fa riconoscere la tavola
+        // nell'elenco. La compone il browser — è l'unico che sa disegnare un
+        // disegno — e la manda qui; leggerla è di chiunque veda il cantiere,
+        // cambiarla è una modifica come le altre.
+        Route::get('disegni/{disegno}/miniatura', [DisegnoController::class, 'miniatura']);
+        Route::post('disegni/{disegno}/miniatura', [DisegnoController::class, 'impostaMiniatura']);
+
         // Come ci si mette a posto una tavola: quali livelli accendere
         // (gruppi) e dove inquadrare. Appartengono al disegno, arrivano con il
         // suo elenco, e si passano da una tavola all'altra per scelta.

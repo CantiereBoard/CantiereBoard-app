@@ -34,6 +34,7 @@ use ZipArchive;
  *   verbali/…                un PDF per verbale
  *   pianificazione/…         un CSV per diagramma, più l'.ics dove ha senso
  *   disegni/…                le tavole come sono state caricate
+ *   disegni/miniature/…      le loro miniature, che la scheda mostra
  * ```
  *
  * ## Perché HTML e non PDF per la scheda
@@ -295,6 +296,8 @@ class EsportazioneCantiere
             ])
             ->get();
 
+        $disco = Storage::disk('public');
+
         foreach ($disegni as $disegno) {
             $this->aggiungiFile(
                 $zip,
@@ -303,6 +306,18 @@ class EsportazioneCantiere
                 $disegno->file_path,
                 $disegno->nome,
             );
+
+            // La miniatura entra nell'archivio perché la scheda la mostra
+            // accanto al nome: chi sfoglia il fascicolo senza un CAD riconosce
+            // la tavola prima di aprirla. Fuori dall'indice degli allegati —
+            // è un'illustrazione della scheda, non un documento — e con l'id
+            // nel nome, così due tavole omonime non se la scambiano.
+            $disegno->miniatura_in_archivio = null;
+
+            if ($disegno->miniatura_path && $disco->exists($disegno->miniatura_path)) {
+                $disegno->miniatura_in_archivio = "disegni/miniature/tavola-{$disegno->id}.png";
+                $zip->addFile($disco->path($disegno->miniatura_path), "{$radice}/{$disegno->miniatura_in_archivio}");
+            }
 
             if ($disegno->formato === Disegno::FORMATO_DWG && $disegno->dxf_path) {
                 $this->aggiungiFile(

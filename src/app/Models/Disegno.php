@@ -93,7 +93,7 @@ class Disegno extends Model
      * È l'unica cosa che serve a chi guarda l'elenco, e mandare l'utente
      * completo vorrebbe dire spedire email e ruolo di un collega a ogni riga.
      */
-    protected $appends = ['caricato_da'];
+    protected $appends = ['caricato_da', 'miniatura_versione'];
 
     /**
      * I percorsi dei file non escono mai dall'API.
@@ -103,7 +103,7 @@ class Disegno extends Model
      * raggiungibile dal web attraverso il collegamento in public/storage.
      * Chi ha diritto al disegno lo scarica dalle sue rotte.
      */
-    protected $hidden = ['file_path', 'dxf_path'];
+    protected $hidden = ['file_path', 'dxf_path', 'miniatura_path'];
 
     public function cantiere(): BelongsTo
     {
@@ -207,6 +207,20 @@ class Disegno extends Model
         return $this->utente?->name;
     }
 
+    /**
+     * Null se la tavola non ha ancora una miniatura; altrimenti un'impronta
+     * del file.
+     *
+     * L'interfaccia la mette nell'indirizzo, come per la foto del cantiere: una
+     * miniatura rifatta ha un indirizzo nuovo, e quella vecchia in cache non si
+     * fa vedere al suo posto. È un'impronta e non il percorso perché i percorsi
+     * non escono dall'API — vedi `$hidden`.
+     */
+    public function getMiniaturaVersioneAttribute(): ?string
+    {
+        return $this->miniatura_path ? substr(md5($this->miniatura_path), 0, 12) : null;
+    }
+
     /** Una planimetria PDF: la guarda il browser, senza passare da un DXF. */
     public function ePdf(): bool
     {
@@ -266,13 +280,14 @@ class Disegno extends Model
     }
 
     /**
-     * Elimina il disegno insieme ai suoi file: l'originale e il derivato.
+     * Elimina il disegno insieme ai suoi file: l'originale, il derivato e la
+     * miniatura.
      *
      * Gruppi, inquadrature e lucidi se ne vanno con la riga, per foreign key.
      */
     public function eliminaConIFile(): void
     {
-        foreach ([$this->file_path, $this->dxf_path] as $percorso) {
+        foreach ([$this->file_path, $this->dxf_path, $this->miniatura_path] as $percorso) {
             if ($percorso) {
                 Storage::disk('public')->delete($percorso);
             }

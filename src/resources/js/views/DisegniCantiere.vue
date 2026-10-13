@@ -4,6 +4,7 @@ import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import { formatDataOra, formatDimensione } from '../lib/format';
 import Avviso from '../components/Avviso.vue';
+import MiniaturaDisegno from '../components/MiniaturaDisegno.vue';
 
 /**
  * Il visualizzatore si scarica solo quando si apre un disegno.
@@ -383,6 +384,18 @@ async function impostaCalibrazione(calibrazione) {
     }
 }
 
+/**
+ * La miniatura è cambiata: la riga dell'elenco la deve far vedere subito.
+ *
+ * L'ha già salvata il visualizzatore, che è l'unico a poterla comporre; qui
+ * arriva solo la versione nuova. Con l'id e non con la tavola aperta: quella
+ * automatica si compone in sottofondo, e nel frattempo se ne può aver aperta
+ * un'altra.
+ */
+function miniaturaCambiata({ id, versione }) {
+    aggiornaRiga(id, { miniatura_versione: versione });
+}
+
 // --- Appunti a mano sulla tavola aperta --------------------------------
 
 /**
@@ -678,15 +691,25 @@ async function scaricaOriginale(disegno) {
                 <tbody>
                     <tr v-for="d in disegni" :key="d.id" :class="{ corrente: aperto?.id === d.id }">
                         <td>
-                            <template v-if="inModifica?.id === d.id">
-                                <input v-model="inModifica.nome" @keyup.enter="salvaModifica" @keyup.esc="inModifica = null" />
-                                <a href="#" style="margin-left:6px; font-size:.82rem;" @click.prevent="salvaModifica">Salva</a>
-                            </template>
-                            <template v-else>
-                                <a href="#" @click.prevent="apri(d)"><strong>{{ d.nome }}</strong></a>
-                                <div v-if="d.descrizione" class="muted piccolo">{{ d.descrizione }}</div>
-                                <div class="muted piccolo">{{ d.nome_file }} · {{ formatDimensione(d.dimensione) }}</div>
-                            </template>
+                            <div class="tavola">
+                                <!-- La miniatura apre la tavola come il nome:
+                                     è la cosa che si guarda per prima, ed è lì
+                                     che va il dito. -->
+                                <a href="#" class="tavola-miniatura" :title="`Apri «${d.nome}»`" @click.prevent="apri(d)">
+                                    <MiniaturaDisegno :disegno-id="d.id" :versione="d.miniatura_versione" :formato="d.formato" />
+                                </a>
+                                <div class="tavola-testo">
+                                    <template v-if="inModifica?.id === d.id">
+                                        <input v-model="inModifica.nome" @keyup.enter="salvaModifica" @keyup.esc="inModifica = null" />
+                                        <a href="#" style="margin-left:6px; font-size:.82rem;" @click.prevent="salvaModifica">Salva</a>
+                                    </template>
+                                    <template v-else>
+                                        <a href="#" @click.prevent="apri(d)"><strong>{{ d.nome }}</strong></a>
+                                        <div v-if="d.descrizione" class="muted piccolo">{{ d.descrizione }}</div>
+                                        <div class="muted piccolo">{{ d.nome_file }} · {{ formatDimensione(d.dimensione) }}</div>
+                                    </template>
+                                </div>
+                            </div>
                         </td>
                         <td><span class="pill">{{ d.formato.toUpperCase() }}</span></td>
                         <td class="muted">
@@ -766,6 +789,7 @@ async function scaricaOriginale(disegno) {
                 @elimina-inquadratura="eliminaInquadratura"
                 @imposta-unita="impostaUnita"
                 @imposta-calibrazione="impostaCalibrazione"
+                @miniatura="miniaturaCambiata"
                 @salva-lucido="salvaLucido"
                 @aggiorna-lucido="aggiornaLucido"
                 @elimina-lucido="eliminaLucido"
@@ -854,6 +878,9 @@ async function scaricaOriginale(disegno) {
 .scelta input { width: auto; }
 .nota { font-size: .85rem; margin: 6px 0 0; }
 .piccolo { font-size: .82rem; }
+.tavola { display: flex; align-items: center; gap: 12px; }
+.tavola-miniatura { flex: none; line-height: 0; }
+.tavola-testo { min-width: 0; }
 .azioni-riga { white-space: nowrap; }
 .azioni-riga .btn { margin-left: 4px; }
 tr.corrente { background: #eef3fa; }

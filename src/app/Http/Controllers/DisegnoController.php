@@ -41,6 +41,7 @@ class DisegnoController extends Controller
     /** Le cartelle sul disco: l'originale da una parte, il derivato dall'altra. */
     protected const CARTELLA_ORIGINALI = 'disegni';
     protected const CARTELLA_VISTE = 'disegni/vista';
+    protected const CARTELLA_MINIATURE = 'disegni/miniature';
 
     public function index(Request $request, Cantiere $cantiere): JsonResponse
     {
@@ -388,6 +389,85 @@ class DisegnoController extends Controller
         $disegno->eliminaConIFile();
 
         return response()->json(null, 204);
+    }
+
+    // --- Miniatura ----------------------------------------------------------
+
+    /**
+     * La miniatura della tavola, per chi può vedere il cantiere.
+     *
+     * Può restare in cache: l'interfaccia la chiede con la versione
+     * nell'indirizzo, e una miniatura rifatta ha un indirizzo nuovo. Privata,
+     * perché dietro c'è un controllo di accesso e una cache condivisa non lo sa.
+     */
+    public function miniatura(Request $request, Disegno $disegno): StreamedResponse
+    {
+        abort_unless($disegno->isVisibleTo($request->user()), 403, 'Disegno non accessibile.');
+        abort_unless(
+            $disegno->miniatura_path && Storage::disk('public')->exists($disegno->miniatura_path),
+            404
+        );
+
+        return Storage::disk('public')->response($disegno->miniatura_path, 'miniatura.png', [
+            'Cache-Control' => 'private, max-age=604800',
+        ]);
+    }
+
+    /**
+     * Mette o cambia la miniatura.
+     *
+     * **L'immagine arriva dal browser**, già composta e già piccola. Non c'è
+     * alternativa: un DXF lo disegna dxf-viewer in WebGL e un PDF lo disegna
+     * pdf.js, e rifare l'uno e l'altro sul server per ricavarne un francobollo
+     * vorrebbe dire due motori grafici in più da tenere allineati ai primi —
+     * lo stesso ragionamento del PDF degli appunti.
+     *
+     * Arriva in due modi. Da sola, la prima volta che la tavola viene aperta:
+     * è la vista d'insieme, e porta `solo_se_manca` — se nel frattempo
+     * qualcuno ne ha scelta una, quella scelta non si tocca. Oppure perché chi
+     * guarda ha inquadrato il particolare che fa riconoscere la tavola e ha
+     * chiesto di usare quello: allora sostituisce quella che c'era, e la
+     * vecchia se ne va dal disco.
+     */
+    public function impostaMiniatura(Request $request, Disegno $disegno): JsonResponse
+    {
+        abort_unless($disegno->userCanWrite($request->user()), 403, 'Disegno non accessibile in scrittura.');
+
+        $request->validate([
+            // PNG e basta: è quello che il visualizzatore produce, e un
+            // disegno al tratto in JPEG si riempie di aloni attorno alle linee.
+            // I tetti sono larghi rispetto a quello che arriva — 480 pixel sul
+            // lato lungo, qualche decina di kB — e servono a fermare chi
+            // provasse a depositare qui un file qualsiasi.
+            'immagine' => ['required', 'image', 'mimes:png', 'max:2048', 'dimensions:max_width=1600,max_height=1600'],
+            'solo_se_manca' => ['sometimes', 'boolean'],
+        ], [
+            'immagine.required' => 'La miniatura non è arrivata.',
+            'immagine.image' => 'La miniatura non è un\'immagine.',
+            'immagine.mimes' => 'La miniatura deve essere un PNG.',
+            'immagine.max' => 'La miniatura è troppo grande.',
+            'immagine.dimensions' => 'La miniatura è troppo grande.',
+        ]);
+
+        $vecchia = $disegno->miniatura_path;
+
+        if ($vecchia && $request->boolean('solo_se_manca')) {
+            return response()->json(['miniatura_versione' => $disegno->miniatura_versione]);
+        }
+
+        // Fuori da `fill()`: il percorso non è un campo che si possa mandare.
+        $disegno->miniatura_path = $request->file('immagine')->store(self::CARTELLA_MINIATURE, 'public');
+        // Senza toccare `updated_at`: la miniatura non è una modifica della
+        // tavola, e quella automatica nasce solo perché qualcuno l'ha aperta.
+        $disegno->timestamps = false;
+        $disegno->save();
+        $disegno->timestamps = true;
+
+        if ($vecchia) {
+            Storage::disk('public')->delete($vecchia);
+        }
+
+        return response()->json(['miniatura_versione' => $disegno->miniatura_versione]);
     }
 
     // --- Gruppi di livelli e inquadrature -----------------------------------

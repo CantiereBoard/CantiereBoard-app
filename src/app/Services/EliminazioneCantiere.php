@@ -65,7 +65,8 @@ class EliminazioneCantiere
     }
 
     /**
-     * Ogni disegno ne lascia due: l'originale caricato e il DXF derivato.
+     * Ogni disegno ne lascia tre: l'originale caricato, il DXF derivato e la
+     * miniatura che lo fa riconoscere nell'elenco.
      *
      * Gli appunti presi sopra le tavole non compaiono qui perché non sono file:
      * stanno in `lucidi`, e la foreign key sul disegno se li porta via da sé.
@@ -75,6 +76,7 @@ class EliminazioneCantiere
         foreach ($cantiere->disegni as $disegno) {
             $this->cancella($disegno->file_path);
             $this->cancella($disegno->dxf_path);
+            $this->cancella($disegno->miniatura_path);
         }
     }
 

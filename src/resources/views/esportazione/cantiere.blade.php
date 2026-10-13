@@ -65,6 +65,7 @@
             td[data-label]::before { content: attr(data-label); display: block; font-size: .68rem; text-transform: uppercase; color: #6b7785; }
             .numero { text-align: left; }
         }
+        .miniatura-tavola { display: block; width: 160px; max-height: 120px; object-fit: contain; object-position: left; border: 1px solid #e3e8ee; border-radius: 6px; background: #fff; margin-bottom: 4px; }
         .foto-cantiere { float: right; width: 120px; height: 120px; object-fit: cover; border-radius: 10px; margin: 0 0 12px 16px; }
     </style>
 </head>
@@ -320,7 +321,14 @@
                 <tbody>
                 @foreach ($disegni as $disegno)
                     <tr>
-                        <td>{{ $disegno->nome }}</td>
+                        <td>
+                            {{-- Percorso relativo alla scheda, come la foto del
+                                 cantiere: l'archivio si apre da una chiavetta. --}}
+                            @if ($disegno->miniatura_in_archivio)
+                                <img src="{{ $disegno->miniatura_in_archivio }}" alt="" class="miniatura-tavola">
+                            @endif
+                            {{ $disegno->nome }}
+                        </td>
                         <td data-label="File">{{ $disegno->nome_file }}</td>
                         <td data-label="Caricato da">{{ $disegno->utente?->name ?? '—' }}</td>
                         <td data-label="Il">{{ $disegno->created_at->format('d/m/Y H:i') }}</td>

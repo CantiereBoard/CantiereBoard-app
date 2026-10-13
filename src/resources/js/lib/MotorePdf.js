@@ -109,6 +109,10 @@ export class MotorePdf {
         this.attesaNitido = 0;
         this.fotogramma = 0;
 
+        /** C'è un ridisegno per bene ancora da fare, e chi lo sta aspettando. */
+        this.daRifare = false;
+        this.inAttesa = [];
+
         this.ascoltatori = new Map();
 
         this.osservatore = new ResizeObserver(() => this.ridimensiona());
@@ -373,8 +377,28 @@ export class MotorePdf {
     }
 
     programmaNitido() {
+        this.daRifare = true;
         window.clearTimeout(this.attesaNitido);
         this.attesaNitido = window.setTimeout(() => this.disegnaNitido(), MotorePdf.ATTESA_NITIDO);
+    }
+
+    /**
+     * Si chiude quando la tela mostra l'inquadratura di adesso disegnata per
+     * bene, e non l'ultima immagine buona stirata.
+     *
+     * Serve a chi la tela la fotografa — la miniatura della tavola — perché
+     * qui, al contrario che in WebGL, fra chiedere un disegno e averlo passano
+     * l'attesa della mano ferma e il lavoro di pdf.js: fotografare subito
+     * darebbe un foglio vuoto all'apertura e un'immagine sgranata dopo uno
+     * spostamento.
+     *
+     * Se un disegno fallisce davvero la promessa resta aperta: chi aspetta si
+     * dia un tempo massimo.
+     */
+    quandoNitido() {
+        if (!this.daRifare) return Promise.resolve();
+
+        return new Promise((fatto) => this.inAttesa.push(fatto));
     }
 
     /**
@@ -543,6 +567,10 @@ export class MotorePdf {
         this.compiti = [];
         this.istantanea = { tela: fuori, ...inquadratura };
         this.disegnaVeloce();
+
+        this.daRifare = false;
+
+        for (const fatto of this.inAttesa.splice(0)) fatto();
     }
 
     pagineInVista() {

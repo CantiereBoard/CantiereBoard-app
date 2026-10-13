@@ -99,9 +99,69 @@ del fascicolo del cantiere.
 Non è una duplicazione: sono due cose con due scopi. Se un domani il
 visualizzatore cambia, si rifà il derivato e l'originale non si tocca.
 
+C'è poi un terzo file, `miniatura_path`, che non è il disegno ma la sua
+figurina nell'elenco: vedi *La miniatura*.
+
 Una planimetria **PDF** ha `dxf_path` nullo: il file è uno solo, e a leggerlo è
 il browser. La rotta `disegni/{id}/dxf` su un PDF risponde 404 — non esiste — e
 il visualizzatore chiede l'originale.
+
+## La miniatura
+
+Nell'elenco ogni tavola ha accanto al nome una miniatura. I nomi delle tavole
+si somigliano tutti — «Pianta PT rev B», «Pianta PT rev C» — e il modo più
+svelto di trovare quella giusta è vederla.
+
+**La compone il browser**, e non potrebbe essere altrimenti: un DXF lo disegna
+dxf-viewer, un PDF lo disegna pdf.js, e sul server non c'è niente che sappia
+fare né l'uno né l'altro. È lo stesso ragionamento del PDF degli appunti. Il
+visualizzatore fotografa la propria tela, la riduce a 480 pixel sul lato lungo
+e la manda a `POST disegni/{id}/miniatura`; il file finisce in
+`disegni/miniature/` e il percorso in `disegni.miniatura_path`.
+
+Nasce in due modi:
+
+- **da sola**, appena la tavola si apre e non ne ha una. Chi carica un disegno
+  se lo vede aprire subito, quindi una tavola nuova ha la miniatura pochi
+  secondi dopo il caricamento; quelle caricate prima che le miniature
+  esistessero se la fanno alla prima apertura da parte di qualcuno che può
+  scrivere. È la vista d'insieme, la stessa di «Tutto»;
+- **per scelta**, con il pulsante *🖼 Miniatura* della barra: si ingrandisce e
+  si inquadra il particolare che fa riconoscere la tavola — o si spengono i
+  livelli che la confondono — e quello che si vede prende il posto della
+  miniatura di prima.
+
+Quella automatica porta `solo_se_manca`: se nel frattempo qualcuno ne ha
+scelta una, il server tiene la scelta. Senza, due persone che aprono la stessa
+tavola nuova si sovrascriverebbero a vicenda, e peggio, una vista d'insieme
+arrivata in ritardo cancellerebbe l'inquadratura appena scelta.
+
+Quattro cose che sembrano dettagli e non lo sono:
+
+- **Solo la tavola, senza appunti.** La miniatura serve a riconoscere il
+  disegno; un cerchio rosso preso durante un sopralluogo ci resterebbe sopra
+  per sempre. I livelli spenti invece restano spenti: è quello che si vede.
+- **Non si ritaglia.** Tiene le proporzioni della tela, e nell'elenco sta
+  dentro la casella per intero. Chi ha inquadrato un particolare vuole
+  ritrovare quello, non la sua parte centrale.
+- **Su un PDF si aspetta il disegno nitido.** pdf.js ridisegna solo quando la
+  mano si ferma (vedi *Nitido, non ingrandito*): fotografare subito darebbe un
+  foglio bianco all'apertura e un'immagine sgranata dopo uno spostamento.
+  `MotorePdf.quandoNitido()` si chiude quando la tela mostra l'inquadratura
+  di adesso.
+- **Le linee di un DXF si scuriscono.** In WebGL sono tutte larghe un pixel, e
+  rimpicciolite di cinque volte si stemperano nel bianco: la tavola diventa un
+  velo grigio. L'immagine ridotta si moltiplica per se stessa, che scurisce i
+  grigi e lascia bianco il bianco. Su un PDF no: lì gli spessori sono veri.
+
+Una tela tutta bianca non si salva: è un disegno che non si è ancora
+disegnato o un'inquadratura sul vuoto, e ne uscirebbe una casella bianca che
+nessuno rifarebbe più.
+
+Dall'API esce `miniatura_versione`, un'impronta del percorso, e non il
+percorso: l'interfaccia la mette nell'indirizzo — una miniatura rifatta ha un
+indirizzo nuovo e quella in cache non si fa vedere al suo posto — come per la
+foto del cantiere.
 
 ## Le planimetrie in PDF
 
@@ -739,7 +799,8 @@ larga; un modello tridimensionale pesante no, e quello non è comunque il posto
 per guardarlo.
 
 **I file stanno sul disco `public`**, come documenti e foto: `disegni/` gli
-originali, `disegni/vista/` i derivati (le planimetrie PDF non ne hanno). Le
+originali, `disegni/vista/` i derivati (le planimetrie PDF non ne hanno),
+`disegni/miniature/` le miniature. Le
 rotte dell'API sono comunque l'unica via prevista per arrivarci, così i permessi
 del cantiere valgono anche per i disegni.
 
@@ -766,7 +827,9 @@ scrive.
 Le tavole entrano nell'**archivio ZIP** del cantiere, in `disegni/`, come sono
 state caricate; di un DWG si porta via anche il DXF derivato, che è la stessa
 tavola in un formato che si apre senza AutoCAD. La scheda HTML le elenca con chi
-le ha caricate e quando. Gruppi e inquadrature restano fuori: sono il modo in
+le ha caricate e quando, e accanto a ognuna mostra la miniatura, che sta in
+`disegni/miniature/`: chi sfoglia il fascicolo senza un CAD riconosce la
+tavola prima di aprirla. Gruppi e inquadrature restano fuori: sono il modo in
 cui si guarda una tavola qui dentro, non qualcosa che si apra altrove.
 
 Gli **appunti** invece la scheda li elenca — quale foglio, di chi, di quando —
@@ -774,8 +837,8 @@ perché sono contenuto e non un modo di guardare. L'immagine no: la tavola con
 sopra i tratti la sa comporre solo il browser, e chi la vuole se la esporta dal
 visualizzatore.
 
-**Eliminando il cantiere** spariscono anche i file, tutti e due per tavola —
-l'originale e il derivato. Gli appunti non sono file e se ne vanno da soli con la
+**Eliminando il cantiere** spariscono anche i file, tutti e tre per tavola —
+l'originale, il derivato e la miniatura. Lo stesso eliminando una tavola sola. Gli appunti non sono file e se ne vanno da soli con la
 foreign key sul disegno. Se ne occupa
 [`EliminazioneCantiere`](../src/app/Services/EliminazioneCantiere.php), perché
 le righe del database se ne vanno da sole con le foreign key ma i file no.

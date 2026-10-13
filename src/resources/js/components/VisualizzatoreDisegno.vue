@@ -28,6 +28,7 @@ const emit = defineEmits([
     'salva-inquadratura', 'elimina-inquadratura',
     'salva-lucido', 'aggiorna-lucido', 'elimina-lucido',
     'imposta-unita', 'imposta-calibrazione',
+    'miniatura',
 ]);
 
 const auth = useAuthStore();
@@ -302,6 +303,13 @@ async function carica() {
         // La libreria ricostruisce i propri comandi a ogni caricamento: quello
         // che la penna gli aveva tolto va tolto di nuovo.
         comandiDelVisualizzatore();
+
+        // Una tavola senza miniatura se la fa adesso, con la vista d'insieme
+        // che si è appena aperta. Non si aspetta: è un di più, e chi guarda
+        // non deve restare dietro il velo per un francobollo.
+        if (auth.canWrite && !props.disegno.miniatura_versione) {
+            salvaMiniatura({ automatica: true });
+        }
     } catch (e) {
         // Il guasto vero va in console: il messaggio a schermo è scritto per
         // chi guarda, e a chi deve capire cosa è successo non dice niente. Una
@@ -1540,6 +1548,163 @@ function componiTela() {
     return fuori;
 }
 
+// --- Miniatura -----------------------------------------------------------
+
+/**
+ * La casella in cui sta la miniatura, in pixel.
+ *
+ * Nell'elenco occupa un quarto di questo lato: il resto è per gli schermi
+ * densi e per la scheda dell'archivio, che la mostra più grande.
+ */
+const MINIATURA = { larghezza: 480, altezza: 360 };
+
+/** Quanto aspettare, al massimo, che una planimetria PDF si disegni per bene. */
+const ATTESA_MINIATURA = 8000;
+
+const salvandoMiniatura = ref(false);
+
+/**
+ * La tavola come la si sta guardando, ridotta a miniatura.
+ *
+ * **Solo la tavola**, senza gli appunti e senza il metro: la miniatura serve a
+ * riconoscere il disegno nell'elenco, e un cerchio rosso preso durante un
+ * sopralluogo ci resterebbe sopra per sempre. I livelli spenti invece restano
+ * spenti — è quello che si vede, ed è il modo di scegliere cosa mostrare.
+ *
+ * Tiene le proporzioni della tela e non ritaglia: chi ha inquadrato un
+ * particolare vuole ritrovare quello, non la sua parte centrale.
+ *
+ * @returns {Promise<Blob|null>} null se non c'è niente da fotografare
+ */
+async function componiMiniatura() {
+    // Un PDF fra chiedere il disegno e averlo ci mette del tempo: all'apertura
+    // la tela è ancora vuota, dopo uno spostamento è l'immagine di prima
+    // stirata. Una scena WebGL invece si ridisegna sul momento.
+    if (vista?.quandoNitido) {
+        await Promise.race([
+            vista.quandoNitido(),
+            new Promise((fatto) => window.setTimeout(fatto, ATTESA_MINIATURA)),
+        ]);
+    } else {
+        vista?.Render();
+    }
+
+    // Nell'attesa la tavola può essere stata chiusa.
+    const tela = vista?.GetCanvas();
+
+    if (!tela?.width || !tela.height) return null;
+
+    const rapporto = Math.min(MINIATURA.larghezza / tela.width, MINIATURA.altezza / tela.height, 1);
+    const larghezza = Math.max(1, Math.round(tela.width * rapporto));
+    const altezza = Math.max(1, Math.round(tela.height * rapporto));
+
+    // Si scende a metà per volta. Rimpicciolire di cinque volte in un colpo
+    // solo salta dei pixel, e una linea larga un pixel — in WebGL lo sono
+    // tutte — compare a tratti invece che più chiara.
+    let sorgente = tela;
+    let l = tela.width;
+    let a = tela.height;
+
+    while (l / 2 >= larghezza && a / 2 >= altezza) {
+        l = Math.round(l / 2);
+        a = Math.round(a / 2);
+
+        sorgente = ridotta(sorgente, l, a);
+    }
+
+    const fuori = ridotta(sorgente, larghezza, altezza);
+    const pennello = fuori.getContext('2d');
+
+    // Rimpicciolendo, una linea larga un pixel si stempera nel bianco che ha
+    // attorno e la tavola diventa un velo grigio chiaro. Moltiplicare
+    // l'immagine per se stessa scurisce i grigi e lascia il bianco bianco: le
+    // linee tornano a leggersi senza toccare il fondo. Su un PDF no: lì gli
+    // spessori sono quelli veri del foglio, e ricalcarli impasta le scritte.
+    if (!ePdf.value) {
+        pennello.globalCompositeOperation = 'multiply';
+        pennello.drawImage(fuori, 0, 0);
+        pennello.drawImage(fuori, 0, 0);
+        pennello.globalCompositeOperation = 'source-over';
+    }
+
+    // Una tela tutta bianca non è una miniatura: è un disegno che non si è
+    // ancora disegnato, o un'inquadratura sul vuoto. Salvarla vorrebbe dire
+    // una casella bianca nell'elenco che nessuno rifarebbe più.
+    if (tuttaBianca(pennello, larghezza, altezza)) return null;
+
+    return new Promise((fatto) => fuori.toBlob(fatto, 'image/png'));
+}
+
+/** Una copia della tela a un'altra misura, su fondo bianco. */
+function ridotta(sorgente, larghezza, altezza) {
+    const copia = document.createElement('canvas');
+
+    copia.width = larghezza;
+    copia.height = altezza;
+
+    const pennello = copia.getContext('2d');
+
+    pennello.fillStyle = '#ffffff';
+    pennello.fillRect(0, 0, larghezza, altezza);
+    pennello.imageSmoothingQuality = 'high';
+    pennello.drawImage(sorgente, 0, 0, larghezza, altezza);
+
+    return copia;
+}
+
+function tuttaBianca(pennello, larghezza, altezza) {
+    const punti = pennello.getImageData(0, 0, larghezza, altezza).data;
+
+    for (let i = 0; i < punti.length; i += 4) {
+        if (punti[i] < 235 || punti[i + 1] < 235 || punti[i + 2] < 235) return false;
+    }
+
+    return true;
+}
+
+/**
+ * Manda la miniatura al disegno.
+ *
+ * Arriva qui in due modi. **Da sola**, appena aperta una tavola che non ce
+ * l'ha: è la vista d'insieme, non dice niente a chi guarda e se non riesce
+ * pazienza — ci riproverà la prossima apertura. Il server la prende solo se
+ * nel frattempo nessuno ne ha scelta una. Oppure **per scelta**, dal pulsante:
+ * si inquadra il pezzo che fa riconoscere la tavola e lo si mette al posto di
+ * quella che c'era.
+ */
+async function salvaMiniatura({ automatica = false } = {}) {
+    if (salvandoMiniatura.value) return;
+
+    const id = props.disegno.id;
+
+    salvandoMiniatura.value = true;
+
+    try {
+        const immagine = await componiMiniatura();
+
+        if (!immagine) {
+            if (!automatica) annuncia('Qui non c\'è niente da mettere in miniatura.');
+
+            return;
+        }
+
+        const modulo = new FormData();
+
+        modulo.append('immagine', immagine, 'miniatura.png');
+        if (automatica) modulo.append('solo_se_manca', '1');
+
+        const { data } = await api.post(`/disegni/${id}/miniatura`, modulo);
+
+        emit('miniatura', { id, versione: data.miniatura_versione });
+
+        if (!automatica) annuncia('Miniatura aggiornata.');
+    } catch (e) {
+        if (!automatica) annuncia('Non riesco a salvare la miniatura.');
+    } finally {
+        salvandoMiniatura.value = false;
+    }
+}
+
 /**
  * Un'immagine già composta, come file da allegare.
  *
@@ -2727,6 +2892,19 @@ function zoom(fattore) {
                 title="Manda quello che vedi — tavola e appunti accesi — a un'app, sul disco o in una cosa da fare"
                 @click="apriCondivisione"
             >{{ condividendo ? 'Condivido…' : '📤 Condividi' }}</button>
+
+            <!-- La miniatura dell'elenco nasce da sola con la vista
+                 d'insieme; da qui la si rifà con quello che si sta guardando,
+                 che è il modo di scegliere il particolare — o i livelli — che
+                 fa riconoscere la tavola. Su un disegno temporaneo non c'è:
+                 non ha una riga in elenco in cui farsi vedere. -->
+            <button
+                v-if="auth.canWrite && !disegno.temporaneo"
+                class="btn btn-light btn-sm"
+                :disabled="salvandoMiniatura || caricamento || !!errore"
+                title="Usa quello che vedi adesso — zoom, inquadratura e livelli accesi — come miniatura della tavola nell'elenco"
+                @click="salvaMiniatura()"
+            >{{ salvandoMiniatura ? 'Salvo…' : '🖼 Miniatura' }}</button>
 
             <span v-if="annuncio" class="muted annuncio">{{ annuncio }}</span>
 
