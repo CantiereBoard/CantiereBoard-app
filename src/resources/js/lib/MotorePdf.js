@@ -794,7 +794,11 @@ export class MotorePdf {
             this.tela.removeEventListener(evento, gestore, opzioni);
         }
 
-        this.documento?.destroy();
+        // Si chiude dal compito di caricamento: da pdf.js 6 il documento non
+        // ha più un `destroy` suo, e chiamarlo faceva saltare lo smontaggio
+        // prima di togliere la tela — a ogni planimetria chiusa restavano in
+        // memoria il documento e il suo lavoratore.
+        this.documento?.loadingTask?.destroy();
         this.documento = null;
         this.istantanea = null;
         this.tela.remove();
