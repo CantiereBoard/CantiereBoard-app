@@ -1,6 +1,14 @@
 import * as three from 'three';
 import * as pdfjs from 'pdfjs-dist';
-import lavoratorePdf from 'pdfjs-dist/build/pdf.worker.mjs?url';
+// `?worker&url` e non `?url`, e la differenza è un'estensione: con `?url` il
+// file esce dalla build col suo nome, `pdf.worker-….mjs`, e nginx `.mjs` non
+// lo conosce — lo serve come `application/octet-stream`. Un lavoratore di tipo
+// modulo con quel tipo il browser lo rifiuta, e nessuna planimetria PDF si
+// apriva in produzione mentre in sviluppo, dove a servire è Vite, andava
+// tutto. Passando dalla catena dei lavoratori il file esce come `.js`, che
+// ogni server sa servire, e l'apertura non dipende più da come è configurato
+// quello che sta davanti.
+import lavoratorePdf from 'pdfjs-dist/build/pdf.worker.mjs?worker&url';
 
 pdfjs.GlobalWorkerOptions.workerSrc = lavoratorePdf;
 

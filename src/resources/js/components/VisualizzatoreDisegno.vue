@@ -303,11 +303,25 @@ async function carica() {
         // che la penna gli aveva tolto va tolto di nuovo.
         comandiDelVisualizzatore();
     } catch (e) {
-        errore.value = e.response?.status === 403
-            ? 'Non hai accesso a questo disegno.'
-            : 'Non riesco a mostrare questo disegno. Se è una tavola pesante, '
+        // Il guasto vero va in console: il messaggio a schermo è scritto per
+        // chi guarda, e a chi deve capire cosa è successo non dice niente. Una
+        // planimetria PDF che non si apriva per colpa del server è rimasta
+        // nascosta dietro «tavola pesante» proprio perché qui si buttava via.
+        console.error('Disegno non aperto:', e);
+
+        if (e.response?.status === 403) {
+            errore.value = 'Non hai accesso a questo disegno.';
+        } else if (ePdf.value) {
+            // La memoria qui non c'entra: un PDF non costruisce una scena. Se
+            // non si apre, o il file è rovinato o il lettore non è partito.
+            errore.value = 'Non riesco a mostrare questa planimetria PDF. Il file '
+                + 'potrebbe essere danneggiato o protetto: prova a scaricare '
+                + 'l\'originale e ad aprirlo con un lettore di PDF.';
+        } else {
+            errore.value = 'Non riesco a mostrare questo disegno. Se è una tavola pesante, '
                 + 'questo dispositivo può non avere memoria per aprirla: prova da '
                 + 'un computer, o scarica il file originale.';
+        }
     } finally {
         respingiCaricamento = null;
         fermaCronometro();

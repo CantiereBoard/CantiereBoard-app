@@ -751,6 +751,16 @@ da `node_modules/pdfjs-dist/standard_fonts` a `public/build/pdfjs/standard_fonts
 Se un giorno le scritte di una planimetria sparissero, è la prima cosa da
 guardare.
 
+**Il lavoratore di pdf.js esce dalla build come `.js`**, e non col suo nome
+`pdf.worker.mjs`: `MotorePdf` lo importa con `?worker&url` apposta. nginx non
+conosce `.mjs` e lo serve come `application/octet-stream`, e un lavoratore di
+tipo modulo con quel tipo il browser lo rifiuta — in produzione nessuna
+planimetria PDF si apriva, mentre in sviluppo, dove serve Vite, funzionava
+tutto. Se le planimetrie smettessero di aprirsi dopo un aggiornamento di
+pdf.js o di Vite, si guarda in `public/build/assets` che estensione ha quel
+file. Il guasto vero sta nella console del browser: il visualizzatore ce lo
+scrive.
+
 ## Quando il cantiere se ne va, e quando si esporta
 
 Le tavole entrano nell'**archivio ZIP** del cantiere, in `disegni/`, come sono
