@@ -22,6 +22,7 @@ import StellinaPreferito from '../components/StellinaPreferito.vue';
 import CoseDaFare from '../components/CoseDaFare.vue';
 import Verbali from '../components/Verbali.vue';
 import TestoFormattato from '../components/TestoFormattato.vue';
+import { haFormattazione } from '../lib/formattazione';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -1636,6 +1637,13 @@ async function salvaCantiere() {
                     </button>
                 </form>
 
+                <!-- L'anteprima compare solo quando c'è qualcosa da vedere: per
+                     un appunto semplice ripeterebbe la casella qui sopra. -->
+                <div v-if="haFormattazione(nuovaNota)" class="anteprima-nota">
+                    <small class="muted">Anteprima</small>
+                    <TestoFormattato class="nota-testo" :testo="nuovaNota" />
+                </div>
+
                 <p v-if="!note.length" class="muted">Nessuna nota su questo cantiere.</p>
 
                 <ul v-else class="note">
@@ -2455,6 +2463,13 @@ async function salvaCantiere() {
 
 /* I segni da scrivere, mostrati come si scrivono. */
 .aiuto-formato { margin-top: -6px; font-size: .82rem; }
+.anteprima-nota {
+    margin: -4px 0 14px;
+    padding: 8px 12px;
+    border: 1px dashed var(--border);
+    border-radius: 6px;
+}
+.anteprima-nota > small { display: block; margin-bottom: 4px; font-size: .75rem; }
 .aiuto-formato code { background: #eef1f5; padding: 1px 4px; border-radius: 3px; }
 
 .nota-piede {

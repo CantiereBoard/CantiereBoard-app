@@ -32,10 +32,11 @@ class Testo
     private const ENFASI = '~\*\*(\S|\S.*?\S)\*\*(?!\*)|\*([^\s*]|[^\s*].*?[^\s*])\*(?!\*)~u';
 
     /**
-     * Il cancelletto vuole lo spazio dopo: «#3 rata» è un numero, non un
-     * titolo. Da `####` in giù si legge come `###`.
+     * Un titolo: `# Testo`, oppure `#Testo` attaccato se dopo il cancelletto
+     * c'è una lettera e la riga ha almeno due parole — «#3 rata» e «#urgente»
+     * restano testo. Da `####` in giù si legge come `###`.
      */
-    private const TITOLO = '~^\s*(#{1,6})\s+(\S.*?)(?:\s+#+)?\s*$~u';
+    private const TITOLO = '~^\s*(#{1,6})(?:\s+(\S.*?)|(\p{L}[^\s#]*\s+\S.*?))(?:\s+#+)?\s*$~u';
 
     private const PUNTATO = '~^\s*[-*•]\s+(\S.*)$~u';
 
@@ -76,7 +77,8 @@ class Testo
 
             if (preg_match(self::TITOLO, $riga, $m)) {
                 // Un titolo sta sempre da solo: anche due di fila restano due.
-                $blocchi[] = ['titolo', [self::enfasi($m[2])], min(strlen($m[1]), 3)];
+                $contenuto = ($m[2] ?? '') !== '' ? $m[2] : $m[3];
+                $blocchi[] = ['titolo', [self::enfasi($contenuto)], min(strlen($m[1]), 3)];
                 $aperto = false;
 
                 continue;

@@ -8,7 +8,7 @@ import { spezzaConLink } from './collegamenti';
  * scrivere in maiuscolo. Si riconoscono quindi cinque cose sole:
  *
  * - `**grassetto**` e `*corsivo*`, anche uno dentro l'altro;
- * - le righe che cominciano con `#`, `##` o `###` e uno spazio — un titolo;
+ * - le righe che cominciano con `#`, `##` o `###` — un titolo;
  * - le righe che cominciano con `-`, `*` o `•` — un elenco puntato;
  * - le righe che cominciano con `1.` o `1)` — un elenco numerato;
  * - gli indirizzi, che diventano collegamenti come nelle cose da fare.
@@ -31,10 +31,13 @@ import { spezzaConLink } from './collegamenti';
 const ENFASI = /\*\*(\S|\S.*?\S)\*\*(?!\*)|\*([^\s*]|[^\s*].*?[^\s*])\*(?!\*)/;
 
 /**
- * Il cancelletto vuole lo spazio dopo: «#3 rata» è un numero, non un titolo.
+ * Un titolo: `# Testo`, con lo spazio come vuole il markdown. Si accetta anche
+ * `#Testo` attaccato, perché è come lo scrive chi il markdown non lo conosce,
+ * ma solo se dopo il cancelletto c'è una lettera e la riga ha almeno due
+ * parole: «#3 rata» resta un numero e «#urgente» un'etichetta.
  * Da `####` in giù si legge come `###` — tre livelli bastano a un appunto.
  */
-const TITOLO = /^\s*(#{1,6})\s+(\S.*?)(?:\s+#+)?\s*$/;
+const TITOLO = /^\s*(#{1,6})(?:\s+(\S.*?)|(\p{L}[^\s#]*\s+\S.*?))(?:\s+#+)?\s*$/u;
 
 const PUNTATO = /^\s*[-*•]\s+(\S.*)$/;
 
@@ -110,7 +113,7 @@ export function blocchiFormattati(testo) {
             blocchi.push({
                 tipo: 'titolo',
                 livello: Math.min(titolo[1].length, 3),
-                righe: [pezziDi(titolo[2])],
+                righe: [pezziDi(titolo[2] ?? titolo[3])],
                 chiuso: true,
             });
         } else if (puntato) {
@@ -123,4 +126,16 @@ export function blocchiFormattati(testo) {
     }
 
     return blocchi;
+}
+
+/**
+ * Se il testo usa davvero la formattazione: un titolo, un elenco, un
+ * grassetto o un corsivo. Serve all'anteprima mentre si scrive, che per un
+ * appunto di testo semplice ripeterebbe solo quello che c'è già nella casella.
+ *
+ * @param {string} testo
+ */
+export function haFormattazione(testo) {
+    return blocchiFormattati(testo).some((b) => b.tipo !== 'paragrafo'
+        || b.righe.some((riga) => riga.some((p) => p.grassetto || p.corsivo)));
 }
