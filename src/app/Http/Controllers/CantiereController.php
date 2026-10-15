@@ -559,6 +559,29 @@ class CantiereController extends Controller
         return $this->detachUtenteFrom($cantiere, $user, $request);
     }
 
+    public function trasferisciProprieta(Request $request, Cantiere $cantiere, User $user): JsonResponse
+    {
+        return $this->trasferisciProprietaDi($cantiere, $user, $request);
+    }
+
+    /** Il nuovo proprietario lo deve sapere: da adesso il cantiere è suo. */
+    protected function messaggioDiProprieta(Model $entity, User $chiCede): ?Messaggio
+    {
+        if (! $entity instanceof Cantiere) {
+            return null;
+        }
+
+        $base = rtrim((string) config('app.url'), '/');
+
+        return new Messaggio(
+            titolo: "Ora sei il proprietario di: {$entity->nome}",
+            testo: "{$chiCede->name} ti ha passato la proprietà del cantiere «{$entity->nome}»"
+                .($entity->indirizzo ? " ({$entity->indirizzo})" : '')
+                .'. Da adesso sei tu a gestirne condivisioni e impostazioni.',
+            link: $base === '' ? null : "{$base}/cantieri/{$entity->id}",
+        );
+    }
+
     /**
      * Verifica che l'utente possa accedere al cantiere (admin o utente associato).
      */

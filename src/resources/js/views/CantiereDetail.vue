@@ -2252,8 +2252,13 @@ async function salvaCantiere() {
             </form>
         </div>
 
+        <!-- Dopo un cambio di condivisione si ricarica il cantiere: l'elenco
+             «Condiviso con» e i permessi (un passaggio di proprietà toglie le
+             impostazioni a chi l'ha ceduta). Chi è uscito da solo torna
+             all'elenco: questa pagina non la può più vedere. -->
         <ShareModal v-if="condividi" resource="cantieri" :id="id" with-capabilities
-                    :title="cantiere.nome" @close="condividi = false" />
+                    :title="cantiere.nome" @close="condividi = false" @changed="loadCantiere"
+                    @uscito="router.push({ name: 'cantieri' })" />
     </div>
 </template>
 

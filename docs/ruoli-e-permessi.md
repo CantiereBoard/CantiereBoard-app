@@ -83,6 +83,23 @@ Le capacità concedibili sono dichiarate nella costante `CAPABILITIES` di ogni
 modello. Un membro non-owner può concedere ad altri solo capacità che possiede a
 sua volta.
 
+Chi può togliere l'accesso a chi (`DELETE /api/cantieri/{id}/utenti/{user}`):
+
+| Chi revoca | Sé stesso | Un altro membro | Il proprietario |
+|------------|-----------|-----------------|-----------------|
+| Proprietario | — (deve prima cedere la proprietà) | sì | — |
+| Admin dell'organizzazione | sì | sì | no |
+| Membro con `condividi` | sì | sì | no |
+| Membro senza `condividi` | sì | no | no |
+
+Il proprietario non si rimuove mai, nemmeno da sé: un cantiere senza
+proprietario non avrebbe chi ne sceglie i moduli o lo elimina. Per uscirne lo
+**cede** a un altro utente che ha già accesso —
+`POST /api/cantieri/{id}/utenti/{user}/proprieta`, riservato al proprietario e a
+chi amministra. Il vecchio proprietario resta fra i membri con la spunta
+`condividi`, e da lì può uscire come chiunque. Il nuovo proprietario riceve un
+avviso; un utente di sola lettura non può diventarlo.
+
 ### La scheda di un'anagrafica
 
 Il nome di un'impresa, di un artigiano o di un tecnico compare dappertutto: in

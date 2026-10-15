@@ -164,20 +164,124 @@ trait ManagesEntitySharing
         return response()->json(['message' => 'Permessi aggiornati.']);
     }
 
+    /**
+     * Toglie a qualcuno l'accesso all'entità.
+     *
+     * - il proprietario non si toglie mai, nemmeno da sé: un cantiere senza
+     *   proprietario non avrebbe più chi ne sceglie i moduli o lo elimina. Chi
+     *   vuole uscirne passa prima la proprietà — vedi `trasferisciProprietaDi`;
+     * - chiunque può togliere sé stesso: è il modo di uscire da un cantiere che
+     *   non lo riguarda più;
+     * - per togliere un altro serve essere proprietario, amministrare, oppure
+     *   avere la spunta «condividi»: chi può dare l'accesso può anche toglierlo.
+     */
     protected function detachUtenteFrom(Model $entity, User $user, Request $request): JsonResponse
     {
         abort_unless($entity->isVisibleTo($request->user()), 403, 'Risorsa non accessibile.');
 
         if ($entity->isOwner($user)) {
-            return response()->json(['message' => 'Il proprietario non può essere rimosso.'], 422);
+            return response()->json([
+                'message' => 'Il proprietario non può essere rimosso: prima deve passare la proprietà a un altro utente.',
+            ], 422);
         }
 
-        $isOwnerOrAdmin = $entity->isOwner($request->user()) || $request->user()->amministra();
-        abort_unless($isOwnerOrAdmin || $request->user()->id === $user->id, 403, 'Operazione non consentita.');
+        $sestesso = $request->user()->id === $user->id;
+        $puoGestire = $entity->isOwner($request->user())
+            || $request->user()->amministra()
+            || $entity->userCan($request->user(), 'condividi');
+
+        abort_unless($sestesso || $puoGestire, 403, 'Non hai il permesso di gestire le condivisioni di questa risorsa.');
 
         $entity->utenti()->detach($user->id);
 
         return response()->json(['message' => 'Accesso revocato.']);
+    }
+
+    /**
+     * Passa la proprietà a un altro utente che ha già accesso all'entità.
+     *
+     * Lo fa il proprietario, o chi amministra — che deve poterlo fare anche
+     * quando il proprietario se n'è andato. Il vecchio proprietario resta fra i
+     * membri con la spunta «condividi»: lascia la guida, non il lavoro, e se
+     * vuole uscire del tutto ora può revocarsi da sé.
+     *
+     * Solo fra chi ha già accesso: dare la proprietà a qualcuno che il cantiere
+     * non l'ha mai visto è condividerlo e cederlo in un gesto solo, e il secondo
+     * va fatto guardando chi è già dentro.
+     */
+    protected function trasferisciProprietaDi(Model $entity, User $user, Request $request): JsonResponse
+    {
+        abort_unless($entity->isVisibleTo($request->user()), 403, 'Risorsa non accessibile.');
+        abort_unless(
+            $request->user()->puoScrivere() && ($entity->isOwner($request->user()) || $request->user()->amministra()),
+            403,
+            'Solo il proprietario può passare la proprietà.'
+        );
+
+        $ruolo = $entity->ruoloDi($user);
+
+        if ($ruolo === null) {
+            return response()->json(['message' => 'Prima condividi la risorsa con questo utente.'], 422);
+        }
+
+        if ($ruolo === 'owner') {
+            return response()->json(['message' => 'Questo utente è già il proprietario.'], 422);
+        }
+
+        // Un proprietario che non può scrivere non potrebbe fare niente di
+        // quello che la proprietà permette, nemmeno ripassarla.
+        if (! $user->puoScrivere()) {
+            return response()->json(['message' => 'Un utente di sola lettura non può essere proprietario.'], 422);
+        }
+
+        DB::transaction(function () use ($entity, $user) {
+            $vecchi = $entity->utenti()->wherePivot('role', 'owner')->pluck('users.id');
+
+            foreach ($vecchi as $id) {
+                $entity->utenti()->updateExistingPivot($id, [
+                    'role' => 'member',
+                    'capabilities' => ['condividi'],
+                ]);
+            }
+
+            $entity->utenti()->updateExistingPivot($user->id, [
+                'role' => 'owner',
+                'capabilities' => $entity::CAPABILITIES,
+            ]);
+        });
+
+        $this->avvisaDellaProprieta($entity, $user, $request->user());
+
+        return response()->json(['message' => 'Proprietà passata.']);
+    }
+
+    /**
+     * Dice al nuovo proprietario che lo è diventato. Come per la condivisione,
+     * un avviso non partito non annulla il passaggio.
+     */
+    protected function avvisaDellaProprieta(Model $entity, User $destinatario, User $chiCede): void
+    {
+        if ($destinatario->id === $chiCede->id) {
+            return;
+        }
+
+        $messaggio = $this->messaggioDiProprieta($entity, $chiCede);
+
+        if ($messaggio === null) {
+            return;
+        }
+
+        try {
+            app(Notificatore::class)->inviaA($destinatario, $messaggio);
+        } catch (Throwable $e) {
+            Log::warning("[condivisione] avviso di proprietà a {$destinatario->id} non riuscito: {$e->getMessage()}");
+        }
+    }
+
+    /** Il messaggio per il nuovo proprietario, o `null` per non mandare niente. */
+    protected function messaggioDiProprieta(Model $entity, User $chiCede): ?Messaggio
+    {
+        return null;
     }
 
     /**

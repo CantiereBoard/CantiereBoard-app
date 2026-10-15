@@ -178,6 +178,7 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
     Route::post('cantieri/{cantiere}/utenti', [CantiereController::class, 'attachUtente']);
     Route::put('cantieri/{cantiere}/utenti/{user}', [CantiereController::class, 'updateUtente']);
     Route::delete('cantieri/{cantiere}/utenti/{user}', [CantiereController::class, 'detachUtente']);
+    Route::post('cantieri/{cantiere}/utenti/{user}/proprieta', [CantiereController::class, 'trasferisciProprieta']);
     // Imprese e artigiani non si condividono più uno per uno: li vede tutta
     // l'organizzazione, come i tecnici. Il pivot con gli utenti resta e dice chi
     // ha creato la scheda. Qui restano i soli cantieri, che condivisi lo sono
