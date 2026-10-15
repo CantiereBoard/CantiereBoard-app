@@ -26,6 +26,10 @@
         .punto-testo { line-height: 1.45; }
         .punto-testo p, .punto-testo ul, .punto-testo ol { margin: 0 0 4px; }
         .punto-testo ul, .punto-testo ol { padding-left: 18px; }
+        .punto-testo .titolo { margin: 8px 0 3px; font-weight: bold; }
+        .punto-testo h4.titolo { font-size: 1.2em; }
+        .punto-testo h5.titolo { font-size: 1.08em; }
+        .punto-testo h6.titolo { font-size: 1em; }
         .punto-fonte { color: #6b7785; font-size: 9px; margin-top: 2px; }
 
         /* Le foto: due per riga, con il numero con cui il testo le richiama.

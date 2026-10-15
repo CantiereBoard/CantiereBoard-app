@@ -5,14 +5,15 @@ import { spezzaConLink } from './collegamenti';
  *
  * Chi scrive una nota di cantiere ogni tanto ha bisogno di far risaltare una
  * parola o di mettere tre cose in elenco, e senza un modo per farlo finisce a
- * scrivere in maiuscolo. Si riconoscono quindi quattro cose sole:
+ * scrivere in maiuscolo. Si riconoscono quindi cinque cose sole:
  *
  * - `**grassetto**` e `*corsivo*`, anche uno dentro l'altro;
+ * - le righe che cominciano con `#`, `##` o `###` e uno spazio — un titolo;
  * - le righe che cominciano con `-`, `*` o `•` — un elenco puntato;
  * - le righe che cominciano con `1.` o `1)` — un elenco numerato;
  * - gli indirizzi, che diventano collegamenti come nelle cose da fare.
  *
- * Niente titoli, tabelle, immagini o HTML: una nota resta un appunto, e ogni
+ * Niente tabelle, immagini o HTML: una nota resta un appunto, e ogni
  * segno in più è un modo in più di ritrovarsi un testo scritto anni fa che
  * all'improvviso si legge diverso.
  *
@@ -28,6 +29,12 @@ import { spezzaConLink } from './collegamenti';
  * spazio: «2 * 3 * 4» è una moltiplicazione, non una parola in corsivo.
  */
 const ENFASI = /\*\*(\S|\S.*?\S)\*\*(?!\*)|\*([^\s*]|[^\s*].*?[^\s*])\*(?!\*)/;
+
+/**
+ * Il cancelletto vuole lo spazio dopo: «#3 rata» è un numero, non un titolo.
+ * Da `####` in giù si legge come `###` — tre livelli bastano a un appunto.
+ */
+const TITOLO = /^\s*(#{1,6})\s+(\S.*?)(?:\s+#+)?\s*$/;
 
 const PUNTATO = /^\s*[-*•]\s+(\S.*)$/;
 
@@ -63,6 +70,8 @@ function pezziDi(riga, stile = { grassetto: false, corsivo: false }) {
  *
  * - `{ tipo: 'paragrafo', righe: [pezzi, …] }` — righe consecutive, con i loro
  *   a capo: chi va a capo in una nota lo fa apposta;
+ * - `{ tipo: 'titolo', livello, righe: [pezzi] }` — `livello` da 1 a 3, e un
+ *   titolo sta sempre da solo;
  * - `{ tipo: 'puntato', voci: [pezzi, …] }`;
  * - `{ tipo: 'numerato', da, voci: [pezzi, …] }` — `da` è il numero scritto
  *   sulla prima voce, perché un elenco che riprende da 4 deve dire 4.
@@ -91,10 +100,20 @@ export function blocchiFormattati(testo) {
             continue;
         }
 
-        const puntato = PUNTATO.exec(riga);
-        const numerato = puntato ? null : NUMERATO.exec(riga);
+        const titolo = TITOLO.exec(riga);
+        const puntato = titolo ? null : PUNTATO.exec(riga);
+        const numerato = titolo || puntato ? null : NUMERATO.exec(riga);
 
-        if (puntato) {
+        if (titolo) {
+            // Due titoli di fila sono due titoli, non uno su due righe.
+            if (blocchi.length) blocchi.at(-1).chiuso = true;
+            blocchi.push({
+                tipo: 'titolo',
+                livello: Math.min(titolo[1].length, 3),
+                righe: [pezziDi(titolo[2])],
+                chiuso: true,
+            });
+        } else if (puntato) {
             aggiungi('puntato', pezziDi(puntato[1]));
         } else if (numerato) {
             aggiungi('numerato', pezziDi(numerato[2]), { da: Number(numerato[1]) });

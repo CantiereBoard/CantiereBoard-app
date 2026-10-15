@@ -31,6 +31,12 @@ class Testo
      */
     private const ENFASI = '~\*\*(\S|\S.*?\S)\*\*(?!\*)|\*([^\s*]|[^\s*].*?[^\s*])\*(?!\*)~u';
 
+    /**
+     * Il cancelletto vuole lo spazio dopo: «#3 rata» è un numero, non un
+     * titolo. Da `####` in giù si legge come `###`.
+     */
+    private const TITOLO = '~^\s*(#{1,6})\s+(\S.*?)(?:\s+#+)?\s*$~u';
+
     private const PUNTATO = '~^\s*[-*•]\s+(\S.*)$~u';
 
     /** Fino a tre cifre: «2026. Anno di…» è una frase, non una voce d'elenco. */
@@ -39,7 +45,8 @@ class Testo
     /**
      * Una nota con la sua formattazione semplice.
      *
-     * Quattro cose sole: `**grassetto**`, `*corsivo*`, gli elenchi puntati
+     * Cinque cose sole: i titoli (`#`, `##`, `###`), `**grassetto**`,
+     * `*corsivo*`, gli elenchi puntati
      * (`-`, `*`, `•`) e numerati (`1.`, `1)`), e gli indirizzi cliccabili. È
      * la stessa regola di `resources/js/lib/formattazione.js`, che la applica
      * a schermo: qui serve alla scheda esportata e al PDF del verbale, e le
@@ -54,7 +61,7 @@ class Testo
             return new HtmlString('');
         }
 
-        // [tipo, righe o voci già in HTML, numero di partenza]
+        // [tipo, righe o voci già in HTML, numero di partenza o livello]
         $blocchi = [];
         $aperto = false;
 
@@ -62,6 +69,14 @@ class Testo
             if (trim($riga) === '') {
                 // La riga vuota chiude il blocco: quello che segue è un altro
                 // paragrafo, o un altro elenco.
+                $aperto = false;
+
+                continue;
+            }
+
+            if (preg_match(self::TITOLO, $riga, $m)) {
+                // Un titolo sta sempre da solo: anche due di fila restano due.
+                $blocchi[] = ['titolo', [self::enfasi($m[2])], min(strlen($m[1]), 3)];
                 $aperto = false;
 
                 continue;
@@ -93,6 +108,9 @@ class Testo
                 // Gli a capo dentro un paragrafo si tengono: chi va a capo in
                 // una nota lo fa apposta.
                 'paragrafo' => '<p>'.implode('<br>', $voci).'</p>',
+                // `#` diventa un h4, come a schermo: la nota non grida più
+                // forte della pagina che la contiene.
+                'titolo' => sprintf('<h%1$d class="titolo">%2$s</h%1$d>', $da + 3, $voci[0]),
                 'puntato' => '<ul><li>'.implode('</li><li>', $voci).'</li></ul>',
                 // Un elenco che riprende da 4 deve dire 4.
                 'numerato' => sprintf('<ol start="%d"><li>', $da).implode('</li><li>', $voci).'</li></ol>',

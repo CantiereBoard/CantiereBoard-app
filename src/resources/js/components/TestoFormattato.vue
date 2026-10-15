@@ -3,8 +3,8 @@ import { computed, h } from 'vue';
 import { blocchiFormattati } from '../lib/formattazione';
 
 /**
- * Una nota con la sua formattazione semplice: grassetto, corsivo, elenchi e
- * indirizzi cliccabili.
+ * Una nota con la sua formattazione semplice: titoli, grassetto, corsivo,
+ * elenchi e indirizzi cliccabili.
  *
  * Come `TestoConLink`, niente `v-html`: il testo arriva già spezzato da
  * `blocchiFormattati` e a stamparlo è Vue, pezzo per pezzo. Una nota la può
@@ -48,7 +48,15 @@ Pezzo.props = ['pezzo'];
 <template>
     <div class="testo-formattato">
         <template v-for="(blocco, b) in blocchi" :key="b">
-            <p v-if="blocco.tipo === 'paragrafo'"><template
+            <!-- `#` diventa un h4: dentro una scheda che ha già i suoi titoli, una
+                 nota non deve gridare più forte della pagina che la contiene. -->
+            <component
+                :is="`h${blocco.livello + 3}`"
+                v-if="blocco.tipo === 'titolo'"
+                class="titolo"
+            ><Pezzo v-for="(pezzo, i) in blocco.righe[0]" :key="i" :pezzo="pezzo" /></component>
+
+            <p v-else-if="blocco.tipo === 'paragrafo'"><template
                 v-for="(riga, r) in blocco.righe" :key="r"
             ><br v-if="r > 0" /><Pezzo v-for="(pezzo, i) in riga" :key="i" :pezzo="pezzo" /></template></p>
 
@@ -79,6 +87,14 @@ Pezzo.props = ['pezzo'];
 
 .testo-formattato ul,
 .testo-formattato ol { padding-left: 22px; }
+
+/* Titoli appena più grandi del testo: separano i pezzi di una nota lunga,
+   non la trasformano in un documento. */
+.testo-formattato .titolo { margin: 10px 0 4px; line-height: 1.3; font-weight: 700; }
+.testo-formattato h4.titolo { font-size: 1.2em; }
+.testo-formattato h5.titolo { font-size: 1.08em; }
+.testo-formattato h6.titolo { font-size: 1em; }
+.testo-formattato > .titolo:first-child { margin-top: 0; }
 
 .testo-formattato > :last-child { margin-bottom: 0; }
 

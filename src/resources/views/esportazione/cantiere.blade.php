@@ -52,6 +52,11 @@
            stretta: è un appunto, non un documento. */
         .nota-testo p, .nota-testo ul, .nota-testo ol { margin: 0 0 6px; }
         .nota-testo ul, .nota-testo ol { padding-left: 22px; }
+        .nota-testo .titolo { margin: 10px 0 4px; line-height: 1.3; font-weight: 700; }
+        .nota-testo h4.titolo { font-size: 1.2em; }
+        .nota-testo h5.titolo { font-size: 1.08em; }
+        .nota-testo h6.titolo { font-size: 1em; }
+        .nota-testo > .titolo:first-child { margin-top: 0; }
         .piede { font-size: .8rem; color: #9aa5b1; text-align: center; }
         ul.file { list-style: none; padding: 0; margin: 0; }
         ul.file li { padding: 4px 0; border-bottom: 1px solid #f1f4f7; }

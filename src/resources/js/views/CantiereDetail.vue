@@ -1619,8 +1619,9 @@ async function salvaCantiere() {
                     sono andate.
                 </p>
                 <p class="muted aiuto-formato">
-                    Puoi usare <code>**grassetto**</code>, <code>*corsivo*</code> ed elenchi:
-                    righe che cominciano con <code>-</code> oppure con <code>1.</code>
+                    Puoi usare <code>**grassetto**</code>, <code>*corsivo*</code>, titoli
+                    (righe che cominciano con <code>#</code>, <code>##</code> o <code>###</code>)
+                    ed elenchi: righe che cominciano con <code>-</code> oppure con <code>1.</code>
                 </p>
 
                 <form class="nuova-nota" @submit.prevent="aggiungiNota">
