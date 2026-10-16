@@ -281,8 +281,13 @@ function quando(iso) {
              la riguarda: l'elenco lo decide il server, che i moduli li conosce. -->
         <div v-for="sezione in (testiVerbale?.sezioni ?? [])" :key="sezione.tipo"
              class="card" style="max-width:680px;">
-            <h2 style="margin-top:0;">Mail dei {{ sezione.nome.toLowerCase() }}</h2>
-            <p class="muted" style="margin-top:0;">
+            <!-- La richiesta dei documenti porta il suo titolo e la sua
+                 spiegazione: non accompagna un PDF, e la si ritocca a ogni invio. -->
+            <h2 style="margin-top:0;">{{ sezione.spiegazione ? sezione.nome : `Mail dei ${sezione.nome.toLowerCase()}` }}</h2>
+            <p v-if="sezione.spiegazione" class="muted" style="margin-top:0;">
+                {{ sezione.spiegazione }} Vale per tutto lo studio, come i testi dei verbali.
+            </p>
+            <p v-else class="muted" style="margin-top:0;">
                 È il testo che accompagna il PDF quando qualcuno preme «invia». Vale per
                 tutto lo studio: la stessa mail, chiunque la mandi — altrimenti allo
                 stesso cantiere arrivano tre messaggi scritti in tre modi e chi li legge
@@ -319,11 +324,11 @@ function quando(iso) {
                 <label>Dati variabili</label>
                 <p class="muted" style="margin:0 0 6px; font-size:.85rem;">
                     Scrivili nel testo così come sono: al momento dell'invio diventano i
-                    dati di quel verbale. Uno battuto male resta scritto com'è, così te ne
+                    dati {{ sezione.spiegazione ? 'di quel cantiere e di quell\'impresa' : 'di quel verbale' }}. Uno battuto male resta scritto com'è, così te ne
                     accorgi dall'anteprima invece che da una mail già partita.
                 </p>
                 <ul class="segnaposti">
-                    <li v-for="s in (testiVerbale?.segnaposti ?? [])" :key="s.chiave">
+                    <li v-for="s in (sezione.segnaposti ?? testiVerbale?.segnaposti ?? [])" :key="s.chiave">
                         <code>{{ s.segnaposto }}</code>
                         <span class="muted">{{ s.spiegazione }}</span>
                     </li>
@@ -333,7 +338,11 @@ function quando(iso) {
             <div class="form-field">
                 <label>{{ testiVerbale.modificabile ? 'Come verrà' : 'Il testo che parte a tuo nome' }}</label>
                 <p class="muted" style="margin:0 0 6px; font-size:.85rem;">
-                    <template v-if="testiVerbale.modificabile">
+                    <template v-if="sezione.spiegazione">
+                        Con dei dati d'esempio: al momento dell'invio diventano quelli del
+                        cantiere e dell'impresa, con l'elenco vero dei suoi documenti.
+                    </template>
+                    <template v-else-if="testiVerbale.modificabile">
                         Con dei dati d'esempio: le impostazioni si aprono anche quando di
                         verbali non ce n'è ancora nessuno, ed è proprio allora che uno
                         scrive il testo.

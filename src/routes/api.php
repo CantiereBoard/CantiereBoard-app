@@ -38,6 +38,7 @@ use App\Http\Controllers\TecnicoController;
 use App\Http\Controllers\TimelineCantieriController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\ImpostazioniVerbaleController;
+use App\Http\Controllers\SollecitoDocumentiController;
 use App\Http\Controllers\VerbaleController;
 use Illuminate\Support\Facades\Route;
 
@@ -410,6 +411,13 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
 
         // Stato di completezza documentale di un cantiere
         Route::get('cantieri/{cantiere}/checklist', [CantiereController::class, 'checklist']);
+
+        // La mail che chiede a un'impresa o a un artigiano i documenti scaduti
+        // o in scadenza: prima l'anteprima, da rileggere e ritoccare, poi l'invio.
+        Route::get('cantieri/{cantiere}/sollecito-documenti/{tipo}/{id}', [SollecitoDocumentiController::class, 'anteprima'])
+            ->whereIn('tipo', ['impresa', 'artigiano'])->whereNumber('id');
+        Route::post('cantieri/{cantiere}/sollecito-documenti/{tipo}/{id}', [SollecitoDocumentiController::class, 'invia'])
+            ->whereIn('tipo', ['impresa', 'artigiano'])->whereNumber('id');
 
         // Token della pagina pubblica: espone la checklist documentale del
         // cantiere a chi ha il link, quindi vive con il modulo sicurezza.
