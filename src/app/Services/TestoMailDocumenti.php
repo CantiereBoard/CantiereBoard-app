@@ -8,8 +8,9 @@ use App\Models\Organization;
 use App\Models\User;
 
 /**
- * La mail con cui si chiede a un'impresa o a un artigiano di rinnovare i
- * documenti scaduti o in scadenza su un cantiere.
+ * La mail con cui si chiede a un'impresa o a un artigiano di mandare i
+ * documenti obbligatori che mancano, e di rinnovare quelli scaduti o in
+ * scadenza, su un cantiere.
  *
  * È la sorella di `TestoMailVerbale`, e per le stesse ragioni: il testo lo
  * scrive lo studio nelle impostazioni, con dei segnaposti che al momento
@@ -39,7 +40,7 @@ class TestoMailDocumenti
             'cantiere' => 'Nome del cantiere',
             'codice_cantiere' => 'Codice della commessa, se c\'è',
             'indirizzo_cantiere' => 'Indirizzo del cantiere',
-            'elenco_documenti' => 'L\'elenco dei documenti scaduti e in scadenza, con le date',
+            'elenco_documenti' => 'L\'elenco dei documenti mancanti, scaduti e in scadenza, con le date',
             'mittente' => 'Chi manda la mail',
             'organizzazione' => 'Nome del tuo studio',
             'oggi' => 'La data di oggi (gg/mm/aaaa)',
@@ -50,9 +51,9 @@ class TestoMailDocumenti
     public static function predefinito(): string
     {
         return "Buongiorno,\n\n"
-            ."per il cantiere {{cantiere}} risultano da aggiornare questi documenti di {{impresa}}:\n\n"
+            ."per il cantiere {{cantiere}} risultano mancanti o da aggiornare questi documenti di {{impresa}}:\n\n"
             ."{{elenco_documenti}}\n\n"
-            ."Vi chiediamo di inviarci al più presto le versioni aggiornate, così da "
+            ."Vi chiediamo di inviarci al più presto quelli mancanti e le versioni aggiornate degli altri, così da "
             ."mantenere in regola la documentazione del cantiere.\n\n"
             ."Cordiali saluti,\n"
             ."{{mittente}}\n"
@@ -62,7 +63,7 @@ class TestoMailDocumenti
     /** L'oggetto proposto nell'anteprima: si cambia lì, mail per mail. */
     public static function oggetto(Cantiere $cantiere): string
     {
-        return "Documenti da aggiornare — {$cantiere->nome}";
+        return "Documenti da inviare — {$cantiere->nome}";
     }
 
     /**
@@ -81,7 +82,7 @@ class TestoMailDocumenti
     /**
      * Il corpo pronto per l'anteprima.
      *
-     * @param  array{scaduti: list<array{nome: string, data_scadenza: ?string}>, in_scadenza: list<array{nome: string, data_scadenza: ?string}>}  $documenti
+     * @param  array{mancanti: list<array{nome: string, data_scadenza: ?string}>, scaduti: list<array{nome: string, data_scadenza: ?string}>, in_scadenza: list<array{nome: string, data_scadenza: ?string}>}  $documenti
      */
     public function componi(Cantiere $cantiere, string $impresa, array $documenti, ?User $mittente): string
     {
@@ -108,19 +109,28 @@ class TestoMailDocumenti
      * riga per documento, e niente blocco per lo stato che non ha nessuno —
      * «In scadenza:» seguito dal vuoto sembra un pezzo di mail perso.
      *
-     * @param  array{scaduti: list<array{nome: string, data_scadenza: ?string}>, in_scadenza: list<array{nome: string, data_scadenza: ?string}>}  $documenti
+     * Dal peggio al meglio, come la legenda dei puntini: prima quello che non
+     * è mai arrivato, che è anche quello che ferma il cantiere.
+     *
+     * @param  array{mancanti: list<array{nome: string, data_scadenza: ?string}>, scaduti: list<array{nome: string, data_scadenza: ?string}>, in_scadenza: list<array{nome: string, data_scadenza: ?string}>}  $documenti
      */
     public static function elenco(array $documenti): string
     {
         $blocchi = [];
 
-        foreach (['scaduti' => ['Scaduti', 'scaduto il'], 'in_scadenza' => ['In scadenza', 'scade il']] as $chiave => [$titolo, $verbo]) {
+        $stati = [
+            'mancanti' => ['Mancanti', null],
+            'scaduti' => ['Scaduti', 'scaduto il'],
+            'in_scadenza' => ['In scadenza', 'scade il'],
+        ];
+
+        foreach ($stati as $chiave => [$titolo, $verbo]) {
             if (empty($documenti[$chiave])) {
                 continue;
             }
 
             $righe = array_map(
-                fn (array $d) => '- '.$d['nome'].($d['data_scadenza']
+                fn (array $d) => '- '.$d['nome'].($verbo && $d['data_scadenza']
                     ? " ({$verbo} ".date('d/m/Y', strtotime($d['data_scadenza'])).')'
                     : ''),
                 $documenti[$chiave],
@@ -146,6 +156,7 @@ class TestoMailDocumenti
             'codice_cantiere' => '2026-014',
             'indirizzo_cantiere' => 'Via Roma 12, Bergamo',
             'elenco_documenti' => self::elenco([
+                'mancanti' => [['nome' => 'POS - Piano Operativo di Sicurezza', 'data_scadenza' => null]],
                 'scaduti' => [['nome' => 'DURC', 'data_scadenza' => now()->subDays(3)->toDateString()]],
                 'in_scadenza' => [['nome' => 'Visura camerale', 'data_scadenza' => now()->addDays(12)->toDateString()]],
             ]),
@@ -156,7 +167,7 @@ class TestoMailDocumenti
     }
 
     /**
-     * I documenti da sollecitare per un'impresa o un artigiano, presi dalla
+     * I documenti da chiedere a un'impresa o a un artigiano, presi dalla
      * stessa checklist che si vede nella scheda sicurezza: quello che la mail
      * elenca deve essere quello che si ha davanti premendo il bottone.
      *
@@ -164,14 +175,17 @@ class TestoMailDocumenti
      * scadenze, e sarebbe strano che la mail li tacesse.
      *
      * @param  array<string, mixed>  $sezione  una sezione di `DocumentChecklistService::perCantiere`
-     * @return array{scaduti: list<array{nome: string, data_scadenza: ?string}>, in_scadenza: list<array{nome: string, data_scadenza: ?string}>}
+     * @return array{mancanti: list<array{nome: string, data_scadenza: ?string}>, scaduti: list<array{nome: string, data_scadenza: ?string}>, in_scadenza: list<array{nome: string, data_scadenza: ?string}>}
      */
     public static function daSezione(array $sezione): array
     {
-        $esito = ['scaduti' => [], 'in_scadenza' => []];
+        $esito = ['mancanti' => [], 'scaduti' => [], 'in_scadenza' => []];
 
         foreach ($sezione['documenti'] ?? [] as $casella) {
             $chiave = match ($casella['stato']) {
+                // Obbligatorio e mai caricato: è la stessa regola della
+                // checklist e della dashboard (`Document::statoPerTipo`).
+                Document::STATO_MANCANTE => 'mancanti',
                 Document::STATO_SCADUTO => 'scaduti',
                 Document::STATO_IN_SCADENZA => 'in_scadenza',
                 default => null,
@@ -196,10 +210,13 @@ class TestoMailDocumenti
             }
         }
 
-        foreach ($esito as &$elenco) {
+        // Due tipi con lo stesso nome — uno dello studio e uno di serie — sono
+        // per chi legge la mail lo stesso documento: una riga sola.
+        return array_map(function (array $elenco) {
+            $elenco = array_values(array_unique($elenco, SORT_REGULAR));
             usort($elenco, fn ($a, $b) => strcmp((string) $a['data_scadenza'], (string) $b['data_scadenza']));
-        }
 
-        return $esito;
+            return $elenco;
+        }, $esito);
     }
 }

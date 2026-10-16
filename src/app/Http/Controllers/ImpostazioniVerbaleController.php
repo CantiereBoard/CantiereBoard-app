@@ -78,7 +78,7 @@ class ImpostazioniVerbaleController extends Controller
                 'tipo' => self::DOCUMENTI,
                 'nome' => 'Mail di richiesta dei documenti',
                 'spiegazione' => 'È il testo proposto quando dalla scheda sicurezza di un cantiere si '
-                    .'chiedono a un\'impresa o a un artigiano i documenti scaduti o in scadenza. '
+                    .'chiedono a un\'impresa o a un artigiano i documenti mancanti, scaduti o in scadenza. '
                     .'Chi la manda lo rilegge nell\'anteprima e può ritoccarlo prima di inviarlo.',
                 'corpo' => $corpo,
                 'predefinito' => $predefinito,

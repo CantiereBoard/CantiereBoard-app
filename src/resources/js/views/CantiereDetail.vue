@@ -968,13 +968,14 @@ async function salvaUpload() {
 
 /**
  * Se a questa impresa o artigiano c'è qualcosa da chiedere: un documento
- * scaduto o in scadenza, fra quelli della checklist o fra gli allegati con una
- * data. Chi è spento non ne ha — le sue scadenze hanno smesso di contare.
+ * obbligatorio mancante, scaduto o in scadenza, fra quelli della checklist o
+ * fra gli allegati con una data. Chi è spento non ne ha — le sue scadenze
+ * hanno smesso di contare.
  */
 function daSollecitare(sezione) {
     if (sezione.tipo === 'cantiere' || sezione.attivo === false) return false;
 
-    return sezione.documenti.some((c) => c.stato === 'scaduto' || c.stato === 'in_scadenza')
+    return sezione.documenti.some((c) => ['mancante', 'scaduto', 'in_scadenza'].includes(c.stato))
         || (sezione.allegati ?? []).some((a) => a.scaduto || a.in_scadenza);
 }
 
@@ -982,29 +983,24 @@ function daSollecitare(sezione) {
  * L'anteprima: il testo dello studio composto con i dati veri, da rileggere e
  * ritoccare. Niente parte finché non si preme «Invia».
  */
-const sollecito = ref(null);   // { sezione, dati, scelti, altri, oggetto, corpo, inviando, errore }
+const sollecito = ref(null);   // { sezione, dati, scelti, oggetto, corpo, inviando, errore }
 
 async function apriSollecito(sezione) {
-    sollecito.value = { sezione, dati: null, scelti: [], altri: '', oggetto: '', corpo: '', inviando: false, errore: null };
+    sollecito.value = { sezione, dati: null, scelti: [], oggetto: '', corpo: '', inviando: false, errore: null };
 
     try {
         const { data } = await api.get(`/cantieri/${props.id}/sollecito-documenti/${sezione.tipo}/${sezione.entita.id}`);
-        // Gli indirizzi dell'anagrafica partono tutti spuntati, come per i
-        // verbali: chi non ha una scelta li riceve tutti.
-        Object.assign(sollecito.value, { dati: data, scelti: [...data.indirizzi], oggetto: data.oggetto, corpo: data.corpo });
+        // Spuntati in partenza gli indirizzi di chi deve i documenti, come per
+        // i verbali: chi non ha una scelta li riceve tutti. Tecnici e
+        // committenti sono proposti, e si spuntano se servono.
+        const scelti = data.destinatari.filter((g) => g.spuntato).flatMap((g) => g.indirizzi);
+        Object.assign(sollecito.value, { dati: data, scelti, oggetto: data.oggetto, corpo: data.corpo });
     } catch (e) {
         sollecito.value.errore = e.response?.data?.message || 'Non riesco a preparare la mail.';
     }
 }
 
-/** Gli indirizzi scritti a mano, separati da virgole, spazi o a capo. */
-function altriIndirizzi(testo) {
-    return testo.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
-}
-
-const destinatariSollecito = computed(() => sollecito.value
-    ? [...new Set([...sollecito.value.scelti, ...altriIndirizzi(sollecito.value.altri)])]
-    : []);
+const destinatariSollecito = computed(() => sollecito.value?.scelti ?? []);
 
 async function inviaSollecito() {
     const s = sollecito.value;
@@ -1965,9 +1961,13 @@ async function salvaCantiere() {
                 </div>
                 <div class="azioni-sezione">
                     <button v-if="daSollecitare(sezione)" class="btn btn-light btn-sm"
-                            title="Prepara una mail con i documenti scaduti e in scadenza, da rileggere prima di inviarla"
+                            title="Prepara una mail con i documenti mancanti, scaduti e in scadenza, da rileggere prima di inviarla"
                             @click="apriSollecito(sezione)">
-                        ✉ Chiedi i documenti
+                        <svg class="icona-mail" viewBox="0 0 24 24" aria-hidden="true">
+                            <rect x="3" y="5" width="18" height="14" rx="2" />
+                            <path d="m3.5 6.5 8.5 6.5 8.5-6.5" />
+                        </svg>
+                        Chiedi i documenti
                     </button>
                     <!-- Spegnere non è rimuovere, ed è il punto: chi ha finito
                          resta scritto sul cantiere — lavorazioni e verbali lo
@@ -2116,20 +2116,27 @@ async function salvaCantiere() {
                 <p v-if="!sollecito.dati && !sollecito.errore" class="muted">Preparo la mail…</p>
 
                 <template v-if="sollecito.dati">
+                    <!-- Prima chi deve i documenti, poi tecnici e committenti del
+                         cantiere: una riga per persona, una spunta per indirizzo. -->
                     <div class="form-field">
                         <label>A</label>
-                        <div v-if="sollecito.dati.indirizzi.length" class="indirizzi-sollecito">
-                            <label v-for="mail in sollecito.dati.indirizzi" :key="mail" class="spunta">
-                                <input type="checkbox" :value="mail" v-model="sollecito.scelti" />
-                                <span>{{ mail }}</span>
-                            </label>
+                        <div class="indirizzi-sollecito">
+                            <div v-for="g in sollecito.dati.destinatari" :key="`${g.ruolo}-${g.chi}`" class="gruppo-sollecito">
+                                <div class="chi-sollecito">
+                                    <strong>{{ g.chi }}</strong> <span class="muted">· {{ g.ruolo }}</span>
+                                </div>
+                                <label v-for="mail in g.indirizzi" :key="mail" class="spunta">
+                                    <input type="checkbox" :value="mail" v-model="sollecito.scelti" />
+                                    <span>{{ mail }}</span>
+                                </label>
+                                <small v-if="!g.indirizzi.length" class="muted">
+                                    Nessun indirizzo email in anagrafica: aggiungilo alla sua scheda per poterle scrivere.
+                                </small>
+                            </div>
                         </div>
-                        <small v-else class="muted">
-                            Nell'anagrafica non c'è nessun indirizzo email: scrivilo qui sotto, o aggiungilo
-                            alla sua scheda così la prossima volta c'è già.
+                        <small class="muted">
+                            In copia, visibile a tutti: <strong>{{ sollecito.dati.copia }}</strong>.
                         </small>
-                        <input v-model="sollecito.altri" type="text" placeholder="Altri indirizzi, separati da virgola"
-                               style="margin-top:6px;" />
                     </div>
                     <div class="form-field">
                         <label>Oggetto</label>
@@ -2412,7 +2419,25 @@ async function salvaCantiere() {
 /* L'anteprima della mail: larga quanto basta a leggere il testo a righe intere. */
 .modal.sollecito { max-width: 640px; max-height: 90vh; overflow: auto; }
 .sollecito textarea { font-family: inherit; line-height: 1.5; }
-.indirizzi-sollecito { display: flex; flex-direction: column; gap: 4px; }
+.indirizzi-sollecito { display: flex; flex-direction: column; gap: 8px; margin-bottom: 6px; }
+.gruppo-sollecito { display: flex; flex-direction: column; gap: 3px; }
+.chi-sollecito { font-size: .9rem; }
+.indirizzi-sollecito .spunta { padding-left: 2px; }
+
+/* L'icona del bottone: disegnata a tratto, alta quanto il testo, e del suo
+   colore. Il carattere ✉ veniva diverso su ogni sistema, e piccolo. */
+.icona-mail {
+    width: 17px;
+    height: 17px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vertical-align: -3px;
+    margin-right: 5px;
+}
 /* Come le spunte dei presenti nei verbali: la casella accanto all'indirizzo,
    non un campo largo quanto il modale. */
 .indirizzi-sollecito .spunta { font-weight: 400; display: flex; align-items: center; gap: 6px; margin: 0; }

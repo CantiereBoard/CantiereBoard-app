@@ -10,7 +10,7 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 
 /**
- * La richiesta a un'impresa o a un artigiano di rinnovare i documenti scaduti
+ * La richiesta a un'impresa o a un artigiano dei documenti mancanti, scaduti
  * o in scadenza su un cantiere.
  *
  * Oggetto e corpo arrivano già scritti: li ha riletti — e magari ritoccati —
