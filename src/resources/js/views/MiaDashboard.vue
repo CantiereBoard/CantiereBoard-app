@@ -145,6 +145,62 @@ function quando(iso) {
     return iso ? new Date(iso).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : '';
 }
 
+/**
+ * I documenti da sistemare, per cantiere e poi per impresa.
+ *
+ * Una riga per documento ripeteva tre volte lo stesso cantiere e due volte la
+ * stessa impresa, e con date che qui non servono: da qui si decide **dove
+ * andare**, e il dettaglio — quando è scaduto, da quanto — sta nella scheda
+ * sicurezza del cantiere, che è un clic più in là. Così ogni cantiere ha un
+ * solo «Apri» e ogni impresa una riga sola, con i documenti divisi per stato.
+ *
+ * Le imprese dal peggio al meglio, come la legenda: prima chi ha qualcosa che
+ * manca, poi chi ha qualcosa di scaduto, poi chi l'ha solo in scadenza.
+ */
+const documentiPerCantiere = computed(() => {
+    const d = dati.value?.documenti;
+    if (!d) return [];
+
+    const cantieri = new Map();
+
+    function voce(cantiereId, cantiere, tipo, id, nome) {
+        if (!cantieri.has(cantiereId)) {
+            cantieri.set(cantiereId, { id: cantiereId, nome: cantiere, entita: new Map() });
+        }
+        const entita = cantieri.get(cantiereId).entita;
+        // I documenti del cantiere stesso non hanno un'anagrafica: stanno in una
+        // riga loro, a nome del cantiere.
+        const chiave = tipo ? `${tipo}${id}` : 'cantiere';
+        if (!entita.has(chiave)) {
+            entita.set(chiave, {
+                chiave, tipo, id, nome: tipo ? nome : 'Documenti del cantiere',
+                mancante: [], scaduto: [], in_scadenza: [],
+            });
+        }
+
+        return entita.get(chiave);
+    }
+
+    for (const m of d.mancanti) {
+        voce(m.cantiere_id, m.cantiere, m.tipo, m.di_id, m.di).mancante.push(...m.documenti);
+    }
+    for (const [stato, elenco] of [['scaduto', d.scaduti], ['in_scadenza', d.in_scadenza]]) {
+        for (const doc of elenco) {
+            voce(doc.cantiere_id, doc.cantiere, doc.di_tipo, doc.di_id, doc.di)[stato].push(doc.titolo);
+        }
+    }
+
+    const gravita = (e) => (e.mancante.length ? 0 : e.scaduto.length ? 1 : 2);
+
+    return [...cantieri.values()]
+        .sort((a, b) => (a.nome ?? '').localeCompare(b.nome ?? '', 'it'))
+        .map((c) => ({
+            ...c,
+            entita: [...c.entita.values()].sort((a, b) => gravita(a) - gravita(b)
+                || (a.nome ?? '').localeCompare(b.nome ?? '', 'it')),
+        }));
+});
+
 /** Se non c'è proprio niente da segnalare, la pagina lo dice invece di restare vuota. */
 const tuttoAPosto = computed(() => {
     const d = dati.value;
@@ -254,64 +310,35 @@ const tuttoAPosto = computed(() => {
                          stesso cantiere condiviso non chiedono niente. -->
                     <p class="muted spiega">Sui cantieri di cui sei CSP o CSE.</p>
 
-                    <ul class="elenco">
-                        <!-- Obbligatori e mai caricati: una riga per impresa o
-                             artigiano, con l'elenco di quello che manca. Prima
-                             degli scaduti, come nella legenda: dal peggio al
-                             meglio. -->
-                        <li v-for="m in dati.documenti.mancanti" :key="`m${m.tipo}${m.cantiere_id}-${m.di}`">
-                            <StatoDot stato="mancante" />
-                            <div class="corpo">
-                                <strong>
-                                    <NomeAnagrafica :tipo="m.tipo" :id="m.di_id" :nome="m.di" />
-                                </strong>
-                                <small class="muted">
-                                    {{ m.cantiere }} · {{ m.documenti.length === 1 ? 'manca' : 'mancano' }}
-                                    {{ m.documenti.join(', ') }}
-                                </small>
-                            </div>
+                    <div v-for="c in documentiPerCantiere" :key="c.id" class="doc-cantiere">
+                        <div class="doc-cantiere-testa">
+                            <strong>{{ c.nome }}</strong>
                             <router-link class="btn btn-light btn-sm"
-                                         :to="{ name: 'cantiere', params: { id: m.cantiere_id }, query: { scheda: 'sicurezza' } }">
+                                         :to="{ name: 'cantiere', params: { id: c.id }, query: { scheda: 'sicurezza' } }">
                                 Apri
                             </router-link>
-                        </li>
-                        <li v-if="dati.documenti.mancanti_entita > dati.documenti.mancanti.length" class="muted altre">
-                            {{ dati.documenti.mancanti_entita - dati.documenti.mancanti.length === 1
-                                ? 'C\'è 1 altra impresa o artigiano'
-                                : `Ci sono altre ${dati.documenti.mancanti_entita - dati.documenti.mancanti.length} imprese o artigiani` }}
-                            con documenti mancanti: si vedono nella scheda sicurezza dei cantieri.
-                        </li>
-
-                        <li v-for="d in dati.documenti.scaduti" :key="`s${d.id}`">
-                            <StatoDot stato="scaduto" />
-                            <div class="corpo">
-                                <strong>{{ d.titolo }}</strong>
-                                <small class="muted">
-                                    <NomeAnagrafica :tipo="d.di_tipo" :id="d.di_id" :nome="d.di" /><template v-if="d.cantiere"> · {{ d.cantiere }}</template>
-                                    · scaduto {{ fraQuanto(d.giorni) }} ({{ formatData(d.data_scadenza) }})
-                                </small>
-                            </div>
-                            <router-link v-if="d.cantiere_id" class="btn btn-light btn-sm"
-                                         :to="{ name: 'cantiere', params: { id: d.cantiere_id }, query: { scheda: 'sicurezza' } }">
-                                Apri
-                            </router-link>
-                        </li>
-
-                        <li v-for="d in dati.documenti.in_scadenza" :key="`v${d.id}`">
-                            <StatoDot stato="in_scadenza" />
-                            <div class="corpo">
-                                <strong>{{ d.titolo }}</strong>
-                                <small class="muted">
-                                    <NomeAnagrafica :tipo="d.di_tipo" :id="d.di_id" :nome="d.di" /><template v-if="d.cantiere"> · {{ d.cantiere }}</template>
-                                    · scade {{ fraQuanto(d.giorni) }} ({{ formatData(d.data_scadenza) }})
-                                </small>
-                            </div>
-                            <router-link v-if="d.cantiere_id" class="btn btn-light btn-sm"
-                                         :to="{ name: 'cantiere', params: { id: d.cantiere_id }, query: { scheda: 'sicurezza' } }">
-                                Apri
-                            </router-link>
-                        </li>
-                    </ul>
+                        </div>
+                        <ul class="doc-entita">
+                            <li v-for="e in c.entita" :key="e.chiave">
+                                <span class="doc-nome">
+                                    <NomeAnagrafica v-if="e.tipo" :tipo="e.tipo" :id="e.id" :nome="e.nome" />
+                                    <template v-else>{{ e.nome }}</template>
+                                </span>
+                                <template v-for="stato in ['mancante', 'scaduto', 'in_scadenza']" :key="stato">
+                                    <span v-if="e[stato].length" class="doc-stato">
+                                        <StatoDot :stato="stato" />
+                                        {{ e[stato].join(', ') }}
+                                    </span>
+                                </template>
+                            </li>
+                        </ul>
+                    </div>
+                    <p v-if="dati.documenti.mancanti_entita > dati.documenti.mancanti.length" class="muted altre-doc">
+                        {{ dati.documenti.mancanti_entita - dati.documenti.mancanti.length === 1
+                            ? 'C\'è 1 altra impresa o artigiano'
+                            : `Ci sono altre ${dati.documenti.mancanti_entita - dati.documenti.mancanti.length} imprese o artigiani` }}
+                        con documenti mancanti: si vedono nella scheda sicurezza dei cantieri.
+                    </p>
 
                     <LegendaStati :stati="['mancante', 'scaduto', 'in_scadenza'].filter((s) => s !== 'mancante' || dati.documenti.mancanti.length)" />
                 </section>
@@ -909,7 +936,41 @@ h2 {
 .elenco li > .stato { margin-top: 3px; }
 .elenco li :deep(.dot) { width: 10px; height: 10px; }
 
+/* I documenti per cantiere: il nome del cantiere fa da intestazione con il suo
+   unico «Apri», e sotto una riga fitta per impresa. Il nome dell'impresa e i
+   gruppi di documenti vanno a capo da soli, ognuno intero. */
+.doc-cantiere + .doc-cantiere { margin-top: 8px; padding-top: 8px; border-top: 1px solid #f1f4f7; }
+
+.doc-cantiere-testa {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 14px;
+}
+
+.doc-entita { list-style: none; margin: 4px 0 0; padding: 0; }
+
+.doc-entita li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 10px;
+    row-gap: 1px;
+    padding: 3px 0;
+    font-size: 13px;
+}
+
+.doc-nome { font-weight: 600; overflow-wrap: anywhere; }
+
+.doc-stato { color: #5d6873; }
+.doc-stato :deep(.dot) { width: 8px; height: 8px; margin-right: 2px; }
+
+.altre-doc { margin: 8px 0 0; font-size: .84rem; }
+
 /* La legenda, staccata dall'ultima riga dell'elenco. */
+.doc-cantiere + .legenda,
+.altre-doc + .legenda,
 .elenco + .legenda { margin-top: 10px; padding-top: 9px; border-top: 1px solid #f1f4f7; }
 
 .in-cantiere { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--border); font-size: 13.5px; }
