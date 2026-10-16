@@ -703,7 +703,7 @@ function messaggioDi(e) {
 
     <!-- Il verbale: creazione, modifica o sola lettura -->
     <div v-if="verbale" class="modal-backdrop" @click.self="verbale = null">
-        <form class="modal" style="max-width:700px; max-height:90vh; overflow:auto;" @submit.prevent="chiudiSalvando">
+        <form class="modal" style="max-width:700px;" @submit.prevent="chiudiSalvando">
             <h3>
                 {{ verbale.readonly ? specie.titolo.replace(/^Verbali/, 'Verbale') : (verbale.id ? 'Modifica verbale' : 'Nuovo verbale') }}
             </h3>
@@ -814,7 +814,7 @@ function messaggioDi(e) {
 
             <div class="form-field">
                 <label>Contenuto del verbale</label>
-                <textarea ref="areaContenuto" v-model="verbale.contenuto" :disabled="verbale.readonly"
+                <textarea ref="areaContenuto" v-cresce v-model="verbale.contenuto" :disabled="verbale.readonly"
                           rows="8" placeholder="Scrivi qui il verbale…"></textarea>
                 <p v-if="verbale.foto.length && !verbale.readonly" class="muted piccolo" style="margin:4px 0 0;">
                     Con «↳ [foto n]», più sotto, infili il richiamo a una foto dove sta il cursore.

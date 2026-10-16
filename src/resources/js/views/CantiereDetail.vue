@@ -2144,7 +2144,7 @@ async function salvaCantiere() {
                     </div>
                     <div class="form-field">
                         <label>Testo</label>
-                        <textarea v-model="sollecito.corpo" rows="14" maxlength="10000" required></textarea>
+                        <textarea v-cresce v-model="sollecito.corpo" rows="8" maxlength="10000" required></textarea>
                         <small class="muted">
                             Il testo di partenza è quello dello studio, nelle Impostazioni: qui lo cambi solo per questa mail.
                         </small>
@@ -2192,7 +2192,7 @@ async function salvaCantiere() {
 
         <!-- Modale modifica dati cantiere -->
         <div v-if="modificaCantiere" class="modal-backdrop" @click.self="modificaCantiere = null">
-            <form class="modal" style="max-width:640px; max-height:90vh; overflow:auto;" @submit.prevent="salvaCantiere">
+            <form class="modal" style="max-width:640px;" @submit.prevent="salvaCantiere">
                 <h3>Modifica cantiere</h3>
                 <div class="form-field"><label>Nome *</label><input v-model="modificaCantiere.nome" required /></div>
                 <div class="form-row">
@@ -2417,7 +2417,7 @@ async function salvaCantiere() {
 .azioni-sezione { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 
 /* L'anteprima della mail: larga quanto basta a leggere il testo a righe intere. */
-.modal.sollecito { max-width: 640px; max-height: 90vh; overflow: auto; }
+.modal.sollecito { max-width: 640px; }
 .sollecito textarea { font-family: inherit; line-height: 1.5; }
 .indirizzi-sollecito { display: flex; flex-direction: column; gap: 8px; margin-bottom: 6px; }
 .gruppo-sollecito { display: flex; flex-direction: column; gap: 3px; }

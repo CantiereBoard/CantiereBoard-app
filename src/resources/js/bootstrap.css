@@ -235,9 +235,33 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #c6d4e8; border-c
     /* Non si comprime quando il contenuto supera l'altezza dello sfondo:
        scorre insieme a lui. */
     flex: 0 0 auto; margin-bottom: 60px;
+    /* Scorre lei, e non lo sfondo: così i pulsanti in fondo hanno un bordo a
+       cui attaccarsi (vedi `.modal-actions` qui sotto). Alta quanto lo spazio
+       fra i margini dello sfondo, sopra e sotto. */
+    max-height: calc(100vh - 120px);
+    max-height: calc(100dvh - 120px);
+    overflow-y: auto;
 }
 .modal h3 { margin-top: 0; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+
+/* I pulsanti in fondo restano in vista mentre si scorre: in una modale lunga —
+   un verbale, una mail da rileggere — «Invia» e «Annulla» non devono essere
+   una cosa da andare a cercare. Si attaccano al fondo di quello che scorre,
+   che sia la modale stessa o lo sfondo, e coprono il testo che passa sotto con
+   lo stesso bianco della modale, allargandosi fino ai suoi bordi.
+   `bottom` è negativo quanto il padding: lo sticky si ferma al bordo interno
+   di chi scorre, e senza sotto la fascia passerebbe ancora una riga di testo. */
+.modal .modal-actions {
+    position: sticky;
+    bottom: -22px;
+    z-index: 1;
+    background: #fff;
+    margin: 18px -22px -22px;
+    padding: 12px 22px 22px;
+    border-top: 1px solid #f1f4f7;
+    border-radius: 0 0 12px 12px;
+}
 
 /* Login */
 .login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--primary-dark); }
@@ -342,6 +366,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #c6d4e8; border-c
     /* Modali a tutto schermo utile */
     .modal-backdrop { padding: 16px 12px; align-items: flex-start; }
     .modal { padding: 18px 16px; }
+    .modal { max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); margin-bottom: 0; }
+    .modal .modal-actions { margin: 18px -16px -18px; padding: 12px 16px 18px; bottom: -18px; }
 
     /* Tabelle -> schede impilate con etichetta (data-label) */
     .content table thead { display: none; }

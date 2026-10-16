@@ -3,12 +3,16 @@ import { createPinia } from 'pinia';
 import App from './App.vue';
 import router from './router';
 import { useAuthStore } from './stores/auth';
+import cresce from './lib/cresce';
 import './bootstrap.css';
 
 const app = createApp(App);
 const pinia = createPinia();
 
 app.use(pinia);
+
+// Le textarea che crescono col testo: vedi `lib/cresce.js`.
+app.directive('cresce', cresce);
 
 // Ripristina la sessione salvata prima di montare il router
 const auth = useAuthStore();
