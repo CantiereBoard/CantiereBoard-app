@@ -38,7 +38,7 @@ class SollecitoDocumentiController extends Controller
 
         return response()->json([
             'impresa' => $entita->etichetta(),
-            'destinatari' => $this->proposti($cantiere, $tipo, $entita),
+            'destinatari' => $this->proposti($cantiere, $tipo, $entita, $request->user()->email),
             // In copia c'è sempre chi la manda: lo si dice prima, così nessuno
             // aggiunge il proprio indirizzo fra i destinatari per tenersene una.
             'copia' => $request->user()->email,
@@ -71,7 +71,7 @@ class SollecitoDocumentiController extends Controller
         // Solo fra quelli proposti: la mail parte a nome dello studio, e da qui
         // non deve poter andare a un indirizzo qualunque. Chi ne vuole un
         // altro lo aggiunge all'anagrafica, dove resta per la volta dopo.
-        $ammessi = collect($this->proposti($cantiere, $tipo, $entita))
+        $ammessi = collect($this->proposti($cantiere, $tipo, $entita, $request->user()->email))
             ->flatMap(fn (array $g) => $g['indirizzi'])
             ->map(fn (string $mail) => mb_strtolower($mail))
             ->all();
@@ -89,10 +89,9 @@ class SollecitoDocumentiController extends Controller
 
         // In copia **visibile** chi la manda: l'impresa vede che lo studio la
         // segue, e lui si ritrova la mail nella sua casella, dove arriverà la
-        // risposta — senza uno storico degli invii, è quella la traccia. Non
-        // se è già fra i destinatari: due copie della stessa mail sono rumore.
-        $copia = $request->user()->email;
-        $copia = $copia && ! in_array(mb_strtolower($copia), $destinatari, true) ? [$copia] : [];
+        // risposta — senza uno storico degli invii, è quella la traccia. Fra i
+        // destinatari non può esserci: `proposti()` lo toglie apposta.
+        $copia = array_filter([$request->user()->email]);
 
         // Un messaggio solo con tutti nel campo «a», come per i verbali: chi lo
         // riceve vede a chi altri è andato, e in un'impresa non lo si inoltra
@@ -122,9 +121,13 @@ class SollecitoDocumentiController extends Controller
      * pensare a due persone. Chi non ha indirizzi non compare: una spunta che
      * non manda niente è peggio di nessuna spunta.
      *
+     * Non compare nemmeno **chi la manda**, che spesso è lui stesso il CSE o il
+     * direttore lavori: è già in copia, e una spunta col suo indirizzo
+     * confonderebbe — e spuntata gli farebbe arrivare la mail due volte.
+     *
      * @return list<array{chi: string, ruolo: string, indirizzi: list<string>, spuntato: bool}>
      */
-    private function proposti(Cantiere $cantiere, string $tipo, Impresa|Artigiano $entita): array
+    private function proposti(Cantiere $cantiere, string $tipo, Impresa|Artigiano $entita, ?string $mittente): array
     {
         $gruppi = [[
             'chi' => $entita->etichetta(),
@@ -206,8 +209,8 @@ class SollecitoDocumentiController extends Controller
 
         // Un indirizzo una volta sola, al primo gruppo che lo nomina: il
         // committente che è anche un contatto utile non deve avere due spunte
-        // che si contraddicono.
-        $visti = [];
+        // che si contraddicono. Quello di chi manda conta come già visto.
+        $visti = $mittente ? [mb_strtolower(trim($mittente)) => true] : [];
         foreach ($gruppi as &$gruppo) {
             $gruppo['indirizzi'] = array_values(array_filter(
                 array_map('trim', $gruppo['indirizzi']),
