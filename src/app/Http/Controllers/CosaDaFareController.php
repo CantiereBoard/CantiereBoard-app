@@ -7,12 +7,11 @@ use App\Models\CommentoCosaDaFare;
 use App\Models\CosaDaFare;
 use App\Models\EtichettaDaFare;
 use App\Models\User;
+use App\Services\Allegati;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Le cose da fare di un cantiere.
@@ -25,17 +24,17 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * voce cancellata non lascia traccia, e cancellare il promemoria di un collega
  * è un modo silenzioso di far sparire un problema.
  *
- * ## La foto non è pubblica
+ * ## Le foto non sono pubbliche
  *
- * Sta sul disco `public` come i documenti — è lo stesso disco, non lo stesso
- * significato — e si scarica solo da qui, dopo il controllo di accesso. Una
- * foto di cantiere può ritrarre persone e stati dei luoghi: non è roba da
- * lasciare a un indirizzo che chiunque può provare.
+ * Stanno fra gli allegati (vedi `Allegato`), più d'una per voce e per
+ * commento, e si scaricano solo da `AllegatoController`, dopo il controllo di
+ * accesso. Una foto di cantiere può ritrarre persone e stati dei luoghi: non è
+ * roba da lasciare a un indirizzo che chiunque può provare.
  */
 class CosaDaFareController extends Controller
 {
-    /** Foto da telefono: 10 MB coprono abbondantemente uno scatto moderno. */
-    private const REGOLE_FOTO = ['nullable', 'image', 'max:10240'];
+    /** Dove finiscono sul disco: la stessa cartella di quando ce n'era una sola. */
+    private const CARTELLA = 'cose-da-fare';
 
     public function index(Request $request, Cantiere $cantiere): JsonResponse
     {
@@ -43,14 +42,14 @@ class CosaDaFareController extends Controller
 
         return response()->json(
             $cantiere->coseDaFare()
-                ->with(['autore:id,name', 'esecutore:id,name', 'incaricato:id,name', 'etichette', 'commenti.autore:id,name'])
+                ->with(['autore:id,name', 'esecutore:id,name', 'incaricato:id,name', 'etichette', 'allegati', 'commenti.autore:id,name', 'commenti.allegati'])
                 ->get()
                 ->map(fn (CosaDaFare $c) => $this->mostra($c, $request->user(), $cantiere))
                 ->all()
         );
     }
 
-    public function store(Request $request, Cantiere $cantiere): JsonResponse
+    public function store(Request $request, Cantiere $cantiere, Allegati $allegati): JsonResponse
     {
         $this->visibile($cantiere, $request);
 
@@ -63,8 +62,8 @@ class CosaDaFareController extends Controller
             'etichette' => ['array'],
             'etichette.*' => ['integer'],
             'assegnato_a' => ['nullable', 'integer'],
-            'foto' => self::REGOLE_FOTO,
-        ]);
+            ...Allegati::regole(soloFoto: true, campo: 'foto'),
+        ], Allegati::messaggi('foto'));
 
         // Etichette, priorità e incaricato si controllano **prima** di salvare:
         // la voce è già scritta quando si arriva qui, e un rifiuto a metà
@@ -82,8 +81,8 @@ class CosaDaFareController extends Controller
             'descrizione' => $this->descrizione($dati['descrizione'] ?? null),
         ]);
 
-        $this->salvaFoto($request, $cosa);
         $cosa->save();
+        $allegati->salva($cosa, $request->file('foto', []), $request->user(), self::CARTELLA);
         $cosa->setRelation('autore', $request->user());
         $cosa->etichette()->sync($etichette);
         $cosa->load('incaricato:id,name', 'etichette');
@@ -204,52 +203,45 @@ class CosaDaFareController extends Controller
         return response()->json($this->mostra($cosa, $request->user(), $cantiere));
     }
 
-    /** Aggiunge o sostituisce la foto di una voce già scritta. */
-    public function foto(Request $request, Cantiere $cantiere, CosaDaFare $cosa): JsonResponse
+    /**
+     * Aggiunge foto a una voce già scritta, in coda a quelle che ha.
+     *
+     * Non sostituisce più: con una foto sola, metterne un'altra voleva dire
+     * buttare la prima. Quella sbagliata si toglie a parte (vedi
+     * `AllegatoController::elimina`).
+     */
+    public function foto(Request $request, Cantiere $cantiere, CosaDaFare $cosa, Allegati $allegati): JsonResponse
     {
         $this->visibile($cantiere, $request);
         $this->diQuestoCantiere($cosa, $cantiere);
 
-        $request->validate(['foto' => ['required', 'image', 'max:10240']]);
+        $regole = Allegati::regole(soloFoto: true, campo: 'foto');
+        $regole['foto'] = ['required', ...array_diff($regole['foto'], ['nullable'])];
+        $request->validate($regole, Allegati::messaggi('foto'));
 
-        $this->salvaFoto($request, $cosa);
-        $cosa->save();
-        $cosa->load(['autore:id,name', 'esecutore:id,name', 'incaricato:id,name', 'etichette']);
+        $allegati->salva($cosa, $request->file('foto', []), $request->user(), self::CARTELLA);
+        $cosa->load(['autore:id,name', 'esecutore:id,name', 'incaricato:id,name', 'etichette', 'allegati']);
 
         return response()->json($this->mostra($cosa, $request->user(), $cantiere));
     }
 
-    /** Scarica la foto, dopo il controllo di accesso. */
-    public function scaricaFoto(Request $request, Cantiere $cantiere, CosaDaFare $cosa): StreamedResponse
-    {
-        $this->visibile($cantiere, $request);
-        $this->diQuestoCantiere($cosa, $cantiere);
-
-        abort_if($cosa->foto_path === null, 404);
-        abort_unless(Storage::disk('public')->exists($cosa->foto_path), 404);
-
-        // `inline`: la foto si guarda, non si scarica. Chi la vuole salvare usa
-        // il menu del browser.
-        return Storage::disk('public')->response($cosa->foto_path, $cosa->foto_nome ?: 'foto.jpg');
-    }
-
     /**
-     * Aggiunge un commento, con la sua foto.
+     * Aggiunge un commento, con le sue foto.
      *
-     * La foto sta sul commento e non sulla voce perché è **quella di quel
+     * Le foto stanno sul commento e non sulla voce perché sono **quelle di quel
      * giorno**: il parapetto com'era al primo sopralluogo e com'è al secondo
      * sono due informazioni, e tenerne una sola vorrebbe dire scegliere quale
      * buttare.
      */
-    public function commenta(Request $request, Cantiere $cantiere, CosaDaFare $cosa): JsonResponse
+    public function commenta(Request $request, Cantiere $cantiere, CosaDaFare $cosa, Allegati $allegati): JsonResponse
     {
         $this->visibile($cantiere, $request);
         $this->diQuestoCantiere($cosa, $cantiere);
 
         $dati = $request->validate([
             'testo' => ['required', 'string', 'max:2000'],
-            'foto' => self::REGOLE_FOTO,
-        ]);
+            ...Allegati::regole(soloFoto: true, campo: 'foto'),
+        ], Allegati::messaggi('foto'));
 
         $commento = new CommentoCosaDaFare([
             'cosa_da_fare_id' => $cosa->id,
@@ -257,31 +249,12 @@ class CosaDaFareController extends Controller
             'testo' => trim($dati['testo']),
         ]);
 
-        if ($foto = $request->file('foto')) {
-            $commento->foto_path = $foto->store('cose-da-fare', 'public');
-            $commento->foto_nome = mb_substr($foto->getClientOriginalName(), 0, 255);
-        }
-
         $commento->save();
+        $allegati->salva($commento, $request->file('foto', []), $request->user(), self::CARTELLA);
         $commento->setRelation('autore', $request->user());
+        $commento->load('allegati');
 
         return response()->json($this->mostraCommento($commento, $request->user(), $cantiere), 201);
-    }
-
-    public function scaricaFotoCommento(
-        Request $request,
-        Cantiere $cantiere,
-        CosaDaFare $cosa,
-        CommentoCosaDaFare $commento,
-    ): StreamedResponse {
-        $this->visibile($cantiere, $request);
-        $this->diQuestoCantiere($cosa, $cantiere);
-        abort_unless($commento->cosa_da_fare_id === $cosa->id, 404);
-
-        abort_if($commento->foto_path === null, 404);
-        abort_unless(Storage::disk('public')->exists($commento->foto_path), 404);
-
-        return Storage::disk('public')->response($commento->foto_path, $commento->foto_nome ?: 'foto.jpg');
     }
 
     public function eliminaCommento(
@@ -300,10 +273,7 @@ class CosaDaFareController extends Controller
             'Puoi eliminare solo i commenti che hai scritto tu.'
         );
 
-        if ($commento->foto_path !== null) {
-            Storage::disk('public')->delete($commento->foto_path);
-        }
-
+        // Le foto se ne vanno con lui: vedi `HaAllegati`.
         $commento->delete();
 
         return response()->json(['eliminato' => true]);
@@ -320,17 +290,8 @@ class CosaDaFareController extends Controller
             'Puoi eliminare solo le voci che hai scritto tu.'
         );
 
-        // I file non restano orfani sul disco: nessuno li cercherà mai più.
-        // Le righe dei commenti se ne vanno da sole con la foreign key, ma i
-        // loro file no — quelli li conosce solo PHP.
-        if ($cosa->foto_path !== null) {
-            Storage::disk('public')->delete($cosa->foto_path);
-        }
-
-        foreach ($cosa->commenti()->whereNotNull('foto_path')->pluck('foto_path') as $percorso) {
-            Storage::disk('public')->delete($percorso);
-        }
-
+        // I file non restano orfani sul disco: le foto della voce e quelle dei
+        // suoi commenti se ne vanno con lei (vedi `CosaDaFare::booted`).
         $cosa->delete();
 
         return response()->json(['eliminata' => true]);
@@ -447,24 +408,6 @@ class CosaDaFareController extends Controller
         return $pulito === '' ? null : $pulito;
     }
 
-    private function salvaFoto(Request $request, CosaDaFare $cosa): void
-    {
-        $foto = $request->file('foto');
-
-        if ($foto === null) {
-            return;
-        }
-
-        // Sostituendo una foto la vecchia se ne va: tenerla occuperebbe spazio
-        // per un file che nessuna riga indica più.
-        if ($cosa->foto_path !== null) {
-            Storage::disk('public')->delete($cosa->foto_path);
-        }
-
-        $cosa->foto_path = $foto->store('cose-da-fare', 'public');
-        $cosa->foto_nome = mb_substr($foto->getClientOriginalName(), 0, 255);
-    }
-
     private function visibile(Cantiere $cantiere, Request $request): void
     {
         abort_unless($cantiere->isVisibleTo($request->user()), 403, 'Cantiere non accessibile.');
@@ -517,7 +460,7 @@ class CosaDaFareController extends Controller
                     'colore' => $e->colore,
                 ])->all()
                 : [],
-            'ha_foto' => $cosa->foto_path !== null,
+            'foto' => Allegati::perElenco($cosa),
             'eliminabile' => $this->puoEliminare($cosa, $utente, $cantiere),
             'commenti' => $cosa->relationLoaded('commenti')
                 ? $cosa->commenti->map(fn (CommentoCosaDaFare $c) => $this->mostraCommento($c, $utente, $cantiere))->all()
@@ -533,7 +476,7 @@ class CosaDaFareController extends Controller
             'testo' => $commento->testo,
             'autore' => $commento->autore?->name,
             'scritto_il' => $commento->created_at?->toIso8601String(),
-            'ha_foto' => $commento->foto_path !== null,
+            'foto' => Allegati::perElenco($commento),
             'eliminabile' => $this->puoEliminareCommento($commento, $utente, $cantiere),
         ];
     }

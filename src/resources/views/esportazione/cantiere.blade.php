@@ -420,17 +420,30 @@
         </div>
     @endforeach
 
+    {{-- Divise per categoria, come a schermo: chi cerca i rilievi apre una
+         pila sola. I file sono nella cartella note/, una sottocartella per
+         categoria; qui se ne scrivono i nomi. --}}
     @if ($note->isNotEmpty())
         <div class="scheda">
             <h2>Note</h2>
-            @foreach ($note as $nota)
-                <div class="nota">
-                    <div class="nota-testo">{!! \App\Support\Testo::formattato($nota->testo) !!}</div>
-                    <small class="muted">
-                        {{ $nota->autore?->name ?? 'utente eliminato' }}
-                        · {{ $nota->created_at?->format('d/m/Y H:i') }}
-                    </small>
-                </div>
+            @foreach ($note as $categoria => $diQuesta)
+                <h3>{{ $diQuesta->first()->categoria?->icona }} {{ $categoria }} <span class="muted">({{ $diQuesta->count() }})</span></h3>
+                @foreach ($diQuesta->sortByDesc('created_at') as $nota)
+                    <div class="nota">
+                        @if ($nota->testo !== '')
+                            <div class="nota-testo">{!! \App\Support\Testo::formattato($nota->testo) !!}</div>
+                        @endif
+                        @if ($nota->allegati->isNotEmpty())
+                            <div class="muted" style="font-size: 13px;">
+                                📎 {{ $nota->allegati->pluck('nome')->join(', ') }}
+                            </div>
+                        @endif
+                        <small class="muted">
+                            {{ $nota->autore?->name ?? 'utente eliminato' }}
+                            · {{ $nota->created_at?->format('d/m/Y H:i') }}
+                        </small>
+                    </div>
+                @endforeach
             @endforeach
         </div>
     @endif

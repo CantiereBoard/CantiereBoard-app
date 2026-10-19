@@ -7,6 +7,7 @@ import ImpostaPassword from '../views/ImpostaPassword.vue';
 import Organizzazioni from '../views/Organizzazioni.vue';
 import MansioniView from '../views/Mansioni.vue';
 import EtichetteDaFare from '../views/EtichetteDaFare.vue';
+import CategorieNote from '../views/CategorieNote.vue';
 import Archivio from '../views/Archivio.vue';
 import CambiaPassword from '../views/CambiaPassword.vue';
 import MiaDashboard from '../views/MiaDashboard.vue';
@@ -101,6 +102,9 @@ const routes = [
     // le cose da fare non appartengono a nessun modulo — e per amministratori,
     // perché l'elenco è di tutta l'organizzazione.
     { path: '/etichette-da-fare', name: 'etichette-da-fare', component: EtichetteDaFare, meta: { admin: true } },
+    // Le categorie delle note di cantiere: anche le note sono della base, e
+    // l'elenco, come quello delle etichette, è dello studio.
+    { path: '/categorie-note', name: 'categorie-note', component: CategorieNote, meta: { admin: true } },
     // L'archivio raccoglie ciò che è stato messo da parte: sta nella base
     // perché riguarda le anagrafiche condivise.
     { path: '/archivio', name: 'archivio', component: Archivio },

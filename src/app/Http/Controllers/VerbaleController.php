@@ -458,7 +458,7 @@ class VerbaleController extends Controller
             return;
         }
 
-        $note = NotaCantiere::with('autore:id,name')
+        $note = NotaCantiere::with(['autore:id,name', 'allegati'])
             ->where('cantiere_id', $verbale->cantiere_id)
             ->whereIn('id', $idNote)
             ->get()
@@ -479,7 +479,11 @@ class VerbaleController extends Controller
                 'verbale_id' => $verbale->id,
                 'nota_id' => $nota->id,
                 'ordine' => ++$ordine,
-                'testo' => $nota->testo,
+                // Una nota fatta solo di foto non ha testo: nel verbale resta
+                // almeno scritto che cosa portava, invece di un punto vuoto.
+                'testo' => $nota->testo !== ''
+                    ? $nota->testo
+                    : 'Allegati: '.$nota->allegati->pluck('nome')->join(', '),
                 'autore' => $nota->autore?->name,
                 'scritta_il' => $nota->created_at,
             ]);

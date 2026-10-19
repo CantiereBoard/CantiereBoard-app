@@ -50,7 +50,8 @@ use Throwable;
  * l'accesso, come quella di chiunque sia uscito dallo studio — e di là ne nasce
  * una copia.
  *
- * **Tipi di documento, mansioni, etichette.** Ogni organizzazione ha i suoi. Si
+ * **Tipi di documento, mansioni, etichette, categorie delle note.** Ogni
+ * organizzazione ha i suoi. Si
  * abbinano per nome — e per ambito, i tipi di documento — a quelli della
  * destinazione, e quelli che mancano si creano. Gli originali non si toccano.
  *
@@ -178,6 +179,19 @@ class SpostamentoUtente
                     ->whereIn('cose_da_fare.cantiere_id', $idCantieri ?: [0])
                     ->distinct()
                     ->pluck('etichette_cose_da_fare.etichetta_da_fare_id')
+                    ->all(),
+                $destinazione->id,
+                ['nome'],
+            ),
+            // Le categorie delle note dei cantieri che partono: ogni nota ne ha
+            // una, e di là deve trovarne una con lo stesso nome.
+            'categorie_nota' => $this->abbinamenti(
+                'categorie_nota',
+                DB::table('note_cantiere')
+                    ->whereIn('cantiere_id', $idCantieri ?: [0])
+                    ->whereNotNull('categoria_nota_id')
+                    ->distinct()
+                    ->pluck('categoria_nota_id')
                     ->all(),
                 $destinazione->id,
                 ['nome'],
@@ -458,6 +472,7 @@ class SpostamentoUtente
                 $tipi = $this->creaMancanti('document_types', $piano['tipi_documento'], $o2);
                 $mansioni = $this->creaMancanti('mansioni', $piano['mansioni'], $o2);
                 $etichette = $this->creaMancanti('etichette_da_fare', $piano['etichette'], $o2);
+                $categorie = $this->creaMancanti('categorie_nota', $piano['categorie_nota'], $o2);
 
                 // 2. Le anagrafiche: spostate o copiate.
                 $mappa = [];
@@ -489,6 +504,14 @@ class SpostamentoUtente
                         ->where('etichetta_da_fare_id', $vecchia)
                         ->whereIn('cosa_da_fare_id', DB::table('cose_da_fare')->whereIn('cantiere_id', $cantieri ?: [0])->select('id'))
                         ->update(['etichetta_da_fare_id' => $nuova]);
+                }
+
+                // 5b. Le categorie delle note.
+                foreach ($categorie as $vecchia => $nuova) {
+                    DB::table('note_cantiere')
+                        ->where('categoria_nota_id', $vecchia)
+                        ->whereIn('cantiere_id', $cantieri ?: [0])
+                        ->update(['categoria_nota_id' => $nuova]);
                 }
 
                 // 6. Condivisioni: via quelle con chi resta, via quelle dell'utente

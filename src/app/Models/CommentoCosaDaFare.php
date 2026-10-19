@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HaAllegati;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,12 +16,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class CommentoCosaDaFare extends Model
 {
-    use HasFactory;
+    use HaAllegati, HasFactory;
 
     /** L'inflector inglese ne farebbe `commento_cosa_da_fares`. */
     protected $table = 'commenti_cosa_da_fare';
 
-    protected $fillable = ['cosa_da_fare_id', 'user_id', 'testo', 'foto_path', 'foto_nome'];
+    protected $fillable = ['cosa_da_fare_id', 'user_id', 'testo'];
 
     public function cosaDaFare(): BelongsTo
     {

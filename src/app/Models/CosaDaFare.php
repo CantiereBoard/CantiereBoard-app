@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HaAllegati;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -18,7 +19,21 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class CosaDaFare extends Model
 {
-    use HasFactory;
+    use HaAllegati, HasFactory;
+
+    /**
+     * I commenti se ne vanno con la foreign key, cioè senza passare dal
+     * modello: le loro foto vanno tolte prima, o resterebbero sul disco con
+     * una riga che non indica più niente.
+     */
+    protected static function booted(): void
+    {
+        static::deleting(function (CosaDaFare $cosa): void {
+            foreach ($cosa->commenti()->get() as $commento) {
+                $commento->eliminaAllegati();
+            }
+        });
+    }
 
     /**
      * L'inflector inglese da "CosaDaFare" ricaverebbe `cosa_da_fares`. Come
@@ -65,7 +80,7 @@ class CosaDaFare extends Model
      */
     public const PRIORITA_PREDEFINITA = self::MEDIA;
 
-    protected $fillable = ['cantiere_id', 'ambito', 'priorita', 'in_attesa_dal', 'nascosta_fino_al', 'user_id', 'assegnato_a', 'testo', 'descrizione', 'fatto_il', 'fatto_da', 'foto_path', 'foto_nome'];
+    protected $fillable = ['cantiere_id', 'ambito', 'priorita', 'in_attesa_dal', 'nascosta_fino_al', 'user_id', 'assegnato_a', 'testo', 'descrizione', 'fatto_il', 'fatto_da'];
 
     protected $casts = [
         'fatto_il' => 'datetime',

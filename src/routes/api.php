@@ -22,6 +22,8 @@ use App\Http\Controllers\LavorazioneController;
 use App\Http\Controllers\MansioneController;
 use App\Http\Controllers\MiaDashboardController;
 use App\Http\Controllers\NotaCantiereController;
+use App\Http\Controllers\AllegatoController;
+use App\Http\Controllers\CategoriaNotaController;
 use App\Http\Controllers\NotificheController;
 use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\PasswordPropriaController;
@@ -232,6 +234,15 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
         Route::delete('etichette-da-fare/{etichetta}', [EtichettaDaFareController::class, 'destroy']);
     });
 
+    // Categorie delle note di cantiere: appunto, rilievo… Stessa divisione
+    // delle etichette: le legge chiunque, l'elenco lo governa un amministratore.
+    Route::get('categorie-nota', [CategoriaNotaController::class, 'index']);
+    Route::middleware('admin')->group(function () {
+        Route::post('categorie-nota', [CategoriaNotaController::class, 'store']);
+        Route::put('categorie-nota/{categoria}', [CategoriaNotaController::class, 'update']);
+        Route::delete('categorie-nota/{categoria}', [CategoriaNotaController::class, 'destroy']);
+    });
+
     // La scheda di un'impresa, di un artigiano o di un tecnico: chi è e come
     // lo si chiama. Serve ai nomi che compaiono dappertutto — in una
     // lavorazione, in un preventivo, fra i presenti a un verbale — e che senza
@@ -311,6 +322,15 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
     Route::get('cantieri/{cantiere}/note', [NotaCantiereController::class, 'index']);
     Route::post('cantieri/{cantiere}/note', [NotaCantiereController::class, 'store']);
     Route::delete('cantieri/{cantiere}/note/{nota}', [NotaCantiereController::class, 'destroy']);
+    // Le categorie fra cui scegliere scrivendo una nota: quelle dello studio
+    // del cantiere, che per il superadmin non è il suo.
+    Route::get('cantieri/{cantiere}/categorie-nota', [NotaCantiereController::class, 'categorie']);
+
+    // I file attaccati a note, cose da fare e commenti: si guardano dopo il
+    // controllo di accesso al loro cantiere, e le foto di una cosa da fare si
+    // tolgono una per una.
+    Route::get('allegati/{allegato}', [AllegatoController::class, 'scarica']);
+    Route::delete('allegati/{allegato}', [AllegatoController::class, 'elimina']);
 
     // Le pratiche edilizie: il fascicolo amministrativo del cantiere. Fuori dai
     // moduli come le note — riguardano il cantiere in quanto tale. A differenza
@@ -349,13 +369,11 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
     Route::put('cantieri/{cantiere}/cose-da-fare/{cosa}', [CosaDaFareController::class, 'update']);
     Route::put('cantieri/{cantiere}/cose-da-fare/{cosa}/fatto', [CosaDaFareController::class, 'fatto']);
     Route::post('cantieri/{cantiere}/cose-da-fare/{cosa}/foto', [CosaDaFareController::class, 'foto']);
-    Route::get('cantieri/{cantiere}/cose-da-fare/{cosa}/foto', [CosaDaFareController::class, 'scaricaFoto']);
     Route::delete('cantieri/{cantiere}/cose-da-fare/{cosa}', [CosaDaFareController::class, 'destroy']);
 
     // Commenti: una cosa da fare in cantiere si segue nel tempo, e ogni
     // sopralluogo aggiunge la sua riga con la sua foto.
     Route::post('cantieri/{cantiere}/cose-da-fare/{cosa}/commenti', [CosaDaFareController::class, 'commenta']);
-    Route::get('cantieri/{cantiere}/cose-da-fare/{cosa}/commenti/{commento}/foto', [CosaDaFareController::class, 'scaricaFotoCommento']);
     Route::delete('cantieri/{cantiere}/cose-da-fare/{cosa}/commenti/{commento}', [CosaDaFareController::class, 'eliminaCommento']);
 
     Route::post('cantieri/{cantiere}/artigiani', [CantiereController::class, 'attachArtigiano']);

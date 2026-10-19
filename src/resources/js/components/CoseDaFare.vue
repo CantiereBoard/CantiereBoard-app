@@ -1,8 +1,8 @@
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import api from '../lib/api';
-import { daTelefono } from '../lib/foto';
 import VoceDaFare from './VoceDaFare.vue';
+import SceltaFile from './SceltaFile.vue';
 import { PRIORITA, PRIORITA_PREDEFINITA, pesoPriorita } from '../lib/priorita';
 
 /**
@@ -91,13 +91,11 @@ const prioritaNuova = ref(PRIORITA_PREDEFINITA);
 // Come ordinare ciascuno dei due elenchi. Uno per ambito e non uno solo: le
 // due liste rispondono a domande diverse e si guardano in momenti diversi.
 const ordine = ref(Object.fromEntries(AMBITI.map((a) => [a.chiave, a.ordineIniziale])));
-const nuovaFoto = ref(null);
-const anteprima = ref('');
-const ambitoConFoto = ref(null);   // a quale dei due moduli appartiene la foto scelta
+// Le foto scelte, una lista per ciascuno dei due moduli: sceglierle sotto
+// «cantiere» e vedersele finire su una voce di studio sarebbe una sorpresa.
+const fotoNuove = ref(Object.fromEntries(AMBITI.map((a) => [a.chiave, []])));
 const salvando = ref(null);
 const errore = ref('');
-
-const telefono = daTelefono();
 
 /**
  * Le voci aperte di un elenco, nell'ordine scelto.
@@ -174,35 +172,6 @@ function commutaEtichetta(id) {
         : [...etichetteScelte.value, id];
 }
 
-onBeforeUnmount(() => {
-    if (anteprima.value) URL.revokeObjectURL(anteprima.value);
-});
-
-function scegliFoto(evento, ambito) {
-    const file = evento.target.files?.[0];
-    if (!file) return;
-
-    if (anteprima.value) URL.revokeObjectURL(anteprima.value);
-
-    nuovaFoto.value = file;
-    anteprima.value = URL.createObjectURL(file);
-    ambitoConFoto.value = ambito;
-}
-
-function togliFoto() {
-    if (anteprima.value) URL.revokeObjectURL(anteprima.value);
-
-    nuovaFoto.value = null;
-    anteprima.value = '';
-    ambitoConFoto.value = null;
-
-    // Gli input file conservano la scelta: senza azzerarli, riscegliere lo
-    // stesso file non farebbe scattare `change` e la foto non tornerebbe.
-    for (const input of document.querySelectorAll('.nuova input[type="file"]')) {
-        input.value = '';
-    }
-}
-
 async function aggiungi(ambito) {
     const testo = nuovo.value[ambito].trim();
     if (!testo || salvando.value) return;
@@ -218,12 +187,7 @@ async function aggiungi(ambito) {
         const dettaglio = descrizione.value[ambito].trim();
         if (dettaglio) modulo.append('descrizione', dettaglio);
 
-        // La foto vale per il modulo in cui è stata scelta: sceglierne una
-        // sotto «cantiere» e vedersela finire su una voce di studio sarebbe
-        // una sorpresa.
-        if (nuovaFoto.value && ambitoConFoto.value === ambito) {
-            modulo.append('foto', nuovaFoto.value);
-        }
+        for (const f of fotoNuove.value[ambito]) modulo.append('foto[]', f);
 
         // Solo in studio: il server rifiuta etichette e priorità sulle voci
         // di cantiere, e mandarle vuote qui eviterebbe il rifiuto ma non
@@ -243,7 +207,7 @@ async function aggiungi(ambito) {
         nuovo.value[ambito] = '';
         descrizione.value[ambito] = '';
         conDescrizione.value[ambito] = false;
-        if (ambitoConFoto.value === ambito) togliFoto();
+        fotoNuove.value[ambito] = [];
 
         // Le etichette scelte non si azzerano, a differenza del testo e della
         // foto: chi inserisce cinque telefonate di fila non deve ripetere la
@@ -306,26 +270,14 @@ function messaggioDi(e) {
             <form class="nuova" @submit.prevent="aggiungi(ambito.chiave)">
                 <input v-model="nuovo[ambito.chiave]" maxlength="500" :placeholder="ambito.invito" />
 
-                <div class="strumenti">
-                    <template v-if="telefono">
-                        <input type="file" accept="image/*" capture="environment"
-                               class="nascosto" :id="`scatta-${ambito.chiave}`"
-                               @change="scegliFoto($event, ambito.chiave)" />
-                        <input type="file" accept="image/*" class="nascosto" :id="`galleria-${ambito.chiave}`"
-                               @change="scegliFoto($event, ambito.chiave)" />
-                        <label class="btn btn-light btn-sm come-pulsante" :for="`scatta-${ambito.chiave}`">📷 Scatta</label>
-                        <label class="btn btn-light btn-sm come-pulsante" :for="`galleria-${ambito.chiave}`">🖼 Galleria</label>
-                    </template>
-                    <template v-else>
-                        <input type="file" accept="image/*" class="nascosto" :id="`galleria-${ambito.chiave}`"
-                               @change="scegliFoto($event, ambito.chiave)" />
-                        <label class="btn btn-light btn-sm come-pulsante" :for="`galleria-${ambito.chiave}`">📷 Foto</label>
-                    </template>
-
+                <!-- Più foto per voce: il parapetto mancante si fotografa da
+                     due lati. Si tengono intere, come prova. -->
+                <SceltaFile v-model="fotoNuove[ambito.chiave]" solo-foto :disabled="salvando === ambito.chiave"
+                            class="foto-nuove">
                     <button class="btn" :disabled="!nuovo[ambito.chiave].trim() || salvando === ambito.chiave">
                         {{ salvando === ambito.chiave ? 'Salvataggio…' : 'Aggiungi' }}
                     </button>
-                </div>
+                </SceltaFile>
 
                 <!-- La descrizione si apre solo se serve: il titolo è quello
                      che si scrive sempre, questa quasi mai. -->
@@ -378,10 +330,6 @@ function messaggioDi(e) {
                     </button>
                 </div>
 
-                <div v-if="anteprima && ambitoConFoto === ambito.chiave" class="anteprima">
-                    <img :src="anteprima" alt="Foto scelta" />
-                    <button type="button" class="btn btn-light btn-sm" @click="togliFoto">Togli la foto</button>
-                </div>
             </form>
 
             <p v-if="!aperte(ambito.chiave).length" class="muted vuoto">
@@ -495,19 +443,8 @@ function messaggioDi(e) {
 .nuova { margin-bottom: 14px; }
 .nuova > input { width: 100%; }
 
-.strumenti { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.foto-nuove { margin-top: 8px; }
 
-/* L'input vero resta nascosto ma raggiungibile: il pulsante è la sua <label>,
-   che funziona anche da tastiera senza JavaScript di mezzo. */
-.nascosto {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    opacity: 0;
-    pointer-events: none;
-}
-
-.come-pulsante { cursor: pointer; display: inline-flex; align-items: center; }
 
 .descrizione { margin-top: 8px; }
 .descrizione textarea { width: 100%; resize: vertical; }
@@ -543,16 +480,6 @@ function messaggioDi(e) {
 /* Le non scelte restano leggibili ma spente: si vede subito quali sono
    attive senza doverle confrontare a due a due. */
 .etichetta.spenta { opacity: .38; }
-
-.anteprima { display: flex; align-items: flex-start; gap: 10px; margin-top: 10px; }
-
-.anteprima img {
-    width: 96px;
-    height: 96px;
-    object-fit: cover;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-}
 
 .voci { list-style: none; margin: 0; padding: 0; }
 .fatte :deep(.testo) { text-decoration: line-through; color: #8b95a1; }

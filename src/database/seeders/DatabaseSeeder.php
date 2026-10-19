@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\DocumentType;
+use App\Models\CategoriaNota;
 use App\Models\EtichettaDaFare;
 use App\Models\Mansione;
 use App\Models\Organization;
@@ -15,6 +16,7 @@ class DatabaseSeeder extends Seeder
         $this->seedDocumentTypes();
         $this->seedMansioni();
         $this->seedEtichetteDaFare();
+        $this->seedCategorieNota();
     }
 
     /**
@@ -81,6 +83,40 @@ class DatabaseSeeder extends Seeder
                     ['organization_id' => $organizzazione->id, 'nome' => $nome],
                     ['icona' => $icona, 'colore' => $colore],
                 );
+            }
+        }
+    }
+
+    /**
+     * Le categorie di partenza delle note: appunto e rilievo.
+     *
+     * **Solo a chi non ne ha nessuna**, e non con `firstOrCreate` come le
+     * etichette: il seeder gira a ogni avvio, e una categoria eliminata di
+     * proposito riapparirebbe il giorno dopo. Uno studio senza categorie invece
+     * non potrebbe scrivere note, e lì riceverle è quello che serve. Le stesse
+     * due le ha date agli studi esistenti la migrazione che le ha introdotte.
+     */
+    protected function seedCategorieNota(): void
+    {
+        $categorie = [
+            // nome, icona, colore
+            ['Appunto', '📝', '#4a7788'],
+            ['Rilievo', '📏', '#2f6f4f'],
+        ];
+
+        foreach (Organization::orderBy('id')->get() as $organizzazione) {
+            if (CategoriaNota::withoutGlobalScopes()->where('organization_id', $organizzazione->id)->exists()) {
+                continue;
+            }
+
+            foreach ($categorie as $i => [$nome, $icona, $colore]) {
+                CategoriaNota::withoutGlobalScopes()->create([
+                    'organization_id' => $organizzazione->id,
+                    'nome' => $nome,
+                    'icona' => $icona,
+                    'colore' => $colore,
+                    'ordine' => $i + 1,
+                ]);
             }
         }
     }

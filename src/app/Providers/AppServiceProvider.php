@@ -4,7 +4,10 @@ namespace App\Providers;
 
 use App\Models\Artigiano;
 use App\Models\Cantiere;
+use App\Models\CommentoCosaDaFare;
+use App\Models\CosaDaFare;
 use App\Models\Impresa;
+use App\Models\NotaCantiere;
 use App\Models\Tecnico;
 use App\Notifiche\Registro;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -39,6 +42,10 @@ class AppServiceProvider extends ServiceProvider
             // lavorazioni: l'alias serve a `lavorazioni.assegnatario_type`
             // esattamente come agli altri due.
             'tecnico' => Tecnico::class,
+            // Chi porta gli allegati (vedi `HaAllegati`).
+            'nota' => NotaCantiere::class,
+            'cosa_da_fare' => CosaDaFare::class,
+            'commento_cosa_da_fare' => CommentoCosaDaFare::class,
         ]);
     }
 }

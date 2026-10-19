@@ -69,6 +69,7 @@ const emailInput = ref('');
 const salvando = ref(false);
 const inviando = ref(false);
 const caricandoFoto = ref(false);
+const fotoInCorso = ref(''); // «2 di 5» mentre ne partono più d'una
 const scaricando = ref(null);   // l'id del verbale il cui PDF si sta preparando
 const errore = ref('');
 
@@ -562,27 +563,41 @@ async function scaricaPdf(v) {
 
 // --- Foto ---------------------------------------------------------------
 
+/**
+ * Aggiunge le foto scelte, anche più d'una in un colpo.
+ *
+ * Partono **una alla volta**, nell'ordine in cui sono state scelte: ognuna
+ * prende il numero dopo l'ultima, e il numero è quello con cui il testo la
+ * richiama — mandarle insieme lo lascerebbe al caso. Se una non passa, quelle
+ * già arrivate restano e le altre non partono: si sa quali mancano.
+ */
 async function aggiungiFoto(evento) {
-    const file = evento.target.files?.[0];
+    const scelte = Array.from(evento.target.files ?? []);
     evento.target.value = '';
 
-    if (!file || !verbale.value?.id) return;
+    if (!scelte.length || !verbale.value?.id) return;
 
     caricandoFoto.value = true;
     errore.value = '';
 
     try {
-        const modulo = new FormData();
-        modulo.append('foto', file);
+        for (const [i, file] of scelte.entries()) {
+            fotoInCorso.value = scelte.length > 1 ? `${i + 1} di ${scelte.length}` : '';
 
-        const { data } = await api.post(`/verbali/${verbale.value.id}/foto`, modulo);
-        verbale.value.foto = data.foto;
-        mostraAnteprime(verbale.value.id, data.foto);
+            const modulo = new FormData();
+            modulo.append('foto', file);
+
+            const { data } = await api.post(`/verbali/${verbale.value.id}/foto`, modulo);
+            verbale.value.foto = data.foto;
+        }
+        mostraAnteprime(verbale.value.id, verbale.value.foto);
         await carica();
     } catch (e) {
         errore.value = messaggioDi(e);
+        mostraAnteprime(verbale.value.id, verbale.value.foto);
     } finally {
         caricandoFoto.value = false;
+        fotoInCorso.value = '';
     }
 }
 
@@ -852,8 +867,10 @@ function messaggioDi(e) {
                                 <input type="checkbox" :checked="verbale.punti_nota.includes(n.id)"
                                        @change="commutaPunto(n.id)" />
                                 <span>
-                                    <TestoFormattato class="punto-testo" :testo="n.testo" />
+                                    <TestoFormattato v-if="n.testo" class="punto-testo" :testo="n.testo" />
+                                    <span v-else class="muted">📎 {{ n.allegati.map((x) => x.nome).join(', ') }}</span>
                                     <small class="muted">
+                                        <template v-if="n.categoria">{{ n.categoria.icona }} {{ n.categoria.nome }} · </template>
                                         {{ n.autore ?? 'utente eliminato' }}
                                         <template v-if="n.creata_il"> · {{ formatData(n.creata_il) }}</template>
                                     </small>
@@ -906,8 +923,8 @@ function messaggioDi(e) {
                     </div>
 
                     <label v-if="!verbale.readonly" class="btn btn-light btn-sm come-pulsante" style="margin-top:8px;">
-                        {{ caricandoFoto ? 'Carico…' : '📷 Aggiungi foto' }}
-                        <input type="file" accept="image/*" class="nascosto" :disabled="caricandoFoto" @change="aggiungiFoto" />
+                        {{ caricandoFoto ? `Carico${fotoInCorso ? ` ${fotoInCorso}` : ''}…` : '📷 Aggiungi foto' }}
+                        <input type="file" accept="image/*" multiple class="nascosto" :disabled="caricandoFoto" @change="aggiungiFoto" />
                     </label>
                 </template>
             </div>

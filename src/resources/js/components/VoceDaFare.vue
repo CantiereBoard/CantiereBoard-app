@@ -1,16 +1,17 @@
 <script setup>
 import { ref, computed } from 'vue';
 import api from '../lib/api';
-import { usaFoto, daTelefono } from '../lib/foto';
 import { PRIORITA, priorita as descrivi } from '../lib/priorita';
 import TestoConLink from './TestoConLink.vue';
+import SceltaFile from './SceltaFile.vue';
+import ElencoAllegati from './ElencoAllegati.vue';
 
 /**
  * Una voce dell'elenco «da fare», con i suoi commenti.
  *
  * I commenti sono la storia della voce: un sopralluogo scopre il problema,
  * quello dopo dice a che punto è. Ognuno porta la sua data, il suo autore e —
- * se serve — la sua foto: quella di quel giorno, non l'ultima.
+ * se serve — le sue foto: quelle di quel giorno, non le ultime.
  */
 const props = defineProps({
     voce: { type: Object, required: true },
@@ -38,8 +39,6 @@ const suaPriorita = computed(() => (
     props.voce.ambito === 'studio' ? descrivi(props.voce.priorita) : null
 ));
 
-const { urls, inCorso, commuta: commutaFoto, dimentica } = usaFoto();
-const telefono = daTelefono();
 
 const apertaDiscussione = ref(false);
 const aperteEtichette = ref(false);
@@ -53,32 +52,10 @@ const aperteEtichette = ref(false);
  */
 const descrizioneInModifica = ref(null);
 const nuovoCommento = ref('');
-const fotoCommento = ref(null);
-const anteprima = ref('');
+const fotoCommento = ref([]);
 const salvando = ref(false);
+const caricandoFoto = ref(false);
 const errore = ref('');
-
-const fotocamera = ref(null);
-const galleria = ref(null);
-
-function scegliFoto(evento) {
-    const file = evento.target.files?.[0];
-    if (!file) return;
-
-    if (anteprima.value) URL.revokeObjectURL(anteprima.value);
-
-    fotoCommento.value = file;
-    anteprima.value = URL.createObjectURL(file);
-}
-
-function togliFoto() {
-    if (anteprima.value) URL.revokeObjectURL(anteprima.value);
-
-    fotoCommento.value = null;
-    anteprima.value = '';
-    if (fotocamera.value) fotocamera.value.value = '';
-    if (galleria.value) galleria.value.value = '';
-}
 
 async function commenta() {
     const testo = nuovoCommento.value.trim();
@@ -90,13 +67,13 @@ async function commenta() {
     try {
         const modulo = new FormData();
         modulo.append('testo', testo);
-        if (fotoCommento.value) modulo.append('foto', fotoCommento.value);
+        for (const f of fotoCommento.value) modulo.append('foto[]', f);
 
         const { data } = await api.post(`${base.value}/commenti`, modulo);
 
         emit('aggiornata', { ...props.voce, commenti: [...props.voce.commenti, data] });
         nuovoCommento.value = '';
-        togliFoto();
+        fotoCommento.value = [];
     } catch (e) {
         errore.value = e.response?.data?.message || 'Commento non salvato.';
     } finally {
@@ -197,22 +174,43 @@ async function eliminaCommento(commento) {
     }
 }
 
-/** Aggiunge o sostituisce la foto della voce stessa. */
+/**
+ * Aggiunge foto alla voce stessa, anche più d'una, in coda a quelle che ha.
+ *
+ * Partono appena scelte, senza un «salva»: la voce esiste già, e una foto
+ * scelta e dimenticata in sospeso non arriverebbe mai.
+ */
 async function fotoDellaVoce(evento) {
-    const file = evento.target.files?.[0];
-    if (!file) return;
+    const scelte = Array.from(evento.target.files ?? []);
+    evento.target.value = '';
+    if (!scelte.length) return;
+
+    caricandoFoto.value = true;
+    errore.value = '';
 
     try {
         const modulo = new FormData();
-        modulo.append('foto', file);
+        for (const f of scelte) modulo.append('foto[]', f);
 
         const { data } = await api.post(`${base.value}/foto`, modulo);
-        dimentica('voce');
         emit('aggiornata', { ...data, commenti: props.voce.commenti });
     } catch (e) {
-        errore.value = e.response?.data?.message || 'Foto non salvata.';
+        const errs = e.response?.data?.errors;
+        errore.value = errs ? Object.values(errs).flat().join(' ') : (e.response?.data?.message || 'Foto non salvate.');
     } finally {
-        evento.target.value = '';
+        caricandoFoto.value = false;
+    }
+}
+
+/** Toglie una foto dalla voce: quella sbagliata, senza buttare le altre. */
+async function togliFotoDellaVoce(foto) {
+    if (!confirm('Togliere questa foto dalla voce?')) return;
+
+    try {
+        await api.delete(`/allegati/${foto.id}`);
+        emit('aggiornata', { ...props.voce, foto: props.voce.foto.filter((f) => f.id !== foto.id) });
+    } catch (e) {
+        errore.value = e.response?.data?.message || 'Foto non tolta.';
     }
 }
 
@@ -359,14 +357,9 @@ async function annullaRinvio() {
                     {{ apertaDiscussione ? 'chiudi' : (voce.commenti.length ? '' : 'commenta') }}
                 </button>
 
-                <button v-if="voce.ha_foto" class="btn btn-light btn-sm"
-                        :disabled="inCorso === 'voce'"
-                        @click="commutaFoto('voce', `${base}/foto`)">
-                    {{ inCorso === 'voce' ? '…' : (urls.voce ? 'Nascondi foto' : '📷 Vedi foto') }}
-                </button>
-                <label v-else class="btn btn-light btn-sm come-pulsante">
-                    📷 Foto
-                    <input type="file" accept="image/*" class="nascosto" @change="fotoDellaVoce" />
+                <label class="btn btn-light btn-sm come-pulsante" :class="{ disabilitato: caricandoFoto }">
+                    {{ caricandoFoto ? 'Carico…' : (voce.foto.length ? '📷 Aggiungi foto' : '📷 Foto') }}
+                    <input type="file" accept="image/*" multiple class="nascosto" :disabled="caricandoFoto" @change="fotoDellaVoce" />
                 </label>
 
                 <button v-if="!voce.fatta && descrizioneInModifica === null"
@@ -421,7 +414,8 @@ async function annullaRinvio() {
             </button>
         </div>
 
-        <img v-if="urls.voce" :src="urls.voce" class="foto" alt="Foto della voce" />
+        <ElencoAllegati v-if="voce.foto.length" class="foto" :allegati="voce.foto"
+                        :eliminabili="voce.eliminabile" @elimina="togliFotoDellaVoce" />
 
         <!-- La discussione: quello che si è visto in cantiere, giorno per giorno -->
         <div v-if="apertaDiscussione" class="discussione">
@@ -434,19 +428,13 @@ async function annullaRinvio() {
                     </small>
 
                     <div class="azioni">
-                        <button v-if="c.ha_foto" class="btn btn-light btn-sm"
-                                :disabled="inCorso === `commento-${c.id}`"
-                                @click="commutaFoto(`commento-${c.id}`, `${base}/commenti/${c.id}/foto`)">
-                            {{ urls[`commento-${c.id}`] ? 'Nascondi foto' : '📷 Foto' }}
-                        </button>
                         <button v-if="c.eliminabile" class="btn btn-light btn-sm" @click="eliminaCommento(c)">
                             Elimina
                         </button>
                     </div>
                 </div>
 
-                <img v-if="urls[`commento-${c.id}`]" :src="urls[`commento-${c.id}`]"
-                     class="foto" alt="Foto del commento" />
+                <ElencoAllegati v-if="c.foto.length" class="foto" :allegati="c.foto" />
             </div>
 
             <form class="nuovo-commento" @submit.prevent="commenta">
@@ -457,28 +445,11 @@ async function annullaRinvio() {
                     placeholder="Cosa hai visto in cantiere…"
                 ></textarea>
 
-                <div v-if="anteprima" class="anteprima">
-                    <img :src="anteprima" alt="Foto scelta" />
-                    <button type="button" class="btn btn-light btn-sm" @click="togliFoto">Togli</button>
-                </div>
-
-                <div class="strumenti">
-                    <template v-if="telefono">
-                        <input ref="fotocamera" type="file" accept="image/*" capture="environment"
-                               class="nascosto" @change="scegliFoto" />
-                        <input ref="galleria" type="file" accept="image/*" class="nascosto" @change="scegliFoto" />
-                        <button type="button" class="btn btn-light btn-sm" @click="fotocamera.click()">📷 Scatta</button>
-                        <button type="button" class="btn btn-light btn-sm" @click="galleria.click()">🖼 Galleria</button>
-                    </template>
-                    <template v-else>
-                        <input ref="galleria" type="file" accept="image/*" class="nascosto" @change="scegliFoto" />
-                        <button type="button" class="btn btn-light btn-sm" @click="galleria.click()">📷 Foto</button>
-                    </template>
-
+                <SceltaFile v-model="fotoCommento" solo-foto :disabled="salvando" class="strumenti">
                     <button class="btn btn-sm" :disabled="!nuovoCommento.trim() || salvando">
                         {{ salvando ? 'Salvataggio…' : 'Aggiungi commento' }}
                     </button>
-                </div>
+                </SceltaFile>
             </form>
 
             <p v-if="errore" class="error">{{ errore }}</p>
@@ -580,13 +551,7 @@ li:last-child { border-bottom: 1px solid var(--border); }
 /* Spenta, non nascosta: si vede cosa c'è di disponibile e cosa è messo. */
 .etichetta.spenta { opacity: .38; }
 
-.foto {
-    display: block;
-    margin: 10px 0 0 30px;
-    max-width: min(100%, 420px);
-    border-radius: 8px;
-    border: 1px solid var(--border);
-}
+.foto { margin: 8px 0 0 30px; }
 
 .discussione {
     margin: 10px 0 0 30px;
@@ -612,17 +577,7 @@ li:last-child { border-bottom: 1px solid var(--border); }
 .nuovo-commento { margin-top: 8px; }
 .nuovo-commento textarea { width: 100%; resize: vertical; }
 
-.strumenti { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
-
-.anteprima { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; }
-
-.anteprima img {
-    width: 80px;
-    height: 80px;
-    object-fit: cover;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-}
+.strumenti { margin-top: 6px; }
 
 .nascosto {
     position: absolute;
@@ -633,6 +588,7 @@ li:last-child { border-bottom: 1px solid var(--border); }
 }
 
 .come-pulsante { cursor: pointer; display: inline-flex; align-items: center; }
+.come-pulsante.disabilitato { opacity: .6; pointer-events: none; }
 
 @media (max-width: 640px) {
     .piede { padding-left: 0; }

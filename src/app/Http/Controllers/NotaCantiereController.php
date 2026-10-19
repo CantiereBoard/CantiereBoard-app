@@ -3,10 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Models\Cantiere;
+use App\Models\CategoriaNota;
 use App\Models\NotaCantiere;
 use App\Models\User;
+use App\Services\Allegati;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Throwable;
 
 /**
  * Le note libere di un cantiere.
@@ -21,6 +27,17 @@ use Illuminate\Http\Request;
  *
  * Non appartiene a nessun modulo: una nota resta leggibile anche a chi ha solo
  * la sicurezza o solo il gantt, come il resto della scheda del cantiere.
+ *
+ * ## Categoria e allegati
+ *
+ * Ogni nota ha una categoria — appunto, rilievo, e quelle che lo studio
+ * aggiunge — perché la scheda le mostra divise per categoria, e una pila
+ * «senza categoria» diventerebbe presto la più alta. Le categorie sono quelle
+ * dello studio **del cantiere**, non di chi scrive: per il superadmin le due
+ * cose non coincidono.
+ *
+ * Può portare foto, PDF e altri file, scelti insieme al testo. Con almeno un
+ * file il testo può mancare: un rilievo è a volte solo una serie di scatti.
  */
 class NotaCantiereController extends Controller
 {
@@ -29,26 +46,69 @@ class NotaCantiereController extends Controller
         $this->visibile($cantiere, $request);
 
         return response()->json(
-            $cantiere->note()->with('autore:id,name')->get()
+            $cantiere->note()->with(['autore:id,name', 'categoria', 'allegati'])->get()
                 ->map(fn (NotaCantiere $nota) => $this->mostra($nota, $request->user(), $cantiere))
                 ->all()
         );
     }
 
-    public function store(Request $request, Cantiere $cantiere): JsonResponse
+    /**
+     * Le categorie fra cui scegliere scrivendo una nota su questo cantiere,
+     * nell'ordine in cui lo studio le vuole vedere.
+     */
+    public function categorie(Request $request, Cantiere $cantiere): JsonResponse
+    {
+        $this->visibile($cantiere, $request);
+
+        return response()->json($this->categorieDi($cantiere)->map(fn (CategoriaNota $c) => $c->perElenco())->values());
+    }
+
+    public function store(Request $request, Cantiere $cantiere, Allegati $allegati): JsonResponse
     {
         $this->visibile($cantiere, $request);
 
         $dati = $request->validate([
-            'testo' => ['required', 'string', 'max:5000'],
+            // Il testo può mancare solo se c'è almeno un file.
+            'testo' => ['nullable', 'required_without:allegati', 'string', 'max:5000'],
+            'categoria_nota_id' => [
+                'required',
+                'integer',
+                Rule::in($this->categorieDi($cantiere)->pluck('id')->all()),
+            ],
+            ...Allegati::regole(soloFoto: false),
+        ], [
+            'testo.required_without' => 'Scrivi qualcosa, o allega almeno un file.',
+            'categoria_nota_id.required' => 'Scegli di che nota si tratta.',
+            'categoria_nota_id.in' => 'Questa categoria non esiste più: ricarica la pagina.',
+            ...Allegati::messaggi(),
         ]);
 
-        $nota = $cantiere->note()->create([
-            'user_id' => $request->user()->id,
-            'testo' => trim($dati['testo']),
-        ]);
+        $scritti = [];
+
+        try {
+            // Nota e file insieme o niente: una nota senza le foto per cui la
+            // si scriveva vorrebbe dire riscriverla.
+            $nota = DB::transaction(function () use ($request, $cantiere, $dati, $allegati, &$scritti) {
+                $nota = $cantiere->note()->create([
+                    'user_id' => $request->user()->id,
+                    'categoria_nota_id' => $dati['categoria_nota_id'],
+                    'testo' => trim((string) ($dati['testo'] ?? '')),
+                ]);
+
+                $scritti = $allegati->salva($nota, $request->file('allegati', []), $request->user(), 'note');
+
+                return $nota;
+            });
+        } catch (Throwable $e) {
+            foreach ($scritti as $percorso) {
+                Storage::disk('public')->delete($percorso);
+            }
+
+            throw $e;
+        }
 
         $nota->setRelation('autore', $request->user());
+        $nota->load(['categoria', 'allegati']);
 
         return response()->json($this->mostra($nota, $request->user(), $cantiere), 201);
     }
@@ -71,6 +131,16 @@ class NotaCantiereController extends Controller
         $nota->delete();
 
         return response()->json(['eliminata' => true]);
+    }
+
+    /** Le categorie dello studio del cantiere. */
+    private function categorieDi(Cantiere $cantiere)
+    {
+        return CategoriaNota::withoutGlobalScopes()
+            ->where('organization_id', $cantiere->organization_id)
+            ->orderBy('ordine')
+            ->orderBy('nome')
+            ->get();
     }
 
     private function visibile(Cantiere $cantiere, Request $request): void
@@ -98,6 +168,8 @@ class NotaCantiereController extends Controller
         return [
             'id' => $nota->id,
             'testo' => $nota->testo,
+            'categoria' => $nota->categoria?->perElenco(),
+            'allegati' => Allegati::perElenco($nota),
             'autore' => $nota->autore?->name,
             'mia' => $nota->user_id === $utente->id,
             'creata_il' => $nota->created_at?->toIso8601String(),

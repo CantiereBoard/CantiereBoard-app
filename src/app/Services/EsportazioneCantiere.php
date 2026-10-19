@@ -32,6 +32,8 @@ use ZipArchive;
  *   cantiere.html            la scheda: dati, imprese, pratiche, lavorazioni, note, da fare
  *   documenti/…              i file caricati, nelle cartelle di chi li porta
  *   verbali/…                un PDF per verbale
+ *   note/<categoria>/…       foto e file attaccati alle note
+ *   da-fare/…                le foto delle cose da fare e dei loro commenti
  *   pianificazione/…         un CSV per diagramma, più l'.ics dove ha senso
  *   disegni/…                le tavole come sono state caricate
  *   disegni/miniature/…      le loro miniature, che la scheda mostra
@@ -84,11 +86,14 @@ class EsportazioneCantiere
             'artigiani' => fn ($q) => $q->orderBy('cognome')->with(['indirizziEmail', 'referenti']),
             'tecnici' => fn ($q) => $q->orderBy('cognome')->with(['indirizziEmail', 'referenti']),
             'note.autore',
+            'note.categoria',
+            'note.allegati',
             'coseDaFare.autore',
             'coseDaFare.esecutore',
             'coseDaFare.incaricato',
             'coseDaFare.etichette',
-            'coseDaFare.commenti',
+            'coseDaFare.allegati',
+            'coseDaFare.commenti.allegati',
             'praticheEdilizie',
             // La rubrica del cantiere va nel fascicolo come il resto: a chi lo
             // riapre fra due anni il numero del custode serve esattamente
@@ -132,6 +137,7 @@ class EsportazioneCantiere
         }
 
         $this->aggiungiFotoDaFare($zip, $radice, $cantiere);
+        $this->aggiungiAllegatiNote($zip, $radice, $cantiere);
 
         // La foto del cantiere in cima all'archivio, accanto alla scheda che la
         // mostra: è la prima cosa che fa riconoscere un fascicolo aperto anni dopo.
@@ -152,7 +158,10 @@ class EsportazioneCantiere
         $zip->addFromString("{$radice}/cantiere.html", View::make('esportazione.cantiere', [
             'cantiere' => $cantiere,
             'diagrammi' => $diagrammi,
-            'note' => $cantiere->note,
+            // Divise per categoria, nell'ordine dello studio, come a schermo.
+            'note' => $cantiere->note
+                ->sortBy(fn ($n) => [$n->categoria?->ordine ?? PHP_INT_MAX, $n->categoria?->nome ?? ''])
+                ->groupBy(fn ($n) => $n->categoria?->nome ?? 'Senza categoria'),
             'pratiche' => $cantiere->praticheEdilizie,
             'contatti' => $cantiere->contattiUtili,
             // Vuoti dove la gestione economica è spenta: la scheda non deve
@@ -225,33 +234,44 @@ class EsportazioneCantiere
     private function aggiungiFotoDaFare(ZipArchive $zip, string $radice, Cantiere $cantiere): void
     {
         foreach ($cantiere->coseDaFare as $cosa) {
-            if ($cosa->foto_path === null) {
-                continue;
+            foreach ($cosa->allegati as $allegato) {
+                $this->aggiungiFile($zip, "{$radice}/da-fare", $allegato->nome, $allegato->path, mb_substr($cosa->testo, 0, 80));
             }
-
-            $this->aggiungiFile(
-                $zip,
-                "{$radice}/da-fare",
-                $cosa->foto_nome ?: "foto-{$cosa->id}.jpg",
-                $cosa->foto_path,
-                mb_substr($cosa->testo, 0, 80),
-            );
         }
 
         // Anche quelle dei commenti: su una cosa da fare seguita per settimane
         // la foto che conta è spesso l'ultima, non quella con cui è nata.
         foreach ($cantiere->coseDaFare as $cosa) {
             foreach ($cosa->commenti as $commento) {
-                if ($commento->foto_path === null) {
-                    continue;
+                foreach ($commento->allegati as $allegato) {
+                    $this->aggiungiFile(
+                        $zip,
+                        "{$radice}/da-fare",
+                        $allegato->nome,
+                        $allegato->path,
+                        mb_substr($cosa->testo, 0, 60).' — '.$commento->created_at->format('d/m/Y'),
+                    );
                 }
+            }
+        }
+    }
 
+    /**
+     * Foto e file delle note, in una cartella per categoria: i rilievi di un
+     * cantiere si consegnano insieme, e chi li cerca apre una cartella sola.
+     */
+    private function aggiungiAllegatiNote(ZipArchive $zip, string $radice, Cantiere $cantiere): void
+    {
+        foreach ($cantiere->note as $nota) {
+            $cartella = $this->pulisci(mb_strtolower($nota->categoria?->nome ?? 'senza categoria'));
+
+            foreach ($nota->allegati as $allegato) {
                 $this->aggiungiFile(
                     $zip,
-                    "{$radice}/da-fare",
-                    $commento->foto_nome ?: "foto-commento-{$commento->id}.jpg",
-                    $commento->foto_path,
-                    mb_substr($cosa->testo, 0, 60).' — '.$commento->created_at->format('d/m/Y'),
+                    "{$radice}/note/{$cartella}",
+                    $allegato->nome,
+                    $allegato->path,
+                    'Nota del '.$nota->created_at?->format('d/m/Y').($nota->testo !== '' ? ' — '.mb_substr($nota->testo, 0, 60) : ''),
                 );
             }
         }

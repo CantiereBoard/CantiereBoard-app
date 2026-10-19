@@ -28,6 +28,7 @@ class EliminazioneCantiere
     {
         $this->fileDeiDocumenti($cantiere);
         $this->fileDelleCoseDaFare($cantiere);
+        $this->fileDelleNote($cantiere);
         $this->fileDeiDisegni($cantiere);
         $this->fileDeiVerbali($cantiere);
         // La foto dell'elenco: una miniatura sola, ma un file come gli altri.
@@ -52,15 +53,28 @@ class EliminazioneCantiere
         }
     }
 
-    /** Le foto delle cose da fare e quelle dei commenti che le seguono nel tempo. */
+    /**
+     * Le foto delle cose da fare e quelle dei commenti che le seguono nel tempo.
+     *
+     * Righe e file insieme: gli allegati sono polimorfi, senza una foreign key
+     * che se li porti via quando il cantiere trascina con sé voci e commenti.
+     */
     private function fileDelleCoseDaFare(Cantiere $cantiere): void
     {
         foreach ($cantiere->coseDaFare()->with('commenti')->get() as $cosa) {
-            $this->cancella($cosa->foto_path);
+            $cosa->eliminaAllegati();
 
             foreach ($cosa->commenti as $commento) {
-                $this->cancella($commento->foto_path);
+                $commento->eliminaAllegati();
             }
+        }
+    }
+
+    /** Foto, PDF e gli altri file attaccati alle note. Come sopra, righe comprese. */
+    private function fileDelleNote(Cantiere $cantiere): void
+    {
+        foreach ($cantiere->note()->get() as $nota) {
+            $nota->eliminaAllegati();
         }
     }
 
