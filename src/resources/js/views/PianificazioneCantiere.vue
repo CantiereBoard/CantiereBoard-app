@@ -791,68 +791,39 @@ function cambiaVista(nuova) {
 // --- Schermo intero ------------------------------------------------------
 //
 // Il diagramma, e nient'altro: niente menu, niente schede del cantiere,
-// niente riepiloghi sopra. Restano la scala, il pulsante per aggiungere e
-// l'uscita, e le lavorazioni si aprono, si modificano e si salvano come
-// sempre — il pannello si apre di fianco, e il diagramma si stringe invece di
-// finirci sotto.
+// niente riepiloghi sopra. Restano la scala, il pulsante per aggiungere,
+// annulla e rifai, e l'uscita; le lavorazioni si aprono, si modificano e si
+// salvano come sempre — il pannello si apre di fianco, e il diagramma si
+// stringe invece di finirci sotto.
 //
-// Sono due cose insieme: un riquadro che copre la pagina, che funziona
-// ovunque, e lo schermo intero del browser, che toglie anche le sue barre dove
-// è permesso. Su un iPhone il secondo non c'è, e il primo basta.
-//
-// È il **documento** che va a schermo intero, non il diagramma: pannello e
-// dialoghi stanno fuori dal diagramma, e con lui solo a schermo intero
-// resterebbero invisibili proprio quando si vuole modificare una lavorazione.
+// Prende **la finestra del browser**, non lo schermo: un riquadro sopra la
+// pagina. Lo schermo intero vero nasconde le schede e la barra delle
+// applicazioni, e a chi lavora con il programma accanto alla posta o al
+// computo serve proprio il contrario.
 
 const schermoIntero = ref(false);
-let delBrowser = false;   // se è entrato anche lo schermo intero del browser
 
-async function entraSchermoIntero() {
+function entraSchermoIntero() {
     schermoIntero.value = true;
     document.body.classList.add('gantt-schermo-intero');
-
-    try {
-        if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
-            await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-            delBrowser = true;
-        }
-    } catch {
-        // Rifiutato o non disponibile: resta il riquadro, che è la parte che conta.
-    }
 }
 
 function esciSchermoIntero() {
     schermoIntero.value = false;
     document.body.classList.remove('gantt-schermo-intero');
-
-    if (delBrowser && document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    delBrowser = false;
 }
 
-// Il browser esce da sé con Esc (o col suo gesto): si esce insieme, o resterebbe
-// il riquadro senza che ci si ricordi di esserci dentro.
-function cambioSchermoIntero() {
-    if (delBrowser && !document.fullscreenElement && schermoIntero.value) {
-        delBrowser = false;
-        esciSchermoIntero();
-    }
-}
-
-// Esc esce. Di solito, a schermo intero, lo intercetta il browser per sé (e lo
-// raccoglie `cambioSchermoIntero`); quando arriva qui — riquadro senza schermo
-// del browser, o un browser che lo lascia passare — esce lo stesso. Non con un
-// pannello o un dialogo aperto: lì Esc chiude quello, non tutto.
+// Esc esce, ma non con un pannello o un dialogo aperto: lì Esc chiude quello,
+// non tutto.
 function tastoSchermoIntero(evento) {
     if (evento.key !== 'Escape' || !schermoIntero.value) return;
     if (dialogo.value || document.querySelector('.modal-backdrop')) return;
     esciSchermoIntero();
 }
 
-document.addEventListener('fullscreenchange', cambioSchermoIntero);
 window.addEventListener('keydown', tastoSchermoIntero);
 
 onBeforeUnmount(() => {
-    document.removeEventListener('fullscreenchange', cambioSchermoIntero);
     window.removeEventListener('keydown', tastoSchermoIntero);
     if (schermoIntero.value) esciSchermoIntero();
 });
@@ -989,7 +960,7 @@ async function apriDalCalendario(evento) {
                         <button class="btn btn-sm" :class="vista === 'calendario' ? '' : 'btn-light'"
                                 @click="cambiaVista('calendario')">Calendario</button>
                         <button v-if="vista === 'diagramma'" class="btn btn-light btn-sm"
-                                title="Il diagramma a tutto schermo, senza il resto della pagina"
+                                title="Il diagramma su tutta la finestra, senza il resto della pagina"
                                 @click="entraSchermoIntero">⛶ Schermo intero</button>
                     </div>
                 </div>
