@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Cantiere;
 use App\Models\Gantt;
 use App\Models\Lavorazione;
+use App\Services\IstantaneaGantt;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -211,6 +212,41 @@ class GanttController extends Controller
         $gantt->pubblica();
 
         return response()->json($this->riga($gantt, conToken: true));
+    }
+
+    /**
+     * Lo stato del programma adesso: l'interfaccia lo tiene prima e dopo ogni
+     * modifica, ed è quello che il Ctrl+Z rimette. Vedi `IstantaneaGantt`.
+     */
+    public function istantanea(Request $request, Gantt $gantt, IstantaneaGantt $istantanee): JsonResponse
+    {
+        abort_unless($gantt->isVisibleTo($request->user()), 403, 'Diagramma non accessibile.');
+
+        return response()->json($istantanee->scatta($gantt));
+    }
+
+    /**
+     * Rimette il programma com'era in un'istantanea: annulla, o rifà.
+     *
+     * `attesa` è l'impronta dello stato che chi preme crede di trovare. Se
+     * qualcun altro ha cambiato il programma nel frattempo risponde 409 e non
+     * tocca niente, invece di cancellargli il lavoro.
+     */
+    public function ripristina(Request $request, Gantt $gantt, IstantaneaGantt $istantanee): JsonResponse
+    {
+        abort_unless($gantt->isVisibleTo($request->user()), 403, 'Diagramma non accessibile.');
+
+        $dati = $request->validate([
+            'istantanea' => ['required', 'array'],
+            'istantanea.righe' => ['present', 'array'],
+            'istantanea.dipendenze' => ['present', 'array'],
+            'istantanea.promemoria' => ['present', 'array'],
+            'attesa' => ['required', 'string', 'size:32'],
+        ]);
+
+        $istantanee->ripristina($gantt, $dati['istantanea'], $dati['attesa']);
+
+        return response()->json($istantanee->scatta($gantt));
     }
 
     public function revocaPubblicazione(Request $request, Gantt $gantt): JsonResponse

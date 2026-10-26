@@ -359,7 +359,7 @@ onMounted(() => {
  * primo giorno e alla prima lavorazione — con cento righe, ogni modifica
  * voleva dire ricercare il punto in cui si stava lavorando.
  */
-async function caricaLavorazioni(conAttesa = false) {
+async function caricaLavorazioni(conAttesa = false, etichetta = null) {
     if (!attivoId.value) {
         albero.value = [];
         return;
@@ -367,12 +367,150 @@ async function caricaLavorazioni(conAttesa = false) {
 
     if (conAttesa) caricamentoLavorazioni.value = true;
     try {
-        albero.value = (await api.get(`/gantt/${attivoId.value}/lavorazioni`)).data;
+        const [risposta] = await Promise.all([
+            api.get(`/gantt/${attivoId.value}/lavorazioni`),
+            aggiornaIstantanea(etichetta),
+        ]);
+        albero.value = risposta.data;
     } finally {
         caricamentoLavorazioni.value = false;
     }
 }
-watch(attivoId, () => caricaLavorazioni(true), { immediate: true });
+
+// --- Annulla e rifai -----------------------------------------------------
+//
+// Ogni modifica al programma lascia due istantanee, com'era prima e com'è
+// dopo, e Ctrl+Z rimette quella di prima. Non si rifà l'operazione al
+// contrario: uno spostamento fa slittare a cascata le lavorazioni collegate,
+// un'eliminazione si porta via sotto-lavorazioni e dipendenze, e l'inverso
+// giusto lo sa solo chi confronta lo stato intero. Vedi `IstantaneaGantt`.
+//
+// La storia è di questa pagina e di questo programma: cambiando programma, o
+// spostandolo nel tempo con una data di inizio, ricomincia. Se nel frattempo
+// un collega ha cambiato il programma, il server non annulla — cancellerebbe
+// anche il suo lavoro — e lo dice.
+
+const MASSIMO_STORIA = 50;
+
+const istantanea = ref(null);      // lo stato del programma all'ultima lettura
+const annullabili = ref([]);       // { etichetta, prima, dopo }, la più recente in fondo
+const ripetibili = ref([]);        // quelle appena annullate, da rifare
+const ripristinando = ref(false);
+
+/**
+ * Rilegge lo stato del programma e, se arriva da una modifica con un nome,
+ * la mette nella storia.
+ *
+ * Senza `etichetta` è una lettura e basta: aprire un programma non è una
+ * modifica da annullare.
+ */
+async function aggiornaIstantanea(etichetta = null) {
+    const prima = istantanea.value;
+    const dopo = (await api.get(`/gantt/${attivoId.value}/istantanea`)).data;
+
+    istantanea.value = dopo;
+
+    if (etichetta && prima && prima.impronta !== dopo.impronta) {
+        annullabili.value = [...annullabili.value, { etichetta, prima, dopo }].slice(-MASSIMO_STORIA);
+        ripetibili.value = [];
+    }
+}
+
+function dimenticaStoria() {
+    annullabili.value = [];
+    ripetibili.value = [];
+}
+
+/** Il contenuto di un'istantanea da rimandare al server, senza l'impronta. */
+function stato(i) {
+    return { righe: i.righe, dipendenze: i.dipendenze, promemoria: i.promemoria };
+}
+
+async function ripristina(voce, versoIndietro) {
+    if (ripristinando.value) return;
+
+    ripristinando.value = true;
+    avviso.value = '';
+
+    // Annullando si torna a `prima` aspettandosi di trovare `dopo`; rifacendo
+    // il contrario.
+    const destinazione = versoIndietro ? voce.prima : voce.dopo;
+    const attesa = versoIndietro ? voce.dopo : voce.prima;
+
+    try {
+        const { data } = await api.post(`/gantt/${attivoId.value}/ripristina`, {
+            istantanea: stato(destinazione),
+            attesa: attesa.impronta,
+        });
+        istantanea.value = data;
+
+        if (versoIndietro) {
+            annullabili.value = annullabili.value.slice(0, -1);
+            ripetibili.value = [...ripetibili.value, voce];
+            avviso.value = `Annullato: ${voce.etichetta}.`;
+        } else {
+            ripetibili.value = ripetibili.value.slice(0, -1);
+            annullabili.value = [...annullabili.value, voce];
+            avviso.value = `Rifatto: ${voce.etichetta}.`;
+        }
+    } catch (e) {
+        if (e.response?.status === 409) {
+            // Il programma non è più quello della storia: niente di quello che
+            // c'è dentro si può più rimettere senza far danni.
+            dimenticaStoria();
+        }
+        avviso.value = e.response?.data?.message || 'Non sono riuscito a ripristinare il programma.';
+    } finally {
+        ripristinando.value = false;
+    }
+
+    await caricaLavorazioni();
+    if (vista.value === 'calendario') await caricaCalendario();
+}
+
+function annulla() {
+    const voce = annullabili.value.at(-1);
+    if (voce) ripristina(voce, true);
+}
+
+function ripeti() {
+    const voce = ripetibili.value.at(-1);
+    if (voce) ripristina(voce, false);
+}
+
+/**
+ * Ctrl+Z annulla, Ctrl+Y o Ctrl+Maiusc+Z rifanno (Cmd sul Mac).
+ *
+ * Non dentro un campo di testo, dove Ctrl+Z è quello del testo, e non con il
+ * pannello di una lavorazione o un dialogo aperto: lì si sta scrivendo una
+ * modifica che non c'è ancora, e annullare quella di prima sotto gli occhi
+ * sarebbe una sorpresa.
+ */
+function tastoStoria(evento) {
+    if (!(evento.ctrlKey || evento.metaKey) || evento.altKey) return;
+
+    const tasto = evento.key.toLowerCase();
+    const indietro = tasto === 'z' && !evento.shiftKey;
+    const avanti = tasto === 'y' || (tasto === 'z' && evento.shiftKey);
+    if (!indietro && !avanti) return;
+
+    if (evento.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+    if (dialogo.value || document.querySelector('.modal-backdrop')) return;
+    if (!auth.canWrite) return;
+
+    evento.preventDefault();
+    if (indietro) annulla();
+    else ripeti();
+}
+
+window.addEventListener('keydown', tastoStoria);
+onBeforeUnmount(() => window.removeEventListener('keydown', tastoStoria));
+
+watch(attivoId, () => {
+    istantanea.value = null;
+    dimenticaStoria();
+    caricaLavorazioni(true);
+}, { immediate: true });
 
 function apriCreazione() {
     nuovo.value = {
@@ -438,6 +576,9 @@ async function fissaInizio() {
         ? `Diagramma collocato nel tempo: ${data.lavorazioni_spostate} lavorazioni hanno ora date reali.`
         : 'Programma collocato nel tempo.';
 
+    // Le istantanee di prima hanno le date di un altro inizio: rimetterle
+    // sposterebbe le lavorazioni senza spostare il programma.
+    dimenticaStoria();
     await caricaLavorazioni();
 }
 
@@ -548,6 +689,9 @@ async function segnaTerminata({ lavorazione, terminata }) {
 
     try {
         await api.put(`/lavorazioni/${lavorazione.id}`, corpoLavorazione(lavorazione, { avanzamento: dopo }));
+        await aggiornaIstantanea(terminata
+            ? `«${lavorazione.nome}» segnata terminata`
+            : `«${lavorazione.nome}» di nuovo da terminare`);
     } catch (e) {
         lavorazione.avanzamento = prima;
         avviso.value = e.response?.data?.message || 'Avanzamento non salvato.';
@@ -580,7 +724,7 @@ async function spostaDaDiagramma({ lavorazione, giorniInizio, giorniFine }) {
         avviso.value = e.response?.data?.message || 'Spostamento non riuscito.';
     }
 
-    await caricaLavorazioni();
+    await caricaLavorazioni(false, `spostamento di «${lavorazione.nome}»`);
 }
 
 /**
@@ -598,7 +742,7 @@ async function riordina(ordine) {
         avviso.value = e.response?.data?.message || 'Riordino non riuscito.';
     }
 
-    await caricaLavorazioni();
+    await caricaLavorazioni(false, 'riordino delle lavorazioni');
 }
 
 /**
@@ -622,6 +766,7 @@ async function rendiRelativo() {
         ? 'Programma riportato a giorni relativi. La pagina pubblica resta; il calendario pubblico si riempirà di nuovo quando fisserai la data di inizio.'
         : 'Programma riportato a giorni relativi.';
 
+    dimenticaStoria();
     await caricaLavorazioni();
 }
 
@@ -730,11 +875,21 @@ function apriEsistente(lavorazione) {
 }
 
 async function dopoSalvataggio() {
+    const etichetta = dialogo.value?.lavorazione
+        ? `modifica di «${dialogo.value.lavorazione.nome}»`
+        : 'nuova lavorazione';
     dialogo.value = null;
-    await caricaLavorazioni();
+    await caricaLavorazioni(false, etichetta);
 
     // Il calendario attraversa tutti i diagrammi: una modifica qui lo cambia
     // anche se riguarda un altro diagramma.
+    if (vista.value === 'calendario') await caricaCalendario();
+}
+
+async function dopoEliminazione() {
+    const nome = dialogo.value?.lavorazione?.nome;
+    dialogo.value = null;
+    await caricaLavorazioni(false, `eliminazione di «${nome}»`);
     if (vista.value === 'calendario') await caricaCalendario();
 }
 
@@ -780,7 +935,7 @@ async function esportaComputo() {
 }
 
 async function computoImportato() {
-    await caricaLavorazioni();
+    await caricaLavorazioni(false, 'importazione del computo');
 }
 
 function cambiaVista(nuova) {
@@ -985,6 +1140,12 @@ async function apriDalCalendario(evento) {
                     <span class="titolo-ambito">Lavorazioni</span>
                     <div class="zoom">
                         <button class="btn btn-sm" @click="apriNuova()">+ Lavorazione</button>
+                        <button class="btn btn-light btn-sm storia" :disabled="!annullabili.length || ripristinando"
+                                :title="annullabili.length ? `Annulla: ${annullabili.at(-1).etichetta} (Ctrl+Z)` : 'Niente da annullare'"
+                                aria-label="Annulla" @click="annulla">↶</button>
+                        <button class="btn btn-light btn-sm storia" :disabled="!ripetibili.length || ripristinando"
+                                :title="ripetibili.length ? `Rifai: ${ripetibili.at(-1).etichetta} (Ctrl+Y)` : 'Niente da rifare'"
+                                aria-label="Rifai" @click="ripeti">↷</button>
                     </div>
                 </div>
 
@@ -1038,7 +1199,15 @@ async function apriDalCalendario(evento) {
                             @click="zoom = i"
                         >{{ z.etichetta }}</button>
                     </div>
-                    <button v-if="auth.canWrite" class="btn btn-sm" @click="apriNuova()">+ Lavorazione</button>
+                    <template v-if="auth.canWrite">
+                        <button class="btn btn-sm" @click="apriNuova()">+ Lavorazione</button>
+                        <button class="btn btn-light btn-sm storia" :disabled="!annullabili.length || ripristinando"
+                                :title="annullabili.length ? `Annulla: ${annullabili.at(-1).etichetta} (Ctrl+Z)` : 'Niente da annullare'"
+                                aria-label="Annulla" @click="annulla">↶</button>
+                        <button class="btn btn-light btn-sm storia" :disabled="!ripetibili.length || ripristinando"
+                                :title="ripetibili.length ? `Rifai: ${ripetibili.at(-1).etichetta} (Ctrl+Y)` : 'Niente da rifare'"
+                                aria-label="Rifai" @click="ripeti">↷</button>
+                    </template>
                     <button class="btn btn-light btn-sm esci" title="Torna alla pagina (Esc)" @click="esciSchermoIntero">
                         ✕ Esci
                     </button>
@@ -1473,7 +1642,7 @@ async function apriDalCalendario(evento) {
             :scala="attivo?.scala"
             :data-zero="attivo?.data_zero"
             @salvata="dopoSalvataggio"
-            @eliminata="dopoSalvataggio"
+            @eliminata="dopoEliminazione"
             @chiudi="dialogo = null"
         />
     </div>
@@ -1603,6 +1772,10 @@ async function apriDalCalendario(evento) {
 }
 .barra-schermo-intero .nome-programma { font-size: 1rem; }
 .barra-schermo-intero .esci { margin-left: auto; }
+
+/* Le frecce di annulla e rifai: un segno, non una parola, e abbastanza grandi
+   da prenderle al volo. Cosa annullano lo dice il suggerimento. */
+.storia { font-size: 1.05rem; line-height: 1; padding-left: 10px; padding-right: 10px; }
 .area-gantt.schermo-intero .avviso { margin: 0; }
 
 @media (max-width: 560px) {

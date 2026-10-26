@@ -473,6 +473,11 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
         // …e il percorso inverso: torna a contare i giorni dal primo.
         Route::post('gantt/{gantt}/rendi-relativo', [GanttController::class, 'rendiRelativo']);
 
+        // Annulla e rifai: lo stato del programma prima e dopo ogni modifica,
+        // e il ripristino di uno di quegli stati. Vedi `IstantaneaGantt`.
+        Route::get('gantt/{gantt}/istantanea', [GanttController::class, 'istantanea']);
+        Route::post('gantt/{gantt}/ripristina', [GanttController::class, 'ripristina']);
+
         // Pubblicazione: genera o revoca il token del feed .ics
         Route::post('gantt/{gantt}/pubblica', [GanttController::class, 'pubblica']);
         Route::delete('gantt/{gantt}/pubblica', [GanttController::class, 'revocaPubblicazione']);
