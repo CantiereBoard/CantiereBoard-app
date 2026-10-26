@@ -256,6 +256,13 @@ function quando(iso) {
     margin-bottom: 4px;
 }
 
+/* Sul telefono due righe sono un francobollo: la tastiera si prende mezzo
+   schermo e quello che si è scritto sparisce subito sopra il bordo. Qui il
+   campo parte più alto; `v-cresce` lo allunga comunque oltre, se serve. */
+@media (max-width: 640px) {
+    .nuova-nota textarea { min-height: 9em; }
+}
+
 .categorie { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* La categoria scelta si riempie del suo colore; le altre ne hanno solo il
