@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import DiagrammaGantt from '../components/DiagrammaGantt.vue';
@@ -350,20 +350,29 @@ onMounted(() => {
 });
 
 
-async function caricaLavorazioni() {
+/**
+ * Rilegge le lavorazioni del diagramma attivo.
+ *
+ * «Caricamento…» compare solo cambiando diagramma (`conAttesa`). Dopo un
+ * salvataggio il diagramma resta montato e si aggiorna sotto gli occhi: al suo
+ * posto, per un attimo, la scritta lo smontava, e rimontandolo si tornava al
+ * primo giorno e alla prima lavorazione — con cento righe, ogni modifica
+ * voleva dire ricercare il punto in cui si stava lavorando.
+ */
+async function caricaLavorazioni(conAttesa = false) {
     if (!attivoId.value) {
         albero.value = [];
         return;
     }
 
-    caricamentoLavorazioni.value = true;
+    if (conAttesa) caricamentoLavorazioni.value = true;
     try {
         albero.value = (await api.get(`/gantt/${attivoId.value}/lavorazioni`)).data;
     } finally {
         caricamentoLavorazioni.value = false;
     }
 }
-watch(attivoId, caricaLavorazioni, { immediate: true });
+watch(attivoId, () => caricaLavorazioni(true), { immediate: true });
 
 function apriCreazione() {
     nuovo.value = {
@@ -779,6 +788,79 @@ function cambiaVista(nuova) {
     if (nuova === 'calendario') caricaCalendario();
 }
 
+// --- Schermo intero ------------------------------------------------------
+//
+// Il diagramma, e nient'altro: niente menu, niente schede del cantiere,
+// niente riepiloghi sopra. Restano la scala, il pulsante per aggiungere e
+// l'uscita, e le lavorazioni si aprono, si modificano e si salvano come
+// sempre — il pannello si apre di fianco, e il diagramma si stringe invece di
+// finirci sotto.
+//
+// Sono due cose insieme: un riquadro che copre la pagina, che funziona
+// ovunque, e lo schermo intero del browser, che toglie anche le sue barre dove
+// è permesso. Su un iPhone il secondo non c'è, e il primo basta.
+//
+// È il **documento** che va a schermo intero, non il diagramma: pannello e
+// dialoghi stanno fuori dal diagramma, e con lui solo a schermo intero
+// resterebbero invisibili proprio quando si vuole modificare una lavorazione.
+
+const schermoIntero = ref(false);
+let delBrowser = false;   // se è entrato anche lo schermo intero del browser
+
+async function entraSchermoIntero() {
+    schermoIntero.value = true;
+    document.body.classList.add('gantt-schermo-intero');
+
+    try {
+        if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+            await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+            delBrowser = true;
+        }
+    } catch {
+        // Rifiutato o non disponibile: resta il riquadro, che è la parte che conta.
+    }
+}
+
+function esciSchermoIntero() {
+    schermoIntero.value = false;
+    document.body.classList.remove('gantt-schermo-intero');
+
+    if (delBrowser && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    delBrowser = false;
+}
+
+// Il browser esce da sé con Esc (o col suo gesto): si esce insieme, o resterebbe
+// il riquadro senza che ci si ricordi di esserci dentro.
+function cambioSchermoIntero() {
+    if (delBrowser && !document.fullscreenElement && schermoIntero.value) {
+        delBrowser = false;
+        esciSchermoIntero();
+    }
+}
+
+// Esc esce. Di solito, a schermo intero, lo intercetta il browser per sé (e lo
+// raccoglie `cambioSchermoIntero`); quando arriva qui — riquadro senza schermo
+// del browser, o un browser che lo lascia passare — esce lo stesso. Non con un
+// pannello o un dialogo aperto: lì Esc chiude quello, non tutto.
+function tastoSchermoIntero(evento) {
+    if (evento.key !== 'Escape' || !schermoIntero.value) return;
+    if (dialogo.value || document.querySelector('.modal-backdrop')) return;
+    esciSchermoIntero();
+}
+
+document.addEventListener('fullscreenchange', cambioSchermoIntero);
+window.addEventListener('keydown', tastoSchermoIntero);
+
+onBeforeUnmount(() => {
+    document.removeEventListener('fullscreenchange', cambioSchermoIntero);
+    window.removeEventListener('keydown', tastoSchermoIntero);
+    if (schermoIntero.value) esciSchermoIntero();
+});
+
+// Lo schermo intero è del diagramma: cambiando vista o programma si torna alla
+// pagina, invece di restare in un riquadro con dentro qualcos'altro.
+watch(vista, (v) => { if (v !== 'diagramma' && schermoIntero.value) esciSchermoIntero(); });
+
 /**
  * Dal calendario si torna al diagramma della lavorazione cliccata.
  *
@@ -906,6 +988,9 @@ async function apriDalCalendario(evento) {
                                 @click="cambiaVista('lista')">Lista</button>
                         <button class="btn btn-sm" :class="vista === 'calendario' ? '' : 'btn-light'"
                                 @click="cambiaVista('calendario')">Calendario</button>
+                        <button v-if="vista === 'diagramma'" class="btn btn-light btn-sm"
+                                title="Il diagramma a tutto schermo, senza il resto della pagina"
+                                @click="entraSchermoIntero">⛶ Schermo intero</button>
                     </div>
                 </div>
 
@@ -968,6 +1053,26 @@ async function apriDalCalendario(evento) {
 
             <!-- Diagramma -->
             <template v-if="vista === 'diagramma'">
+                <div class="area-gantt" :class="{ 'schermo-intero': schermoIntero, 'con-pannello-dentro': schermoIntero && dialogo }">
+                <!-- A schermo intero, al posto di tutta la pagina: quello che
+                     serve per lavorare sul diagramma, e l'uscita. -->
+                <div v-if="schermoIntero" class="barra-schermo-intero">
+                    <strong class="nome-programma">{{ attivo.nome }}</strong>
+                    <div class="zoom">
+                        <button
+                            v-for="(z, i) in ZOOM"
+                            :key="z.etichetta"
+                            class="btn btn-sm"
+                            :class="i === zoom ? '' : 'btn-light'"
+                            @click="zoom = i"
+                        >{{ z.etichetta }}</button>
+                    </div>
+                    <button v-if="auth.canWrite" class="btn btn-sm" @click="apriNuova()">+ Lavorazione</button>
+                    <button class="btn btn-light btn-sm esci" title="Torna alla pagina (Esc)" @click="esciSchermoIntero">
+                        ✕ Esci
+                    </button>
+                </div>
+
                 <div v-if="caricamentoLavorazioni" class="empty">Caricamento lavorazioni…</div>
                 <DiagrammaGantt
                     v-else
@@ -986,7 +1091,8 @@ async function apriDalCalendario(evento) {
                 />
 
                 <p v-if="avviso" class="avviso">{{ avviso }}</p>
-                <p v-else-if="auth.canWrite && righe.length" class="muted suggerimento">
+                </div>
+                <p v-if="!avviso && auth.canWrite && righe.length" class="muted suggerimento">
                     Trascina una barra per spostarla nel tempo, i suoi bordi per
                     allungarla o accorciarla: chi dipende da lei slitta di conseguenza.
                     Con la maniglia a sinistra del nome cambi invece l'ordine delle righe,
@@ -1497,10 +1603,42 @@ async function apriDalCalendario(evento) {
 /* Larghezza del pannello (420px) più il suo respiro. */
 .con-pannello { padding-right: 440px; }
 
+/* --- Schermo intero --- */
+
+/* Sopra tutta l'applicazione, barra in alto dei telefoni compresa. Il
+   pannello della lavorazione e i dialoghi gli stanno sopra a loro volta:
+   vedi `gantt-schermo-intero` in bootstrap.css. */
+.area-gantt.schermo-intero {
+    position: fixed;
+    inset: 0;
+    z-index: 51;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px 14px 14px;
+    background: var(--bg);
+    /* Il diagramma prende tutta l'altezza che resta sotto la barra. */
+    --gantt-altezza-massima: calc(100dvh - 72px);
+}
+
+/* Con il pannello aperto il diagramma si stringe e resta leggibile accanto. */
+.area-gantt.schermo-intero.con-pannello-dentro { right: 420px; }
+
+.barra-schermo-intero {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+}
+.barra-schermo-intero .nome-programma { font-size: 1rem; }
+.barra-schermo-intero .esci { margin-left: auto; }
+.area-gantt.schermo-intero .avviso { margin: 0; }
+
 @media (max-width: 560px) {
     /* Su schermo stretto il pannello è un foglio dal basso: la pagina non si
        stringe, si copre e basta. */
     .con-pannello { padding-right: 0; }
+    .area-gantt.schermo-intero.con-pannello-dentro { right: 0; }
 }
 
 .avviso {

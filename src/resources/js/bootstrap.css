@@ -420,3 +420,12 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #c6d4e8; border-c
     /* Riga "vuoto"/empty senza bordo da scheda */
     .content table td.empty { display: block; border: none; text-align: center; }
 }
+
+/* Il diagramma di Gantt a schermo intero (vedi PianificazioneCantiere.vue):
+   copre la pagina sopra la barra dei telefoni, e la pagina sotto non scorre.
+   Il pannello della lavorazione e i dialoghi devono stargli sopra, o a schermo
+   intero non si potrebbe modificare niente. Qui e non nei loro componenti
+   perché è una regola fra loro, che nessuno dei due conosce. */
+body.gantt-schermo-intero { overflow: hidden; }
+body.gantt-schermo-intero .pannello { z-index: 52; }
+body.gantt-schermo-intero .modal-backdrop { z-index: 53; }

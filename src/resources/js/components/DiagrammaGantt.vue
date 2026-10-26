@@ -77,6 +77,48 @@ onMounted(() => {
 
 onBeforeUnmount(() => osservatore?.disconnect());
 
+// --- Spostarsi trascinando lo sfondo --------------------------------------
+//
+// Un diagramma lungo un anno è largo metri, e la barra di scorrimento è un
+// bersaglio sottile in fondo al riquadro. Afferrare lo sfondo vuoto e
+// trascinare sposta la vista in tutt'e due le direzioni, come una mappa. Solo
+// col mouse: con le dita il diagramma scorre già da sé, e solo sullo sfondo —
+// barre e maniglie hanno già un gesto loro, che resta quello.
+
+const scorrimento = ref(null);
+const panoramica = ref(null); // { x, y, sinistra, alto } all'inizio del gesto
+
+function avviaPanoramica(evento) {
+    if (evento.pointerType !== 'mouse' || evento.button !== 0) return;
+    if (evento.target.closest('.gantt-barra, .gantt-maniglia, button, a, input, label')) return;
+    if (!scorrimento.value) return;
+
+    panoramica.value = {
+        x: evento.clientX,
+        y: evento.clientY,
+        sinistra: scorrimento.value.scrollLeft,
+        alto: scorrimento.value.scrollTop,
+    };
+
+    window.addEventListener('pointermove', muoviPanoramica);
+    window.addEventListener('pointerup', chiudiPanoramica, { once: true });
+    evento.preventDefault();
+}
+
+function muoviPanoramica(evento) {
+    if (!panoramica.value || !scorrimento.value) return;
+
+    scorrimento.value.scrollLeft = panoramica.value.sinistra - (evento.clientX - panoramica.value.x);
+    scorrimento.value.scrollTop = panoramica.value.alto - (evento.clientY - panoramica.value.y);
+}
+
+function chiudiPanoramica() {
+    panoramica.value = null;
+    window.removeEventListener('pointermove', muoviPanoramica);
+}
+
+onBeforeUnmount(chiudiPanoramica);
+
 /**
  * Lo spazio che resta al nome, tolto tutto quello che gli sta accanto:
  * la maniglia del riordino, il ramo delle sotto-lavorazioni, il pallino
@@ -776,7 +818,12 @@ function anteprima(lavorazione) {
         </template>
     </div>
 
-    <div v-else class="gantt">
+    <!-- Il diagramma scorre dentro di sé, in tutt'e due le direzioni, e non
+         con la pagina: così la barra del tempo resta in alto e i nomi a
+         sinistra mentre si scende fra cento lavorazioni, e la barra di
+         scorrimento orizzontale sta sempre sul fondo visibile del riquadro
+         invece che dopo l'ultima riga, chissà quanto più giù. -->
+    <div v-else ref="scorrimento" class="gantt" :class="{ panoramica: panoramica !== null }">
         <!-- Colonna dei nomi, fissa -->
         <div ref="colonnaNomi" class="gantt-nomi">
             <div class="gantt-testata-nomi" :style="{ height: `${altezzaTestata}px` }">Lavorazione</div>
@@ -914,7 +961,7 @@ function anteprima(lavorazione) {
                     </div>
                 </div>
 
-                <div class="gantt-corpo" :style="{ height: `${altezza}px` }">
+                <div class="gantt-corpo" :style="{ height: `${altezza}px` }" @pointerdown="avviaPanoramica">
                     <!-- Griglia: colonne dei giorni, con i festivi ombreggiati -->
                     <div class="gantt-griglia">
                         <div
@@ -1086,8 +1133,18 @@ function anteprima(lavorazione) {
     border: 1px solid var(--border);
     border-radius: 10px;
     background: #fff;
-    overflow: hidden;
+    /* Scorre lui: vedi il commento nel template. L'altezza la può decidere chi
+       lo usa — lo schermo intero gli dà tutto quello che c'è — e di suo è
+       quella della finestra meno lo spazio per la barra degli strumenti. */
+    overflow: auto;
+    max-height: var(--gantt-altezza-massima, max(360px, calc(100dvh - 180px)));
+    overscroll-behavior: contain;
 }
+
+/* Lo sfondo si afferra: lo dice il cursore, appena ci si passa sopra. */
+.gantt-corpo { cursor: grab; }
+.gantt-corpo .gantt-barra:not(.trascinabile) { cursor: pointer; }
+.gantt.panoramica, .gantt.panoramica * { cursor: grabbing !important; user-select: none; }
 
 /* --- Colonna dei nomi --- */
 
@@ -1098,9 +1155,23 @@ function anteprima(lavorazione) {
     min-width: 232px;
     border-right: 1px solid var(--border);
     background: #fbfcfd;
+    /* Ferma a sinistra mentre il tempo scorre di lato, e sopra le barre che
+       le passano sotto. */
+    position: sticky;
+    left: 0;
+    z-index: 6;
+    /* Alta quanto le sue righe, non quanto il riquadro: stirata, si fermerebbe
+       all'altezza visibile, le righe sotto le uscirebbero dal fondo e la sua
+       testata smetterebbe di restare in alto dopo la prima schermata. */
+    align-self: flex-start;
 }
 
 .gantt-testata-nomi {
+    /* Ferma in alto come la barra del tempo accanto, con lo stesso fondo. */
+    position: sticky;
+    top: 0;
+    z-index: 7;
+    background: #fbfcfd;
     display: flex;
     align-items: flex-end;
     padding: 0 12px 6px;
@@ -1303,9 +1374,12 @@ function anteprima(lavorazione) {
    min-width: 0 le permette di restringersi sotto la larghezza della tela: senza,
    crescerebbe fino a contenerla e a scorrere sarebbe la pagina intera. */
 .gantt-scroll {
-    flex: 1;
+    /* Larga quanto la tela, e almeno quanto lo spazio che resta: a scorrere è
+       il riquadro intero, non più questa colonna. Se scorresse lei, la barra
+       del tempo resterebbe agganciata a lei e non si fermerebbe in alto. */
+    flex: 1 0 auto;
     min-width: 0;
-    overflow-x: auto;
+    align-self: flex-start;
 }
 .gantt-tela { position: relative; }
 
