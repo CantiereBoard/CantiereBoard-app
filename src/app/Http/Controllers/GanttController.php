@@ -135,9 +135,9 @@ class GanttController extends Controller
 
         return response()->json([
             'gantt' => $this->riga($gantt->loadCount('lavorazioni')),
-            // Chi aveva sottoscritto il calendario va avvisato di persona:
-            // l'indirizzo è stato azzerato e non tornerà uguale.
-            'feed_revocato' => $eraPubblicato,
+            // Era pubblicato: la pagina resta, il calendario si svuota finché
+            // non si fissa di nuovo l'inizio. Lo si dice a chi ha premuto.
+            'calendario_svuotato' => $eraPubblicato,
         ]);
     }
 
@@ -200,16 +200,13 @@ class GanttController extends Controller
         ]));
     }
 
-    /** Pubblica il diagramma e restituisce l'URL del feed .ics. */
+    /**
+     * Pubblica il diagramma: accende la pagina pubblica e, se ha date vere, il
+     * feed .ics. Uno a giorni relativi ha la pagina e non il calendario.
+     */
     public function pubblica(Request $request, Gantt $gantt): JsonResponse
     {
         abort_unless($gantt->isVisibleTo($request->user()), 403, 'Diagramma non accessibile.');
-
-        if (! $gantt->pubblicabile()) {
-            throw ValidationException::withMessages([
-                'scala' => ['Un diagramma a giorni relativi non ha date vere da mandare a un calendario. Fissa prima la data di inizio.'],
-            ]);
-        }
 
         $gantt->pubblica();
 
@@ -243,7 +240,9 @@ class GanttController extends Controller
             'data_zero' => $gantt->data_zero?->toDateString(),
             'mostra_in_calendario' => $gantt->mostra_in_calendario,
             'pubblico' => $gantt->pubblico,
-            'pubblicabile' => $gantt->pubblicabile(),
+            // Se il feed .ics ha date da dare: con giorni relativi la
+            // condivisione offre solo la pagina.
+            'calendario' => $gantt->haCalendario(),
             'lavorazioni_count' => $gantt->lavorazioni_count ?? null,
         ];
 

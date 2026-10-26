@@ -601,16 +601,16 @@ async function riordina(ordine) {
  */
 async function rendiRelativo() {
     const avvertimento = attivo.value.pubblico
-        ? 'Il calendario pubblico verrà revocato e il suo indirizzo azzerato: chi lo aveva sottoscritto smetterà di ricevere aggiornamenti. Procedere?'
+        ? 'Il programma tornerà a contare i giorni dal primo. La pagina pubblica resta allo stesso indirizzo; il calendario pubblico invece si svuota finché non fisserai di nuovo la data di inizio. Le lavorazioni non si spostano. Procedere?'
         : 'Il programma tornerà a contare i giorni dal primo, senza date di calendario. Le lavorazioni non si spostano. Procedere?';
 
     if (!confirm(avvertimento)) return;
 
     const { data } = await api.post(`/gantt/${attivo.value.id}/rendi-relativo`);
 
-    Object.assign(attivo.value, data.gantt, { token_pubblico: null });
-    avviso.value = data.feed_revocato
-        ? 'Programma riportato a giorni relativi. Il calendario pubblico è stato revocato.'
+    Object.assign(attivo.value, data.gantt);
+    avviso.value = data.calendario_svuotato
+        ? 'Programma riportato a giorni relativi. La pagina pubblica resta; il calendario pubblico si riempirà di nuovo quando fisserai la data di inizio.'
         : 'Programma riportato a giorni relativi.';
 
     await caricaLavorazioni();
@@ -830,7 +830,7 @@ async function apriDalCalendario(evento) {
                 >
                     {{ g.nome }}
                     <span v-if="g.scala === 'relativa'" class="pill" title="Giorni relativi, senza date">⏱</span>
-                    <span v-if="g.pubblico" class="pill" title="Calendario pubblicato">🔗</span>
+                    <span v-if="g.pubblico" class="pill" title="Pubblicato">🔗</span>
                 </button>
             </div>
 
@@ -957,8 +957,7 @@ async function apriDalCalendario(evento) {
                     <div class="zoom">
                         <button class="btn btn-light btn-sm"
                                 @click="rinomina = attivo; nuovoNome = attivo.nome">Rinomina</button>
-                        <button v-if="attivo.scala !== 'relativa'" class="btn btn-light btn-sm"
-                                @click="condivisione = true">
+                        <button class="btn btn-light btn-sm" @click="condivisione = true">
                             🔗 Condividi
                             <span v-if="attivo.pubblico" class="pill">attivo</span>
                         </button>
@@ -1094,8 +1093,9 @@ async function apriDalCalendario(evento) {
                     Quando la data di inizio sarà nota potrai <strong>fissarla</strong>: il
                     piano viene traslato, non riscritto, quindi durate, distanze e
                     sovrapposizioni restano esattamente quelle progettate. Da quel momento
-                    il diagramma avrà date reali e potrà essere pubblicato e messo in
-                    calendario.
+                    il diagramma avrà date reali e finirà anche nei calendari. La pagina
+                    pubblica invece si può condividere già adesso: mostra i giorni contati
+                    dal primo.
                 </p>
                 <button class="btn" @click="fissaggio = true">Fissa la data di inizio</button>
             </div>
@@ -1120,12 +1120,23 @@ async function apriDalCalendario(evento) {
                 <h3>Condividi «{{ attivo.nome }}»</h3>
 
                 <template v-if="!attivo.pubblico">
-                    <p class="muted" style="margin-top:0;">
+                    <p v-if="attivo.calendario !== false" class="muted" style="margin-top:0;">
                         Pubblicando il diagramma ottieni due indirizzi che portano allo
                         stesso programma: una <strong>pagina da aprire</strong> e un
                         <strong>calendario da sottoscrivere</strong>. Chi li riceve non deve
                         autenticarsi, e vede solo cosa si fa e quando — non gli importi, non
                         le note, non i promemoria.
+                    </p>
+                    <!-- A giorni relativi le date non ci sono: la pagina conta i
+                         giorni dal primo, il calendario non avrebbe niente da
+                         mettere nei giorni veri. -->
+                    <p v-else class="muted" style="margin-top:0;">
+                        Pubblicando il diagramma ottieni una <strong>pagina da aprire</strong>
+                        nel browser, con il programma a giorni contati dall'apertura del
+                        cantiere. Chi la riceve non deve autenticarsi, e vede solo cosa si fa
+                        e quando — non gli importi, non le note, non i promemoria. Quando
+                        fisserai la data di inizio arriverà anche il calendario da
+                        sottoscrivere, con lo stesso indirizzo.
                     </p>
                     <p class="muted" style="font-size:.85rem;">
                         Gli indirizzi non sono indovinabili e i motori di ricerca non li
@@ -1150,6 +1161,13 @@ async function apriDalCalendario(evento) {
                         a un'impresa o al committente.
                     </p>
 
+                    <p v-if="attivo.calendario === false" class="muted nota-link" style="margin-top:14px;">
+                        📅 Il <strong>calendario da sottoscrivere</strong> arriverà quando fisserai
+                        la data di inizio: questo programma conta ancora i giorni dal primo, e un
+                        calendario ha bisogno di date vere.
+                    </p>
+
+                    <template v-else>
                     <p class="etichetta-link">Calendario da sottoscrivere</p>
                     <div class="feed">
                         <code>{{ urlFeed }}</code>
@@ -1161,10 +1179,11 @@ async function apriDalCalendario(evento) {
                         Da incollare in Nextcloud, iOS, Android, Outlook o Thunderbird: le
                         lavorazioni entrano nel calendario e si aggiornano da sole.
                     </p>
+                    </template>
 
                     <p class="muted" style="font-size:.85rem; border-top:1px solid var(--border); padding-top:12px;">
-                        La revoca azzera il token e spegne <strong>tutti e due</strong> gli
-                        indirizzi. Chi li aveva non rientra nemmeno ripubblicando: il token
+                        La revoca azzera il token e spegne <strong>tutti gli indirizzi</strong>
+                        di questo programma. Chi li aveva non rientra nemmeno ripubblicando: il token
                         nuovo è un altro.
                     </p>
 

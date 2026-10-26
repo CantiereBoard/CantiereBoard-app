@@ -91,11 +91,15 @@ class Gantt extends Model
     }
 
     /**
-     * Un diagramma relativo non può finire in un calendario né in un feed
-     * `.ics`: le sue date sono un'ancora convenzionale, e pubblicarle
-     * significherebbe spedire a tutti delle date inventate.
+     * Se il feed `.ics` ha qualcosa da dire.
+     *
+     * Un diagramma relativo non può finire in un calendario: le sue date sono
+     * un'ancora convenzionale, e mandarle fuori vorrebbe dire spedire a tutti
+     * delle date inventate. Si può **pubblicare** lo stesso — la pagina da
+     * aprire nel browser conta i giorni dal primo e non ha bisogno di date —
+     * ma il calendario resta vuoto finché non si fissa l'inizio.
      */
-    public function pubblicabile(): bool
+    public function haCalendario(): bool
     {
         return ! $this->isRelativa();
     }
@@ -152,10 +156,13 @@ class Gantt extends Model
      * identiche, e rifissare in seguito la stessa data ridà esattamente il
      * piano di partenza.
      *
-     * L'unica cosa che si perde è la pubblicazione: un diagramma senza date
-     * vere non può alimentare un calendario, quindi il feed viene revocato.
+     * La pubblicazione **resta**: la pagina pubblica continua a funzionare,
+     * contando i giorni invece delle date, e chi ha il link non lo perde. Il
+     * calendario `.ics` invece si svuota (vedi `haCalendario`): chi l'ha
+     * sottoscritto vede sparire gli eventi invece di tenersi delle date che non
+     * valgono più, e li ritrova da sé quando l'inizio viene fissato di nuovo.
      *
-     * @return bool se c'era un feed pubblicato che è stato revocato
+     * @return bool se era pubblicato, cioè se il calendario si è svuotato
      */
     public function rendiRelativo(): bool
     {
@@ -170,8 +177,6 @@ class Gantt extends Model
 
         $eraPubblicato = (bool) $this->pubblico;
 
-        $this->pubblico = false;
-        $this->token_pubblico = null;
         $this->mostra_in_calendario = false;
 
         $this->save();

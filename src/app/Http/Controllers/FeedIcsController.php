@@ -35,10 +35,13 @@ class FeedIcsController extends Controller
 
         abort_if($gantt === null, 404, 'Calendario non trovato.');
 
-        $lavorazioni = $gantt->lavorazioni()
-            ->datate()
-            ->with('assegnatario')
-            ->get();
+        // A giorni relativi il calendario c'è ma è vuoto: le date del piano sono
+        // un'ancora convenzionale. Vuoto e non 404, perché chi l'ha sottoscritto
+        // quando le date erano vere deve veder sparire gli eventi — con un
+        // errore il suo programma terrebbe quelli vecchi, che non valgono più.
+        $lavorazioni = $gantt->haCalendario()
+            ? $gantt->lavorazioni()->datate()->with('assegnatario')->get()
+            : collect();
 
         $ics = $this->generatore->perGantt($gantt, $lavorazioni);
 
