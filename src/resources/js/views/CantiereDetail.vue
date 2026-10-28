@@ -1331,6 +1331,13 @@ async function salvaCantiere() {
                     </button>
                 </div>
 
+                <!-- Il motivo per cui il pulsante è spento va scritto: il solo
+                     tooltip non lo vede nessuno, e da telefono non esiste. -->
+                <p v-if="auth.canWrite && !fornitori.length" class="muted" style="margin:0 0 8px;">
+                    Per aggiungere un preventivo associa prima al cantiere l'impresa o
+                    l'artigiano che l'ha fatto, nella sezione «Chi lavora su questo cantiere».
+                </p>
+
                 <div v-if="importi" class="riepilogo-importi">
                     <div class="voce">
                         <span class="etichetta">Importo lavori</span>
