@@ -1145,7 +1145,10 @@ async function salvaCantiere() {
                 </p>
             </div>
             <div style="display:flex; align-items:center; gap:10px;">
-                <template v-if="checklist">
+                <!-- Lo stato dei documenti lo legge chi li deve tenere in
+                     regola, il CSP o il CSE: gli altri lo trovano comunque
+                     nella scheda Sicurezza. -->
+                <template v-if="checklist && cantiere.coordinato">
                     <span v-if="checklist.riepilogo.in_regola" class="badge badge-verde">Documentazione in regola</span>
                     <span v-else class="badge badge-rosso">{{ riassuntoGuai }}</span>
                     <!-- Le scadenze vicine stanno a parte e in arancione: il

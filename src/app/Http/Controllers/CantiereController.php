@@ -128,6 +128,11 @@ class CantiereController extends Controller
                 $cantiere->moduliUsati(),
                 $request->user()->moduliAttivi()
             )),
+            // Chi guarda è il CSP o il CSE? Solo a loro la testata della pagina
+            // conta i documenti scaduti e in scadenza: sono il loro lavoro, e
+            // al direttore lavori quei numeri rossi direbbero solo di non
+            // guardarli. La regola è la stessa delle dashboard.
+            'coordinato' => $cantiere->coordinatoDa($request->user()),
             'permessi' => [
                 'eliminare' => $this->puoEliminare($cantiere, $request->user()),
                 'configurare' => $this->puoEliminare($cantiere, $request->user()),
