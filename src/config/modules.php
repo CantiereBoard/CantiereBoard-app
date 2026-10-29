@@ -158,6 +158,27 @@ return [
     ],
 
     /*
+    | Le cose da fare in studio di tutti i cantieri, su una lavagna sola.
+    |
+    | Le voci restano quelle della scheda di ogni cantiere: il kanban non ne ha
+    | di sue, le mette in colonna per stato — da fare, in corso, in attesa,
+    | fatte — e spostarle cambia lo stato della voce vera. Serve a chi lavora
+    | alla scrivania su dieci commesse e vuole vedere il proprio lavoro in un
+    | posto solo, senza aprirle una per una.
+    |
+    | Quelle di cantiere non ci sono: si leggono sul posto, col telefono, dalla
+    | scheda del cantiere che si sta visitando.
+    */
+    'kanban' => [
+        'nome' => 'Kanban dello studio',
+        'descrizione' => 'Le cose da fare in studio di tutti i cantieri su una lavagna: da fare, in corso, in attesa, fatte.',
+        'icona' => '🗂️',
+        'edition' => 'community',
+        'core' => false,
+        'rotta' => 'kanban',
+    ],
+
+    /*
     | Il registro di quello che succede nell'organizzazione: chi ha creato,
     | modificato o eliminato cosa, e quando ciascuno si e' fatto vivo l'ultima
     | volta.

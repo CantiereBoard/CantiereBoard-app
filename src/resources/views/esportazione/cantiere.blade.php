@@ -495,7 +495,16 @@
                                 fatta da {{ $cosa->esecutore?->name ?? 'utente eliminato' }}
                                 il {{ $cosa->fatto_il->format('d/m/Y') }}
                             @else
-                                <strong>da fare</strong>
+                                {{-- Lo stesso stato della lavagna dello studio:
+                                     chi apre l'archivio deve sapere che cosa
+                                     era già partito e che cosa aspettava altri. --}}
+                                @if ($cosa->in_attesa_dal)
+                                    <strong>in attesa</strong> dal {{ $cosa->in_attesa_dal->format('d/m/Y') }}
+                                @elseif ($cosa->in_corso_dal)
+                                    <strong>in corso</strong> dal {{ $cosa->in_corso_dal->format('d/m/Y') }}
+                                @else
+                                    <strong>da fare</strong>
+                                @endif
                                 <span class="muted">
                                     — {{ $cosa->autore?->name ?? 'utente eliminato' }},
                                     {{ $cosa->created_at?->format('d/m/Y') }}

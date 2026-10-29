@@ -11,6 +11,7 @@ import CategorieNote from '../views/CategorieNote.vue';
 import Archivio from '../views/Archivio.vue';
 import CambiaPassword from '../views/CambiaPassword.vue';
 import MiaDashboard from '../views/MiaDashboard.vue';
+import Kanban from '../views/Kanban.vue';
 import Notifiche from '../views/Notifiche.vue';
 import Moduli from '../views/Moduli.vue';
 import Audit from '../views/Audit.vue';
@@ -58,7 +59,31 @@ const routes = [
 
     // La pagina iniziale è personale e non appartiene a nessun modulo: esiste
     // per chiunque, anche per chi ha solo il gantt.
-    { path: '/', name: 'home', component: MiaDashboard },
+    //
+    // «/» è la pagina iniziale, e ognuno sceglie dalle impostazioni quale: la
+    // dashboard o il kanban dello studio. La dashboard ha anche un indirizzo
+    // suo, perché la voce di menu deve portare lì e non alla pagina iniziale —
+    // per chi ha scelto il kanban sarebbero due voci per la stessa pagina.
+    {
+        path: '/',
+        name: 'home',
+        component: MiaDashboard,
+        beforeEnter: () => {
+            const auth = useAuthStore();
+            // Solo con il modulo: chi l'ha perso torna alla dashboard invece
+            // di rimbalzare sulla pagina dei moduli a ogni apertura.
+            if (auth.user?.pagina_iniziale === 'kanban' && auth.hasModule('kanban')) {
+                return { name: 'kanban' };
+            }
+
+            // Sempre a un indirizzo che dice dov'è: così anche la voce di menu
+            // della dashboard si accende quando ci si atterra.
+            return { name: 'mia-dashboard' };
+        },
+    },
+    { path: '/dashboard', name: 'mia-dashboard', component: MiaDashboard },
+    // Le cose da fare in studio di tutti i cantieri, in colonna per stato.
+    { path: '/kanban', name: 'kanban', component: Kanban, meta: { module: 'kanban' } },
     // Ci si arriva per scelta, o perché il sistema chiede di rifare la
     // password: nel secondo caso la guardia qui sotto non lascia uscire.
     { path: '/cambia-password', name: 'cambia-password', component: CambiaPassword },

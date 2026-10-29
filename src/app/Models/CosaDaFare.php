@@ -80,10 +80,11 @@ class CosaDaFare extends Model
      */
     public const PRIORITA_PREDEFINITA = self::MEDIA;
 
-    protected $fillable = ['cantiere_id', 'ambito', 'priorita', 'in_attesa_dal', 'nascosta_fino_al', 'user_id', 'assegnato_a', 'testo', 'descrizione', 'fatto_il', 'fatto_da'];
+    protected $fillable = ['cantiere_id', 'ambito', 'priorita', 'in_corso_dal', 'in_attesa_dal', 'nascosta_fino_al', 'user_id', 'assegnato_a', 'testo', 'descrizione', 'fatto_il', 'fatto_da'];
 
     protected $casts = [
         'fatto_il' => 'datetime',
+        'in_corso_dal' => 'datetime',
         'in_attesa_dal' => 'datetime',
         // Con il formato: una data serializzata a mezzanotte di Roma e
         // convertita in UTC tornerebbe indietro di un giorno, e una voce
@@ -203,6 +204,69 @@ class CosaDaFare extends Model
     public function scopeInAttesa(Builder $query): Builder
     {
         return $query->whereNotNull('in_attesa_dal');
+    }
+
+    /** Quelle che qualcuno ha preso in mano e non ha ancora finito. */
+    public function scopeInCorso(Builder $query): Builder
+    {
+        return $query->whereNotNull('in_corso_dal');
+    }
+
+    public function isInCorso(): bool
+    {
+        return $this->in_corso_dal !== null;
+    }
+
+    // --- Le colonne del kanban ---------------------------------------------
+
+    /**
+     * Le colonne del kanban dello studio, nell'ordine in cui si leggono.
+     * Finiscono nelle richieste dell'interfaccia: non vanno cambiate.
+     */
+    public const COLONNE = ['da_fare', 'in_corso', 'in_attesa', 'fatta'];
+
+    /**
+     * In quale colonna sta questa voce.
+     *
+     * Le colonne di stato si sovrappongono — una voce in corso può mettersi ad
+     * aspettare un riscontro — e vince quella più avanti: fatta su tutto, poi
+     * l'attesa, perché una voce che aspetta qualcun altro non si sta facendo.
+     */
+    public function colonna(): string
+    {
+        return match (true) {
+            $this->isFatta() => 'fatta',
+            $this->isInAttesa() => 'in_attesa',
+            $this->isInCorso() => 'in_corso',
+            default => 'da_fare',
+        };
+    }
+
+    /**
+     * Porta la voce in una colonna: un'unica mossa che lascia acceso solo lo
+     * stato di quella colonna.
+     *
+     * Le date si riscrivono solo quando lo stato cambia davvero: rimettere in
+     * «in corso» una voce che già lo era non deve azzerare da quando lo è.
+     */
+    public function spostaIn(string $colonna, User $utente): void
+    {
+        $adesso = now();
+
+        $this->in_corso_dal = $colonna === 'in_corso' ? ($this->in_corso_dal ?? $adesso) : null;
+        $this->in_attesa_dal = $colonna === 'in_attesa' ? ($this->in_attesa_dal ?? $adesso) : null;
+
+        if ($colonna === 'fatta') {
+            if (! $this->isFatta()) {
+                $this->fatto_il = $adesso;
+                $this->fatto_da = $utente->id;
+            }
+        } else {
+            $this->fatto_il = null;
+            $this->fatto_da = null;
+        }
+
+        $this->save();
     }
 
     public function isInAttesa(): bool

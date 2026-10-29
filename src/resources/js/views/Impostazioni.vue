@@ -72,6 +72,33 @@ function riprendiPredefinito(sezione) {
     bozzeTesto.value[sezione.tipo] = sezione.predefinito;
 }
 
+// --- La pagina iniziale --------------------------------------------------
+
+/**
+ * Dove si atterra aprendo l'applicazione: la dashboard o il kanban.
+ *
+ * Si salva alla scelta, senza un pulsante: è una domanda con due risposte, e
+ * il profilo in memoria si aggiorna subito così il logo porta già dove si è
+ * scelto, senza ricaricare la pagina.
+ */
+const salvandoIniziale = ref(false);
+
+async function scegliPaginaIniziale(pagina) {
+    if (salvandoIniziale.value || auth.user?.pagina_iniziale === pagina) return;
+
+    salvandoIniziale.value = true;
+
+    try {
+        await api.put('/profilo/preferenze', { pagina_iniziale: pagina });
+        auth.user.pagina_iniziale = pagina;
+        avviso.value = { testo: 'Pagina iniziale salvata.', tipo: 'ok' };
+    } catch (e) {
+        avviso.value = { testo: e.response?.data?.message || 'Non riesco a salvare la pagina iniziale.', tipo: 'errore' };
+    } finally {
+        salvandoIniziale.value = false;
+    }
+}
+
 onMounted(() => {
     carica();
     caricaTestiVerbale();
@@ -175,6 +202,32 @@ function quando(iso) {
         <p class="subtitle" style="margin-top:0;">
             {{ auth.user?.name }} · {{ auth.roleLabel }}<template v-if="auth.organization"> · {{ auth.organization.nome }}</template>
         </p>
+
+        <!-- Una scelta sola fra due pagine: compare solo a chi ha il kanban,
+             perché senza c'è soltanto la dashboard. -->
+        <div v-if="auth.hasModule('kanban')" class="card" style="max-width:680px;">
+            <h2 style="margin-top:0;">Pagina iniziale</h2>
+            <p class="muted" style="margin-top:0;">
+                Quella che si apre entrando nell'applicazione o toccando il logo. L'altra
+                resta sempre a portata di menu.
+            </p>
+            <div class="scelte-iniziale">
+                <label>
+                    <input type="radio" name="pagina-iniziale" value="dashboard"
+                           :checked="(auth.user?.pagina_iniziale ?? 'dashboard') === 'dashboard'"
+                           :disabled="salvandoIniziale"
+                           @change="scegliPaginaIniziale('dashboard')" />
+                    <span><strong>Dashboard</strong> — scadenze, lavorazioni e cose urgenti di tutti i cantieri</span>
+                </label>
+                <label>
+                    <input type="radio" name="pagina-iniziale" value="kanban"
+                           :checked="auth.user?.pagina_iniziale === 'kanban'"
+                           :disabled="salvandoIniziale"
+                           @change="scegliPaginaIniziale('kanban')" />
+                    <span><strong>Kanban</strong> — le cose da fare in studio, in colonna per stato</span>
+                </label>
+            </div>
+        </div>
 
         <div class="card" style="max-width:680px;">
             <h2 style="margin-top:0;">Canali di notifica</h2>
@@ -388,6 +441,10 @@ function quando(iso) {
 </template>
 
 <style scoped>
+.scelte-iniziale { display: flex; flex-direction: column; gap: 8px; }
+.scelte-iniziale label { display: flex; gap: 8px; align-items: baseline; cursor: pointer; font-weight: normal; }
+.scelte-iniziale input { width: auto; flex: none; }
+
 .segnaposti { list-style: none; margin: 0; padding: 0; }
 .segnaposti li { display: flex; gap: 10px; align-items: baseline; padding: 2px 0; font-size: .86rem; }
 .segnaposti code {

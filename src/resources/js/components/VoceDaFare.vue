@@ -290,6 +290,10 @@ async function annullaRinvio() {
                 </span>
                 <!-- Lo stato prima del testo come la priorità: dice se questa
                      riga chiede qualcosa adesso o no. -->
+                <!-- Presa in mano dal kanban: chi la apre da qui sa che
+                     qualcuno ci sta già lavorando. L'attesa la scavalca, come
+                     sulla lavagna. -->
+                <span v-if="voce.in_corso && !voce.in_attesa && !voce.fatta" class="stato in-corso">in corso</span>
                 <span v-if="voce.in_attesa" class="stato attesa">in attesa {{ daQuantoAspetta }}</span>
                 <span v-if="voce.nascosta" class="stato rinviata">torna il {{ giorno(voce.nascosta_fino_al) }}</span>
                 <TestoConLink :testo="voce.testo" />
@@ -471,6 +475,7 @@ async function annullaRinvio() {
 }
 
 .stato.attesa { background: #eef0f2; color: #5d6873; }
+.stato.in-corso { background: #e3f1ff; color: #1d5fa8; }
 .stato.rinviata { background: #e8eef7; color: #44607f; }
 
 /* Il campo della data: una riga sola sotto le azioni, come la modifica della

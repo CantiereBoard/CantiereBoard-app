@@ -442,6 +442,10 @@ class CosaDaFareController extends Controller
             // I due modi di metterla da parte senza averla fatta. `in_attesa_dal`
             // viaggia perché l'elenco scrive «in attesa da tre settimane», che è
             // quello che fa prendere il telefono.
+            // Preso in mano dal kanban dello studio: la scheda del cantiere lo
+            // dice, così chi la apre da qui non riparte sulla stessa voce.
+            'in_corso' => $cosa->isInCorso(),
+            'in_corso_dal' => $cosa->in_corso_dal?->toIso8601String(),
             'in_attesa' => $cosa->isInAttesa(),
             'in_attesa_dal' => $cosa->in_attesa_dal?->toIso8601String(),
             'nascosta' => $cosa->isNascosta(),

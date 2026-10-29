@@ -18,6 +18,7 @@ use App\Http\Controllers\DisegnoController;
 use App\Http\Controllers\DocumentTypeController;
 use App\Http\Controllers\GanttController;
 use App\Http\Controllers\ImpresaController;
+use App\Http\Controllers\KanbanController;
 use App\Http\Controllers\LavorazioneController;
 use App\Http\Controllers\MansioneController;
 use App\Http\Controllers\MiaDashboardController;
@@ -375,6 +376,13 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
     // sopralluogo aggiunge la sua riga con la sua foto.
     Route::post('cantieri/{cantiere}/cose-da-fare/{cosa}/commenti', [CosaDaFareController::class, 'commenta']);
     Route::delete('cantieri/{cantiere}/cose-da-fare/{cosa}/commenti/{commento}', [CosaDaFareController::class, 'eliminaCommento']);
+
+    // Modulo kanban: le stesse cose da fare in studio, di tutti i cantieri,
+    // su una lavagna sola. Spostare una scheda cambia lo stato della voce vera.
+    Route::middleware('module:kanban')->prefix('kanban')->group(function () {
+        Route::get('/', [KanbanController::class, 'index']);
+        Route::put('{cosa}', [KanbanController::class, 'sposta']);
+    });
 
     Route::post('cantieri/{cantiere}/artigiani', [CantiereController::class, 'attachArtigiano']);
     Route::put('cantieri/{cantiere}/artigiani/{artigiano}', [CantiereController::class, 'updateArtigiano']);

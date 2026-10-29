@@ -107,6 +107,9 @@ class AuthController extends Controller
             ],
             'moduli' => $moduli,
             'moduli_dettaglio' => Moduli::perFrontend($moduli),
+            // Serve prima di disegnare qualunque pagina: è la guardia delle
+            // rotte a decidere dove porta «/».
+            'pagina_iniziale' => $user->preferenza('pagina_iniziale', 'dashboard'),
         ];
     }
 }

@@ -83,7 +83,11 @@ async function logout() {
                 <div class="nav-sezione">🏗 Lavoro</div>
                 <!-- Prima voce e pagina iniziale: risponde a «cosa devo fare
                      adesso», che è la domanda con cui si apre il gestionale. -->
-                <router-link :to="{ name: 'home' }">Dashboard</router-link>
+                <router-link :to="{ name: 'mia-dashboard' }">Dashboard</router-link>
+                <!-- Voce a sé: è un modo di lavorare, non una parte della
+                     dashboard, e chi l'ha scelta come pagina iniziale ci torna
+                     da qui. -->
+                <router-link v-if="auth.hasModule('kanban')" :to="{ name: 'kanban' }">Kanban</router-link>
                 <router-link :to="{ name: 'cantieri' }">Cantieri</router-link>
                 <!-- Gli stessi cantieri, ma nel tempo: si apre per ritrovare
                      l'anno di un lavoro, non per lavorarci sopra. -->

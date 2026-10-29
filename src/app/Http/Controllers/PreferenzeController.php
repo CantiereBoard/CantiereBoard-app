@@ -47,6 +47,13 @@ class PreferenzeController extends Controller
         // è di chi lo segna: lo stesso cantiere è quello che uno apre dieci
         // volte al giorno e un altro guarda una volta al mese.
         'cantieri_preferiti' => ['array', 'max:500'],
+
+        // Dove si atterra aprendo l'applicazione: la dashboard personale o il
+        // kanban dello studio. Chi lavora per lo più alla scrivania parte dalla
+        // lavagna; chi segue i cantieri dalla dashboard, che parla anche di
+        // scadenze e lavorazioni. Il kanban vale solo con il suo modulo: senza,
+        // l'interfaccia torna alla dashboard.
+        'pagina_iniziale' => ['string', 'in:dashboard,kanban'],
     ];
 
     /** Regole per gli elementi delle preferenze che sono elenchi. */
