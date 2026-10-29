@@ -33,6 +33,17 @@ const filtroPersona = ref('tutte');
 const filtroCantiere = ref('');
 const cerca = ref('');
 
+// La colonna delle fatte parte chiusa: dopo due settimane di lavoro conta più
+// schede delle altre tre insieme, e a colpo d'occhio la lavagna sembrerebbe
+// piena di cose già sistemate. Chiusa mostra quante sono e accetta ancora le
+// schede trascinate; si apre quando serve ritrovarne una. Ogni volta che si
+// torna sulla lavagna riparte chiusa: è la vista di tutti i giorni.
+const fatteAperte = ref(false);
+
+function chiusa(chiave) {
+    return chiave === 'fatta' && !fatteAperte.value;
+}
+
 async function carica() {
     try {
         dati.value = (await api.get('/kanban')).data;
@@ -211,67 +222,82 @@ function statoDi(voce) {
                 </template>
             </p>
 
-            <div class="lavagna">
+            <div class="lavagna" :class="{ 'fatte-chiuse': !fatteAperte }">
                 <section
                     v-for="col in COLONNE"
                     :key="col.chiave"
                     class="colonna"
-                    :class="[`colonna-${col.chiave}`, { sopra: sopra === col.chiave }]"
+                    :class="[`colonna-${col.chiave}`, { sopra: sopra === col.chiave, chiusa: chiusa(col.chiave) }]"
                     @dragover.prevent="sopra = col.chiave"
                     @dragleave.self="sopra = null"
                     @drop.prevent="rilascia(col.chiave)"
                 >
-                    <h2>
+                    <h2 v-if="col.chiave !== 'fatta'">
                         {{ col.nome }}
                         <span class="conta">{{ perColonna[col.chiave].length }}</span>
                     </h2>
+                    <h2 v-else>
+                        <button
+                            type="button"
+                            class="apri-chiudi"
+                            :aria-expanded="fatteAperte"
+                            :title="fatteAperte ? 'Chiudi la colonna delle fatte' : 'Mostra le fatte'"
+                            @click="fatteAperte = !fatteAperte"
+                        >
+                            <span class="freccia" aria-hidden="true">{{ fatteAperte ? '▸' : '◂' }}</span>
+                            <span class="nome">{{ col.nome }}</span>
+                            <span class="conta">{{ perColonna[col.chiave].length }}</span>
+                        </button>
+                    </h2>
 
-                    <article
-                        v-for="voce in perColonna[col.chiave]"
-                        :key="voce.id"
-                        class="scheda"
-                        :class="[voce.priorita ? `bordo-${voce.priorita}` : null, { trascinata: trascinata?.id === voce.id }]"
-                        :draggable="auth.canWrite"
-                        @dragstart="inizia($event, voce)"
-                        @dragend="trascinata = null; sopra = null"
-                    >
-                        <div class="testa">
-                            <span v-if="descrivi(voce.priorita)" class="priorita" :class="descrivi(voce.priorita).classe">
-                                {{ descrivi(voce.priorita).nome }}
-                            </span>
-                            <router-link :to="{ name: 'cantiere', params: { id: voce.cantiere_id } }" class="cantiere">
-                                {{ voce.cantiere }}
-                            </router-link>
-                        </div>
+                    <template v-if="!chiusa(col.chiave)">
+                        <article
+                            v-for="voce in perColonna[col.chiave]"
+                            :key="voce.id"
+                            class="scheda"
+                            :class="[voce.priorita ? `bordo-${voce.priorita}` : null, { trascinata: trascinata?.id === voce.id }]"
+                            :draggable="auth.canWrite"
+                            @dragstart="inizia($event, voce)"
+                            @dragend="trascinata = null; sopra = null"
+                        >
+                            <div class="testa">
+                                <span v-if="descrivi(voce.priorita)" class="priorita" :class="descrivi(voce.priorita).classe">
+                                    {{ descrivi(voce.priorita).nome }}
+                                </span>
+                                <router-link :to="{ name: 'cantiere', params: { id: voce.cantiere_id } }" class="cantiere">
+                                    {{ voce.cantiere }}
+                                </router-link>
+                            </div>
 
-                        <div class="testo"><TestoConLink :testo="voce.testo" /></div>
+                            <div class="testo"><TestoConLink :testo="voce.testo" /></div>
 
-                        <div v-if="voce.etichette.length" class="etichette">
-                            <span v-for="e in voce.etichette" :key="e.id" class="etichetta" :style="{ background: e.colore }">
-                                <span v-if="e.icona">{{ e.icona }}</span> {{ e.nome }}
-                            </span>
-                        </div>
+                            <div v-if="voce.etichette.length" class="etichette">
+                                <span v-for="e in voce.etichette" :key="e.id" class="etichetta" :style="{ background: e.colore }">
+                                    <span v-if="e.icona">{{ e.icona }}</span> {{ e.nome }}
+                                </span>
+                            </div>
 
-                        <div class="piede">
-                            <span class="muted">
-                                {{ statoDi(voce) }}
-                                <template v-if="voce.incaricato"> · 👤 {{ voce.incaricato }}</template>
-                                <template v-if="voce.commenti"> · 💬 {{ voce.commenti }}</template>
-                                <template v-if="voce.foto"> · 📷 {{ voce.foto }}</template>
-                            </span>
-                            <select
-                                v-if="auth.canWrite"
-                                class="sposta"
-                                :value="voce.colonna"
-                                aria-label="Sposta in"
-                                @change="sposta(voce, $event.target.value)"
-                            >
-                                <option v-for="c in COLONNE" :key="c.chiave" :value="c.chiave">{{ c.nome }}</option>
-                            </select>
-                        </div>
-                    </article>
+                            <div class="piede">
+                                <span class="muted">
+                                    {{ statoDi(voce) }}
+                                    <template v-if="voce.incaricato"> · 👤 {{ voce.incaricato }}</template>
+                                    <template v-if="voce.commenti"> · 💬 {{ voce.commenti }}</template>
+                                    <template v-if="voce.foto"> · 📷 {{ voce.foto }}</template>
+                                </span>
+                                <select
+                                    v-if="auth.canWrite"
+                                    class="sposta"
+                                    :value="voce.colonna"
+                                    aria-label="Sposta in"
+                                    @change="sposta(voce, $event.target.value)"
+                                >
+                                    <option v-for="c in COLONNE" :key="c.chiave" :value="c.chiave">{{ c.nome }}</option>
+                                </select>
+                            </div>
+                        </article>
 
-                    <p v-if="!perColonna[col.chiave].length" class="vuota">Nessuna voce</p>
+                        <p v-if="!perColonna[col.chiave].length" class="vuota">Nessuna voce</p>
+                    </template>
                 </section>
             </div>
         </template>
@@ -291,12 +317,21 @@ function statoDi(voce) {
     align-items: start;
 }
 
+/* Chiusa, la colonna delle fatte è una striscia stretta col nome in verticale:
+   lo spazio va alle tre colonne del lavoro aperto. */
+.lavagna.fatte-chiuse { grid-template-columns: repeat(3, minmax(0, 1fr)) 48px; }
+
 @media (max-width: 1000px) {
-    .lavagna { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .lavagna,
+    .lavagna.fatte-chiuse { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    /* Su due colonne la striscia verticale lascerebbe un buco: diventa una
+       barra larga quanto la lavagna, in fondo. */
+    .colonna.chiusa { grid-column: 1 / -1; }
 }
 
 @media (max-width: 640px) {
-    .lavagna { grid-template-columns: 1fr; }
+    .lavagna,
+    .lavagna.fatte-chiuse { grid-template-columns: 1fr; }
 }
 
 .colonna {
@@ -309,6 +344,37 @@ function statoDi(voce) {
 }
 
 .colonna.sopra { border-color: var(--primary); }
+.colonna.chiusa { min-height: 0; padding: 6px; }
+
+.apri-chiudi {
+    all: unset;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    cursor: pointer;
+    color: inherit;
+    font: inherit;
+}
+
+.apri-chiudi:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
+.freccia { font-size: .8rem; }
+
+@media (min-width: 1001px) {
+    .colonna.chiusa h2 { margin: 0; }
+    .colonna.chiusa .apri-chiudi {
+        flex-direction: column;
+        padding: 6px 0;
+        min-height: 160px;
+    }
+    .colonna.chiusa .nome { writing-mode: vertical-rl; transform: rotate(180deg); }
+}
+
+@media (max-width: 1000px) {
+    .colonna.chiusa h2 { margin: 2px 4px; }
+    .colonna-fatta .freccia { transform: rotate(-90deg); }
+}
 
 .colonna h2 {
     font-size: .95rem;
