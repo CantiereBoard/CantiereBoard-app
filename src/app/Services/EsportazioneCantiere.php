@@ -659,10 +659,10 @@ class EsportazioneCantiere
 
         foreach ($righe as $r) {
             fputcsv($flusso, [
-                $r['nome'],
+                self::testoCsv($r['nome']),
                 $r['livello'] > 0 ? 'sotto-lavorazione' : 'principale',
                 $r['tipo'],
-                $r['assegnatario'],
+                self::testoCsv($r['assegnatario']),
                 $r['periodo'],
                 $r['inizio'],
                 $r['fine'],
@@ -677,8 +677,8 @@ class EsportazioneCantiere
                 // La colonna resta vuota per le lavorazioni a prezzo proprio:
                 // chi somma la colonna Importo in Excel deve poter vedere a
                 // colpo d'occhio quali righe quella somma non la comprende.
-                $r['forfait'],
-                $r['note'],
+                self::testoCsv($r['forfait']),
+                self::testoCsv($r['note']),
             ], ';');
         }
 
@@ -687,6 +687,27 @@ class EsportazioneCantiere
         fclose($flusso);
 
         return "\u{FEFF}".$contenuto;
+    }
+
+    /**
+     * Un testo scritto da un utente, reso innocuo per Excel.
+     *
+     * Una cella che comincia con `=`, `+`, `-` o `@` Excel la prende per una
+     * formula e la esegue all'apertura: il nome di una lavorazione scritto
+     * apposta poteva far partire un collegamento esterno sul computer di chi
+     * apre l'archivio. L'apostrofo davanti è il modo di Excel per dire
+     * «questo è testo», e nella cella non si vede.
+     *
+     * Solo sulle colonne di testo libero: gli importi negativi cominciano con
+     * `-` e devono restare numeri.
+     */
+    private static function testoCsv(mixed $valore): mixed
+    {
+        if (is_string($valore) && $valore !== '' && in_array($valore[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'".$valore;
+        }
+
+        return $valore;
     }
 
     // --- Utilità -----------------------------------------------------------
