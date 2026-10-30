@@ -4,6 +4,8 @@ import App from './App.vue';
 import router from './router';
 import { useAuthStore } from './stores/auth';
 import cresce from './lib/cresce';
+// Prima di tutto il resto: Chrome annuncia l'installazione mentre l'app carica.
+import './lib/installazione';
 import './bootstrap.css';
 
 const app = createApp(App);
@@ -22,6 +24,7 @@ app.use(router);
 app.mount('#app');
 
 // Registra il service worker (PWA installabile su Android).
+// L'invito a installarla dal telefono e' InvitoInstallazione.vue.
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js').catch(() => {});

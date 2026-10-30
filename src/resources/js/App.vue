@@ -4,6 +4,7 @@ import { useRouter, useRoute } from 'vue-router';
 import { useAuthStore } from './stores/auth';
 import CampanellaNotifiche from './components/CampanellaNotifiche.vue';
 import RicercaGlobale from './components/RicercaGlobale.vue';
+import InvitoInstallazione from './components/InvitoInstallazione.vue';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -151,6 +152,9 @@ async function logout() {
         <main class="content">
             <router-view />
         </main>
+        <!-- Solo dentro l'app: chi apre il link pubblico di un cantiere non
+             e' un utente, e non ha niente da installare. -->
+        <InvitoInstallazione />
     </div>
     <router-view v-else />
 </template>
