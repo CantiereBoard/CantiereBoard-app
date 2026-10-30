@@ -6,6 +6,7 @@ use App\Models\DocumentType;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class DocumentTypeController extends Controller
 {
@@ -44,7 +45,7 @@ class DocumentTypeController extends Controller
 
     public function update(Request $request, DocumentType $documentType): JsonResponse
     {
-        $documentType->update($this->validateData($request, $documentType->id));
+        $documentType->update($this->validateData($request, $documentType));
 
         return response()->json($documentType);
     }
@@ -64,14 +65,25 @@ class DocumentTypeController extends Controller
         return response()->json(null, 204);
     }
 
-    protected function validateData(Request $request, ?int $ignoreId = null): array
+    protected function validateData(Request $request, ?DocumentType $tipo = null): array
     {
         return $request->validate([
-            'nome' => ['required', 'string', 'max:255'],
+            // Lo stesso nome due volte per la stessa voce lo rifiuta comunque
+            // il database (indice unico su studio, nome e voce), ma con un 500.
+            // Qui diventa un messaggio che si legge.
+            'nome' => [
+                'required', 'string', 'max:255',
+                Rule::unique('document_types', 'nome')
+                    ->where('organization_id', $tipo?->organization_id ?? $request->user()->organization_id)
+                    ->where('scope', $request->input('scope'))
+                    ->ignore($tipo?->id),
+            ],
             'scope' => ['required', 'in:cantiere,impresa,artigiano'],
             'obbligatorio' => ['required', 'boolean'],
             'richiede_scadenza' => ['required', 'boolean'],
             'descrizione' => ['nullable', 'string'],
+        ], [
+            'nome.unique' => 'Esiste già un tipo con questo nome per la stessa voce.',
         ]);
     }
 }

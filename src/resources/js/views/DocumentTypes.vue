@@ -48,6 +48,11 @@ async function salva() {
         }
         showModal.value = false;
         await load();
+    } catch (e) {
+        // Prima un errore restava senza parole: il modale non si chiudeva e
+        // basta. Il caso tipico è un nome già usato per la stessa voce.
+        const errs = e.response?.data?.errors;
+        alert(errs ? Object.values(errs).flat().join(' ') : (e.response?.data?.message || 'Salvataggio non riuscito.'));
     } finally {
         saving.value = false;
     }
