@@ -27,13 +27,21 @@ services:
     environment:
       MYSQL_DATABASE: ${DB_DATABASE:-bcse}
       MYSQL_USER: ${DB_USERNAME:-bcse}
-      MYSQL_PASSWORD: ${DB_PASSWORD:-secret}
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
+      # Niente password di ripiego: con `secret` e `root` scritti qui, un
+      # .env incompleto avviava un database con credenziali che stanno su
+      # GitHub. Meglio che `up` si fermi e dica cosa manca.
+      MYSQL_PASSWORD: ${DB_PASSWORD:?imposta DB_PASSWORD nel .env}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?imposta DB_ROOT_PASSWORD nel .env}
     volumes:
       # Dati del database persistiti in una cartella del progetto (gitignored)
       - ./data/db:/var/lib/mysql
     ports:
-      - "${DB_PORT:-3306}:3306"
+      # Solo su 127.0.0.1, come `web`. Senza indirizzo Docker apre la porta su
+      # tutte le interfacce e le sue regole iptables passano davanti a ufw: il
+      # database era raggiungibile da Internet anche con il firewall acceso.
+      # Dall'host ci si collega lo stesso (client, tunnel SSH); l'app non usa
+      # questa porta, parla con `db` sulla rete interna.
+      - "127.0.0.1:${DB_PORT:-3306}:3306"
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 10s
@@ -60,7 +68,7 @@ services:
       DB_PORT: 3306
       DB_DATABASE: ${DB_DATABASE:-bcse}
       DB_USERNAME: ${DB_USERNAME:-bcse}
-      DB_PASSWORD: ${DB_PASSWORD:-secret}
+      DB_PASSWORD: ${DB_PASSWORD:?imposta DB_PASSWORD nel .env}
       # Un dominio ospitato su questo stesso server — la propria istanza ntfy
       # dietro il reverse proxy, per dire — non è raggiungibile dai container
       # attraverso il suo IP pubblico: il pacchetto esce e non rientra (il NAT
@@ -115,7 +123,7 @@ services:
       DB_PORT: 3306
       DB_DATABASE: ${DB_DATABASE:-bcse}
       DB_USERNAME: ${DB_USERNAME:-bcse}
-      DB_PASSWORD: ${DB_PASSWORD:-secret}
+      DB_PASSWORD: ${DB_PASSWORD:?imposta DB_PASSWORD nel .env}
       # Come per `app`, e per lo stesso motivo: qui partono i promemoria veri.
       # Metterlo su uno solo dei due container fa riuscire il pulsante di prova
       # e fallire le notifiche notturne.

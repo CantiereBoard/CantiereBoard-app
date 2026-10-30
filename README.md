@@ -90,7 +90,7 @@ puoi fare, la condivisione dice *su quali oggetti*.
 |----------|-------------|------------|
 | `web`    | Nginx (serve la SPA e instrada le API) | `8080` |
 | `app`    | PHP-FPM / Laravel | — |
-| `db`     | MariaDB 10.11 | `3306` |
+| `db`     | MariaDB 10.11 | `3306` (solo 127.0.0.1) |
 | `node`   | Vite dev server (HMR del frontend) | `5173` |
 
 ## Avvio
