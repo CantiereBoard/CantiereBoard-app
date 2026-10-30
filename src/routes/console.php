@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Schedule;
+use Laravel\Sanctum\PersonalAccessToken;
 
 /*
 |--------------------------------------------------------------------------
@@ -38,3 +39,16 @@ Schedule::command('aggiornamento:avvisa')
     ->dailyAt('08:00')
     ->withoutOverlapping()
     ->runInBackground();
+
+// Una volta al giorno: i token fermi da più di `sanctum.inattivita_giorni`
+// non valgono già più (AppServiceProvider), qui si tolgono dalla tabella,
+// che altrimenti cresce di una riga a ogni login per sempre.
+Schedule::call(fn () => PersonalAccessToken::query()
+    ->where(fn ($q) => $q
+        ->where('last_used_at', '<', now()->subDays(config('sanctum.inattivita_giorni')))
+        ->orWhere(fn ($q) => $q->whereNull('last_used_at')
+            ->where('created_at', '<', now()->subDays(config('sanctum.inattivita_giorni')))))
+    ->delete())
+    ->name('token:pulisci-inattivi')
+    ->dailyAt('03:30')
+    ->withoutOverlapping();

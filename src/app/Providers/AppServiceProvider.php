@@ -15,6 +15,8 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Sanctum\PersonalAccessToken;
+use Laravel\Sanctum\Sanctum;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -70,5 +72,33 @@ class AppServiceProvider extends ServiceProvider
                     'errors' => ['email' => [$messaggio]],
                 ], 429);
             }));
+
+        // Due regole in più sul token, a ogni richiesta e non solo al login.
+        //
+        // - Scade se resta fermo per `sanctum.inattivita_giorni`. Sanctum
+        //   saprebbe solo una scadenza fissa dalla creazione (`expiration`),
+        //   che rimanderebbe al login anche chi usa l'app tutti i giorni.
+        // - Smette di valere se lo studio viene sospeso. Prima la sospensione
+        //   si controllava solo entrando: chi era già dentro continuava a
+        //   lavorare per sempre. Il superadmin non appartiene allo studio che
+        //   sospende, e resta fuori dalla regola come al login.
+        //
+        // Un token che non vale risponde 401, e il frontend riporta al login,
+        // che spiega perché uno studio sospeso non entra.
+        Sanctum::authenticateAccessTokensUsing(function (PersonalAccessToken $token, bool $valido): bool {
+            if (! $valido) {
+                return false;
+            }
+
+            $ultimoUso = $token->last_used_at ?? $token->created_at;
+            if ($ultimoUso->lt(now()->subDays(config('sanctum.inattivita_giorni')))) {
+                return false;
+            }
+
+            $utente = $token->tokenable;
+            $studio = $utente?->organization;
+
+            return $studio === null || $studio->attiva || $utente->isSuperadmin();
+        });
     }
 }

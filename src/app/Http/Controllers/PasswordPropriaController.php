@@ -54,6 +54,11 @@ class PasswordPropriaController extends Controller
         $utente->deve_cambiare_password = false;
         $utente->save();
 
+        // Le altre sessioni si chiudono: chi cambia la password perché teme
+        // che qualcuno la conosca vuole proprio questo, e una sessione rubata
+        // sopravviveva al cambio. Resta aperta solo quella da cui la si cambia.
+        $utente->tokens()->whereKeyNot($utente->currentAccessToken()->getKey())->delete();
+
         return response()->json([
             'cambiata' => true,
             'messaggio' => 'Password aggiornata.',

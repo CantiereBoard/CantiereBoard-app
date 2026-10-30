@@ -144,6 +144,14 @@ class UserController extends Controller
 
         $user->save();
 
+        // Una password reimpostata da un amministratore chiude tutte le
+        // sessioni di quell'utente: di solito la si reimposta proprio perché
+        // quella vecchia non è più al sicuro, e i token aperti con la vecchia
+        // restavano buoni. Come il recupero via email (PasswordController).
+        if (! empty($data['password'])) {
+            $user->tokens()->delete();
+        }
+
         if (array_key_exists('moduli', $data)) {
             $user->sincronizzaModuli($data['moduli']);
         }

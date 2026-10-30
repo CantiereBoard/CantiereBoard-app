@@ -14,6 +14,13 @@ return [
 
     'expiration' => null,
 
+    // Giorni senza usarlo dopo cui un token smette di valere. Non è una
+    // scadenza fissa: chi apre l'app anche solo una volta al mese non rifà
+    // mai il login, ma il telefono perso o il computer lasciato acceso in un
+    // ufficio altrui non tengono la porta aperta per sempre. Vedi
+    // AppServiceProvider, dove si applica.
+    'inattivita_giorni' => (int) env('SANCTUM_INATTIVITA_GIORNI', 30),
+
     'token_prefix' => env('SANCTUM_TOKEN_PREFIX', ''),
 
     'middleware' => [
