@@ -10,7 +10,10 @@ use App\Models\Impresa;
 use App\Models\NotaCantiere;
 use App\Models\Tecnico;
 use App\Notifiche\Registro;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -47,5 +50,25 @@ class AppServiceProvider extends ServiceProvider
             'cosa_da_fare' => CosaDaFare::class,
             'commento_cosa_da_fare' => CommentoCosaDaFare::class,
         ]);
+
+        // Il freno per indirizzo sulle porte d'ingresso: login, recupero e
+        // impostazione della password. Venti al minuto non li raggiunge chi
+        // sbaglia a digitare, li raggiunge subito chi prova password a raffica
+        // o gira un elenco di email. Il freno per singola email sta nel
+        // login (AuthController), perché quello va tolto quando si entra.
+        //
+        // La risposta porta anche `errors`, nella stessa forma degli errori di
+        // validazione: le tre pagine pubbliche mostrano quelli, e senza un
+        // messaggio in italiano l'utente vedrebbe un generico «non riuscito».
+        RateLimiter::for('accesso', fn (Request $request) => Limit::perMinute(20)
+            ->by($request->ip())
+            ->response(function () {
+                $messaggio = 'Troppi tentativi. Riprova fra un minuto.';
+
+                return response()->json([
+                    'message' => $messaggio,
+                    'errors' => ['email' => [$messaggio]],
+                ], 429);
+            }));
     }
 }

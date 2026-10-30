@@ -10,6 +10,8 @@ use App\Support\Moduli;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -21,13 +23,32 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
+        // Il freno per singola email, da qualunque indirizzo arrivino i
+        // tentativi: quello per IP della rotta non ferma chi ne cambia uno a
+        // ogni giro. Conta solo gli errori e si azzera entrando, così chi
+        // sbaglia due volte e poi indovina non se lo porta dietro. Dieci
+        // errori di fila bloccano quell'email per un minuto: abbastanza per
+        // rendere inutile un attacco, poco per farne un modo di chiudere fuori
+        // qualcuno.
+        $chiave = 'login:'.Str::lower($credentials['email']);
+        if (RateLimiter::tooManyAttempts($chiave, 10)) {
+            throw ValidationException::withMessages([
+                'email' => ['Troppi tentativi con questa email. Riprova fra '
+                    .RateLimiter::availableIn($chiave).' secondi.'],
+            ])->status(429);
+        }
+
         $user = User::where('email', $credentials['email'])->first();
 
         if (! $user || ! Hash::check($credentials['password'], $user->password)) {
+            RateLimiter::hit($chiave, 60);
+
             throw ValidationException::withMessages([
                 'email' => ['Le credenziali inserite non sono corrette.'],
             ]);
         }
+
+        RateLimiter::clear($chiave);
 
         // Un'organizzazione sospesa (abbonamento scaduto, prova finita) non
         // perde i propri dati: semplicemente nessuno dei suoi utenti entra.

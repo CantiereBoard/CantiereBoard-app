@@ -62,13 +62,18 @@ Route::middleware('throttle:30,1')->group(function () {
 });
 
 // --- Autenticazione ---
-Route::post('/login', [AuthController::class, 'login']);
+// Il limite 'accesso' (AppServiceProvider) frena per indirizzo IP chi prova
+// password a raffica: senza, queste tre rotte reggono qualunque numero di
+// tentativi.
+Route::middleware('throttle:accesso')->group(function () {
+    Route::post('/login', [AuthController::class, 'login']);
 
-// Recupero password e primo accesso su invito: pubbliche per forza di cose,
-// perché chi le usa non riesce ad autenticarsi. La protezione è il token a
-// tempo salvato in password_reset_tokens.
-Route::post('/password/richiedi', [PasswordController::class, 'richiedi']);
-Route::post('/password/imposta', [PasswordController::class, 'imposta']);
+    // Recupero password e primo accesso su invito: pubbliche per forza di cose,
+    // perché chi le usa non riesce ad autenticarsi. La protezione è il token a
+    // tempo salvato in password_reset_tokens.
+    Route::post('/password/richiedi', [PasswordController::class, 'richiedi']);
+    Route::post('/password/imposta', [PasswordController::class, 'imposta']);
+});
 
 // Il middleware 'scrittura' vale per tutto il gruppo autenticato: nega in
 // blocco POST/PUT/DELETE agli utenti di sola lettura, così un permesso

@@ -14,7 +14,18 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         // Dietro Nginx Proxy Manager: fidati degli header X-Forwarded-* del proxy
         // così Laravel rileva HTTPS e genera URL/asset con lo schema corretto.
-        $middleware->trustProxies(at: '*');
+        //
+        // Solo dagli indirizzi privati, però, e non da '*'. Il proxy arriva
+        // sempre dalla rete interna di Docker; con '*' ci si fidava anche di
+        // un X-Forwarded-For scritto dal client, e l'IP che ne usciva era
+        // quello che il client voleva: il limite sui tentativi di login
+        // (`throttle:accesso`) si aggirava cambiandolo a ogni richiesta.
+        $middleware->trustProxies(at: [
+            '127.0.0.1',
+            '10.0.0.0/8',
+            '172.16.0.0/12',
+            '192.168.0.0/16',
+        ]);
 
         // Abilita l'autenticazione SPA stateful di Sanctum sul gruppo api.
         $middleware->statefulApi();
