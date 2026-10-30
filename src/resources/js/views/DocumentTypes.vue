@@ -1,9 +1,11 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import api from '../lib/api';
+import { useAuthStore } from '../stores/auth';
 import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
 import { filtraPerOrganizzazione } from '../lib/filtroSuperadmin';
 
+const auth = useAuthStore();
 const tipi = ref([]);
 const showModal = ref(false);
 const saving = ref(false);
@@ -65,7 +67,10 @@ async function elimina(t) {
                 <h1>Tipi di documento</h1>
                 <p class="subtitle" style="margin:0;">Definisci i documenti richiesti e se sono obbligatori.</p>
             </div>
-            <button class="btn" @click="nuovo">+ Nuovo tipo</button>
+            <!-- L'elenco lo legge chiunque lavori alla sicurezza, lo cambia un
+                 amministratore: eliminare un tipo si porta via i documenti
+                 di quel tipo in tutti i cantieri dello studio. -->
+            <button v-if="auth.isAdmin" class="btn" @click="nuovo">+ Nuovo tipo</button>
         </div>
 
         <FiltroOrganizzazione v-model="organizzazioneScelta" :voci="tipi" />
@@ -85,8 +90,10 @@ async function elimina(t) {
                         </td>
                         <td data-label="Scadenza">{{ t.richiede_scadenza ? 'Sì' : 'No' }}</td>
                         <td style="text-align:right; white-space:nowrap;">
-                            <button class="btn btn-light btn-sm" @click="modifica(t)">Modifica</button>
-                            <button class="btn btn-danger btn-sm" @click="elimina(t)">Elimina</button>
+                            <template v-if="auth.isAdmin">
+                                <button class="btn btn-light btn-sm" @click="modifica(t)">Modifica</button>
+                                <button class="btn btn-danger btn-sm" @click="elimina(t)">Elimina</button>
+                            </template>
                         </td>
                     </tr>
                     <tr v-if="!lista.length"><td colspan="4" class="empty">Nessun tipo definito.</td></tr>

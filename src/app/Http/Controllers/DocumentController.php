@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Cantiere;
 use App\Models\Document;
+use App\Models\DocumentType;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\JsonResponse;
@@ -43,6 +44,21 @@ class DocumentController extends Controller
             : false;
         abort_unless($entita->isVisibleTo($user) || $cantiereVisibile, 403, 'Operazione non consentita.');
         $this->assicuraSicurezza($cantiereId, $user);
+
+        // Il tipo deve essere dello stesso studio dell'entità. La regola
+        // `exists` guarda la tabella intera: senza questo controllo un
+        // documento potrebbe appoggiarsi al tipo di un altro studio, e sparire
+        // a cascata quando quello studio elimina il suo tipo.
+        if (! empty($data['document_type_id'])) {
+            abort_unless(
+                DocumentType::withoutGlobalScopes()
+                    ->whereKey($data['document_type_id'])
+                    ->where('organization_id', $entita->organization_id)
+                    ->exists(),
+                422,
+                'Tipo di documento non valido.'
+            );
+        }
 
         $file = $request->file('file');
         $path = $file->store('documenti', 'public');

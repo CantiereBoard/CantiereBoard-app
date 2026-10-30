@@ -450,7 +450,16 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
         Route::post('cantieri/{cantiere}/token-pubblico', [CantiereController::class, 'generaToken']);
         Route::delete('cantieri/{cantiere}/token-pubblico', [CantiereController::class, 'revocaToken']);
 
-        Route::apiResource('document-types', DocumentTypeController::class);
+        // I tipi li legge chiunque lavori alla sicurezza, perché dicono cosa
+        // manca; cambiarli è da amministratori. Eliminare un tipo si porta via
+        // a cascata tutti i documenti caricati con quel tipo, in ogni cantiere
+        // dello studio: non è un gesto da lasciare a ogni editor.
+        Route::get('document-types', [DocumentTypeController::class, 'index']);
+        Route::middleware('admin')->group(function () {
+            Route::post('document-types', [DocumentTypeController::class, 'store']);
+            Route::put('document-types/{documentType}', [DocumentTypeController::class, 'update']);
+            Route::delete('document-types/{documentType}', [DocumentTypeController::class, 'destroy']);
+        });
 
         // Documenti e allegati
         Route::post('documents', [DocumentController::class, 'store']);

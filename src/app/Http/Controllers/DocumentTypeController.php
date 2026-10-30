@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\DocumentType;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class DocumentTypeController extends Controller
 {
@@ -55,6 +56,14 @@ class DocumentTypeController extends Controller
 
     public function destroy(DocumentType $documentType): JsonResponse
     {
+        // La foreign key cancella a cascata le righe dei documenti, ma i file
+        // restano sul disco senza più nessuno che li citi: si tolgono prima,
+        // finché si sa ancora quali sono.
+        $percorsi = $documentType->documenti()->whereNotNull('file_path')->pluck('file_path')->all();
+        if ($percorsi) {
+            Storage::disk('public')->delete($percorsi);
+        }
+
         $documentType->delete();
 
         return response()->json(null, 204);
