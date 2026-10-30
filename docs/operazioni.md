@@ -378,6 +378,37 @@ da un server a monte, e senza quello nginx le lascerebbe passare intatte.
 Se davanti c'e' Nginx Proxy Manager, non cambia niente: una risposta gia'
 codificata gli passa attraverso senza essere compressa due volte.
 
+## Content Security Policy
+
+La pagina dell'app arriva con una CSP che dice al browser di eseguire solo gli
+script serviti dal sito e di non mandare dati altrove
+(`App\Http\Middleware\PoliticaContenuti`). È la seconda difesa del token di
+accesso, che sta nel browser: uno script infilato in una pagina da un bug non
+partirebbe.
+
+Se dopo un rilascio una funzione smette di andare senza un errore chiaro (una
+tavola che resta bianca, una foto che non compare), il primo sospetto è la CSP.
+Si guarda nel log:
+
+```bash
+docker compose exec app grep "\[csp\]" storage/logs/laravel.log | tail
+```
+
+Ogni riga dice cosa è stato bloccato e in quale direttiva. Per rimettere l'app
+com'era, senza toccare il codice, nel `.env` di `src/`:
+
+```
+CSP_MODALITA=segnalazione
+```
+
+```bash
+docker compose exec app php artisan optimize:clear
+```
+
+In `segnalazione` il browser non blocca niente e continua a scrivere nel log
+cosa avrebbe bloccato: si corregge la regola e si torna ad `attiva`. `spenta`
+toglie l'intestazione del tutto.
+
 ## Backup
 
 Tutti i dati persistenti stanno nella cartella `data/`, esclusa da git:

@@ -34,6 +34,7 @@ use App\Http\Controllers\PreventivoController;
 use App\Http\Controllers\PromemoriaController;
 use App\Http\Controllers\PubCantiereController;
 use App\Http\Controllers\PubGanttController;
+use App\Http\Controllers\RapportoCspController;
 use App\Http\Controllers\RicercaController;
 use App\Http\Controllers\MaestranzeController;
 use App\Http\Controllers\SchedaAnagraficaController;
@@ -59,6 +60,10 @@ Route::middleware('throttle:30,1')->group(function () {
     // Lo stesso token del feed .ics: pubblicare accende la pagina e il
     // calendario insieme, revocare li spegne insieme.
     Route::get('/pub/gantt/{token}', [PubGanttController::class, 'show']);
+
+    // Quello che la Content Security Policy ha bloccato: lo manda il browser
+    // da solo, senza token (vedi PoliticaContenuti).
+    Route::post('/csp', RapportoCspController::class);
 });
 
 // --- Autenticazione ---

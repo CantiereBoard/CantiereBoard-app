@@ -29,4 +29,8 @@ Route::get('/{any?}', function () {
     return response()
         ->view('app')
         ->header('X-Robots-Tag', 'noindex, nofollow');
-})->where('any', '^(?!api).*$')->name('spa');
+})->where('any', '^(?!api).*$')
+    // La CSP solo qui, sulla pagina che monta l'app: e' l'unica risposta in
+    // cui gira del codice. Vedi PoliticaContenuti.
+    ->middleware(\App\Http\Middleware\PoliticaContenuti::class)
+    ->name('spa');
