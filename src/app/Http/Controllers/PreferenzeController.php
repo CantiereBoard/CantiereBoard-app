@@ -48,6 +48,13 @@ class PreferenzeController extends Controller
         // volte al giorno e un altro guarda una volta al mese.
         'cantieri_preferiti' => ['array', 'max:500'],
 
+        // I cantieri spenti **sul kanban**. Un elenco suo e non quello della
+        // dashboard: la dashboard parla di scadenze e lavorazioni, il kanban
+        // del lavoro di scrivania, e un cantiere fermo in cantiere può avere
+        // ancora pratiche aperte in studio. Stessa regola degli spenti della
+        // dashboard: si conserva chi si toglie, così un cantiere nuovo compare.
+        'kanban_cantieri_spenti' => ['array', 'max:500'],
+
         // Dove si atterra aprendo l'applicazione: la dashboard personale o il
         // kanban dello studio. Chi lavora per lo più alla scrivania parte dalla
         // lavagna; chi segue i cantieri dalla dashboard, che parla anche di
@@ -60,6 +67,7 @@ class PreferenzeController extends Controller
     private const AMMESSI_ELEMENTI = [
         'cantieri_spenti' => ['integer'],
         'cantieri_preferiti' => ['integer'],
+        'kanban_cantieri_spenti' => ['integer'],
     ];
 
     public function index(Request $request): JsonResponse

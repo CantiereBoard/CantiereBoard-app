@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Cantiere;
 use App\Models\CosaDaFare;
 use App\Models\EtichettaDaFare;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -37,7 +38,16 @@ class KanbanController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $cantieri = Cantiere::visibiliA($request->user())->attivi()->pluck('nome', 'id');
+        $utente = $request->user();
+
+        // Tutti i cantieri che si vedono: servono **solo** a disegnare la scelta
+        // di quali tenere sulla lavagna. Le schede partono da `$cantieri`, che
+        // gli spenti li ha già tolti — la stessa forma della dashboard, perché
+        // una query che ripartisse da `$tutti` rimetterebbe in pagina proprio
+        // quello che l'utente ha chiesto di non vedere.
+        $tutti = Cantiere::visibiliA($utente)->attivi()->orderBy('nome')->pluck('nome', 'id');
+        $spenti = $this->spenti($utente);
+        $cantieri = $tutti->reject(fn (string $nome, $id) => in_array((int) $id, $spenti, true));
 
         $voci = CosaDaFare::query()
             ->whereIn('cantiere_id', $cantieri->keys())
@@ -53,21 +63,62 @@ class KanbanController extends Controller
             ->withCount(['commenti', 'allegati'])
             ->get();
 
+        // Le rinviate non si mostrano, ma si contano — e si contano con gli
+        // stessi filtri della lavagna: «tre voci rinviate» sotto «Le mie» non
+        // può contare quelle dei colleghi. Per questo arrivano solo i tre campi
+        // che servono a filtrarle, non il loro contenuto.
         $rinviate = CosaDaFare::query()
             ->whereIn('cantiere_id', $cantieri->keys())
             ->where('ambito', CosaDaFare::STUDIO)
             ->daFare()
             ->nascoste()
-            ->count();
+            ->get(['cantiere_id', 'assegnato_a', 'user_id'])
+            ->map(fn (CosaDaFare $c) => [
+                'cantiere_id' => $c->cantiere_id,
+                'assegnato_a' => $c->assegnato_a,
+                'autore_id' => $c->user_id,
+            ])
+            ->all();
+
+        // Quante voci aperte ha ogni cantiere, per la scelta dei cantieri: chi
+        // decide se spegnerne uno vuole sapere quanto lavoro c'è sotto.
+        $aperte = CosaDaFare::query()
+            ->whereIn('cantiere_id', $tutti->keys())
+            ->where('ambito', CosaDaFare::STUDIO)
+            ->daFare()
+            ->visibili()
+            ->selectRaw('cantiere_id, count(*) as quante')
+            ->groupBy('cantiere_id')
+            ->pluck('quante', 'cantiere_id');
+
+        $preferiti = array_map('intval', (array) $utente->preferenza('cantieri_preferiti', []));
 
         return response()->json([
             'colonne' => CosaDaFare::COLONNE,
             'voci' => $voci->map(fn (CosaDaFare $c) => $this->mostra($c, $cantieri))->values()->all(),
-            // Si dice quante sono, non quali: chi le ha rinviate lo ha fatto
-            // per non vederle, ma deve sapere che esistono.
             'rinviate' => $rinviate,
             'giorni_fatte' => self::GIORNI_FATTE,
+            // L'unico posto in cui un cantiere spento compare: per essere
+            // riacceso.
+            'elenco_cantieri' => $tutti
+                ->map(fn (string $nome, $id) => [
+                    'id' => (int) $id,
+                    'nome' => $nome,
+                    'acceso' => ! in_array((int) $id, $spenti, true),
+                    'preferito' => in_array((int) $id, $preferiti, true),
+                    'aperte' => (int) ($aperte[$id] ?? 0),
+                ])
+                ->values()
+                ->all(),
         ]);
+    }
+
+    /** @return list<int> */
+    private function spenti(User $utente): array
+    {
+        $spenti = $utente->preferenza('kanban_cantieri_spenti', []);
+
+        return is_array($spenti) ? array_values(array_map('intval', $spenti)) : [];
     }
 
     /**

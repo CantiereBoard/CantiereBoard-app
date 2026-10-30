@@ -1,9 +1,10 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import { priorita as descrivi, pesoPriorita } from '../lib/priorita';
 import TestoConLink from '../components/TestoConLink.vue';
+import SceltaCantieri from '../components/SceltaCantieri.vue';
 
 /**
  * Il kanban dello studio: le cose da fare in studio di tutti i cantieri, in
@@ -72,13 +73,66 @@ onMounted(async () => {
 
 const voci = computed(() => dati.value?.voci ?? []);
 
-/** I cantieri che hanno almeno una scheda: un filtro su un cantiere vuoto non trova niente. */
+/**
+ * Se una voce passa il filtro su chi la deve fare.
+ *
+ * Sta da sola perché serve tre volte: alle schede, al conteggio delle rinviate
+ * e all'elenco dei cantieri del filtro — che devono rispondere tutti alla
+ * stessa domanda, o il menu propone un cantiere che sotto «Le mie» è vuoto.
+ */
+function passaPersona(v) {
+    if (filtroPersona.value === 'mie') return mia(v);
+    if (filtroPersona.value === 'nessuno') return !v.assegnato_a;
+    if (/^\d+$/.test(filtroPersona.value)) return v.assegnato_a === Number(filtroPersona.value);
+
+    return true;
+}
+
+/**
+ * I cantieri del filtro: quelli che hanno almeno una scheda **per chi si sta
+ * guardando**. Un cantiere che sotto «Le mie» non ha niente non va proposto:
+ * sceglierlo darebbe una lavagna vuota senza dire perché.
+ */
 const cantieri = computed(() => {
     const visti = new Map();
-    for (const v of voci.value) visti.set(v.cantiere_id, v.cantiere);
+    for (const v of voci.value) if (passaPersona(v)) visti.set(v.cantiere_id, v.cantiere);
 
     return [...visti].map(([id, nome]) => ({ id, nome })).sort((a, b) => (a.nome ?? '').localeCompare(b.nome ?? ''));
 });
+
+// Cambiando persona il cantiere scelto può non avere più schede: si torna a
+// tutti i cantieri invece di lasciare una lavagna vuota.
+watch(filtroPersona, () => {
+    if (filtroCantiere.value && !cantieri.value.some((c) => String(c.id) === filtroCantiere.value)) {
+        filtroCantiere.value = '';
+    }
+});
+
+/** Le rinviate che i filtri di adesso lascerebbero passare: le altre non sono affar di questa vista. */
+const rinviate = computed(() => (dati.value?.rinviate ?? []).filter((v) => passaPersona(v)
+    && (!filtroCantiere.value || v.cantiere_id === Number(filtroCantiere.value))).length);
+
+// --- Quali cantieri sulla lavagna ----------------------------------------
+
+/**
+ * Spegne e riaccende i cantieri sul kanban.
+ *
+ * Gli interruttori cambiano subito e la lavagna si ricarica dopo, come nella
+ * dashboard; l'elenco degli spenti è però suo — `kanban_cantieri_spenti` —
+ * perché un cantiere fermo in cantiere può avere ancora pratiche in studio.
+ */
+async function cambiaCantieri(spenti) {
+    (dati.value?.elenco_cantieri ?? []).forEach((c) => { c.acceso = !spenti.includes(c.id); });
+    if (filtroCantiere.value && spenti.includes(Number(filtroCantiere.value))) filtroCantiere.value = '';
+
+    try {
+        await api.put('/profilo/preferenze', { kanban_cantieri_spenti: spenti });
+        await carica();
+    } catch (e) {
+        errore.value = e.response?.data?.message || 'Non riesco a salvare la scelta dei cantieri.';
+        await carica();
+    }
+}
 
 /** Le persone a cui è assegnato qualcosa, per il filtro. */
 const persone = computed(() => {
@@ -93,9 +147,7 @@ const filtrate = computed(() => {
 
     return voci.value.filter((v) => {
         if (filtroCantiere.value && v.cantiere_id !== Number(filtroCantiere.value)) return false;
-        if (filtroPersona.value === 'mie' && !mia(v)) return false;
-        if (filtroPersona.value === 'nessuno' && v.assegnato_a) return false;
-        if (/^\d+$/.test(filtroPersona.value) && v.assegnato_a !== Number(filtroPersona.value)) return false;
+        if (!passaPersona(v)) return false;
         if (testo && !`${v.testo} ${v.descrizione ?? ''} ${v.cantiere ?? ''}`.toLowerCase().includes(testo)) return false;
 
         return true;
@@ -221,13 +273,24 @@ function statoDi(voce) {
                     <option v-for="c in cantieri" :key="c.id" :value="String(c.id)">{{ c.nome }}</option>
                 </select>
                 <input v-model="cerca" type="search" placeholder="Cerca…" aria-label="Cerca" />
+                <!-- Quali cantieri stanno sulla lavagna: una scelta che resta,
+                     a differenza dei filtri qui accanto che valgono finché si
+                     resta sulla pagina. -->
+                <SceltaCantieri
+                    v-if="dati.elenco_cantieri.length > 1"
+                    :cantieri="dati.elenco_cantieri"
+                    dove="sul kanban"
+                    conta-cosa="voci aperte in studio"
+                    @cambia="cambiaCantieri"
+                />
             </div>
 
             <p class="muted" style="margin:0 0 12px;">
                 Le fatte restano in vista {{ dati.giorni_fatte }} giorni.
-                <template v-if="dati.rinviate">
-                    {{ dati.rinviate === 1 ? 'Una voce è rinviata' : `${dati.rinviate} voci sono rinviate` }}
-                    a una data futura e tornerà da sola quel giorno.
+                <template v-if="rinviate">
+                    {{ rinviate === 1
+                        ? 'Una voce è rinviata a una data futura e tornerà da sola quel giorno.'
+                        : `${rinviate} voci sono rinviate a una data futura e torneranno da sole quel giorno.` }}
                 </template>
             </p>
 
@@ -314,7 +377,7 @@ function statoDi(voce) {
 </template>
 
 <style scoped>
-.filtri { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.filtri { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
 .filtri select, .filtri input { width: auto; min-width: 160px; max-width: 100%; }
 
 /* Quattro colonne affiancate sulla scrivania; sul telefono una sotto l'altra,
