@@ -42,11 +42,6 @@ class DocumentTypeController extends Controller
         return response()->json($type, 201);
     }
 
-    public function show(DocumentType $documentType): JsonResponse
-    {
-        return response()->json($documentType);
-    }
-
     public function update(Request $request, DocumentType $documentType): JsonResponse
     {
         $documentType->update($this->validateData($request, $documentType->id));

@@ -254,10 +254,9 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
     // lavorazione, in un preventivo, fra i presenti a un verbale — e che senza
     // questa non portano da nessuna parte.
     //
-    // Indirizzo suo e non `imprese/{id}` perché la forma della risposta è
-    // fatta per il modale: solo chi è e come lo si chiama, mentre
-    // `GET imprese/{id}` porta documenti, cantieri e condivisioni che qui non
-    // c'entrano. Vedi il controller.
+    // Indirizzo suo e non `imprese/{id}` perché è uno solo per le tre specie,
+    // e la forma della risposta è fatta per il modale: solo chi è e come lo si
+    // chiama. Vedi il controller.
     Route::get('anagrafiche/{tipo}/{id}', SchedaAnagraficaController::class)
         ->whereIn('tipo', ['impresa', 'artigiano', 'tecnico'])
         ->whereNumber('id');
@@ -297,11 +296,16 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
     Route::get('artigiani/{artigiano}/conversione', [ArtigianoController::class, 'anteprimaConversione']);
     Route::post('artigiani/{artigiano}/conversione', [ArtigianoController::class, 'convertiInImpresa']);
 
-    Route::apiResource('imprese', ImpresaController::class)->parameters(['imprese' => 'impresa']);
-    Route::apiResource('artigiani', ArtigianoController::class)->parameters(['artigiani' => 'artigiano']);
+    // Senza `show` e `destroy`: la scheda si legge da `anagrafiche/{tipo}/{id}`
+    // e si toglie da `DELETE anagrafiche/{tipo}/{id}` (MaestranzeController),
+    // che sa cosa fare dei cantieri e dei documenti che la citano. Le due
+    // rotte di apiResource erano una seconda porta con regole sue.
+    $soloElenco = ['index', 'store', 'update'];
+    Route::apiResource('imprese', ImpresaController::class)->only($soloElenco)->parameters(['imprese' => 'impresa']);
+    Route::apiResource('artigiani', ArtigianoController::class)->only($soloElenco)->parameters(['artigiani' => 'artigiano']);
     // «Tecnici» al plurale, «tecnico» al singolare: l'inflector inglese di
     // Laravel non lo sa, e senza i parametri espliciti cercherebbe {tecnici}.
-    Route::apiResource('tecnici', TecnicoController::class)->parameters(['tecnici' => 'tecnico']);
+    Route::apiResource('tecnici', TecnicoController::class)->only($soloElenco)->parameters(['tecnici' => 'tecnico']);
 
     // Cantieri e le imprese/artigiani che vi lavorano
     Route::apiResource('cantieri', CantiereController::class)->parameters(['cantieri' => 'cantiere']);
@@ -575,7 +579,6 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
         Route::delete('gruppi-livelli/{gruppo}', [DisegnoController::class, 'eliminaGruppo']);
 
         Route::post('disegni/{disegno}/inquadrature', [DisegnoController::class, 'creaInquadratura']);
-        Route::put('inquadrature/{inquadratura}', [DisegnoController::class, 'aggiornaInquadratura']);
         Route::delete('inquadrature/{inquadratura}', [DisegnoController::class, 'eliminaInquadratura']);
 
         // Gli appunti presi a mano sopra la tavola. Salvarli sul disegno è una

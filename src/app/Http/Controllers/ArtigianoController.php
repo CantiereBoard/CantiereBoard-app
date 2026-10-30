@@ -9,7 +9,6 @@ use App\Services\ConversioneAnagrafica;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\Storage;
 
 class ArtigianoController extends Controller
 {
@@ -76,15 +75,6 @@ class ArtigianoController extends Controller
         return response()->json($artigiano->load(['mansioni:id,nome', 'indirizziEmail', 'referenti']), 201);
     }
 
-    public function show(Request $request, Artigiano $artigiano): JsonResponse
-    {
-        $this->ensureVisible($artigiano, $request);
-
-        $artigiano->load(['documenti.documentType', 'cantieri', 'mansioni:id,nome', 'indirizziEmail', 'referenti', 'utenti' => fn ($q) => $q->orderBy('name')]);
-
-        return response()->json($artigiano);
-    }
-
     public function update(Request $request, Artigiano $artigiano): JsonResponse
     {
         $this->ensureVisible($artigiano, $request);
@@ -118,30 +108,6 @@ class ArtigianoController extends Controller
         $artigiano->ripristina();
 
         return response()->json(['archiviato_il' => null]);
-    }
-
-    public function destroy(Request $request, Artigiano $artigiano): JsonResponse
-    {
-        $this->ensureVisible($artigiano, $request);
-
-        // Non eliminabile se associato ad almeno un cantiere.
-        if ($artigiano->cantieri()->exists()) {
-            return response()->json([
-                'message' => "Impossibile eliminare l'artigiano: è associato a uno o più cantieri. Rimuovilo prima dai cantieri.",
-            ], 422);
-        }
-
-        // Eliminando l'artigiano si eliminano anche tutti i suoi documenti (file + record).
-        foreach ($artigiano->documenti as $documento) {
-            if ($documento->file_path) {
-                Storage::disk('public')->delete($documento->file_path);
-            }
-            $documento->delete();
-        }
-
-        $artigiano->delete();
-
-        return response()->json(null, 204);
     }
 
     /** Cosa succederebbe convertendo questo artigiano in impresa. */

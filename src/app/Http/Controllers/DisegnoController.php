@@ -517,15 +517,6 @@ class DisegnoController extends Controller
         return response()->json($inquadratura, 201);
     }
 
-    public function aggiornaInquadratura(Request $request, Inquadratura $inquadratura): JsonResponse
-    {
-        abort_unless($inquadratura->isVisibleTo($request->user()), 403, 'Inquadratura non accessibile.');
-
-        $inquadratura->update($this->validaInquadratura($request, $inquadratura->disegno, $inquadratura->id));
-
-        return response()->json($inquadratura);
-    }
-
     public function eliminaInquadratura(Request $request, Inquadratura $inquadratura): JsonResponse
     {
         abort_unless($inquadratura->isVisibleTo($request->user()), 403, 'Inquadratura non accessibile.');

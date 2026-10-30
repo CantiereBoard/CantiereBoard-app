@@ -87,15 +87,6 @@ class TecnicoController extends Controller
         return response()->json($tecnico->load(['utente:id,name,email', 'indirizziEmail', 'referenti']), 201);
     }
 
-    public function show(Request $request, Tecnico $tecnico): JsonResponse
-    {
-        $this->ensureVisible($tecnico, $request);
-
-        $tecnico->load(['cantieri' => fn ($q) => $q->orderBy('nome'), 'utente:id,name,email', 'indirizziEmail', 'referenti']);
-
-        return response()->json($tecnico->toArray() + ['incarichi' => $tecnico->incarichi()]);
-    }
-
     public function update(Request $request, Tecnico $tecnico): JsonResponse
     {
         $this->ensureVisible($tecnico, $request);
@@ -127,36 +118,6 @@ class TecnicoController extends Controller
         $tecnico->ripristina();
 
         return response()->json(['archiviato_il' => null]);
-    }
-
-    public function destroy(Request $request, Tecnico $tecnico): JsonResponse
-    {
-        $this->ensureVisible($tecnico, $request);
-
-        // Una persona dello studio non si cancella da qui: l'anagrafica la
-        // rispecchia, e al prossimo giro tornerebbe comunque. Chi ha smesso di
-        // lavorare qui si toglie dagli elenchi archiviandolo, o eliminandone
-        // l'accesso dalla pagina Utenti — e allora la scheda resta, perché le
-        // lavorazioni che porta il suo nome non devono diventare di nessuno.
-        if ($tecnico->isInterno()) {
-            return response()->json([
-                'message' => "Questo tecnico è una persona dello studio: si toglie dall'anagrafica archiviandolo, oppure eliminando il suo accesso dalla pagina Utenti.",
-            ], 422);
-        }
-
-        // La stessa regola delle altre anagrafiche: finché è su un cantiere non
-        // si elimina, o le lavorazioni che gli sono assegnate resterebbero
-        // senza un nome. Per toglierlo di mezzo senza perdere la storia c'è
-        // l'archiviazione.
-        if ($tecnico->cantieri()->exists()) {
-            return response()->json([
-                'message' => 'Impossibile eliminare il tecnico: è associato a uno o più cantieri. Rimuovilo prima dai cantieri.',
-            ], 422);
-        }
-
-        $tecnico->delete();
-
-        return response()->json(null, 204);
     }
 
     protected function ensureVisible(Tecnico $tecnico, Request $request): void

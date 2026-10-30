@@ -10,7 +10,6 @@ use App\Support\Nomi;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\Storage;
 
 class ImpresaController extends Controller
 {
@@ -74,15 +73,6 @@ class ImpresaController extends Controller
         return response()->json($impresa->load(['mansioni:id,nome', 'indirizziEmail', 'referenti']), 201);
     }
 
-    public function show(Request $request, Impresa $impresa): JsonResponse
-    {
-        $this->ensureVisible($impresa, $request);
-
-        $impresa->load(['documenti.documentType', 'cantieri', 'mansioni:id,nome', 'indirizziEmail', 'referenti', 'utenti' => fn ($q) => $q->orderBy('name')]);
-
-        return response()->json($impresa);
-    }
-
     public function update(Request $request, Impresa $impresa): JsonResponse
     {
         $this->ensureVisible($impresa, $request);
@@ -116,30 +106,6 @@ class ImpresaController extends Controller
         $impresa->ripristina();
 
         return response()->json(['archiviato_il' => null]);
-    }
-
-    public function destroy(Request $request, Impresa $impresa): JsonResponse
-    {
-        $this->ensureVisible($impresa, $request);
-
-        // Non eliminabile se associata ad almeno un cantiere.
-        if ($impresa->cantieri()->exists()) {
-            return response()->json([
-                'message' => "Impossibile eliminare l'impresa: è associata a uno o più cantieri. Rimuovila prima dai cantieri.",
-            ], 422);
-        }
-
-        // Eliminando l'impresa si eliminano anche tutti i suoi documenti (file + record).
-        foreach ($impresa->documenti as $documento) {
-            if ($documento->file_path) {
-                Storage::disk('public')->delete($documento->file_path);
-            }
-            $documento->delete();
-        }
-
-        $impresa->delete();
-
-        return response()->json(null, 204);
     }
 
     /**

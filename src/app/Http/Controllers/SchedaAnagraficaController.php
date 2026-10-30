@@ -30,8 +30,8 @@ use Illuminate\Http\Request;
  * e portava una regola più larga — «la scheda si apre anche se l'anagrafica
  * non è tua, purché lavori su un cantiere che vedi». Quella regola non serve
  * più: la rotta resta perché la forma della risposta è sua, fatta per il
- * modale, e `GET /imprese/{id}` porta documenti, cantieri e condivisioni che
- * qui non c'entrano.
+ * modale. È anche l'unica lettura di una scheda singola: il `GET /imprese/{id}`
+ * di apiResource non c'è più.
  *
  * ## Cosa NON c'è dentro
  *

@@ -156,8 +156,9 @@ La vede chiunque dentro la propria organizzazione, come il resto
 dell'anagrafica. La rotta è nata quando imprese e artigiani si condividevano
 una per una e portava una regola più larga — «si apre anche se l'anagrafica non
 è tua, purché lavori su un cantiere che vedi» —, che oggi non serve più. Resta
-perché la forma della risposta è sua, fatta per il modale: `GET /imprese/{id}`
-porta documenti, cantieri e condivisioni che lì non c'entrano.
+perché la forma della risposta è sua, fatta per il modale, ed è l'unica: il
+`GET /imprese/{id}` di apiResource, che portava documenti e cantieri senza
+filtrarli per quelli visibili, non esiste più.
 
 Nelle **pagine pubbliche** non si apre niente: il server non manda `id` né
 `tipo` degli assegnatari, e senza quelli il nome resta testo — è la stessa
