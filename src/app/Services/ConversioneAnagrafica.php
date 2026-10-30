@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\Artigiano;
 use App\Models\Impresa;
-use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
@@ -217,11 +216,5 @@ class ConversioneAnagrafica
         }
 
         return $avvisi;
-    }
-
-    /** Chi può convertire: chi vede l'anagrafica e può scrivere. */
-    public function puoConvertire(Model $anagrafica, User $utente): bool
-    {
-        return $utente->puoScrivere() && $anagrafica->isVisibleTo($utente);
     }
 }

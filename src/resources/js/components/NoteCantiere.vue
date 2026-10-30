@@ -62,8 +62,6 @@ async function carica() {
 
 onMounted(carica);
 
-defineExpose({ carica });
-
 const pronta = computed(() => categoria.value !== null && (testo.value.trim() !== '' || file.value.length > 0));
 
 const perCategoria = computed(() => {

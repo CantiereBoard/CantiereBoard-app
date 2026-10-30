@@ -177,12 +177,6 @@ class Lavorazione extends Model
         return $this->data_inizio !== null && $this->data_fine !== null;
     }
 
-    /** Compresa in un forfait: il suo valore sta nel preventivo, non qui. */
-    public function isAForfait(): bool
-    {
-        return $this->preventivo_id !== null;
-    }
-
     public function isSottoLavorazione(): bool
     {
         return $this->parent_id !== null;

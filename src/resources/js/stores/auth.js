@@ -19,8 +19,6 @@ export const useAuthStore = defineStore('auth', {
         roleLabel: (state) => state.user?.role_label ?? '',
         organization: (state) => state.user?.organization ?? null,
 
-        // Chiavi dei moduli attivi per l'utente.
-        moduli: (state) => state.user?.moduli ?? [],
         // Metadati dei moduli attivi (nome, icona, rotta): li usa il menu.
         moduliDettaglio: (state) => state.user?.moduli_dettaglio ?? [],
 

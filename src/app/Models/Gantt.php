@@ -107,12 +107,6 @@ class Gantt extends Model
         return $this->hasMany(Lavorazione::class)->orderBy('ordine')->orderBy('id');
     }
 
-    /** Solo le lavorazioni di primo livello: le figlie stanno sotto il padre. */
-    public function lavorazioniRadice(): HasMany
-    {
-        return $this->lavorazioni()->whereNull('parent_id');
-    }
-
     // --- Scala temporale ---------------------------------------------------
 
     public function isRelativa(): bool

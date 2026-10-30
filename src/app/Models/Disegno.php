@@ -227,19 +227,6 @@ class Disegno extends Model
         return $this->formato === self::FORMATO_PDF;
     }
 
-    /**
-     * Il disegno è pronto da guardare?
-     *
-     * Per un DWG o un DXF è falso solo se il derivato è andato perso — un file
-     * cancellato a mano dal disco, un ripristino parziale: la conversione
-     * avviene al caricamento e un disegno che non si converte non viene proprio
-     * salvato. Un PDF derivati non ne ha: si guarda l'originale.
-     */
-    public function visualizzabile(): bool
-    {
-        return $this->ePdf() ? $this->file_path !== null : $this->dxf_path !== null;
-    }
-
     // --- Permessi (delegati al cantiere) -----------------------------------
 
     /**

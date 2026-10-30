@@ -34,13 +34,4 @@ class Mansione extends Model
     {
         return $this->morphedByMany(Artigiano::class, 'mansionabile', 'mansionabili')->withTimestamps();
     }
-
-    /**
-     * Quante anagrafiche la usano: serve a dire, prima di eliminarla, che
-     * cosa si sta per lasciare senza etichetta.
-     */
-    public function quantiUtilizzi(): int
-    {
-        return $this->imprese()->count() + $this->artigiani()->count();
-    }
 }

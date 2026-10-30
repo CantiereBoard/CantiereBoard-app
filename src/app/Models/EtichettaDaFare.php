@@ -37,13 +37,4 @@ class EtichettaDaFare extends Model
             'cosa_da_fare_id',
         );
     }
-
-    /**
-     * Quante voci la portano: si dice prima di eliminarla, così si sa quante
-     * ne resteranno senza.
-     */
-    public function quantiUtilizzi(): int
-    {
-        return $this->coseDaFare()->count();
-    }
 }

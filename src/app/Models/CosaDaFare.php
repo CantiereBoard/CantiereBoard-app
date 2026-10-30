@@ -157,20 +157,6 @@ class CosaDaFare extends Model
     }
 
     /**
-     * Quanto conta, come numero: 0 è la più urgente.
-     *
-     * Serve a ordinare — in SQL l'ordine alfabetico metterebbe «alta» e
-     * «bassa» vicine — e a una voce di cantiere, che priorità non ne ha,
-     * risponde con l'ultimo posto invece che con un errore.
-     */
-    public function pesoPriorita(): int
-    {
-        $posto = array_search($this->priorita, self::PRIORITA, true);
-
-        return $posto === false ? count(self::PRIORITA) : $posto;
-    }
-
-    /**
      * Quelle che toccano a questa persona: assegnate a lei, o scritte da lei e
      * non ancora assegnate a nessuno. Una voce senza incaricato resta di chi
      * l'ha scritta finché non la passa a un altro: è lui che sa perché esiste.
@@ -210,18 +196,6 @@ class CosaDaFare extends Model
     {
         return $query->whereNotNull('nascosta_fino_al')
             ->where('nascosta_fino_al', '>', now()->toDateString());
-    }
-
-    /** Quelle che aspettano una risposta da qualcun altro. */
-    public function scopeInAttesa(Builder $query): Builder
-    {
-        return $query->whereNotNull('in_attesa_dal');
-    }
-
-    /** Quelle che qualcuno ha preso in mano e non ha ancora finito. */
-    public function scopeInCorso(Builder $query): Builder
-    {
-        return $query->whereNotNull('in_corso_dal');
     }
 
     public function isInCorso(): bool

@@ -487,7 +487,7 @@ class SpostamentoUtente
                 // 2. Le anagrafiche: spostate o copiate.
                 $mappa = [];
 
-                foreach (self::ANAGRAFICHE as $tipo => $conf) {
+                foreach (array_keys(self::ANAGRAFICHE) as $tipo) {
                     foreach ($piano['anagrafiche'][$tipo] as $voce) {
                         $mappa[$tipo][$voce['id']] = $voce['azione'] === 'sposta'
                             ? $this->spostaAnagrafica($tipo, $voce, $utente, $o2, $mansioni, $tipi)

@@ -55,19 +55,6 @@ class Moduli
     }
 
     /**
-     * Moduli che richiedono una licenza commerciale.
-     *
-     * @return list<string>
-     */
-    public static function chiaviEnterprise(): array
-    {
-        return array_keys(array_filter(
-            self::tutti(),
-            fn (array $m) => ($m['edition'] ?? 'community') === 'enterprise'
-        ));
-    }
-
-    /**
      * Metadati destinati al frontend, con la chiave inclusa in ogni voce.
      *
      * @param  list<string>  $chiavi  moduli da esporre

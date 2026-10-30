@@ -14,8 +14,6 @@ import { STATI_DOCUMENTO } from '../lib/statiDocumento';
  */
 const props = defineProps({
     stato: { type: String, required: true },
-    /** Con l'etichetta accanto, per gli elenchi in cui il colore da solo non basta. */
-    label: { type: Boolean, default: false },
     /**
      * Spento: l'impresa o l'artigiano non è attivo su questo cantiere.
      *
@@ -38,7 +36,6 @@ const titolo = computed(() => {
 <template>
     <span class="stato" :class="{ spento }">
         <span class="dot" :class="`dot-${stato}`" :title="titolo"></span>
-        <span v-if="label">{{ testo }}</span>
     </span>
 </template>
 

@@ -15,8 +15,6 @@ import StatoDot from './StatoDot.vue';
  * legenda.
  */
 defineProps({
-    /** In riga sotto una tabella, o a colonna in una barra laterale. */
-    colonna: { type: Boolean, default: false },
     /**
      * Quali voci mostrare, se non tutte.
      *
@@ -30,7 +28,7 @@ defineProps({
 </script>
 
 <template>
-    <div class="legenda" :class="{ colonna }">
+    <div class="legenda">
         <span v-for="stato in stati" :key="stato" class="voce" :title="STATI_DOCUMENTO[stato]?.spiegazione">
             <StatoDot :stato="stato" />
             <span>{{ nomeStato(stato) }}</span>
@@ -47,6 +45,5 @@ defineProps({
     color: #6b7785;
 }
 
-.legenda.colonna { flex-direction: column; gap: 4px; }
 .voce { display: inline-flex; align-items: center; gap: 5px; }
 </style>

@@ -301,15 +301,6 @@ tbody tr.non-collocata .nome { color: #98a2ad; }
 .ramo { color: #b6bfc8; font-size: 11px; margin-right: 4px; }
 .rombo { color: #4a5563; margin-right: 3px; }
 
-.pallino {
-    display: inline-block;
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    margin-right: 6px;
-    vertical-align: middle;
-}
-
 /* Il «+» fra una riga e l'altra: una striscia sottile sul bordo superiore di
    ogni riga, che inserisce la nuova lavorazione proprio lì invece che in coda.
    Il pallino si affaccia appena si passa sulla riga; la linea compare solo
