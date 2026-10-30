@@ -8,6 +8,7 @@ import LegendaStati from '../components/LegendaStati.vue';
 import { conteggioStato } from '../lib/statiDocumento';
 import TestoConLink from '../components/TestoConLink.vue';
 import NomeAnagrafica from '../components/NomeAnagrafica.vue';
+import SceltaCantieri from '../components/SceltaCantieri.vue';
 
 /**
  * La pagina che risponde a «cosa devo fare adesso».
@@ -41,33 +42,20 @@ onMounted(async () => {
 
 const mostraRitardi = computed(() => dati.value?.preferenze?.mostra_lavorazioni_in_ritardo !== false);
 
-const qualcunoSpento = computed(() => (dati.value?.elenco_cantieri ?? []).some((c) => !c.acceso));
-
 /**
- * Accende e spegne un cantiere sul calendario e fra le cose da fare.
+ * Accende e spegne i cantieri sulla dashboard.
  *
- * Il pulsante cambia subito e la pagina si ricarica dopo: aspettare il giro
- * completo per vedere l'interruttore muoversi fa premere due volte, e la
- * seconda pressione rimette le cose com'erano.
+ * Gli interruttori cambiano subito e la pagina si ricarica dopo: aspettare il
+ * giro completo per vederli muoversi fa premere due volte, e la seconda
+ * pressione rimette le cose com'erano.
  *
  * Si mandano gli **spenti** perché è così che il server li conserva: un
  * cantiere condiviso domani si accende da solo invece di restare invisibile.
  */
-async function commutaCantiere(cantiere) {
-    const spenti = new Set(dati.value?.preferenze?.cantieri_spenti ?? []);
+async function cambiaCantieri(spenti) {
+    (dati.value?.elenco_cantieri ?? []).forEach((c) => { c.acceso = !spenti.includes(c.id); });
 
-    if (cantiere.acceso) spenti.add(cantiere.id);
-    else spenti.delete(cantiere.id);
-
-    cantiere.acceso = !cantiere.acceso;
-
-    await salvaCantieriSpenti([...spenti]);
-}
-
-async function accendiTuttiICantieri() {
-    (dati.value?.elenco_cantieri ?? []).forEach((c) => { c.acceso = true; });
-
-    await salvaCantieriSpenti([]);
+    await salvaCantieriSpenti(spenti);
 }
 
 async function salvaCantieriSpenti(spenti) {
@@ -259,26 +247,15 @@ const tuttoAPosto = computed(() => {
             >★ {{ c.nome }}</router-link>
         </div>
 
-        <div v-if="dati && dati.elenco_cantieri && dati.elenco_cantieri.length > 1" class="filtro-cantieri">
-            <!-- Spento vuol dire assente da tutta la pagina, non da un riquadro:
-                 vedi MiaDashboardController. -->
-            <span class="muted didascalia">Cantieri in dashboard:</span>
-
-            <button
-                v-for="c in dati.elenco_cantieri"
-                :key="c.id"
-                class="cantiere"
-                :class="{ spento: !c.acceso }"
-                :title="c.acceso
-                    ? `Nascondi «${c.nome}» da tutta la dashboard`
-                    : `Mostra di nuovo «${c.nome}» nella dashboard`"
-                @click="commutaCantiere(c)"
-            >{{ c.acceso ? '👁' : '🚫' }} {{ c.nome }}</button>
-
-            <button v-if="qualcunoSpento" class="tutti" @click="accendiTuttiICantieri">
-                Mostrali tutti
-            </button>
-        </div>
+        <!-- Spento vuol dire assente da tutta la pagina, non da un riquadro:
+             vedi MiaDashboardController. -->
+        <SceltaCantieri
+            v-if="dati && dati.elenco_cantieri && dati.elenco_cantieri.length > 1"
+            class="filtro-cantieri"
+            :cantieri="dati.elenco_cantieri"
+            dove="in dashboard"
+            @cambia="cambiaCantieri"
+        />
 
         <div v-if="caricando" class="empty">Caricamento…</div>
 
@@ -733,29 +710,7 @@ const tuttoAPosto = computed(() => {
 </template>
 
 <style scoped>
-/* Gli interruttori dei cantieri: pastiglie che si leggono a colpo d'occhio,
-   perché quello che conta è vedere *quali* sono spenti, non quanti. */
-.filtro-cantieri {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    margin: 10px 0 4px;
-}
-
-.filtro-cantieri .didascalia { font-size: .82rem; }
-
-.filtro-cantieri .cantiere {
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    background: #fff;
-    padding: 3px 10px;
-    font: inherit;
-    font-size: .84rem;
-    cursor: pointer;
-}
-
-.filtro-cantieri .cantiere:hover { border-color: var(--primary); }
+.filtro-cantieri { margin: 10px 0 4px; }
 
 /* I collegamenti rapidi ai preferiti: la prima riga della pagina, perché sono
    la scorciatoia e non un riepilogo. */
@@ -776,23 +731,6 @@ const tuttoAPosto = computed(() => {
 }
 
 .preferito:hover { border-color: var(--arancio-marchio); color: var(--arancio-marchio); }
-
-/* Spento si vede senza leggere: sbiadito e barrato, come i livelli spenti di
-   un disegno. */
-.filtro-cantieri .cantiere.spento {
-    color: #9aa3ad;
-    background: #f4f6f8;
-    text-decoration: line-through;
-}
-
-.filtro-cantieri .tutti {
-    border: 0;
-    background: none;
-    color: var(--primary);
-    font: inherit;
-    font-size: .82rem;
-    cursor: pointer;
-}
 
 /* Il calendario si prende tutta la larghezza della pagina, che ormai non ha
    più un tetto; il resto di questa pagina no, e il tetto se lo mette da sé.

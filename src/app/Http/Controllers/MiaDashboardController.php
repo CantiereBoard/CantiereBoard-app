@@ -113,6 +113,8 @@ class MiaDashboardController extends Controller
                     'id' => (int) $id,
                     'nome' => $nome,
                     'acceso' => ! in_array((int) $id, $spenti, true),
+                    // La scelta dei cantieri mette i preferiti in cima.
+                    'preferito' => in_array((int) $id, $this->cantieriPreferiti($utente), true),
                 ])
                 ->values()
                 ->all(),
