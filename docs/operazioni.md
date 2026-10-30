@@ -221,6 +221,15 @@ notturne.
 
 Per più di un dominio si elencano separati da spazi nella stessa riga.
 
+`DOMINIO_INTERNO` è anche **l'unico modo di far chiamare all'app un indirizzo
+interno**. Un canale di notifica deve risolversi a un IP pubblico: un URL che
+punta a `localhost`, a un container (`db`, `npm`), a una rete privata o a
+`169.254.169.254` viene rifiutato al salvataggio e di nuovo a ogni invio
+(vedi `App\Notifiche\IndirizzoEsterno`). Prima chiunque avesse un account
+poteva usare il pulsante «prova» per sondare la rete dei container. I domini
+elencati qui li ha scritti chi amministra il server, e per questo passano anche
+se puntano al reverse proxy su un IP privato.
+
 Nei log di avvio si vede se ha fatto presa:
 
 ```bash

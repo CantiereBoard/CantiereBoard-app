@@ -4,6 +4,7 @@ namespace App\Notifiche\Canali;
 
 use App\Models\User;
 use App\Notifiche\Esito;
+use App\Notifiche\IndirizzoEsterno;
 use App\Notifiche\Messaggio;
 use Illuminate\Support\Facades\Log;
 use Minishlink\WebPush\Subscription;
@@ -109,6 +110,11 @@ class CanaleWebPush extends CanaleBase
 
         abort_unless($valido, 422, "L'iscrizione mandata dal browser non è valida: riprova ad attivare le notifiche su questo dispositivo.");
 
+        // L'endpoint lo sceglie il browser, ma la richiesta arriva da chiunque:
+        // deve essere un servizio di push su Internet, non un indirizzo della
+        // rete interna (vedi IndirizzoEsterno).
+        abort_if(IndirizzoEsterno::risolvi($endpoint) === null, 422, "L'iscrizione punta a un indirizzo che non è un servizio di push.");
+
         return [
             'endpoint' => $endpoint,
             'p256dh' => $p256dh,
@@ -135,6 +141,14 @@ class CanaleWebPush extends CanaleBase
                 'Le chiavi VAPID non sono impostate: genera le chiavi con '
                 .'`php artisan webpush:chiavi` e mettile in src/.env.'
             );
+        }
+
+        // Di nuovo a ogni invio, come per ntfy: il nome può essere stato
+        // ripuntato dopo l'iscrizione. Qui la connessione non si può fissare
+        // agli IP controllati (la apre la libreria), e il controllo resta il
+        // filtro: i servizi di push veri stanno tutti su Internet.
+        if (IndirizzoEsterno::risolvi((string) ($configurazione['endpoint'] ?? '')) === null) {
+            return Esito::errore("L'iscrizione punta a un indirizzo che non è un servizio di push.");
         }
 
         try {

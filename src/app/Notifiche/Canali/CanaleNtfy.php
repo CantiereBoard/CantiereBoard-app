@@ -4,7 +4,9 @@ namespace App\Notifiche\Canali;
 
 use App\Models\User;
 use App\Notifiche\Esito;
+use App\Notifiche\IndirizzoEsterno;
 use App\Notifiche\Messaggio;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -27,6 +29,8 @@ use Throwable;
  */
 class CanaleNtfy extends CanaleBase
 {
+    private const NON_RAGGIUNGIBILE = 'Questo indirizzo non si può usare: deve essere un server ntfy raggiungibile da Internet.';
+
     /** Oltre questo tempo si rinuncia: una push non deve rallentare il resto. */
     private const TIMEOUT_SECONDI = 10;
 
@@ -85,6 +89,12 @@ class CanaleNtfy extends CanaleBase
             ]);
         }
 
+        if (IndirizzoEsterno::risolvi($url) === null) {
+            throw ValidationException::withMessages([
+                'configurazione.url' => [self::NON_RAGGIUNGIBILE],
+            ]);
+        }
+
         return [
             'url' => $url,
             'username' => self::vuotoComeNull($configurazione['username'] ?? null),
@@ -124,8 +134,22 @@ class CanaleNtfy extends CanaleBase
             return Esito::errore('Indirizzo del topic non valido.');
         }
 
+        // Il controllo si rifà a ogni invio e non solo al salvataggio: il nome
+        // può essere stato ripuntato nel frattempo. Gli IP che escono di qui
+        // sono quelli a cui ci si collega, senza risolvere una seconda volta.
+        $indirizzi = IndirizzoEsterno::risolvi($url);
+        if ($indirizzi === null) {
+            return Esito::errore(self::NON_RAGGIUNGIBILE);
+        }
+
         try {
             $richiesta = Http::timeout(self::TIMEOUT_SECONDI)
+                // Niente redirect: un 302 verso un indirizzo interno
+                // scavalcherebbe il controllo appena fatto.
+                ->withOptions([
+                    'allow_redirects' => false,
+                    'curl' => IndirizzoEsterno::opzioniCurl($url, $indirizzi),
+                ])
                 ->withHeaders(array_filter([
                     'Content-Type' => 'text/plain; charset=utf-8',
                     // ntfy legge titolo e link dagli header, che devono essere
@@ -157,7 +181,12 @@ class CanaleNtfy extends CanaleBase
         } catch (Throwable $e) {
             Log::warning("[ntfy] invio a {$url} non riuscito: {$e->getMessage()}");
 
-            return Esito::errore($e->getMessage());
+            // Il dettaglio resta nel log. Restituito all'utente, il testo
+            // dell'eccezione diceva cosa c'era dall'altra parte (porta chiusa,
+            // servizio che risponde in un altro protocollo...).
+            return Esito::errore($e instanceof ConnectionException
+                ? 'ntfy non risponde: controlla l\'indirizzo, o riprova più tardi.'
+                : 'Invio a ntfy non riuscito.');
         }
     }
 

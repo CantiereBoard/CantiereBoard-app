@@ -32,6 +32,11 @@ return [
     |
     */
 
+    // I domini ospitati su questo stesso server, che `rete-interna.sh` punta
+    // al reverse proxy su un IP privato. Sono gli unici indirizzi interni che
+    // un canale di notifica può chiamare: vedi App\Notifiche\IndirizzoEsterno.
+    'domini_interni' => env('DOMINIO_INTERNO', ''),
+
     'canali' => [
         CanaleEmail::class,
         CanaleWebPush::class,
