@@ -372,7 +372,7 @@ class CantiereController extends Controller
         $this->ensureVisible($cantiere, $request);
 
         $data = $request->validate([
-            'impresa_id' => ['required', 'exists:imprese,id'],
+            'impresa_id' => ['required', Rule::exists('imprese', 'id')->where('organization_id', $cantiere->organization_id)],
             'ruolo' => ['nullable', 'in:affidataria,esecutrice,subappaltatrice,altro'],
             'descrizione' => ['nullable', 'string', 'max:50'],
             // Il colore con cui compariranno le sue lavorazioni nel Gantt di
@@ -427,7 +427,7 @@ class CantiereController extends Controller
         $this->ensureVisible($cantiere, $request);
 
         $data = $request->validate([
-            'artigiano_id' => ['required', 'exists:artigiani,id'],
+            'artigiano_id' => ['required', Rule::exists('artigiani', 'id')->where('organization_id', $cantiere->organization_id)],
             'descrizione' => ['nullable', 'string', 'max:50'],
             'colore' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
         ]);
@@ -474,7 +474,7 @@ class CantiereController extends Controller
         $this->ensureVisible($cantiere, $request);
 
         $data = $request->validate([
-            'tecnico_id' => ['required', 'exists:tecnici,id'],
+            'tecnico_id' => ['required', Rule::exists('tecnici', 'id')->where('organization_id', $cantiere->organization_id)],
             // L'incarico su **questo** cantiere: lo stesso professionista è
             // progettista qui e collaudatore là.
             'descrizione' => ['nullable', 'string', 'max:50'],

@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 use Throwable;
 
 /**
@@ -60,9 +61,18 @@ trait ManagesEntitySharing
         abort_unless($entity->userCan($request->user(), 'condividi'), 403, 'Non hai il permesso di condividere questa risorsa.');
 
         $data = $request->validate([
-            'user_id' => ['required', 'exists:users,id'],
+            // Solo colleghi dello stesso studio. Con `exists:users,id` bastava
+            // conoscere un id, che è sequenziale, per mandare a uno sconosciuto
+            // di un altro studio la notifica con nome e indirizzo del cantiere,
+            // e poi passargli la proprietà.
+            'user_id' => [
+                'required',
+                Rule::exists('users', 'id')->where('organization_id', $entity->organization_id),
+            ],
             'capabilities' => ['array'],
             'capabilities.*' => ['in:'.implode(',', $entity::CAPABILITIES)],
+        ], [
+            'user_id.exists' => 'Si condivide solo con i colleghi dello stesso studio.',
         ]);
 
         $destinatario = User::findOrFail($data['user_id']);
@@ -75,6 +85,14 @@ trait ManagesEntitySharing
         // condividendo: si guarda **prima** di sincronizzare, o l'avviso
         // partirebbe a ogni ritocco.
         $eraGiaDentro = $entity->utenti()->whereKey($destinatario->id)->exists();
+
+        // Su chi c'è già, questa chiamata riscriverebbe i suoi permessi: è il
+        // lavoro di `updateUtenteOf`, che lo riserva al proprietario. Senza
+        // questo controllo chi può solo condividere cambiava i permessi degli
+        // altri passando di qui.
+        if ($eraGiaDentro) {
+            return response()->json(['message' => 'Questo utente ha già accesso: i suoi permessi si cambiano dalla sua riga.'], 422);
+        }
 
         $entity->utenti()->syncWithoutDetaching([
             $data['user_id'] => [
