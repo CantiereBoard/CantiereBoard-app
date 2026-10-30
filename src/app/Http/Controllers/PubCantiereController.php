@@ -14,7 +14,7 @@ class PubCantiereController extends Controller
 {
     public function show(string $token, DocumentChecklistService $service): JsonResponse
     {
-        $cantiere = Cantiere::where('token_pubblico', $token)->firstOrFail();
+        $cantiere = $this->cantiere($token);
 
         $payload = $this->soloDocumentiDisponibili($service->perCantiere($cantiere));
 
@@ -71,7 +71,7 @@ class PubCantiereController extends Controller
 
     public function downloadDocumento(string $token, Document $document): StreamedResponse
     {
-        $cantiere = Cantiere::where('token_pubblico', $token)->firstOrFail();
+        $cantiere = $this->cantiere($token);
 
         // Il documento deve appartenere al cantiere (direttamente o per contesto).
         $appartiene = $document->cantiere_id === $cantiere->id
@@ -81,5 +81,21 @@ class PubCantiereController extends Controller
         abort_unless(Storage::disk('public')->exists($document->file_path), 404);
 
         return Storage::disk('public')->download($document->file_path, $document->nome_file);
+    }
+
+    /**
+     * Il cantiere del token, se la sua pagina pubblica può rispondere.
+     *
+     * 404 e non 403 anche quando il cantiere c'è ma la pagina è spenta: chi ha
+     * il link non deve sapere se lo studio è sospeso o il cantiere archiviato.
+     * Vedi `Cantiere::pubblicabile()`.
+     */
+    private function cantiere(string $token): Cantiere
+    {
+        $cantiere = Cantiere::where('token_pubblico', $token)->firstOrFail();
+
+        abort_unless($cantiere->pubblicabile('sicurezza'), 404);
+
+        return $cantiere;
     }
 }

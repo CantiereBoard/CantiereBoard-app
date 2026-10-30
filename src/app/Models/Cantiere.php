@@ -395,6 +395,30 @@ class Cantiere extends Model
     }
 
     /**
+     * Se le pagine pubbliche di questo modulo possono rispondere.
+     *
+     * Il link pubblico (checklist della sicurezza, diagramma, calendario) vale
+     * finché vale il cantiere a cui appartiene. Prima restava acceso sempre:
+     * con lo studio sospeso, con il cantiere archiviato, con il modulo tolto
+     * allo studio o spento sul cantiere. Erano tutti modi di dire «questo non
+     * si usa più» che il link ignorava.
+     *
+     * Il token non si tocca: riattivando lo studio, ripristinando il cantiere
+     * o riaccendendo il modulo, lo stesso indirizzo torna a funzionare, e chi
+     * l'aveva ricevuto non deve farselo rimandare.
+     */
+    public function pubblicabile(string $modulo): bool
+    {
+        $studio = $this->organization;
+
+        return ! $this->isArchiviato()
+            && $studio !== null
+            && $studio->attiva
+            && $studio->haModulo($modulo)
+            && $this->usaModulo($modulo);
+    }
+
+    /**
      * Se su questo cantiere si parla di soldi.
      *
      * Spenta, spariscono i preventivi a forfait e gli importi delle

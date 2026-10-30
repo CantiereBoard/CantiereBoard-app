@@ -39,7 +39,14 @@ class FeedIcsController extends Controller
         // un'ancora convenzionale. Vuoto e non 404, perché chi l'ha sottoscritto
         // quando le date erano vere deve veder sparire gli eventi — con un
         // errore il suo programma terrebbe quelli vecchi, che non valgono più.
-        $lavorazioni = $gantt->haCalendario()
+        //
+        // Lo stesso vale quando la pubblicazione è spenta dal cantiere: studio
+        // sospeso, cantiere archiviato, modulo tolto (`Cantiere::pubblicabile()`).
+        // Il calendario si svuota invece di sparire, così da chi l'ha
+        // sottoscritto spariscono anche gli eventi.
+        $attivo = $gantt->haCalendario() && (bool) $gantt->cantiere?->pubblicabile('gantt');
+
+        $lavorazioni = $attivo
             ? $gantt->lavorazioni()->datate()->with('assegnatario')->get()
             : collect();
 

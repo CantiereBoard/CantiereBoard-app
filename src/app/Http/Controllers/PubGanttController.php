@@ -45,7 +45,8 @@ class PubGanttController extends Controller
             ->with('cantiere')
             ->first();
 
-        abort_if($gantt === null, 404, 'Diagramma non trovato.');
+        // Spento come se non esistesse: vedi `Cantiere::pubblicabile()`.
+        abort_if($gantt === null || ! $gantt->cantiere?->pubblicabile('gantt'), 404, 'Diagramma non trovato.');
 
         // `dipendenze` va caricata insieme alle altre: senza, ogni riga
         // farebbe la sua query per disegnare le frecce.
