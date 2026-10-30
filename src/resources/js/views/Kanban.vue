@@ -27,9 +27,18 @@ const dati = ref(null);
 const caricando = ref(true);
 const errore = ref('');
 
-// I filtri: chi la deve fare e su quale cantiere. «Le mie» è il caso di tutti
-// i giorni; il resto serve a chi distribuisce il lavoro.
-const filtroPersona = ref('tutte');
+// I filtri: chi la deve fare e su quale cantiere. Si parte da «Le mie» —
+// assegnate a me, o scritte da me e non ancora date a nessuno, la stessa
+// regola della dashboard — perché è il caso di tutti i giorni: le voci dei
+// colleghi sono una scelta in più, per chi distribuisce il lavoro.
+const filtroPersona = ref('mie');
+
+/** Se una voce tocca a me: vedi `CosaDaFare::diCompetenzaDi` sul server. */
+function mia(v) {
+    const io = auth.user?.id;
+
+    return v.assegnato_a === io || (!v.assegnato_a && v.autore_id === io);
+}
 const filtroCantiere = ref('');
 const cerca = ref('');
 
@@ -84,7 +93,7 @@ const filtrate = computed(() => {
 
     return voci.value.filter((v) => {
         if (filtroCantiere.value && v.cantiere_id !== Number(filtroCantiere.value)) return false;
-        if (filtroPersona.value === 'mie' && v.assegnato_a !== auth.user?.id) return false;
+        if (filtroPersona.value === 'mie' && !mia(v)) return false;
         if (filtroPersona.value === 'nessuno' && v.assegnato_a) return false;
         if (/^\d+$/.test(filtroPersona.value) && v.assegnato_a !== Number(filtroPersona.value)) return false;
         if (testo && !`${v.testo} ${v.descrizione ?? ''} ${v.cantiere ?? ''}`.toLowerCase().includes(testo)) return false;
@@ -202,8 +211,8 @@ function statoDi(voce) {
         <template v-else-if="dati">
             <div class="filtri">
                 <select v-model="filtroPersona" aria-label="Di chi">
-                    <option value="tutte">Di tutti</option>
-                    <option value="mie">Assegnate a me</option>
+                    <option value="mie">Le mie</option>
+                    <option value="tutte">Tutto lo studio</option>
                     <option value="nessuno">Senza incaricato</option>
                     <option v-for="p in persone" :key="p.id" :value="String(p.id)">{{ p.nome }}</option>
                 </select>

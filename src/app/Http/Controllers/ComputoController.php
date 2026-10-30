@@ -35,6 +35,7 @@ class ComputoController extends Controller
     public function anteprima(Request $request, Gantt $gantt): JsonResponse
     {
         $this->suo($request, $gantt);
+        $this->modificabile($request, $gantt);
         $request->validate(['file' => self::REGOLE_FILE]);
 
         $letto = $this->computo->leggi($request->file('file'));
@@ -59,6 +60,7 @@ class ComputoController extends Controller
     public function importa(Request $request, Gantt $gantt): JsonResponse
     {
         $this->suo($request, $gantt);
+        $this->modificabile($request, $gantt);
 
         $dati = $request->validate([
             'file' => self::REGOLE_FILE,
@@ -98,6 +100,12 @@ class ComputoController extends Controller
             $this->computo->nomeFile($gantt),
             ['Content-Type' => 'text/csv; charset=UTF-8'],
         );
+    }
+
+    /** Importare un computo scrive lavorazioni: serve il permesso sulla pianificazione. */
+    private function modificabile(Request $request, Gantt $gantt): void
+    {
+        abort_unless($gantt->userCanWrite($request->user()), 403, 'Non puoi modificare la pianificazione di questo cantiere: chiedi al proprietario il permesso.');
     }
 
     private function suo(Request $request, Gantt $gantt): void

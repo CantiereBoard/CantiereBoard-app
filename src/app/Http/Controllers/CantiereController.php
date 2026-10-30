@@ -133,12 +133,40 @@ class CantiereController extends Controller
             // al direttore lavori quei numeri rossi direbbero solo di non
             // guardarli. La regola è la stessa delle dashboard.
             'coordinato' => $cantiere->coordinatoDa($request->user()),
+            // Cosa proporre a chi riceve il cantiere, per chi ricopre una
+            // figura: al coordinatore la sicurezza, al direttore lavori la
+            // pianificazione. Gli altri ricevono tutte e due le aree.
+            'capacita_suggerite' => $this->capacitaSuggerite($cantiere),
             'permessi' => [
                 'eliminare' => $this->puoEliminare($cantiere, $request->user()),
                 'configurare' => $this->puoEliminare($cantiere, $request->user()),
                 'proprietario' => $cantiere->isOwner($request->user()),
+                // Le due aree che la condivisione concede una per una: senza,
+                // l'interfaccia mostrerebbe pulsanti che il server rifiuta.
+                'pianificazione' => $cantiere->puoModificare($request->user(), Cantiere::PIANIFICAZIONE),
+                'sicurezza' => $cantiere->puoModificare($request->user(), Cantiere::SICUREZZA),
             ],
         ]);
+    }
+
+    /**
+     * @return array<int, list<string>> id utente => capacità da proporre
+     */
+    private function capacitaSuggerite(Cantiere $cantiere): array
+    {
+        $figure = array_filter([
+            $cantiere->csp?->user_id,
+            $cantiere->cse?->user_id,
+            $cantiere->direttoreLavori?->user_id,
+        ]);
+
+        $suggerite = [];
+
+        foreach (User::query()->whereIn('id', array_unique($figure))->get() as $utente) {
+            $suggerite[$utente->id] = $cantiere->capacitaSuggerite($utente);
+        }
+
+        return $suggerite;
     }
 
     /**
@@ -493,6 +521,7 @@ class CantiereController extends Controller
     public function generaToken(Request $request, Cantiere $cantiere): JsonResponse
     {
         $this->ensureVisible($cantiere, $request);
+        abort_unless($cantiere->puoModificare($request->user(), Cantiere::SICUREZZA), 403, 'Non puoi modificare la sicurezza di questo cantiere: chiedi al proprietario il permesso.');
 
         // Il token *è* la password del link: chi ce l'ha entra, e non c'è
         // nient'altro a fermarlo. Dieci caratteri restano comunque abbondanti —
@@ -515,6 +544,7 @@ class CantiereController extends Controller
     public function revocaToken(Request $request, Cantiere $cantiere): JsonResponse
     {
         $this->ensureVisible($cantiere, $request);
+        abort_unless($cantiere->puoModificare($request->user(), Cantiere::SICUREZZA), 403, 'Non puoi modificare la sicurezza di questo cantiere: chiedi al proprietario il permesso.');
         $cantiere->update(['token_pubblico' => null]);
         return response()->json(null, 204);
     }

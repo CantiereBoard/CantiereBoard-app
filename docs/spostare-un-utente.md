@@ -34,6 +34,7 @@ con un clic.
 | Tipi di documento, mansioni, etichette | Si abbinano per nome a quelli della destinazione; quelli che mancano si creano. |
 | Promemoria non ancora inviati scritti da colleghi | Passano all'utente. |
 | Cose da fare aperte assegnate a chi resta | Tornano senza incaricato. |
+| Programmi lavori dei cantieri che partono, di cui rispondeva chi resta | Passano all'utente. Quelli dei cantieri che restano, di cui rispondeva lui, tornano senza responsabile e ricadono sul proprietario. |
 | Moduli | L'utente tiene solo quelli del piano della destinazione. |
 | Registro attività, notifiche già recapitate | Restano dove sono. |
 | Contatti utili del cantiere | Seguono il cantiere. Quelli che puntano a un'impresa, un artigiano o un tecnico contano come un uso — l'anagrafica si copia anche se il cantiere la nomina solo lì — e vengono ripuntati alla copia come le lavorazioni. |

@@ -501,7 +501,7 @@ class EsportazioneCantiere
     {
         $diagrammi = [];
 
-        foreach ($cantiere->gantt()->orderBy('nome')->get() as $gantt) {
+        foreach ($cantiere->gantt()->with('responsabile:id,name')->orderBy('nome')->get() as $gantt) {
             $lavorazioni = $gantt->lavorazioni()->with('assegnatario', 'preventivo')->get();
             $righe = $this->righeDi($gantt, $lavorazioni);
 

@@ -56,6 +56,7 @@ class SollecitoDocumentiController extends Controller
         DocumentChecklistService $checklist,
     ): JsonResponse {
         [$entita] = $this->risolvi($request, $cantiere, $tipo, $id, $checklist);
+        abort_unless($cantiere->puoModificare($request->user(), Cantiere::SICUREZZA), 403, 'Non puoi modificare la sicurezza di questo cantiere: chiedi al proprietario il permesso.');
 
         $dati = $request->validate([
             'destinatari' => ['required', 'array', 'min:1', 'max:50'],

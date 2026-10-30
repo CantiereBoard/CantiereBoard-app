@@ -6,6 +6,9 @@ import { formatEuro } from '../lib/format';
 
 const props = defineProps({
     ganttId: { type: Number, required: true },
+    // Chi non può modificare la pianificazione apre la lavorazione per
+    // leggerla: i campi restano visibili ma spenti, e mancano Salva ed Elimina.
+    solaLettura: { type: Boolean, default: false },
     // null = nuova lavorazione
     lavorazione: { type: Object, default: null },
     // Lavorazioni già presenti nel diagramma: servono per il padre e per le
@@ -363,6 +366,7 @@ function payloadLavorazione() {
 }
 
 async function salva() {
+    if (props.solaLettura) return;
     if (dateIncomplete.value) {
         errore.value = 'Indica entrambe le date oppure nessuna delle due.';
         return;
@@ -457,11 +461,16 @@ async function elimina() {
     <aside class="pannello" role="dialog" aria-label="Lavorazione">
         <form class="pannello-form" @submit.prevent="salva">
             <header class="pannello-testata">
-                <h3>{{ nuova ? 'Nuova lavorazione' : 'Modifica lavorazione' }}</h3>
+                <h3>{{ nuova ? 'Nuova lavorazione' : (solaLettura ? 'Lavorazione' : 'Modifica lavorazione') }}</h3>
                 <button type="button" class="chiudi" aria-label="Chiudi" @click="emit('chiudi')">×</button>
             </header>
 
             <div class="pannello-corpo">
+            <fieldset :disabled="solaLettura" class="campi">
+            <p v-if="solaLettura" class="muted" style="margin-top:0;">
+                Puoi leggerla ma non modificarla: la pianificazione di questo cantiere la
+                cambia chi ne ha il permesso.
+            </p>
             <div class="form-field">
                 <label>Nome *</label>
                 <input v-model="form.nome" required autofocus />
@@ -746,17 +755,23 @@ async function elimina() {
                     </p>
                 </template>
             </fieldset>
+            </fieldset>
 
             </div>
 
             <!-- I comandi restano ancorati in fondo: il modulo è lungo e il
                  pulsante Salva non deve finire fuori vista. -->
             <footer class="pannello-piede">
-                <button v-if="!nuova" type="button" class="btn btn-danger" style="margin-right:auto;" @click="elimina">
-                    Elimina
-                </button>
-                <button type="button" class="btn btn-light" @click="emit('chiudi')">Annulla</button>
-                <button class="btn" :disabled="salvando">{{ salvando ? 'Salvataggio…' : 'Salva' }}</button>
+                <template v-if="solaLettura">
+                    <button type="button" class="btn btn-light" @click="emit('chiudi')">Chiudi</button>
+                </template>
+                <template v-else>
+                    <button v-if="!nuova" type="button" class="btn btn-danger" style="margin-right:auto;" @click="elimina">
+                        Elimina
+                    </button>
+                    <button type="button" class="btn btn-light" @click="emit('chiudi')">Annulla</button>
+                    <button class="btn" :disabled="salvando">{{ salvando ? 'Salvataggio…' : 'Salva' }}</button>
+                </template>
             </footer>
         </form>
     </aside>
@@ -862,6 +877,10 @@ async function elimina() {
 }
 
 .chiudi:hover { color: var(--rosso); }
+
+/* Il contenitore che spegne tutti i campi in sola lettura: senza bordi né
+   rientri, il modulo resta disegnato com'era. */
+fieldset.campi { border: 0; padding: 0; margin: 0; min-width: 0; }
 
 .pannello-corpo {
     flex: 1;

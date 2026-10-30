@@ -83,6 +83,50 @@ Le capacità concedibili sono dichiarate nella costante `CAPABILITIES` di ogni
 modello. Un membro non-owner può concedere ad altri solo capacità che possiede a
 sua volta.
 
+### Vedere non è modificare: le aree del cantiere
+
+Chi ha un cantiere condiviso lo **vede tutto**. Cosa può **modificare** lo dicono
+due capacità, una per area ([`Cantiere::CAPABILITIES`](../src/app/Models/Cantiere.php)):
+
+| Capacità | Cosa apre |
+|----------|-----------|
+| `pianificazione` | Programmi lavori, lavorazioni, dipendenze, ordine, promemoria, import del computo, pubblicazione del Gantt |
+| `sicurezza` | Documenti del cantiere (anche quelli di imprese e artigiani caricati dalla sua checklist), verbali di sopralluogo, solleciti, link pubblico dei documenti |
+| `condividi` | Dare e togliere l'accesso ad altri |
+
+Quello che non sta in nessuna delle due — note, cose da fare, verbali di
+cantiere, imprese associate — resta di chiunque veda il cantiere. Un documento
+caricato dalla scheda di un'impresa, senza cantiere, è dell'anagrafica e non
+chiede niente.
+
+Il proprietario e chi amministra le hanno sempre tutte. La finestra di
+condivisione le **propone** in base alla figura che la persona ricopre sul
+cantiere — al CSP e al CSE la sicurezza, al direttore lavori la pianificazione —
+e chi non è una figura le riceve tutte e due: il proprietario cambia le spunte
+prima di condividere, o dopo. Chi aveva il cantiere condiviso prima che le aree
+esistessero le ha ricevute tutte e due con la migrazione.
+
+Chi cede la proprietà resta membro con **tutte** le capacità: lascia la guida,
+non il lavoro.
+
+### In dashboard solo quello che ti compete
+
+Vedere un cantiere non vuol dire doverne seguire tutto. La dashboard personale
+mostra a ciascuno ciò che gli tocca:
+
+- le **scadenze dei documenti** al CSP e al CSE del cantiere;
+- i **ritardi** e le **lavorazioni da programmare** al **responsabile** del
+  programma lavori (`gantt.responsabile_id`): chi l'ha creato, finché non lo
+  passa a un altro dalle impostazioni del programma — sempre a qualcuno che può
+  modificare la pianificazione. Un programma senza responsabile ricade sul
+  proprietario del cantiere;
+- le **cose da fare** assegnate a chi guarda, e quelle che ha scritto lui senza
+  darle ancora a nessuno. Il kanban parte dallo stesso filtro («Le mie»), con
+  «Tutto lo studio» a un clic.
+
+Il **calendario della settimana** resta di tutti: non chiede niente, fa vedere
+chi c'è in cantiere — e al coordinatore serve.
+
 Chi può togliere l'accesso a chi (`DELETE /api/cantieri/{id}/utenti/{user}`):
 
 | Chi revoca | Sé stesso | Un altro membro | Il proprietario |

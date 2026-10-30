@@ -71,6 +71,7 @@ class VerbaleController extends Controller
     {
         $tipo = $this->tipoRichiesto($request);
         $this->assicuraAccesso($cantiere, $request, $tipo);
+        $this->assicuraScrittura($cantiere, $request, $tipo);
 
         $data = $this->validateData($request, $cantiere, $tipo);
 
@@ -88,6 +89,7 @@ class VerbaleController extends Controller
     public function update(Request $request, Verbale $verbale): JsonResponse
     {
         $this->assicuraAccesso($verbale->cantiere, $request, $verbale->tipo);
+        $this->assicuraScrittura($verbale->cantiere, $request, $verbale->tipo);
         abort_if($verbale->isInviato(), 422, 'Un verbale inviato non è più modificabile.');
 
         $data = $this->validateData($request, $verbale->cantiere, $verbale->tipo);
@@ -99,6 +101,7 @@ class VerbaleController extends Controller
     public function destroy(Request $request, Verbale $verbale): JsonResponse
     {
         $this->assicuraAccesso($verbale->cantiere, $request, $verbale->tipo);
+        $this->assicuraScrittura($verbale->cantiere, $request, $verbale->tipo);
 
         // I file non restano orfani sul disco: le righe se ne vanno da sole con
         // la foreign key, i loro file no — quelli li conosce solo PHP.
@@ -120,6 +123,7 @@ class VerbaleController extends Controller
     public function invia(Request $request, Verbale $verbale): JsonResponse
     {
         $this->assicuraAccesso($verbale->cantiere, $request, $verbale->tipo);
+        $this->assicuraScrittura($verbale->cantiere, $request, $verbale->tipo);
         abort_if($verbale->isInviato(), 422, 'Il verbale è già stato inviato.');
 
         // L'invio implica il salvataggio automatico dei dati correnti.
@@ -220,6 +224,7 @@ class VerbaleController extends Controller
     public function caricaFoto(Request $request, Verbale $verbale): JsonResponse
     {
         $this->assicuraAccesso($verbale->cantiere, $request, $verbale->tipo);
+        $this->assicuraScrittura($verbale->cantiere, $request, $verbale->tipo);
         abort_if($verbale->isInviato(), 422, 'Un verbale inviato non è più modificabile.');
 
         $dati = $request->validate([
@@ -250,6 +255,7 @@ class VerbaleController extends Controller
     public function aggiornaFoto(Request $request, Verbale $verbale, FotoVerbale $foto): JsonResponse
     {
         $this->assicuraAccesso($verbale->cantiere, $request, $verbale->tipo);
+        $this->assicuraScrittura($verbale->cantiere, $request, $verbale->tipo);
         $this->diQuestoVerbale($foto, $verbale);
         abort_if($verbale->isInviato(), 422, 'Un verbale inviato non è più modificabile.');
 
@@ -272,6 +278,7 @@ class VerbaleController extends Controller
     public function eliminaFoto(Request $request, Verbale $verbale, FotoVerbale $foto): JsonResponse
     {
         $this->assicuraAccesso($verbale->cantiere, $request, $verbale->tipo);
+        $this->assicuraScrittura($verbale->cantiere, $request, $verbale->tipo);
         $this->diQuestoVerbale($foto, $verbale);
         abort_if($verbale->isInviato(), 422, 'Un verbale inviato non è più modificabile.');
 
@@ -564,6 +571,19 @@ class VerbaleController extends Controller
 
         abort_unless($cantiere->usaModulo($modulo), 403, "{$nome} in uso su questo cantiere.");
         abort_unless(in_array($modulo, $request->user()->moduliAttivi(), true), 403, 'Modulo non attivo.');
+    }
+
+    /**
+     * Scrivere un verbale di sopralluogo è lavoro della sicurezza, e chiede la
+     * capacità `sicurezza` sul cantiere: il direttore lavori lo legge, il
+     * coordinatore lo scrive. I verbali di cantiere restano di chiunque veda
+     * il cantiere, come le note.
+     */
+    protected function assicuraScrittura(Cantiere $cantiere, Request $request, string $tipo): void
+    {
+        if (Verbale::MODULO[$tipo] === 'sicurezza') {
+            abort_unless($cantiere->puoModificare($request->user(), Cantiere::SICUREZZA), 403, 'Non puoi modificare la sicurezza di questo cantiere: chiedi al proprietario il permesso.');
+        }
     }
 
     /**

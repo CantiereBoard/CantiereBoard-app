@@ -29,6 +29,9 @@ const props = defineProps({
     // può spuntare come presente, chi riceverà il verbale, e la rubrica per
     // l'autocompletamento dei destinatari aggiuntivi.
     cantiere: { type: Object, default: () => ({}) },
+    // Chi non può scriverli li apre solo per leggerli: per i sopralluoghi
+    // serve il permesso sulla sicurezza del cantiere.
+    modificabile: { type: Boolean, default: true },
 });
 
 const imprese = computed(() => props.cantiere.imprese ?? []);
@@ -670,7 +673,7 @@ function messaggioDi(e) {
     <div class="card">
         <div class="toolbar" style="margin-bottom:6px;">
             <h3 style="margin:0;">{{ specie.titolo }}</h3>
-            <button class="btn btn-sm" @click="nuovo">+ Nuovo verbale</button>
+            <button v-if="modificabile" class="btn btn-sm" @click="nuovo">+ Nuovo verbale</button>
         </div>
 
         <p class="muted" style="margin:0 0 10px; font-size:.86rem;">{{ specie.spiegazione }}</p>
@@ -698,7 +701,7 @@ function messaggioDi(e) {
                 </div>
 
                 <div style="white-space:nowrap;">
-                    <button v-if="v.stato !== 'inviato'" class="btn btn-light btn-sm" @click="apri(v, false)">Modifica</button>
+                    <button v-if="v.stato !== 'inviato' && modificabile" class="btn btn-light btn-sm" @click="apri(v, false)">Modifica</button>
                     <button v-else class="btn btn-light btn-sm" @click="apri(v, true)">Vedi</button>
 
                     <!-- Il PDF anche delle bozze: un verbale non inviato si
@@ -710,7 +713,7 @@ function messaggioDi(e) {
                         {{ scaricando === v.id ? '…' : '⬇ PDF' }}
                     </button>
 
-                    <button class="btn btn-danger btn-sm" @click="elimina(v)">Elimina</button>
+                    <button v-if="modificabile" class="btn btn-danger btn-sm" @click="elimina(v)">Elimina</button>
                 </div>
             </li>
         </ul>

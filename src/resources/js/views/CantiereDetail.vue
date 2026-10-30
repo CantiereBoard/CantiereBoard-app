@@ -160,6 +160,14 @@ function badgeScadenza(documento) {
 }
 
 const puoConfigurare = computed(() => cantiere.value?.permessi?.configurare === true);
+
+/**
+ * Se chi guarda può modificare la sicurezza di questo cantiere: caricare e
+ * togliere documenti, cambiarne le scadenze, sollecitare, pubblicare il link.
+ * Lo concede il proprietario dalla condivisione, a ciascuno; chi non ce l'ha
+ * vede tutto ma non tocca niente, e il server lo rifiuterebbe comunque.
+ */
+const puoSicurezza = computed(() => auth.canWrite && cantiere.value?.permessi?.sicurezza !== false);
 const configurazione = ref(null);   // copia in modifica dell'elenco
 const economiaScelta = ref(true);   // la gestione economica, mentre si modifica
 const salvandoModuli = ref(false);
@@ -1029,6 +1037,7 @@ const editScad = ref(null);   // id del documento in modifica
 const scadValue = ref('');
 
 function iniziaScad(doc) {
+    if (!puoSicurezza.value) return;
     editScad.value = doc.id;
     scadValue.value = doc.data_scadenza ? doc.data_scadenza.slice(0, 10) : '';
 }
@@ -1793,7 +1802,7 @@ async function salvaCantiere() {
                     <strong style="font-size:.95rem;">Link pubblico</strong>
                     <p class="muted" style="margin:2px 0 0;">Chiunque abbia il link può visualizzare il cantiere e scaricare i documenti.</p>
                 </div>
-                <div v-if="!checklist.cantiere.token_pubblico">
+                <div v-if="!checklist.cantiere.token_pubblico && puoSicurezza">
                     <button class="btn btn-light btn-sm" @click="generaToken" :disabled="generandoToken">
                         {{ generandoToken ? 'Generazione…' : 'Genera link pubblico' }}
                     </button>
@@ -1805,8 +1814,10 @@ async function salvaCantiere() {
                     </a>
                     <button class="btn btn-light btn-sm" @click="copiaLink(checklist.cantiere.token_pubblico)">Copia</button>
                     <button class="btn btn-light btn-sm" @click="mostraQr = !mostraQr">{{ mostraQr ? 'Nascondi QR' : 'QR code' }}</button>
-                    <button class="btn btn-light btn-sm" @click="generaToken" :disabled="generandoToken">Rigenera</button>
-                    <button class="btn btn-danger btn-sm" @click="revocaToken">Revoca</button>
+                    <template v-if="puoSicurezza">
+                        <button class="btn btn-light btn-sm" @click="generaToken" :disabled="generandoToken">Rigenera</button>
+                        <button class="btn btn-danger btn-sm" @click="revocaToken">Revoca</button>
+                    </template>
                 </div>
             </div>
 
@@ -1827,6 +1838,7 @@ async function salvaCantiere() {
             tipo="sicurezza"
             :cantiere-id="props.id"
             :cantiere="cantiere"
+            :modificabile="puoSicurezza"
         />
 
         <!-- La legenda dei puntini, una volta sola sopra le sezioni: sono
@@ -1874,7 +1886,7 @@ async function salvaCantiere() {
                     </div>
                 </div>
                 <div class="azioni-sezione">
-                    <button v-if="daSollecitare(sezione)" class="btn btn-light btn-sm"
+                    <button v-if="puoSicurezza && daSollecitare(sezione)" class="btn btn-light btn-sm"
                             title="Prepara una mail con i documenti mancanti, scaduti e in scadenza, da rileggere prima di inviarla"
                             @click="apriSollecito(sezione)">
                         <svg class="icona-mail" viewBox="0 0 24 24" aria-hidden="true">
@@ -1900,7 +1912,7 @@ async function salvaCantiere() {
 
             <table>
                 <thead>
-                    <tr><th style="width:30px;" aria-label="Stato"></th><th>Documento</th><th>File</th><th>Scadenza</th><th aria-label="Azioni"></th></tr>
+                    <tr><th style="width:30px;" aria-label="Stato"></th><th>Documento</th><th>File</th><th>Scadenza</th><th v-if="puoSicurezza" aria-label="Azioni"></th></tr>
                 </thead>
                 <tbody>
                     <tr v-for="casella in sezione.documenti" :key="casella.document_type.id">
@@ -1924,7 +1936,8 @@ async function salvaCantiere() {
                                     <a href="#" @click.prevent="annullaScad" class="muted" title="Annulla">✕</a>
                                 </span>
                                 <span v-else @click="iniziaScad(casella.documento)"
-                                      style="cursor:pointer;" title="Clicca per modificare la scadenza"
+                                      :style="{ cursor: puoSicurezza ? 'pointer' : 'default' }"
+                                      :title="puoSicurezza ? 'Clicca per modificare la scadenza' : null"
                                       :class="badgeScadenza(casella.documento)">
                                     <template v-if="casella.documento.data_scadenza">{{ fmtData(casella.documento.data_scadenza) }}</template>
                                     <span v-else class="muted">—</span>
@@ -1932,7 +1945,7 @@ async function salvaCantiere() {
                             </template>
                             <span v-else class="muted">—</span>
                         </td>
-                        <td style="text-align:right; white-space:nowrap;">
+                        <td v-if="puoSicurezza" style="text-align:right; white-space:nowrap;">
                             <button class="btn btn-light btn-sm" @click="apriUpload(sezione, casella)">
                                 {{ casella.documento ? 'Sostituisci' : 'Carica' }}
                             </button>
@@ -1947,7 +1960,7 @@ async function salvaCantiere() {
             <div class="allegati">
                 <div class="allegati-head">
                     <strong>Allegati liberi</strong>
-                    <button class="btn btn-light btn-sm" @click="apriAllegato(sezione)">+ Aggiungi allegato</button>
+                    <button v-if="puoSicurezza" class="btn btn-light btn-sm" @click="apriAllegato(sezione)">+ Aggiungi allegato</button>
                 </div>
                 <table v-if="sezione.allegati && sezione.allegati.length">
                     <tbody>
@@ -1963,14 +1976,14 @@ async function salvaCantiere() {
                                            style="max-width:160px;" />
                                     <a href="#" @click.prevent="annullaScad" class="muted" title="Annulla">✕</a>
                                 </span>
-                                <span v-else @click="iniziaScad(a)" style="cursor:pointer;" title="Clicca per modificare la scadenza"
+                                <span v-else @click="iniziaScad(a)" :style="{ cursor: puoSicurezza ? 'pointer' : 'default' }" :title="puoSicurezza ? 'Clicca per modificare la scadenza' : null"
                                       :class="badgeScadenza(a)">
                                     <template v-if="a.data_scadenza">{{ fmtData(a.data_scadenza) }}</template>
                                     <span v-else class="muted">—</span>
                                 </span>
                             </td>
                             <td style="text-align:right; white-space:nowrap;">
-                                <button class="btn btn-danger btn-sm" @click="eliminaDocumento(a.id)">Elimina</button>
+                                <button v-if="puoSicurezza" class="btn btn-danger btn-sm" @click="eliminaDocumento(a.id)">Elimina</button>
                             </td>
                         </tr>
                     </tbody>

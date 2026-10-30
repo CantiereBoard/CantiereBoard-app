@@ -214,6 +214,16 @@ class SpostamentoUtente
                 ->get(['cose_da_fare.id', 'cose_da_fare.testo', 'users.name as incaricato'])
                 ->map(fn ($r) => ['id' => (int) $r->id, 'descrizione' => Str::limit($r->testo, 60)." — era di {$r->incaricato}"])
                 ->all(),
+            // I programmi lavori dei cantieri che partono, se ne rispondeva un
+            // collega che resta: di là non lo vedrebbe più, e i ritardi non
+            // arriverebbero a nessuno. Passano a chi se li porta dietro.
+            'diagrammi_riassegnati' => DB::table('gantt')
+                ->join('users', 'users.id', '=', 'gantt.responsabile_id')
+                ->whereIn('gantt.cantiere_id', $idCantieri ?: [0])
+                ->where('gantt.responsabile_id', '<>', $utente->id)
+                ->get(['gantt.id', 'gantt.nome', 'users.name as responsabile'])
+                ->map(fn ($r) => ['id' => (int) $r->id, 'descrizione' => "{$r->nome} — ne rispondeva {$r->responsabile}"])
+                ->all(),
             'moduli_persi' => $this->moduliPersi($utente, $destinazione),
         ];
     }
@@ -527,6 +537,13 @@ class SpostamentoUtente
                     ->update(['creato_da' => $utente->id, 'updated_at' => now()]);
                 DB::table('cose_da_fare')->whereIn('id', array_column($piano['incarichi_tolti'], 'id') ?: [0])
                     ->update(['assegnato_a' => null, 'updated_at' => now()]);
+                DB::table('gantt')->whereIn('id', array_column($piano['diagrammi_riassegnati'], 'id') ?: [0])
+                    ->update(['responsabile_id' => $utente->id, 'updated_at' => now()]);
+                // E quelli che restano, se ne rispondeva lui, tornano senza
+                // responsabile: ricadono sul proprietario del cantiere (vedi
+                // `Gantt::diCuiRisponde`).
+                DB::table('gantt')->where('responsabile_id', $utente->id)->whereNotIn('cantiere_id', $cantieri ?: [0])
+                    ->update(['responsabile_id' => null, 'updated_at' => now()]);
 
                 // 9. La rubrica che resta smette di indicare chi se ne va.
                 $this->scollegaRubricaRimasta($utente, (int) $piano['origine']['id']);

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Cantiere;
 use App\Models\Gantt;
 use App\Models\Lavorazione;
+use App\Models\User;
 use App\Services\IstantaneaGantt;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -26,6 +27,7 @@ class GanttController extends Controller
         abort_unless($cantiere->usaModulo('gantt'), 403, 'La pianificazione non è in uso su questo cantiere.');
 
         $diagrammi = $cantiere->gantt()
+            ->with('responsabile:id,name')
             ->withCount('lavorazioni')
             ->orderBy('nome')
             ->get();
@@ -37,6 +39,7 @@ class GanttController extends Controller
     {
         abort_unless($cantiere->isVisibleTo($request->user()), 403, 'Cantiere non accessibile.');
         abort_unless($cantiere->usaModulo('gantt'), 403, 'La pianificazione non è in uso su questo cantiere.');
+        abort_unless($cantiere->puoModificare($request->user(), Cantiere::PIANIFICAZIONE), 403, 'Non puoi modificare la pianificazione di questo cantiere: chiedi al proprietario il permesso.');
 
         $data = $request->validate([
             'nome' => ['required', 'string', 'max:255'],
@@ -51,6 +54,10 @@ class GanttController extends Controller
         $relativa = $scala === Gantt::SCALA_RELATIVA;
 
         $gantt = $cantiere->gantt()->create([
+            // Chi lo crea ne risponde: è suo il piano, e suoi i ritardi che la
+            // dashboard gli metterà davanti. Lo passa a un altro dalle
+            // impostazioni del diagramma.
+            'responsabile_id' => $request->user()->id,
             'nome' => $data['nome'],
             'scala' => $scala,
             // Un diagramma relativo ha sempre un'ancora: senza, non ci sarebbe
@@ -68,11 +75,17 @@ class GanttController extends Controller
     public function update(Request $request, Gantt $gantt): JsonResponse
     {
         abort_unless($gantt->isVisibleTo($request->user()), 403, 'Diagramma non accessibile.');
+        abort_unless($gantt->userCanWrite($request->user()), 403, 'Non puoi modificare la pianificazione di questo cantiere: chiedi al proprietario il permesso.');
 
         $data = $request->validate([
             'nome' => ['required', 'string', 'max:255'],
             'mostra_in_calendario' => ['boolean'],
+            'responsabile_id' => ['sometimes', 'integer'],
         ]);
+
+        if (array_key_exists('responsabile_id', $data)) {
+            $this->assicuraResponsabile($gantt, (int) $data['responsabile_id']);
+        }
 
         // La scala non si cambia da qui: le due conversioni hanno conseguenze
         // che vanno spiegate e confermate, e stanno nelle azioni dedicate
@@ -96,6 +109,7 @@ class GanttController extends Controller
     public function fissaInizio(Request $request, Gantt $gantt): JsonResponse
     {
         abort_unless($gantt->isVisibleTo($request->user()), 403, 'Diagramma non accessibile.');
+        abort_unless($gantt->userCanWrite($request->user()), 403, 'Non puoi modificare la pianificazione di questo cantiere: chiedi al proprietario il permesso.');
 
         if (! $gantt->isRelativa()) {
             throw ValidationException::withMessages([
@@ -125,6 +139,7 @@ class GanttController extends Controller
     public function rendiRelativo(Request $request, Gantt $gantt): JsonResponse
     {
         abort_unless($gantt->isVisibleTo($request->user()), 403, 'Diagramma non accessibile.');
+        abort_unless($gantt->userCanWrite($request->user()), 403, 'Non puoi modificare la pianificazione di questo cantiere: chiedi al proprietario il permesso.');
 
         if ($gantt->isRelativa()) {
             throw ValidationException::withMessages([
@@ -145,6 +160,7 @@ class GanttController extends Controller
     public function destroy(Request $request, Gantt $gantt): JsonResponse
     {
         abort_unless($gantt->isVisibleTo($request->user()), 403, 'Diagramma non accessibile.');
+        abort_unless($gantt->userCanWrite($request->user()), 403, 'Non puoi modificare la pianificazione di questo cantiere: chiedi al proprietario il permesso.');
 
         // Le lavorazioni, le loro sotto-lavorazioni e le dipendenze se ne vanno
         // in cascata per vincolo di chiave esterna.
@@ -208,6 +224,7 @@ class GanttController extends Controller
     public function pubblica(Request $request, Gantt $gantt): JsonResponse
     {
         abort_unless($gantt->isVisibleTo($request->user()), 403, 'Diagramma non accessibile.');
+        abort_unless($gantt->userCanWrite($request->user()), 403, 'Non puoi modificare la pianificazione di questo cantiere: chiedi al proprietario il permesso.');
 
         $gantt->pubblica();
 
@@ -235,6 +252,7 @@ class GanttController extends Controller
     public function ripristina(Request $request, Gantt $gantt, IstantaneaGantt $istantanee): JsonResponse
     {
         abort_unless($gantt->isVisibleTo($request->user()), 403, 'Diagramma non accessibile.');
+        abort_unless($gantt->userCanWrite($request->user()), 403, 'Non puoi modificare la pianificazione di questo cantiere: chiedi al proprietario il permesso.');
 
         $dati = $request->validate([
             'istantanea' => ['required', 'array'],
@@ -252,6 +270,7 @@ class GanttController extends Controller
     public function revocaPubblicazione(Request $request, Gantt $gantt): JsonResponse
     {
         abort_unless($gantt->isVisibleTo($request->user()), 403, 'Diagramma non accessibile.');
+        abort_unless($gantt->userCanWrite($request->user()), 403, 'Non puoi modificare la pianificazione di questo cantiere: chiedi al proprietario il permesso.');
 
         $gantt->revocaPubblicazione();
 
@@ -264,11 +283,33 @@ class GanttController extends Controller
      * Il token compare solo su richiesta esplicita (subito dopo la
      * pubblicazione): è una credenziale, non un attributo qualunque.
      */
+    /**
+     * Il responsabile dev'essere qualcuno che quel programma lo può modificare:
+     * passarlo a chi lo legge soltanto vorrebbe dire mettergli in dashboard dei
+     * ritardi su cui non può fare niente.
+     */
+    private function assicuraResponsabile(Gantt $gantt, int $id): void
+    {
+        $candidato = User::query()->where('organization_id', $gantt->cantiere->organization_id)->find($id);
+
+        if (! $candidato
+            || ! $gantt->cantiere->isVisibleTo($candidato)
+            || ! $gantt->cantiere->puoModificare($candidato, Cantiere::PIANIFICAZIONE)) {
+            throw ValidationException::withMessages([
+                'responsabile_id' => 'Il responsabile dev\'essere una persona che può modificare la pianificazione di questo cantiere.',
+            ]);
+        }
+    }
+
     private function riga(Gantt $gantt, bool $conToken = false): array
     {
+        $gantt->loadMissing('responsabile:id,name');
+
         $riga = [
             'id' => $gantt->id,
             'cantiere_id' => $gantt->cantiere_id,
+            'responsabile_id' => $gantt->responsabile_id,
+            'responsabile' => $gantt->responsabile?->name,
             'nome' => $gantt->nome,
             'scala' => $gantt->scala,
             // Il giorno che l'interfaccia chiama "Giorno 1": le serve per

@@ -370,6 +370,11 @@
                 @else
                     Date di calendario.
                 @endif
+                {{-- Chi ne rispondeva: a chi riapre l'archivio serve sapere a
+                     chi chiedere del programma, non solo cosa diceva. --}}
+                @if ($piano['gantt']->responsabile)
+                    Responsabile: {{ $piano['gantt']->responsabile->name }}.
+                @endif
             </p>
 
             <table>

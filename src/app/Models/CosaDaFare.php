@@ -170,6 +170,18 @@ class CosaDaFare extends Model
         return $posto === false ? count(self::PRIORITA) : $posto;
     }
 
+    /**
+     * Quelle che toccano a questa persona: assegnate a lei, o scritte da lei e
+     * non ancora assegnate a nessuno. Una voce senza incaricato resta di chi
+     * l'ha scritta finché non la passa a un altro: è lui che sa perché esiste.
+     */
+    public function scopeDiCompetenzaDi(Builder $query, User $utente): Builder
+    {
+        return $query->where(fn (Builder $q) => $q
+            ->where('assegnato_a', $utente->id)
+            ->orWhere(fn (Builder $q) => $q->whereNull('assegnato_a')->where('user_id', $utente->id)));
+    }
+
     public function scopeDaFare(Builder $query): Builder
     {
         return $query->whereNull('fatto_il');

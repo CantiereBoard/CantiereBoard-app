@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import api from '../lib/api';
 import Recapito from './Recapito.vue';
 import { useAuthStore } from '../stores/auth';
@@ -21,10 +21,25 @@ const emit = defineEmits(['close', 'changed', 'uscito']);
 
 const auth = useAuthStore();
 
-// Capacità assegnabili (estensibile in futuro).
+// Capacità assegnabili. Le due aree dicono cosa si può **modificare**: vedere,
+// chi ha il cantiere lo vede tutto. Note, cose da fare e imprese associate
+// restano di chiunque lo veda.
 const CAPS = [
+    { key: 'pianificazione', label: 'Può modificare la pianificazione', aiuto: 'programmi lavori, lavorazioni, promemoria' },
+    { key: 'sicurezza', label: 'Può modificare la sicurezza', aiuto: 'documenti, sopralluoghi, solleciti' },
     { key: 'condividi', label: 'Può condividere con altri utenti' },
 ];
+
+/**
+ * Le capacità da proporre a chi si sta aggiungendo: le decide il server dalla
+ * figura che ricopre sul cantiere — al CSP e al CSE la sicurezza, al direttore
+ * lavori la pianificazione — e chi non è una figura le riceve tutte e due.
+ */
+const suggerite = ref({});
+
+function proposteFor(id) {
+    return suggerite.value?.[id] ?? ['pianificazione', 'sicurezza'];
+}
 
 const tuttiUtenti = ref([]);
 const condivisi = ref([]);
@@ -40,9 +55,27 @@ async function load() {
     ]);
     tuttiUtenti.value = usersRes.data;
     condivisi.value = entityRes.data.utenti || [];
+    suggerite.value = entityRes.data.capacita_suggerite || {};
     loading.value = false;
 }
 onMounted(load);
+
+// Scelto un utente, le caselle si riempiono con la proposta: si possono
+// cambiare prima di condividere.
+watch(selezionato, (id) => {
+    nuoveCapacita.value = id ? [...proposteFor(Number(id))] : [];
+});
+
+/** Perché una proposta è quella: lo si dice accanto alle caselle. */
+const motivoProposta = computed(() => {
+    const id = Number(selezionato.value);
+    if (!id || !suggerite.value?.[id]) return '';
+    const caps = suggerite.value[id];
+    if (caps.length === 2) return 'Proposta in base alle figure che ricopre su questo cantiere.';
+    return caps[0] === 'sicurezza'
+        ? 'È il coordinatore della sicurezza di questo cantiere: gli si propone la sicurezza.'
+        : 'È il direttore lavori di questo cantiere: gli si propone la pianificazione.';
+});
 
 const me = computed(() => condivisi.value.find((u) => u.id === auth.user?.id));
 const sonoOwner = computed(() => auth.isAdmin || me.value?.pivot?.role === 'owner');
@@ -169,6 +202,7 @@ async function cediA(u) {
                                            :disabled="!sonoOwner"
                                            @change="toggleCap(u, c.key)" />
                                     {{ c.label }}
+                                    <span v-if="c.aiuto" class="muted cap-aiuto">— {{ c.aiuto }}</span>
                                 </label>
                             </div>
                             <div v-else-if="withCapabilities" class="muted cap-owner">Tutte le capacità</div>
@@ -198,8 +232,12 @@ async function cediA(u) {
                         <label v-for="c in CAPS" :key="c.key" class="cap-line">
                             <input type="checkbox" :value="c.key" v-model="nuoveCapacita" />
                             {{ c.label }}
+                            <span v-if="c.aiuto" class="muted cap-aiuto">— {{ c.aiuto }}</span>
                         </label>
-                        <div class="muted" style="font-size:.8rem;">Lascia deselezionato per condividere con restrizioni.</div>
+                        <div class="muted" style="font-size:.8rem;">
+                            <template v-if="motivoProposta">{{ motivoProposta }} </template>
+                            Senza spunte vede il cantiere ma non può modificarne pianificazione e sicurezza.
+                        </div>
                     </div>
                 </template>
                 <p v-else class="muted">Non hai il permesso di condividere questa risorsa.</p>
@@ -219,5 +257,6 @@ async function cediA(u) {
 .cap-line { display: flex; align-items: center; gap: 6px; font-weight: 400; font-size: .85rem; margin: 2px 0; }
 .cap-line input { width: auto; }
 .cap-owner { font-size: .8rem; margin-top: 2px; }
+.cap-aiuto { font-size: .78rem; }
 .azioni { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 </style>

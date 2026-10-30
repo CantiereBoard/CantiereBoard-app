@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -47,6 +48,7 @@ class Gantt extends Model
 
     protected $fillable = [
         'cantiere_id',
+        'responsabile_id',
         'nome',
         'scala',
         'data_zero',
@@ -70,6 +72,34 @@ class Gantt extends Model
     public function cantiere(): BelongsTo
     {
         return $this->belongsTo(Cantiere::class);
+    }
+
+    /**
+     * Chi risponde di questo programma: chi l'ha creato, finché non lo passa a
+     * un altro. Le lavorazioni in ritardo e da programmare finiscono nella sua
+     * dashboard e in quella di nessun altro.
+     */
+    public function responsabile(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'responsabile_id');
+    }
+
+    /**
+     * I diagrammi di cui questa persona risponde: i suoi, e quelli rimasti
+     * senza responsabile — creati prima che ce ne fosse uno, o di qualcuno che
+     * non c'è più — sui cantieri di cui è proprietaria. Un programma senza
+     * nessuno che lo guarda è un programma i cui ritardi non vede nessuno.
+     */
+    public function scopeDiCuiRisponde(Builder $query, User $utente): Builder
+    {
+        return $query->where(fn (Builder $q) => $q
+            ->where('responsabile_id', $utente->id)
+            ->orWhere(fn (Builder $q) => $q
+                ->whereNull('responsabile_id')
+                ->whereIn('cantiere_id', DB::table('cantiere_user')
+                    ->where('user_id', $utente->id)
+                    ->where('role', 'owner')
+                    ->select('cantiere_id'))));
     }
 
     public function lavorazioni(): HasMany
@@ -231,8 +261,13 @@ class Gantt extends Model
             && $cantiere->usaModulo('gantt');
     }
 
+    /**
+     * Se può modificare il diagramma, le sue lavorazioni e i suoi promemoria:
+     * vederlo non basta, serve la capacità `pianificazione` sul cantiere.
+     */
     public function userCanWrite(User $user): bool
     {
-        return $user->puoScrivere() && $this->isVisibleTo($user);
+        return $this->isVisibleTo($user)
+            && $this->cantiere->puoModificare($user, Cantiere::PIANIFICAZIONE);
     }
 }

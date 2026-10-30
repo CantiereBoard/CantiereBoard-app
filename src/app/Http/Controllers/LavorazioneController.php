@@ -39,6 +39,7 @@ class LavorazioneController extends Controller
     public function store(Request $request, Gantt $gantt): JsonResponse
     {
         abort_unless($gantt->isVisibleTo($request->user()), 403, 'Diagramma non accessibile.');
+        abort_unless($gantt->userCanWrite($request->user()), 403, 'Non puoi modificare la pianificazione di questo cantiere: chiedi al proprietario il permesso.');
 
         $data = $this->valida($request, $gantt);
 
@@ -115,6 +116,7 @@ class LavorazioneController extends Controller
         $gantt = $lavorazione->gantt;
 
         abort_unless($gantt->isVisibleTo($request->user()), 403, 'Lavorazione non accessibile.');
+        abort_unless($gantt->userCanWrite($request->user()), 403, 'Non puoi modificare la pianificazione di questo cantiere: chiedi al proprietario il permesso.');
 
         $data = $this->valida($request, $gantt, $lavorazione);
 
@@ -149,6 +151,7 @@ class LavorazioneController extends Controller
     public function destroy(Request $request, Lavorazione $lavorazione): JsonResponse
     {
         abort_unless($lavorazione->gantt->isVisibleTo($request->user()), 403, 'Lavorazione non accessibile.');
+        abort_unless($lavorazione->gantt->userCanWrite($request->user()), 403, 'Non puoi modificare la pianificazione di questo cantiere: chiedi al proprietario il permesso.');
 
         // Sotto-lavorazioni e dipendenze se ne vanno in cascata.
         $lavorazione->delete();
@@ -166,6 +169,7 @@ class LavorazioneController extends Controller
     public function dipendenze(Request $request, Lavorazione $lavorazione): JsonResponse
     {
         abort_unless($lavorazione->gantt->isVisibleTo($request->user()), 403, 'Lavorazione non accessibile.');
+        abort_unless($lavorazione->gantt->userCanWrite($request->user()), 403, 'Non puoi modificare la pianificazione di questo cantiere: chiedi al proprietario il permesso.');
 
         $data = $request->validate([
             'dipende_da' => ['array'],
@@ -214,6 +218,7 @@ class LavorazioneController extends Controller
     public function riordina(Request $request, Gantt $gantt): JsonResponse
     {
         abort_unless($gantt->isVisibleTo($request->user()), 403, 'Diagramma non accessibile.');
+        abort_unless($gantt->userCanWrite($request->user()), 403, 'Non puoi modificare la pianificazione di questo cantiere: chiedi al proprietario il permesso.');
 
         $data = $request->validate([
             'ordine' => ['required', 'array'],

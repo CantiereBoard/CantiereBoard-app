@@ -114,6 +114,9 @@ class KanbanController extends Controller
             'descrizione' => $cosa->descrizione,
             'priorita' => $cosa->priorita,
             'autore' => $cosa->autore?->name,
+            // Serve al filtro «Le mie»: una voce senza incaricato è di chi
+            // l'ha scritta, come nella dashboard (`CosaDaFare::diCompetenzaDi`).
+            'autore_id' => $cosa->user_id,
             'assegnato_a' => $cosa->assegnato_a,
             'incaricato' => $cosa->incaricato?->name,
             'creata_il' => $cosa->created_at?->toIso8601String(),

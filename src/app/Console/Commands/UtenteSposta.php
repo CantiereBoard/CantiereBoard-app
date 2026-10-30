@@ -132,6 +132,7 @@ class UtenteSposta extends Command
 
         $this->sezione('Promemoria non ancora inviati che passano all\'utente', array_column($piano['promemoria_riassegnati'], 'descrizione'));
         $this->sezione('Cose da fare che restano senza incaricato', array_column($piano['incarichi_tolti'], 'descrizione'));
+        $this->sezione('Programmi lavori che passano all\'utente', array_column($piano['diagrammi_riassegnati'], 'descrizione'));
         $this->sezione('Moduli che l\'utente perde (il piano della destinazione non li ha)', $piano['moduli_persi']);
     }
 

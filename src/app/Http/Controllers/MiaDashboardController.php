@@ -39,6 +39,15 @@ use Illuminate\Support\Facades\DB;
  * portarlo qui trasformerebbe la risposta a «cosa faccio adesso» nell'inventario
  * di tutto l'arretrato.
  *
+ * ## Solo quello che tocca a chi guarda
+ *
+ * Vedere un cantiere non vuol dire doverne seguire tutto. Ogni riquadro mostra
+ * ciò che è **di competenza** di chi guarda: i documenti al CSP e al CSE, i
+ * ritardi e le lavorazioni da programmare al responsabile del diagramma, le
+ * cose da fare a chi sono assegnate (o a chi le ha scritte, finché non sono di
+ * nessuno). Il calendario della settimana resta di tutti: non chiede niente, fa
+ * vedere chi c'è in cantiere.
+ *
  * L'unica eccezione è il **calendario dei sette giorni**, che non segnala
  * niente: fa vedere cosa si muove questa settimana su tutti i cantieri. Non è
  * un numero, è la settimana — e risponde a una domanda che dalla scheda di un
@@ -131,7 +140,7 @@ class MiaDashboardController extends Controller
                 ? $this->lavorazioni($idCantieri, $utente)
                 : null,
             'da_programmare' => in_array('gantt', $moduli, true)
-                ? $this->daProgrammare($idCantieri, $cantieri)
+                ? $this->daProgrammare($idCantieri, $cantieri, $utente)
                 : null,
             'settimana' => in_array('gantt', $moduli, true)
                 ? $this->settimana($idCantieri, $cantieri)
@@ -484,6 +493,11 @@ class MiaDashboardController extends Controller
         $aperte = CosaDaFare::query()
             ->whereIn('cantiere_id', $idCantieri)
             ->daFare()
+            // Solo quelle che toccano a chi guarda: le sue, e quelle che ha
+            // scritto lui senza ancora darle a nessuno. Quelle di un collega
+            // stanno nella scheda del cantiere e nel kanban, non in cima alla
+            // pagina di chi non le deve fare.
+            ->diCompetenzaDi($utente)
             // Le voci rinviate a una data futura non ci sono, e non ci sono
             // nemmeno come numero: «nascondi fino al» vuol dire che fino a quel
             // giorno non se ne parla, e un conteggio in pagina sarebbe un modo
@@ -638,7 +652,7 @@ class MiaDashboardController extends Controller
      * @param  list<int>  $idCantieri
      * @return array<int, array<string, mixed>>
      */
-    private function daProgrammare(array $idCantieri, $nomiCantieri): array
+    private function daProgrammare(array $idCantieri, $nomiCantieri, User $utente): array
     {
         if ($idCantieri === []) {
             return [];
@@ -646,7 +660,8 @@ class MiaDashboardController extends Controller
 
         return Lavorazione::query()
             ->where('da_programmare', true)
-            ->whereHas('gantt', fn ($q) => $q->whereIn('cantiere_id', $idCantieri))
+            // Solo dai programmi di cui risponde: vedi `lavorazioni()`.
+            ->whereHas('gantt', fn ($q) => $q->whereIn('cantiere_id', $idCantieri)->diCuiRisponde($utente))
             ->with('gantt:id,cantiere_id,nome')
             ->orderBy('nome')
             ->limit(self::PER_RIQUADRO)
@@ -680,7 +695,16 @@ class MiaDashboardController extends Controller
      */
     private function lavorazioni(array $idCantieri, User $utente): array
     {
-        $suoi = fn ($q) => $q->whereIn('cantiere_id', $idCantieri)->where('scala', Gantt::SCALA_REALE);
+        // Solo dai programmi di cui chi guarda **risponde** (vedi
+        // `Gantt::diCuiRisponde`). Il coordinatore vede il cantiere e il suo
+        // programma lavori, ma i ritardi di un programma che non ha scritto non
+        // sono una cosa che tocca a lui rimettere in pari: in cima alla sua
+        // pagina coprirebbero le scadenze che invece sono sue. Il calendario
+        // della settimana resta di tutti — sapere chi c'è in cantiere serve
+        // anche a lui.
+        $suoi = fn ($q) => $q->whereIn('cantiere_id', $idCantieri)
+            ->where('scala', Gantt::SCALA_REALE)
+            ->diCuiRisponde($utente);
         $oggi = now()->startOfDay()->toDateString();
 
         // Chi lavora su piani lunghi si ritrova una coda di lavorazioni scadute

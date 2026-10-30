@@ -78,6 +78,29 @@ const zoom = ref(3);
 
 const dialogo = ref(null);       // { lavorazione, padreIniziale, primaDi }
 const rinomina = ref(null);      // diagramma in corso di rinomina
+const nuovoResponsabile = ref(null);
+
+/**
+ * Se chi guarda può modificare la pianificazione: non basta poter scrivere,
+ * serve il permesso sulla pianificazione di questo cantiere, che il
+ * proprietario concede a ciascuno dalla condivisione.
+ */
+const puoModificare = computed(() => auth.canWrite && cantiere.value?.permessi?.pianificazione !== false);
+
+/**
+ * A chi si può passare un programma: a chi può modificarlo — il proprietario
+ * e chi ha il permesso sulla pianificazione. Passarlo a chi lo legge soltanto
+ * gli metterebbe in dashboard ritardi su cui non può fare niente.
+ */
+const responsabiliPossibili = computed(() => (cantiere.value?.utenti ?? [])
+    .filter((u) => u.pivot?.role === 'owner' || (u.pivot?.capabilities ?? []).includes('pianificazione'))
+    .map((u) => ({ id: u.id, nome: u.name })));
+
+function apriRinomina(g) {
+    rinomina.value = g;
+    nuovoNome.value = g.nome;
+    nuovoResponsabile.value = g.responsabile_id ?? null;
+}
 const nuovoNome = ref('');
 const nuovo = ref(null);         // form del nuovo diagramma
 const fissaggio = ref(false);    // modale "fissa la data di inizio"
@@ -496,7 +519,7 @@ function tastoStoria(evento) {
 
     if (evento.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
     if (dialogo.value || document.querySelector('.modal-backdrop')) return;
-    if (!auth.canWrite) return;
+    if (!puoModificare.value) return;
 
     evento.preventDefault();
     if (indietro) annulla();
@@ -583,12 +606,19 @@ async function fissaInizio() {
 }
 
 async function salvaRinomina() {
-    await api.put(`/gantt/${rinomina.value.id}`, {
+    const dati = {
         nome: nuovoNome.value,
         mostra_in_calendario: rinomina.value.mostra_in_calendario,
-    });
-    rinomina.value.nome = nuovoNome.value;
-    rinomina.value = null;
+    };
+    if (nuovoResponsabile.value) dati.responsabile_id = nuovoResponsabile.value;
+
+    try {
+        const { data } = await api.put(`/gantt/${rinomina.value.id}`, dati);
+        Object.assign(rinomina.value, data);
+        rinomina.value = null;
+    } catch (e) {
+        alert(e.response?.data?.errors?.responsabile_id?.[0] || e.response?.data?.message || 'Salvataggio non riuscito.');
+    }
 }
 
 async function eliminaDiagramma(g) {
@@ -1018,12 +1048,12 @@ async function apriDalCalendario(evento) {
                 I programmi dei lavori di questo cantiere: le lavorazioni con le
                 loro date, da guardare come diagramma, elenco o calendario.
             </p>
-            <button v-if="auth.canWrite" class="btn btn-sm" @click="apriCreazione">+ Nuovo programma</button>
+            <button v-if="puoModificare" class="btn btn-sm" @click="apriCreazione">+ Nuovo programma</button>
         </div>
 
         <div v-if="!diagrammi.length" class="card empty">
             Questo cantiere non ha ancora un programma dei lavori.
-            <template v-if="auth.canWrite">Creane uno per iniziare a pianificare le lavorazioni.</template>
+            <template v-if="puoModificare">Creane uno per iniziare a pianificare le lavorazioni.</template>
         </div>
 
         <template v-else>
@@ -1136,7 +1166,7 @@ async function apriDalCalendario(evento) {
                 <!-- Da solo: è l'unica cosa qui che si preme ogni giorno, e
                      accanto a un pulsante che si preme di rado si finisce per
                      cercarla fra le altre invece di vederla. -->
-                <div v-if="auth.canWrite" class="ambito">
+                <div v-if="puoModificare" class="ambito">
                     <span class="titolo-ambito">Lavorazioni</span>
                     <div class="zoom">
                         <button class="btn btn-sm" @click="apriNuova()">+ Lavorazione</button>
@@ -1169,11 +1199,16 @@ async function apriDalCalendario(evento) {
                      qualcosa che si preme spesso. Con lui le altre due cose che
                      si fanno al diagramma nel suo insieme — come si chiama e a
                      chi lo si fa vedere — invece che alle lavorazioni dentro. -->
-                <div v-if="auth.canWrite" class="ambito in-fondo">
+                <div class="ambito">
+                    <span class="titolo-ambito">Responsabile</span>
+                    <span class="responsabile">{{ attivo.responsabile ?? 'il proprietario del cantiere' }}</span>
+                </div>
+
+                <div v-if="puoModificare" class="ambito in-fondo">
                     <span class="titolo-ambito">Questo programma</span>
                     <div class="zoom">
                         <button class="btn btn-light btn-sm"
-                                @click="rinomina = attivo; nuovoNome = attivo.nome">Rinomina</button>
+                                @click="apriRinomina(attivo)">Impostazioni</button>
                         <button class="btn btn-light btn-sm" @click="condivisione = true">
                             🔗 Condividi
                             <span v-if="attivo.pubblico" class="pill">attivo</span>
@@ -1199,7 +1234,7 @@ async function apriDalCalendario(evento) {
                             @click="zoom = i"
                         >{{ z.etichetta }}</button>
                     </div>
-                    <template v-if="auth.canWrite">
+                    <template v-if="puoModificare">
                         <button class="btn btn-sm" @click="apriNuova()">+ Lavorazione</button>
                         <button class="btn btn-light btn-sm storia" :disabled="!annullabili.length || ripristinando"
                                 :title="annullabili.length ? `Annulla: ${annullabili.at(-1).etichetta} (Ctrl+Z)` : 'Niente da annullare'"
@@ -1219,7 +1254,7 @@ async function apriDalCalendario(evento) {
                     :righe="righe"
                     :pratiche="praticheDaDisegnare"
                     :pixel-per-giorno="ZOOM[zoom].px"
-                    :modificabile="auth.canWrite"
+                    :modificabile="puoModificare"
                     :scala="attivo.scala"
                     :data-zero="attivo.data_zero"
                     @apri="apriEsistente"
@@ -1232,7 +1267,7 @@ async function apriDalCalendario(evento) {
 
                 <p v-if="avviso" class="avviso">{{ avviso }}</p>
                 </div>
-                <p v-if="!avviso && auth.canWrite && righe.length" class="muted suggerimento">
+                <p v-if="!avviso && puoModificare && righe.length" class="muted suggerimento">
                     Trascina una barra per spostarla nel tempo, i suoi bordi per
                     allungarla o accorciarla: chi dipende da lei slitta di conseguenza.
                     Con la maniglia a sinistra del nome cambi invece l'ordine delle righe,
@@ -1270,7 +1305,7 @@ async function apriDalCalendario(evento) {
                     :righe="righe"
                     :scala="attivo.scala"
                     :data-zero="attivo.data_zero"
-                    :modificabile="auth.canWrite"
+                    :modificabile="puoModificare"
                     :con-importi="conEconomia"
                     @apri="apriEsistente"
                     @inserisci="apriNuova"
@@ -1327,7 +1362,7 @@ async function apriDalCalendario(evento) {
             </div>
 
             <!-- Diagramma a giorni relativi: collocarlo nel tempo -->
-            <div v-if="attivo && attivo.scala === 'relativa' && auth.canWrite" class="card" style="margin-top:16px;">
+            <div v-if="attivo && attivo.scala === 'relativa' && puoModificare" class="card" style="margin-top:16px;">
                 <h2 style="margin-top:0;">⏱ Cronoprogramma a giorni relativi</h2>
                 <p class="muted" style="margin-top:0;">
                     Questo diagramma non ha date: parte dal <strong>Giorno 1</strong>, cioè
@@ -1348,7 +1383,7 @@ async function apriDalCalendario(evento) {
 
             <!-- Tornare a giorni relativi non è condivisione: è un cambio di
                  scala del piano, e resta una scelta a sé. -->
-            <div v-if="attivo && auth.canWrite && attivo.scala !== 'relativa'" class="card" style="margin-top:16px;">
+            <div v-if="attivo && puoModificare && attivo.scala !== 'relativa'" class="card" style="margin-top:16px;">
                 <p class="muted" style="margin-top:0;">
                     Se la data di apertura salta, o se vuoi riusare questo programma come
                     modello per un altro cantiere, puoi togliere le date e tornare a
@@ -1622,6 +1657,20 @@ async function apriDalCalendario(evento) {
                     <input v-model="rinomina.mostra_in_calendario" type="checkbox" />
                     <span>Includi le sue lavorazioni nel calendario</span>
                 </label>
+                <!-- Chi ne risponde: i ritardi e le lavorazioni da programmare
+                     di questo programma vanno nella sua dashboard, e in quella
+                     di nessun altro. -->
+                <div class="form-field" style="margin-top:12px;">
+                    <label>Responsabile</label>
+                    <select v-model="nuovoResponsabile">
+                        <option :value="null" disabled>— scegli —</option>
+                        <option v-for="u in responsabiliPossibili" :key="u.id" :value="u.id">{{ u.nome }}</option>
+                    </select>
+                    <small class="muted">
+                        I ritardi e le lavorazioni da programmare di questo programma compaiono
+                        nella sua dashboard. Si può scegliere solo chi può modificare la pianificazione.
+                    </small>
+                </div>
                 <div class="modal-actions">
                     <button type="button" class="btn btn-light" @click="rinomina = null">Annulla</button>
                     <button class="btn">Salva</button>
@@ -1641,6 +1690,7 @@ async function apriDalCalendario(evento) {
             :con-economia="conEconomia"
             :scala="attivo?.scala"
             :data-zero="attivo?.data_zero"
+:sola-lettura="!puoModificare"
             @salvata="dopoSalvataggio"
             @eliminata="dopoEliminazione"
             @chiudi="dialogo = null"
@@ -1872,4 +1922,5 @@ async function apriDalCalendario(evento) {
 
 .scelta input { width: auto; margin-top: 3px; }
 .scelta small { display: block; margin-top: 3px; }
+.responsabile { font-size: .85rem; color: #44505c; }
 </style>

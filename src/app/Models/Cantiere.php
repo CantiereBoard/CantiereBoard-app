@@ -20,9 +20,21 @@ class Cantiere extends Model
 
     /**
      * Capacità assegnabili agli utenti con cui il cantiere è condiviso.
-     * Per ora solo la condivisione; l'elenco può crescere in futuro.
+     *
+     * Vedere il cantiere non vuol dire poterne modificare tutto: il
+     * coordinatore che lo segue per la sicurezza legge il programma lavori ma
+     * non lo sposta, il direttore lavori fa il contrario. Le due aree hanno una
+     * capacità ciascuna; quello che non appartiene a nessuna delle due — note,
+     * cose da fare, imprese associate — resta di chiunque veda il cantiere.
+     * Il proprietario e chi amministra le hanno sempre tutte.
      */
-    public const CAPABILITIES = ['condividi'];
+    public const CAPABILITIES = ['condividi', self::PIANIFICAZIONE, self::SICUREZZA];
+
+    /** Modificare programmi lavori, lavorazioni e promemoria. */
+    public const PIANIFICAZIONE = 'pianificazione';
+
+    /** Caricare e togliere documenti, scrivere i sopralluoghi, sollecitare, pubblicare la pagina dei documenti. */
+    public const SICUREZZA = 'sicurezza';
 
     protected $table = 'cantieri';
 
@@ -240,6 +252,39 @@ class Cantiere extends Model
         }
 
         return $mappa;
+    }
+
+    /**
+     * Se questa persona può modificare un'area del cantiere — vedi
+     * `CAPABILITIES`. È lo stesso controllo della condivisione: la sola
+     * lettura non concede niente, proprietario e amministratori tutto.
+     */
+    public function puoModificare(User $utente, string $area): bool
+    {
+        return $this->userCan($utente, $area);
+    }
+
+    /**
+     * Le capacità da proporre a chi riceve il cantiere, lette dalla figura che
+     * ricopre: al CSP e al CSE la sicurezza, al direttore lavori la
+     * pianificazione. Chi non è una figura del cantiere le riceve tutte e due,
+     * come succedeva prima che esistessero: il proprietario le toglie se vuole.
+     *
+     * @return list<string>
+     */
+    public function capacitaSuggerite(User $utente): array
+    {
+        $suggerite = [];
+
+        if ($this->coordinatoDa($utente)) {
+            $suggerite[] = self::SICUREZZA;
+        }
+
+        if ($this->direttoreLavori?->user_id === $utente->id) {
+            $suggerite[] = self::PIANIFICAZIONE;
+        }
+
+        return $suggerite === [] ? [self::PIANIFICAZIONE, self::SICUREZZA] : $suggerite;
     }
 
     /**

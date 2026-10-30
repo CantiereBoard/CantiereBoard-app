@@ -42,6 +42,7 @@ class DocumentController extends Controller
             ? (bool) Cantiere::find($cantiereId)?->isVisibleTo($user)
             : false;
         abort_unless($entita->isVisibleTo($user) || $cantiereVisibile, 403, 'Operazione non consentita.');
+        $this->assicuraSicurezza($cantiereId, $user);
 
         $file = $request->file('file');
         $path = $file->store('documenti', 'public');
@@ -67,6 +68,7 @@ class DocumentController extends Controller
     public function update(Request $request, Document $document): JsonResponse
     {
         $this->ensureAccess($document, $request->user());
+        $this->assicuraSicurezza($document->cantiere_id, $request->user());
 
         $data = $request->validate([
             'data_scadenza' => ['nullable', 'date'],
@@ -89,6 +91,7 @@ class DocumentController extends Controller
     public function destroy(Request $request, Document $document): JsonResponse
     {
         $this->ensureAccess($document, $request->user());
+        $this->assicuraSicurezza($document->cantiere_id, $request->user());
 
         if ($document->file_path) {
             Storage::disk('public')->delete($document->file_path);
@@ -97,6 +100,29 @@ class DocumentController extends Controller
         $document->delete();
 
         return response()->json(null, 204);
+    }
+
+    /**
+     * Toccare i documenti di un cantiere è lavoro della sicurezza: serve la
+     * capacità `sicurezza` su quel cantiere. Vale per i suoi documenti e per
+     * quelli di imprese e artigiani caricati dalla sua checklist.
+     *
+     * Un documento senza cantiere — il DURC caricato dalla scheda dell'impresa —
+     * è dell'anagrafica, che è di tutto lo studio, e resta com'era.
+     */
+    protected function assicuraSicurezza(?int $cantiereId, User $user): void
+    {
+        if ($cantiereId === null) {
+            return;
+        }
+
+        $cantiere = Cantiere::find($cantiereId);
+
+        abort_unless(
+            $cantiere && $cantiere->puoModificare($user, Cantiere::SICUREZZA),
+            403,
+            'Non puoi modificare la sicurezza di questo cantiere: chiedi al proprietario il permesso.'
+        );
     }
 
     /**

@@ -20,6 +20,7 @@ class PromemoriaController extends Controller
     public function salva(Request $request, Lavorazione $lavorazione): JsonResponse
     {
         abort_unless($lavorazione->gantt->isVisibleTo($request->user()), 403, 'Lavorazione non accessibile.');
+        abort_unless($lavorazione->gantt->userCanWrite($request->user()), 403, 'Non puoi modificare la pianificazione di questo cantiere: chiedi al proprietario il permesso.');
 
         $data = $request->validate([
             'notifica_il' => ['required', 'date'],
@@ -54,6 +55,7 @@ class PromemoriaController extends Controller
     public function elimina(Request $request, Lavorazione $lavorazione): JsonResponse
     {
         abort_unless($lavorazione->gantt->isVisibleTo($request->user()), 403, 'Lavorazione non accessibile.');
+        abort_unless($lavorazione->gantt->userCanWrite($request->user()), 403, 'Non puoi modificare la pianificazione di questo cantiere: chiedi al proprietario il permesso.');
 
         // Le consegne già recapitate se ne vanno in cascata: un promemoria
         // annullato non deve restare nella campanella di nessuno.

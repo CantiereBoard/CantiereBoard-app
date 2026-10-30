@@ -238,9 +238,11 @@ trait ManagesEntitySharing
             $vecchi = $entity->utenti()->wherePivot('role', 'owner')->pluck('users.id');
 
             foreach ($vecchi as $id) {
+                // Tutte le capacità, non solo la condivisione: chi cede il
+                // cantiere lascia la guida, non il lavoro che ci stava facendo.
                 $entity->utenti()->updateExistingPivot($id, [
                     'role' => 'member',
-                    'capabilities' => ['condividi'],
+                    'capabilities' => $entity::CAPABILITIES,
                 ]);
             }
 
