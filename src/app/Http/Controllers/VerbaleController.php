@@ -562,8 +562,15 @@ class VerbaleController extends Controller
      * dipende dal tipo del verbale e le rotte sono comuni: se non si facesse
      * qui, chi ha solo il modulo verbali potrebbe leggere quelli di sicurezza.
      */
-    protected function assicuraAccesso(Cantiere $cantiere, Request $request, string $tipo): void
+    protected function assicuraAccesso(?Cantiere $cantiere, Request $request, string $tipo): void
     {
+        // Null quando il verbale è di un altro studio: `verbali` non porta lo
+        // scope sul tenant, ma il cantiere sì, e dal verbale non si arriva a
+        // un cantiere che non si può vedere. Prima finiva in un TypeError, cioè
+        // in un 500: non esponeva niente, ma distinguere 500 da 404 diceva
+        // quali id esistono negli altri studi. Ora è un 404 come per un id
+        // che non c'è.
+        abort_if($cantiere === null, 404);
         abort_unless($cantiere->isVisibleTo($request->user()), 403, 'Cantiere non accessibile.');
 
         $modulo = Verbale::MODULO[$tipo];
