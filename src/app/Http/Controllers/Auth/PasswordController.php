@@ -35,16 +35,11 @@ class PasswordController extends Controller
             'email' => ['required', 'email'],
         ]);
 
-        $stato = Password::sendResetLink($data);
-
-        // Il broker limita già a una richiesta ogni 60 secondi per indirizzo:
-        // l'unico caso che val la pena distinguere è proprio quello, altrimenti
-        // chi ricarica la pagina crede di non aver ricevuto niente.
-        if ($stato === Password::RESET_THROTTLED) {
-            return response()->json([
-                'messaggio' => 'Abbiamo appena inviato un messaggio a questo indirizzo. Controlla la posta e riprova fra un minuto.',
-            ]);
-        }
+        // Il broker limita già a una richiesta ogni 60 secondi per indirizzo.
+        // Quel caso non si distingue più nella risposta: «ti abbiamo appena
+        // scritto» lo può dire solo un indirizzo registrato, e chiedendo due
+        // volte di fila chiunque scopriva quali lo sono.
+        Password::sendResetLink($data);
 
         return response()->json([
             'messaggio' => 'Se l\'indirizzo è registrato, riceverai un messaggio con le istruzioni per reimpostare la password.',
