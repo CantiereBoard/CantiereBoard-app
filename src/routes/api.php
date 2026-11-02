@@ -66,6 +66,11 @@ Route::middleware('throttle:30,1')->group(function () {
     Route::post('/csp', RapportoCspController::class);
 });
 
+// La ricerca dentro la pagina pubblica: fuori dal gruppo per avere un limite
+// suo, che scrivendo si consuma in fretta (vedi AppServiceProvider).
+Route::middleware('throttle:ricerca-pubblica')
+    ->get('/pub/cantieri/{token}/cerca', [PubCantiereController::class, 'cerca']);
+
 // --- Autenticazione ---
 // Il limite 'accesso' (AppServiceProvider) frena per indirizzo IP chi prova
 // password a raffica: senza, queste tre rotte reggono qualunque numero di

@@ -73,6 +73,15 @@ class AppServiceProvider extends ServiceProvider
                 ], 429);
             }));
 
+        // La ricerca della pagina pubblica parte mentre si scrive, e una
+        // parola sono tre o quattro richieste: dentro i trenta al minuto
+        // delle rotte pubbliche, che contano anche i download, si esaurirebbe
+        // dopo un paio di ricerche. Ha un conto suo, per indirizzo. Al
+        // tentativo di indovinare un token aggiunge poco: sono dieci
+        // caratteri casuali, sessanta bit (vedi CantiereController::generaToken).
+        RateLimiter::for('ricerca-pubblica', fn (Request $request) => Limit::perMinute(90)
+            ->by($request->ip()));
+
         // Due regole in più sul token, a ogni richiesta e non solo al login.
         //
         // - Scade se resta fermo per `sanctum.inattivita_giorni`. Sanctum

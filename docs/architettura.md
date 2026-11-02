@@ -438,7 +438,17 @@ scrivere, non a ogni tasto.
 
 La ricerca globale (`GET /api/ricerca`) rispetta gli stessi confini di tutto il
 resto — scope sul tenant, `visibiliA` per la condivisione — e mostra le
-lavorazioni solo a chi ha il modulo pianificazione.
+lavorazioni solo a chi ha il modulo pianificazione. Cerca anche **dentro i
+verbali**, di sopralluogo e di cantiere (titolo, testo, tag, punti ripresi
+dalle note), ciascuno solo dove il suo modulo è in uso; il risultato mostra il
+pezzo di frase trovato e apre il verbale.
+
+La **pagina pubblica** del cantiere ha una ricerca sua
+(`GET /api/pub/cantieri/{token}/cerca`, limite `ricerca-pubblica`): verbali
+pubblicati e documenti della pagina, **anche dentro i PDF**. Il testo dei PDF
+lo estrae `pdftotext` (Poppler, nell'immagine) al caricamento e lo tiene in
+`documents.testo`; quelli rimasti indietro li riprende ogni ora
+`documenti:estrai-testo`. Le scansioni sono immagini: si trovano solo per nome.
 
 ### Portarsi via un cantiere
 

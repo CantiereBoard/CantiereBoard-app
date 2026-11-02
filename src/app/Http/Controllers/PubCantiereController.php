@@ -6,7 +6,10 @@ use App\Models\Cantiere;
 use App\Models\Document;
 use App\Models\Verbale;
 use App\Services\DocumentChecklistService;
+use App\Support\Testo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -27,9 +30,7 @@ class PubCantiereController extends Controller
         // mostrare lo stato documentale della sicurezza. Una riunione di
         // cantiere parla di tempi, varianti e prezzi — roba che riguarda il
         // committente e le imprese, non chi ha in mano il collegamento.
-        $payload['verbali'] = $cantiere->verbali()
-            ->where('tipo', Verbale::SICUREZZA)
-            ->where('stato', 'inviato')
+        $payload['verbali'] = $this->verbaliPubblici($cantiere)
             ->with(['impresePresenti:id,ragione_sociale', 'artigianiPresenti:id,nome,cognome'])
             ->orderByDesc('data_verbale')
             ->orderByDesc('id')
@@ -45,6 +46,104 @@ class PubCantiereController extends Controller
             ]);
 
         return response()->json($payload);
+    }
+
+    /**
+     * Cerca una parola fra quello che la pagina mostra: i verbali, e i
+     * documenti del cantiere e di chi ci lavora — **anche dentro i PDF**.
+     *
+     * Chi apre la pagina — un ispettore, il committente, un'impresa — cerca
+     * spesso una cosa che sta dentro un documento: il nome di un lavoratore nel
+     * POS di un'altra impresa, il numero di un attestato, il ponteggio di cui
+     * si è parlato in un sopralluogo. Il testo dei PDF lo legge
+     * `TestoDocumento` al caricamento, e qui lo si interroga.
+     *
+     * Risponde con gli id da tenere e, per ciascuno, il pezzo di testo in cui
+     * la parola compare: l'elenco lo filtra la pagina, che i dati li ha già.
+     *
+     * I confini sono quelli di `show()` e non uno di più: solo i documenti
+     * che stanno nella checklist pubblicata, solo i verbali di sopralluogo
+     * inviati. Un documento caricato e non mostrato non deve farsi trovare
+     * nemmeno come «c'è una corrispondenza».
+     */
+    public function cerca(Request $request, string $token, DocumentChecklistService $service): JsonResponse
+    {
+        $cantiere = $this->cantiere($token);
+
+        $termine = trim((string) $request->query('q', ''));
+
+        // Sotto i due caratteri risponderebbe mezzo cantiere: come la
+        // ricerca globale.
+        if (mb_strlen($termine) < 2) {
+            return response()->json(['termine' => $termine, 'documenti' => [], 'verbali' => []]);
+        }
+
+        $come = '%'.addcslashes($termine, '%_\\').'%';
+
+        $mostrati = $this->idDocumentiMostrati($this->soloDocumentiDisponibili($service->perCantiere($cantiere)));
+
+        $documenti = $mostrati === [] ? [] : Document::query()
+            ->whereIn('id', $mostrati)
+            ->where(fn ($q) => $q
+                ->where('testo', 'like', $come)
+                ->orWhere('nome_file', 'like', $come)
+                ->orWhere('titolo', 'like', $come)
+                ->orWhere('note', 'like', $come)
+                ->orWhereHas('documentType', fn ($t) => $t->where('nome', 'like', $come)))
+            ->get(['id', 'testo'])
+            ->map(fn (Document $d) => [
+                'id' => $d->id,
+                'estratto' => Testo::estratto($d->testo, $termine),
+            ])
+            ->all();
+
+        $verbali = $this->verbaliPubblici($cantiere)
+            ->where(fn ($q) => $q
+                ->where('titolo', 'like', $come)
+                ->orWhere('contenuto', 'like', $come)
+                ->orWhere('tags', 'like', $come)
+                ->orWhereHas('impresePresenti', fn ($i) => $i->where('ragione_sociale', 'like', $come))
+                ->orWhereHas('artigianiPresenti', fn ($a) => $a
+                    ->where('cognome', 'like', $come)
+                    ->orWhere('nome', 'like', $come)))
+            ->get(['id', 'contenuto'])
+            ->map(fn (Verbale $v) => [
+                'id' => $v->id,
+                'estratto' => Testo::estratto($v->contenuto, $termine),
+            ])
+            ->all();
+
+        return response()->json(compact('termine', 'documenti', 'verbali'));
+    }
+
+    /**
+     * I verbali che la pagina pubblica mostra: solo quelli di sopralluogo, e
+     * solo quelli inviati. Una regola sola per la pagina e per la ricerca,
+     * perché due copie finirebbero per non dire la stessa cosa.
+     */
+    private function verbaliPubblici(Cantiere $cantiere): HasMany
+    {
+        return $cantiere->verbali()
+            ->where('tipo', Verbale::SICUREZZA)
+            ->where('stato', 'inviato');
+    }
+
+    /** Gli id dei documenti scaricabili dalla pagina: caselle e allegati liberi. */
+    private function idDocumentiMostrati(array $checklist): array
+    {
+        $ids = [];
+
+        foreach ($checklist['sezioni'] as $sezione) {
+            foreach ($sezione['documenti'] as $casella) {
+                $ids[] = $casella['documento']['id'];
+            }
+
+            foreach ($sezione['allegati'] ?? [] as $allegato) {
+                $ids[] = $allegato['id'];
+            }
+        }
+
+        return array_values(array_unique($ids));
     }
 
     /**
