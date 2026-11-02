@@ -150,7 +150,14 @@ async function logout() {
             <button class="logout" @click="logout">Esci</button>
         </aside>
         <main class="content">
-            <router-view />
+            <!-- La chiave è il percorso: da un cantiere a un altro (dalla
+                 ricerca globale, per esempio) la pagina va rifatta, non solo
+                 cambiata di parametro — le pagine leggono i loro dati al
+                 montaggio, e senza restava il cantiere di prima con
+                 l'indirizzo di quello nuovo. Il percorso e non l'indirizzo
+                 intero: cambiare linguetta tocca solo la query, e non deve
+                 ricaricare niente. -->
+            <router-view :key="$route.path" />
         </main>
         <!-- Solo dentro l'app: chi apre il link pubblico di un cantiere non
              e' un utente, e non ha niente da installare. -->
