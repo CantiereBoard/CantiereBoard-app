@@ -143,6 +143,9 @@ onBeforeUnmount(() => {
                     >
                         <span class="risultato-titolo">{{ r.titolo }}</span>
                         <span v-if="r.dettaglio" class="risultato-dettaglio">{{ r.dettaglio }}</span>
+                        <!-- Il pezzo di testo in cui compare la parola: per un
+                             verbale è la ragione per cui è uscito. -->
+                        <span v-if="r.estratto" class="risultato-estratto">{{ r.estratto }}</span>
                     </button>
                 </div>
 
@@ -234,6 +237,17 @@ onBeforeUnmount(() => {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.risultato-estratto {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 11.5px;
+    font-style: italic;
+    color: #44505d;
+    margin-top: 2px;
 }
 
 .stato {

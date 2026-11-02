@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
 import api from '../lib/api';
 import { formatData, formatDataOra } from '../lib/format';
 import { usaFoto } from '../lib/foto';
@@ -32,7 +32,12 @@ const props = defineProps({
     // Chi non può scriverli li apre solo per leggerli: per i sopralluoghi
     // serve il permesso sulla sicurezza del cantiere.
     modificabile: { type: Boolean, default: true },
+    // Il verbale da aprire appena l'elenco è arrivato: lo chiede la ricerca
+    // globale, che porta a un verbale e non a una linguetta da sfogliare.
+    daAprire: { type: [Number, String], default: null },
 });
+
+const emit = defineEmits(['aperto']);
 
 const imprese = computed(() => props.cantiere.imprese ?? []);
 const artigiani = computed(() => props.cantiere.artigiani ?? []);
@@ -124,10 +129,35 @@ async function caricaNote() {
     }
 }
 
-onMounted(() => {
-    carica();
+onMounted(async () => {
     caricaNote();
+    await carica();
+    apriRichiesto();
 });
+
+// Una seconda ricerca dalla stessa pagina cambia solo il verbale chiesto: il
+// componente resta montato, e l'elenco va ripreso perché il verbale potrebbe
+// essere nato dopo.
+watch(() => props.daAprire, async (id) => {
+    if (id === null || id === undefined || id === '') return;
+    await carica();
+    apriRichiesto();
+});
+
+/**
+ * Apre il verbale chiesto, come lo aprirebbe il suo pulsante nell'elenco:
+ * in modifica la bozza di chi può scriverla, in lettura tutto il resto. Se non
+ * c'è — cancellato nel frattempo — resta l'elenco, che è già una risposta.
+ */
+function apriRichiesto() {
+    if (props.daAprire === null || props.daAprire === undefined || props.daAprire === '') return;
+
+    const v = verbali.value.find((x) => String(x.id) === String(props.daAprire));
+
+    if (v) apri(v, v.stato === 'inviato' || !props.modificabile);
+
+    emit('aperto');
+}
 
 function vuoto() {
     return {

@@ -230,6 +230,28 @@ async function salvaModuli() {
 
 const scheda = ref('cantiere');
 
+/**
+ * Dalla ricerca globale si può arrivare su questa stessa pagina — un altro
+ * verbale dello stesso cantiere — e allora non c'è un nuovo montaggio che
+ * legga la linguetta dall'indirizzo: la si segue da qui.
+ */
+watch(() => route.query.scheda, (chiesta) => {
+    if (chiesta && chiesta !== scheda.value && schede.value.some((s) => s.chiave === chiesta)) {
+        scheda.value = String(chiesta);
+    }
+});
+
+/**
+ * Il verbale chiesto, una volta aperto, esce dall'indirizzo: ricaricando la
+ * pagina dopo averlo chiuso non deve riaprirsi da solo.
+ */
+function dimenticaVerbaleChiesto() {
+    if (route.query.verbale === undefined) return;
+
+    const { verbale, ...resto } = route.query;
+    router.replace({ query: resto });
+}
+
 // La linguetta aperta sta nell'indirizzo: ricaricando si torna dov'eri, e un
 // collegamento a una scheda precisa funziona. `replace` e non `push`, perché
 // cambiare linguetta non è una navigazione da ripercorrere col tasto indietro.
@@ -1659,6 +1681,8 @@ async function salvaCantiere() {
             tipo="cantiere"
             :cantiere-id="props.id"
             :cantiere="cantiere"
+            :da-aprire="route.query.verbale ?? null"
+            @aperto="dimenticaVerbaleChiesto"
         />
 
         <!-- ==================== IMPOSTAZIONI ==================== -->
@@ -1839,6 +1863,8 @@ async function salvaCantiere() {
             :cantiere-id="props.id"
             :cantiere="cantiere"
             :modificabile="puoSicurezza"
+            :da-aprire="route.query.verbale ?? null"
+            @aperto="dimenticaVerbaleChiesto"
         />
 
         <!-- La legenda dei puntini, una volta sola sopra le sezioni: sono

@@ -44,6 +44,73 @@ class Testo
     private const NUMERATO = '~^\s*(\d{1,3})[.)]\s+(\S.*)$~u';
 
     /**
+     * Il pezzo di testo intorno alla prima volta che compare `$termine`.
+     *
+     * Serve ai risultati di una ricerca: chi trova un verbale o un PDF lungo
+     * venti pagine deve vedere *perché* è uscito, senza aprirlo. Il testo si
+     * appiattisce su una riga, si taglia a parole intere e si segnano con i
+     * puntini i lati dove continua.
+     *
+     * Il termine si cerca come lo cerca il database — senza badare a
+     * maiuscole e accenti, «venerdi» trova «venerdì» — perché un risultato
+     * uscito senza il suo estratto sembra uscito per sbaglio. Null solo se
+     * il termine qui non si trova davvero (stava nel nome, non nel testo).
+     */
+    public static function estratto(?string $testo, string $termine, int $raggio = 70): ?string
+    {
+        $termine = trim($termine);
+
+        if ($testo === null || $testo === '' || $termine === '') {
+            return null;
+        }
+
+        $piatto = preg_replace('~\s+~u', ' ', $testo) ?? $testo;
+        $dove = mb_strpos(self::piega($piatto), self::piega($termine));
+
+        if ($dove === false) {
+            return null;
+        }
+
+        $lunghezza = mb_strlen($piatto);
+        $inizio = max(0, $dove - $raggio);
+        $fine = min($lunghezza, $dove + mb_strlen($termine) + $raggio);
+        $pezzo = mb_substr($piatto, $inizio, $fine - $inizio);
+
+        // A parole intere: una parola tagliata a metà sui bordi si toglie,
+        // purché resti qualcosa intorno al termine.
+        if ($inizio > 0 && ($spazio = mb_strpos($pezzo, ' ')) !== false && $spazio < $dove - $inizio) {
+            $pezzo = mb_substr($pezzo, $spazio + 1);
+        }
+
+        if ($fine < $lunghezza && ($spazio = mb_strrpos($pezzo, ' ')) !== false
+            && $spazio > mb_strpos(self::piega($pezzo), self::piega($termine)) + mb_strlen($termine)) {
+            $pezzo = mb_substr($pezzo, 0, $spazio);
+        }
+
+        return ($inizio > 0 ? '…' : '').trim($pezzo).($fine < $lunghezza ? '…' : '');
+    }
+
+    /**
+     * Minuscolo e senza accenti, **un carattere per uno**: le posizioni nel
+     * testo piegato valgono anche in quello vero, ed è lì che si taglia.
+     *
+     * Una tabella e non `Normalizer`, che vuole l'estensione intl: le lettere
+     * accentate di un documento italiano sono queste, e quelle che mancano
+     * restano come sono — al peggio manca un estratto, non un risultato.
+     */
+    private static function piega(string $testo): string
+    {
+        static $tabella = null;
+
+        $tabella ??= array_combine(
+            mb_str_split('àáâãäåèéêëìíîïòóôõöùúûüýÿñç'),
+            mb_str_split('aaaaaaeeeeiiiiooooouuuuyync'),
+        );
+
+        return strtr(mb_strtolower($testo), $tabella);
+    }
+
+    /**
      * Una nota con la sua formattazione semplice.
      *
      * Cinque cose sole: i titoli (`#`, `##`, `###`), `**grassetto**`,
