@@ -474,7 +474,13 @@ vale la pena chiederglielo:
 
 ```bash
 docker compose exec app dwg2dxf --version
+docker compose exec app pdftotext -v      # legge i PDF per la ricerca della pagina pubblica
 ```
+
+Senza `pdftotext` i documenti si caricano lo stesso, ma dentro i PDF non si
+cerca. Il testo dei documenti già caricati lo legge da solo, ogni ora,
+`documenti:estrai-testo`; per non aspettare:
+`docker compose exec app php artisan documenti:estrai-testo`.
 
 Altre due cose che si dimenticano:
 

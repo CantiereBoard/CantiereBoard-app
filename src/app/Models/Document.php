@@ -74,8 +74,11 @@ class Document extends Model
     /**
      * Il percorso del file non esce dall'API, come per i disegni: il file si
      * scarica da `documents/{id}/download`, che controlla chi lo chiede.
+     *
+     * Il testo estratto nemmeno: serve alla ricerca della pagina pubblica, e
+     * negli elenchi sarebbero megabyte che nessuno legge.
      */
-    protected $hidden = ['file_path'];
+    protected $hidden = ['file_path', 'testo'];
 
     protected $casts = [
         'data_scadenza' => 'date',

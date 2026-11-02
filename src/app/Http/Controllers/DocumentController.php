@@ -6,6 +6,7 @@ use App\Models\Cantiere;
 use App\Models\Document;
 use App\Models\DocumentType;
 use App\Models\User;
+use App\Services\TestoDocumento;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,7 +15,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DocumentController extends Controller
 {
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, TestoDocumento $testo): JsonResponse
     {
         $data = $request->validate([
             // Allegato "tipizzato" (checklist) oppure "libero": almeno uno tra tipo e titolo.
@@ -77,6 +78,12 @@ class DocumentController extends Controller
             'data_scadenza' => $data['data_scadenza'] ?? null,
             'note' => $data['note'] ?? null,
         ]);
+
+        // Subito, e non in coda: un PDF normale si legge in meno di un
+        // secondo, e così è già cercabile nella pagina pubblica quando chi
+        // l'ha caricato va a controllare. Quello che non si legge adesso lo
+        // riprende `documenti:estrai-testo`.
+        $testo->estrai($document);
 
         return response()->json($document->load('documentType'), 201);
     }

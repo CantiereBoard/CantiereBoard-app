@@ -59,8 +59,13 @@ FROM php:8.4-fpm
 COPY --from=libredwg /usr/local/bin/dwg2dxf /usr/local/bin/dwg2dxf
 
 # System dependencies
+#
+# poppler-utils porta `pdftotext`, che legge il testo dei documenti caricati
+# perché la pagina pubblica del cantiere possa cercarci dentro. Come
+# `dwg2dxf`, si chiama come programma a parte: vedi config/documenti.php.
 RUN apt-get update && apt-get install -y \
     git \
+    poppler-utils \
     curl \
     zip \
     unzip \

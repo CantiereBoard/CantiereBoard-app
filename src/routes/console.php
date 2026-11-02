@@ -33,6 +33,13 @@ Schedule::command('disegni:pulisci-temporanei')
     ->withoutOverlapping()
     ->runInBackground();
 
+// Ogni ora: il testo dei documenti che al caricamento non si è potuto
+// leggere, e — al primo giro dopo il rilascio — di tutti quelli di prima.
+Schedule::command('documenti:estrai-testo')
+    ->hourly()
+    ->withoutOverlapping()
+    ->runInBackground();
+
 // Una volta al giorno, di mattina: gli avvisi sui crediti di aggiornamento
 // ragionano a giorni, e arrivare all'ora in cui si apre la posta basta.
 Schedule::command('aggiornamento:avvisa')
