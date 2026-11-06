@@ -1135,6 +1135,11 @@ async function apriDalCalendario(evento) {
                  da «Esporta»: azioni che non hanno niente in comune se non
                  essere pulsanti. -->
             <div v-if="attivo" class="card barra-strumenti">
+                <!-- Due righe fisse invece di un'unica fila che va a capo dove
+                     capita: sopra come si guarda, sotto cosa si fa. Con la fila
+                     unica ogni larghezza di finestra spezzava in un punto
+                     diverso, e la barra sembrava montata a caso. -->
+                <div class="riga-strumenti">
                 <div class="ambito">
                     <span class="titolo-ambito">Vista</span>
                     <div class="zoom">
@@ -1163,6 +1168,9 @@ async function apriDalCalendario(evento) {
                     </div>
                 </div>
 
+                </div>
+
+                <div class="riga-strumenti">
                 <!-- Da solo: è l'unica cosa qui che si preme ogni giorno, e
                      accanto a un pulsante che si preme di rado si finisce per
                      cercarla fra le altre invece di vederla. -->
@@ -1219,6 +1227,7 @@ async function apriDalCalendario(evento) {
                         </button>
                         <button class="btn btn-danger btn-sm" @click="eliminaDiagramma(attivo)">Elimina</button>
                     </div>
+                </div>
                 </div>
                 </div>
             </div>
@@ -1766,18 +1775,32 @@ async function apriDalCalendario(evento) {
    agli altri. */
 .barra-strumenti {
     display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 14px;
+    padding: 12px 16px;
+    /* La regola di «in-fondo» guarda quanto è larga la barra, non la finestra:
+       la barra laterale dell'applicazione si mangia una parte variabile dello
+       schermo, e la larghezza della finestra non dice se la riga ci sta. */
+    container-type: inline-size;
+}
+
+.riga-strumenti {
+    display: flex;
     align-items: flex-start;
     gap: 10px 22px;
     flex-wrap: wrap;
-    margin-bottom: 14px;
-    padding: 12px 16px;
 }
 
 .ambito { display: flex; flex-direction: column; gap: 4px; }
 
 /* Spinge l'ambito distruttivo a destra quando la riga ha spazio: «Elimina» non
-   deve trovarsi sotto il dito di chi cercava «Importa». */
-.in-fondo { margin-left: auto; }
+   deve trovarsi sotto il dito di chi cercava «Importa». Solo quando la riga di
+   sotto ci sta intera: andato a capo, a destra resterebbe solo e staccato da
+   tutto il resto. */
+@container (min-width: 880px) {
+    .in-fondo { margin-left: auto; }
+}
 
 .programma { display: flex; gap: 10px 22px; flex-wrap: wrap; align-items: flex-start; }
 
@@ -1787,12 +1810,6 @@ async function apriDalCalendario(evento) {
     text-transform: uppercase;
     color: #6b7280;
     font-weight: 700;
-}
-
-@media (max-width: 900px) {
-    /* Sotto questa larghezza i gruppi vanno a capo comunque: allineare a destra
-       l'ultimo lo staccherebbe dagli altri senza motivo. */
-    .in-fondo { margin-left: 0; }
 }
 
 /* Le sei scale più i tre pulsanti di vista non stanno su una riga di
