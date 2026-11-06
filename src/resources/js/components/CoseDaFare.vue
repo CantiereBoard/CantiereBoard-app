@@ -273,11 +273,7 @@ function messaggioDi(e) {
                 <!-- Più foto per voce: il parapetto mancante si fotografa da
                      due lati. Si tengono intere, come prova. -->
                 <SceltaFile v-model="fotoNuove[ambito.chiave]" solo-foto :disabled="salvando === ambito.chiave"
-                            class="foto-nuove">
-                    <button class="btn" :disabled="!nuovo[ambito.chiave].trim() || salvando === ambito.chiave">
-                        {{ salvando === ambito.chiave ? 'Salvataggio…' : 'Aggiungi' }}
-                    </button>
-                </SceltaFile>
+                            class="foto-nuove" />
 
                 <!-- La descrizione si apre solo se serve: il titolo è quello
                      che si scrive sempre, questa quasi mai. -->
@@ -330,6 +326,14 @@ function messaggioDi(e) {
                     </button>
                 </div>
 
+                <!-- In fondo, dopo tutto quello che si può scegliere: accanto
+                     alle foto sembrava riguardare solo loro, e chi apriva la
+                     descrizione se lo ritrovava sopra. -->
+                <div class="invio">
+                    <button class="btn" :disabled="!nuovo[ambito.chiave].trim() || salvando === ambito.chiave">
+                        {{ salvando === ambito.chiave ? 'Salvataggio…' : '＋ Aggiungi alla lista' }}
+                    </button>
+                </div>
             </form>
 
             <p v-if="!aperte(ambito.chiave).length" class="muted vuoto">
@@ -463,6 +467,13 @@ function messaggioDi(e) {
 .ordinamento select { width: auto; padding: 3px 6px; font-size: 12.5px; }
 
 .etichette-scelta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+.invio { display: flex; justify-content: flex-end; margin-top: 12px; }
+
+/* Sul telefono a tutta larghezza: è il pulsante che si cerca col pollice. */
+@media (max-width: 640px) {
+    .invio .btn { width: 100%; }
+}
 
 .etichetta {
     display: inline-flex;
