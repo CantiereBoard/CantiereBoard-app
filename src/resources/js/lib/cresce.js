@@ -11,6 +11,14 @@
  * dove scrivere, non una riga sola.
  */
 function adatta(el) {
+    // Un campo nascosto — una scheda non ancora aperta — non ha misure:
+    // `scrollHeight` vale zero e lo si ridurrebbe a una striscia alta quanto i
+    // bordi. Si lascia all'altezza di `rows`; si misurerà al primo testo.
+    if (!el.getClientRects().length) {
+        el.style.height = '';
+        return;
+    }
+
     // Si misura da `auto`, o una textarea cresciuta non tornerebbe mai più
     // bassa quando si cancella. Lo scorrimento della modale si rimette dov'era:
     // nel momento in cui il campo si accorcia per misurarsi, il contenitore

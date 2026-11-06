@@ -172,7 +172,7 @@ function quando(iso) {
             <textarea
                 v-model="testo"
                 v-cresce
-                rows="2"
+                rows="4"
                 maxlength="5000"
                 placeholder="Il committente ha chiesto di spostare il ponteggio…"
             ></textarea>
