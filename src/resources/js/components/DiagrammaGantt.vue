@@ -41,6 +41,12 @@ const props = defineProps({
      * quelle funzioni.
      */
     pratiche: { type: Array, default: () => [] },
+    /**
+     * Alto quanto le sue righe invece che quanto la finestra: si scende con la
+     * pagina e non dentro il riquadro, che di lato scorre ancora da sé. Vedi
+     * "La testata che segue la pagina" qui sotto.
+     */
+    altezzaLibera: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(['apri', 'sposta', 'riordina', 'nuova', 'inserisci', 'termina']);
@@ -118,6 +124,50 @@ function chiudiPanoramica() {
 }
 
 onBeforeUnmount(chiudiPanoramica);
+
+// --- La testata che segue la pagina ----------------------------------------
+//
+// Con l'altezza libera il riquadro non scorre in verticale, e `sticky` resta
+// agganciato a lui: il riquadro scorre comunque di lato, quindi la testata non
+// si attacca alla pagina. Si sposta a mano allora, quanto basta perché resti in
+// cima alla finestra finché il diagramma è in vista, e non oltre l'ultima riga.
+
+const scesaTestata = ref(0);
+let fotogramma = 0;
+
+function seguiPagina() {
+    fotogramma = 0;
+    if (!scorrimento.value) return;
+
+    const riquadro = scorrimento.value.getBoundingClientRect();
+    const massimo = Math.max(0, riquadro.height - altezzaTestata.value - ALTEZZA_RIGA);
+
+    scesaTestata.value = Math.min(Math.max(0, -riquadro.top), massimo);
+}
+
+function chiediSeguiPagina() {
+    if (!fotogramma) fotogramma = requestAnimationFrame(seguiPagina);
+}
+
+const stileScesa = computed(() => (scesaTestata.value
+    ? { transform: `translateY(${scesaTestata.value}px)` }
+    : {}));
+
+onMounted(() => {
+    if (!props.altezzaLibera) return;
+
+    // In cattura: chi scorre può essere la finestra o un contenitore qualsiasi
+    // sopra il diagramma, e a tutti e due va dietro allo stesso modo.
+    window.addEventListener('scroll', chiediSeguiPagina, { passive: true, capture: true });
+    window.addEventListener('resize', chiediSeguiPagina, { passive: true });
+    chiediSeguiPagina();
+});
+
+onBeforeUnmount(() => {
+    window.removeEventListener('scroll', chiediSeguiPagina, { capture: true });
+    window.removeEventListener('resize', chiediSeguiPagina);
+    if (fotogramma) cancelAnimationFrame(fotogramma);
+});
 
 /**
  * Lo spazio che resta al nome, tolto tutto quello che gli sta accanto:
@@ -823,10 +873,10 @@ function anteprima(lavorazione) {
          sinistra mentre si scende fra cento lavorazioni, e la barra di
          scorrimento orizzontale sta sempre sul fondo visibile del riquadro
          invece che dopo l'ultima riga, chissà quanto più giù. -->
-    <div v-else ref="scorrimento" class="gantt" :class="{ panoramica: panoramica !== null }">
+    <div v-else ref="scorrimento" class="gantt" :class="{ panoramica: panoramica !== null, libera: altezzaLibera }">
         <!-- Colonna dei nomi, fissa -->
         <div ref="colonnaNomi" class="gantt-nomi">
-            <div class="gantt-testata-nomi" :style="{ height: `${altezzaTestata}px` }">Lavorazione</div>
+            <div class="gantt-testata-nomi" :style="{ height: `${altezzaTestata}px`, ...stileScesa }">Lavorazione</div>
             <div
                 v-for="(riga, i) in righe"
                 :key="riga.lavorazione.id"
@@ -929,7 +979,7 @@ function anteprima(lavorazione) {
         <!-- Area temporale, scorrevole -->
         <div class="gantt-scroll">
             <div class="gantt-tela" :style="{ width: `${larghezza}px` }">
-                <div class="gantt-testata" :style="{ height: `${altezzaTestata}px` }">
+                <div class="gantt-testata" :style="{ height: `${altezzaTestata}px`, ...stileScesa }">
                     <div class="gantt-mesi" :style="{ height: `${ALTEZZA_MESI}px` }">
                         <div
                             v-for="(mese, i) in mesi"
@@ -1140,6 +1190,8 @@ function anteprima(lavorazione) {
     max-height: var(--gantt-altezza-massima, max(360px, calc(100dvh - 180px)));
     overscroll-behavior: contain;
 }
+/* Si scende con la pagina: in verticale non c'è niente da contenere. */
+.gantt.libera { max-height: none; overscroll-behavior-y: auto; }
 
 /* Lo sfondo si afferra: lo dice il cursore, appena ci si passa sopra. */
 .gantt-corpo { cursor: grab; }

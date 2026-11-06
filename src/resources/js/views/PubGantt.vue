@@ -107,8 +107,13 @@ onMounted(async () => {
                 <!-- `modificabile: false`: le barre si aprono ma non si
                      trascinano, e il dialogo di modifica non esiste in questa
                      pagina — il componente non emette niente che qualcuno qui
-                     stia ascoltando. -->
+                     stia ascoltando.
+                     `altezza-libera`: chi guarda non ha strumenti da tenere a
+                     portata, e due barre di scorrimento verticali una dentro
+                     l'altra si contendono la rotella. Si scende con la pagina,
+                     e la barra dei mesi scende con lei. -->
                 <DiagrammaGantt
+                    altezza-libera
                     :righe="collocate"
                     :pixel-per-giorno="ZOOM[zoom].px"
                     :modificabile="false"
@@ -156,16 +161,6 @@ onMounted(async () => {
 }
 
 .gruppo { display: flex; gap: 6px; flex-wrap: wrap; }
-
-/* Qui il diagramma è alto quanto le sue righe e si scende con la pagina: chi
-   guarda non ha strumenti da tenere a portata, e due barre di scorrimento
-   verticali una dentro l'altra si contendono la rotella. Di lato scorre
-   ancora lui, perché il tempo è più largo dello schermo. */
-.pub-gantt :deep(.gantt) {
-    --gantt-altezza-massima: none;
-    overscroll-behavior-y: auto;
-}
-
 .da-collocare { margin-top: 12px; font-size: 13px; }
 
 .piede {
