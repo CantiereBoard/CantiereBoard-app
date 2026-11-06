@@ -1198,13 +1198,17 @@ async function apriDalCalendario(evento) {
                 <!-- In fondo e staccato: «Elimina» non deve stare accanto a
                      qualcosa che si preme spesso. Con lui le altre due cose che
                      si fanno al diagramma nel suo insieme — come si chiama e a
-                     chi lo si fa vedere — invece che alle lavorazioni dentro. -->
+                     chi lo si fa vedere — invece che alle lavorazioni dentro.
+                     Responsabile e azioni stanno in un blocco solo: vanno a capo
+                     insieme, invece di lasciare il nome su una riga e i
+                     pulsanti che lo riguardano sulla successiva. -->
+                <div class="programma in-fondo">
                 <div class="ambito">
                     <span class="titolo-ambito">Responsabile</span>
                     <span class="responsabile">{{ attivo.responsabile ?? 'il proprietario del cantiere' }}</span>
                 </div>
 
-                <div v-if="puoModificare" class="ambito in-fondo">
+                <div v-if="puoModificare" class="ambito">
                     <span class="titolo-ambito">Questo programma</span>
                     <div class="zoom">
                         <button class="btn btn-light btn-sm"
@@ -1215,6 +1219,7 @@ async function apriDalCalendario(evento) {
                         </button>
                         <button class="btn btn-danger btn-sm" @click="eliminaDiagramma(attivo)">Elimina</button>
                     </div>
+                </div>
                 </div>
             </div>
 
@@ -1755,9 +1760,13 @@ async function apriDalCalendario(evento) {
 /* Gruppi affiancati dove c'è spazio, a capo dove non ce n'è: ognuno resta
    intero con la sua etichetta, invece di spezzarsi a metà come faceva la fila
    unica di pulsanti. */
+/* Allineati in alto: le etichette dei gruppi stanno tutte sulla stessa linea,
+   e sotto i pulsanti, alti tutti uguali, ne formano un'altra. In basso, il
+   gruppo del responsabile — un nome e non pulsanti — scivolava giù rispetto
+   agli altri. */
 .barra-strumenti {
     display: flex;
-    align-items: flex-end;
+    align-items: flex-start;
     gap: 10px 22px;
     flex-wrap: wrap;
     margin-bottom: 14px;
@@ -1768,7 +1777,9 @@ async function apriDalCalendario(evento) {
 
 /* Spinge l'ambito distruttivo a destra quando la riga ha spazio: «Elimina» non
    deve trovarsi sotto il dito di chi cercava «Importa». */
-.ambito.in-fondo { margin-left: auto; }
+.in-fondo { margin-left: auto; }
+
+.programma { display: flex; gap: 10px 22px; flex-wrap: wrap; align-items: flex-start; }
 
 .titolo-ambito {
     font-size: .7rem;
@@ -1781,7 +1792,7 @@ async function apriDalCalendario(evento) {
 @media (max-width: 900px) {
     /* Sotto questa larghezza i gruppi vanno a capo comunque: allineare a destra
        l'ultimo lo staccherebbe dagli altri senza motivo. */
-    .ambito.in-fondo { margin-left: 0; }
+    .in-fondo { margin-left: 0; }
 }
 
 /* Le sei scale più i tre pulsanti di vista non stanno su una riga di
@@ -1789,6 +1800,15 @@ async function apriDalCalendario(evento) {
    pagina, che è esattamente ciò che il diagramma evita con cura poche righe
    più sotto. */
 .zoom { display: flex; gap: 4px; flex-wrap: wrap; }
+
+/* Alti uguali: un'emoji nel testo allungava il pulsante di un paio di pixel,
+   e le file dei gruppi accanto non stavano più sulla stessa linea. */
+.barra-strumenti .zoom .btn {
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
 
 /* Larghezza del pannello (420px) più il suo respiro. */
 .con-pannello { padding-right: 440px; }
@@ -1922,5 +1942,7 @@ async function apriDalCalendario(evento) {
 
 .scelta input { width: auto; margin-top: 3px; }
 .scelta small { display: block; margin-top: 3px; }
-.responsabile { font-size: .85rem; color: #44505c; }
+/* Alto quanto una fila di pulsanti, col testo al centro: sta sulla stessa
+   linea dei gruppi accanto. */
+.responsabile { font-size: .85rem; color: #44505c; min-height: 30px; display: flex; align-items: center; }
 </style>
