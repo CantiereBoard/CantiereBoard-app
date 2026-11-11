@@ -122,11 +122,25 @@ const tipoPuntatore = ref(
  * porta il mirino dove si è toccato, il trascinamento lo aggiusta, «Posa il
  * punto» lo fissa.
  *
- * Non c'è quando si è vista una penna: da quel momento il dito serve solo a
- * spostare, e il palmo appoggiato non deve mettere punti — la stessa regola
- * degli appunti in modalità stilo.
+ * Non c'è mentre si usa la penna: il dito che arriva intanto è il palmo, e non
+ * deve mettere punti né cambiare modo (vedi `pennaInUso`). Posata la penna, il
+ * primo dito riporta il mirino: prima bastava aver visto una penna una volta
+ * perché il dito non misurasse più, fino a ricaricare la pagina.
  */
-const conMirino = computed(() => misurando.value && tipoPuntatore.value === 'touch' && !stiloVisto.value);
+const conMirino = computed(() => misurando.value && tipoPuntatore.value === 'touch');
+
+/** Quando la penna si è fatta sentire l'ultima volta, appoggiata o sospesa. */
+let ultimaPenna = 0;
+
+/**
+ * La penna è in mano adesso? Sì se si è fatta sentire da poco.
+ *
+ * Un secondo e mezzo: abbastanza per coprire il palmo posato un attimo prima
+ * della punta, poco perché chi posa la penna e usa il dito non debba aspettare.
+ */
+function pennaInUso() {
+    return performance.now() - ultimaPenna < 1500;
+}
 
 /**
  * Le dita appoggiate adesso: con due è un pizzico, non un tocco.
@@ -1101,9 +1115,13 @@ function semplifica(p, tolleranza) {
  * posa la penna, e la barra lo dice.
  */
 function penGiu(e) {
-    if (e.pointerType === 'pen') stiloVisto.value = true;
-    // Il metro sceglie il suo modo da qui: vedi `tipoPuntatore`.
-    if (e.pointerType) tipoPuntatore.value = e.pointerType;
+    if (e.pointerType === 'pen') {
+        stiloVisto.value = true;
+        ultimaPenna = performance.now();
+    }
+    // Il metro sceglie il suo modo da qui: vedi `tipoPuntatore`. Il dito che
+    // arriva con la penna in mano è il palmo, e il modo non lo cambia.
+    if (e.pointerType && !(e.pointerType === 'touch' && pennaInUso())) tipoPuntatore.value = e.pointerType;
 
     if (!conInchiostro.value || !vista?.HasRenderer() || caricamento.value) return;
 
@@ -1170,7 +1188,10 @@ function penGiu(e) {
 function penMuovi(e) {
     // Uno stilo attivo si fa sentire anche mentre sta a mezz'aria: basta questo
     // per sapere che c'è, prima ancora che tocchi.
-    if (e.pointerType === 'pen') stiloVisto.value = true;
+    if (e.pointerType === 'pen') {
+        stiloVisto.value = true;
+        ultimaPenna = performance.now();
+    }
     // Il dito si muove solo dopo essersi appoggiato, e l'ha già detto penGiu;
     // il mouse e la penna si fanno vedere anche sospesi, prima di toccare.
     if (e.pointerType === 'pen' || e.pointerType === 'mouse') tipoPuntatore.value = e.pointerType;
@@ -2429,6 +2450,13 @@ function prendi(quale) {
 
     indiceDaRifare = true;
     spentoDiRecente.value = null;
+
+    // Prendere o posare uno strumento ricomincia da zero anche i gesti: un dito
+    // rimasto segnato come appoggiato non deve bloccare lo strumento nuovo, e
+    // spegnere e riaccendere il metro deve bastare a rimetterlo in piedi.
+    appoggiati.clear();
+    inizioGesto.clear();
+    gestoMultiplo = false;
 }
 
 function azzeraMisura() {
@@ -2568,7 +2596,9 @@ function chiudiGesto(e) {
 
     // Un polpastrello si muove di qualche pixel anche quando crede di stare
     // fermo: con la soglia del mouse metà dei tocchi diventavano spostamenti.
-    if (spostamento > (dom.pointerType === 'touch' ? 10 : 4)) return;
+    // Anche la punta della penna scivola sul vetro, e con quattro pixel i suoi
+    // tocchi si perdevano come trascinamenti: la soglia stretta resta al mouse.
+    if (spostamento > (dom.pointerType === 'mouse' ? 4 : 10)) return;
 
     if (strumento.value === 'spegni') {
         spegniQuelloToccato(e.detail.position);
@@ -2577,8 +2607,8 @@ function chiudiGesto(e) {
     }
 
     if (dom.pointerType === 'touch') {
-        // Vista una penna, il dito non posa: è il palmo appoggiato.
-        if (stiloVisto.value) return;
+        // Con la penna in mano il dito non posa: è il palmo appoggiato.
+        if (pennaInUso()) return;
 
         // Col mirino un tocco dice «guarda qui», non «misura qui».
         if (conMirino.value) {

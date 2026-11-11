@@ -435,6 +435,17 @@ non si prende quello della penna. E il primo dito di un gesto nuovo
 (`isPrimary`) butta via le dita rimaste segnate come appoggiate da un rilascio
 mai arrivato, che altrimenti farebbero sembrare un pizzico ogni tocco seguente.
 
+**Il palmo si riconosce dal tempo, non dall'aver visto una penna.** Un dito che
+arriva entro un secondo e mezzo dall'ultima notizia della penna — appoggiata o
+sospesa sopra il vetro — è il palmo: non posa e non cambia modo. Prima bastava
+che una penna si fosse vista una volta perché il dito non misurasse più, mirino
+compreso, fino a ricaricare la pagina. Posata la penna, il primo dito riporta il
+mirino. Anche la soglia oltre la quale un tocco diventa trascinamento è di dieci
+pixel per la penna come per il dito: la punta scivola sul vetro, e con i quattro
+pixel del mouse i suoi tocchi si perdevano. Prendere o posare uno strumento,
+infine, azzera i gesti in corso: spegnere e riaccendere il metro lo rimette in
+piedi qualunque cosa sia successa prima.
+
 ### Spegnere toccando
 
 Si tocca un elemento del disegno e si spegne il livello a cui appartiene. Serve
