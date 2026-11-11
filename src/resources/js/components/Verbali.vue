@@ -731,7 +731,7 @@ function messaggioDi(e) {
                     </div>
                 </div>
 
-                <div style="white-space:nowrap;">
+                <div class="azioni-verbale">
                     <button v-if="v.stato !== 'inviato' && modificabile" class="btn btn-light btn-sm" @click="apri(v, false)">Modifica</button>
                     <button v-else class="btn btn-light btn-sm" @click="apri(v, true)">Vedi</button>
 
@@ -1182,6 +1182,10 @@ function messaggioDi(e) {
 
 .foto-corpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .foto-azioni { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* Lo spazio fra i pulsanti lo dà il gap e non il testo fra un tag e l'altro:
+   quello Vue lo toglie compilando, e Vedi, PDF ed Elimina restavano attaccati. */
+.azioni-verbale { display: inline-flex; gap: 6px; flex-wrap: nowrap; white-space: nowrap; }
 
 /* L'input vero resta nascosto ma raggiungibile: il pulsante è la sua <label>,
    che funziona anche da tastiera senza JavaScript di mezzo. */
