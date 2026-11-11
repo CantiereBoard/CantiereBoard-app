@@ -53,6 +53,13 @@ async function logout() {
                 <img class="topbar-logo" src="/brand/logo-full-chiaro.svg"
                      alt="CantiereBoard — L'ERP per i tuoi cantieri" />
             </router-link>
+            <!-- Sul telefono il menu è chiuso in un cassetto, e chi arriva in
+                 cantiere non deve aprirlo per dire dove si trova: il pulsante
+                 sta sempre in vista, dove arriva il pollice. -->
+            <router-link :to="{ name: 'in-cantiere' }" class="topbar-in-cantiere"
+                         aria-label="Sono in cantiere" title="Sono in cantiere">
+                📍 <span>In cantiere</span>
+            </router-link>
         </header>
 
         <!-- Sfondo cliccabile quando il drawer è aperto -->
@@ -85,6 +92,9 @@ async function logout() {
                 <!-- Prima voce e pagina iniziale: risponde a «cosa devo fare
                      adesso», che è la domanda con cui si apre il gestionale. -->
                 <router-link :to="{ name: 'mia-dashboard' }">Dashboard</router-link>
+                <!-- Subito dopo la dashboard: è l'altra domanda con cui si apre
+                     il gestionale, quando lo si apre sul posto. -->
+                <router-link :to="{ name: 'in-cantiere' }">Sono in cantiere</router-link>
                 <!-- Voce a sé: è un modo di lavorare, non una parte della
                      dashboard, e chi l'ha scelta come pagina iniziale ci torna
                      da qui. -->
@@ -180,6 +190,28 @@ async function logout() {
 
 /* Il primo gruppo è attaccato alla ricerca: sopra non ha niente da separare. */
 .nav-sezione:first-child { margin-top: 4px; }
+
+/* A destra nella barra del telefono: il logo occupa il resto. */
+.topbar-in-cantiere {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 10px;
+    border: 1px solid rgba(223, 230, 238, .35);
+    border-radius: 999px;
+    color: #dfe6ee;
+    font-size: .85rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.topbar-in-cantiere.router-link-active { background: rgba(255, 255, 255, .14); }
+
+/* Sui telefoni più stretti resta il segno: la scritta col logo non ci sta. */
+@media (max-width: 374px) {
+    .topbar-in-cantiere span { display: none; }
+}
 
 /* La campanella sta accanto al nome, in fondo alla barra: è l'unico punto
    sempre visibile in ogni pagina. */

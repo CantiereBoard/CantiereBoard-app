@@ -280,7 +280,7 @@ class Cantiere extends Model
             $suggerite[] = self::SICUREZZA;
         }
 
-        if ($this->direttoreLavori?->user_id === $utente->id) {
+        if ($this->direttoDa($utente)) {
             $suggerite[] = self::PIANIFICAZIONE;
         }
 
@@ -302,6 +302,17 @@ class Cantiere extends Model
     public function coordinatoDa(User $utente): bool
     {
         return in_array($utente->id, [$this->csp?->user_id, $this->cse?->user_id], true);
+    }
+
+    /**
+     * Chi dirige i lavori di questo cantiere: lo stesso legame di
+     * `coordinatoDa`, attraverso il tecnico che porta il suo accesso.
+     */
+    public function direttoDa(User $utente): bool
+    {
+        $tecnico = $this->direttoreLavori?->user_id;
+
+        return $tecnico !== null && $tecnico === $utente->id;
     }
 
     /** Gli stessi cantieri, quando la domanda si fa a una query. */

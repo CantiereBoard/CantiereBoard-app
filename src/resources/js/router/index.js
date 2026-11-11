@@ -29,6 +29,8 @@ import Users from '../views/Users.vue';
 import PubCantiere from '../views/PubCantiere.vue';
 import PubGantt from '../views/PubGantt.vue';
 import LayoutPubblico from '../views/LayoutPubblico.vue';
+import SonoInCantiere from '../views/SonoInCantiere.vue';
+import InCantiere from '../views/InCantiere.vue';
 
 // meta.module = chiave del modulo che deve essere attivo per l'utente.
 // Le rotte senza module appartengono alla base e sono sempre raggiungibili.
@@ -84,6 +86,12 @@ const routes = [
     { path: '/dashboard', name: 'mia-dashboard', component: MiaDashboard },
     // Le cose da fare in studio di tutti i cantieri, in colonna per stato.
     { path: '/kanban', name: 'kanban', component: Kanban, meta: { module: 'kanban' } },
+    // «Sono in cantiere»: prima si sceglie dove si è, poi si vede il cantiere
+    // dal lato della figura che vi si ricopre. Nessun modulo, come la
+    // dashboard: le cose da fare del direttore lavori sono della base, e il
+    // lato della sicurezza la pagina lo mostra solo a chi ha il modulo.
+    { path: '/in-cantiere', name: 'in-cantiere', component: SonoInCantiere },
+    { path: '/in-cantiere/:id', name: 'in-cantiere-cantiere', component: InCantiere, props: true },
     // Ci si arriva per scelta, o perché il sistema chiede di rifare la
     // password: nel secondo caso la guardia qui sotto non lascia uscire.
     { path: '/cambia-password', name: 'cambia-password', component: CambiaPassword },

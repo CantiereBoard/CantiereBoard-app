@@ -18,6 +18,7 @@ use App\Http\Controllers\DisegnoController;
 use App\Http\Controllers\DocumentTypeController;
 use App\Http\Controllers\GanttController;
 use App\Http\Controllers\ImpresaController;
+use App\Http\Controllers\InCantiereController;
 use App\Http\Controllers\KanbanController;
 use App\Http\Controllers\LavorazioneController;
 use App\Http\Controllers\MansioneController;
@@ -100,6 +101,10 @@ Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(f
     // cantieri che vede. Fuori dai moduli — ogni riquadro dentro sa se il suo
     // modulo c'è — perché la pagina esiste comunque.
     Route::get('mia-dashboard', MiaDashboardController::class);
+    // «Sono in cantiere»: i cantieri fra cui scegliere, con la figura che vi
+    // si ricopre. Fuori dai moduli come la dashboard: la pagina del direttore
+    // lavori non ne chiede nessuno.
+    Route::get('in-cantiere', InCantiereController::class);
     Route::post('/logout', [AuthController::class, 'logout']);
 
     // Impostazioni personali: i canali su cui ricevere le notifiche (ntfy,

@@ -133,6 +133,9 @@ class CantiereController extends Controller
             // al direttore lavori quei numeri rossi direbbero solo di non
             // guardarli. La regola è la stessa delle dashboard.
             'coordinato' => $cantiere->coordinatoDa($request->user()),
+            // E se è il direttore lavori: la pagina «Sono in cantiere» apre
+            // il lato giusto da sola, invece di chiederlo ogni volta.
+            'diretto' => $cantiere->direttoDa($request->user()),
             // Cosa proporre a chi riceve il cantiere, per chi ricopre una
             // figura: al coordinatore la sicurezza, al direttore lavori la
             // pianificazione. Gli altri ricevono tutte e due le aree.

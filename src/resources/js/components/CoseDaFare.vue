@@ -18,6 +18,10 @@ import { PRIORITA, PRIORITA_PREDEFINITA, pesoPriorita } from '../lib/priorita';
  */
 const props = defineProps({
     cantiereId: { type: [Number, String], required: true },
+    // Uno solo dei due elenchi, con le sue fatte e le sue messe da parte: la
+    // pagina «Sono in cantiere» vuole quello del posto, e le voci di studio
+    // lì sarebbero rumore. Senza, ci sono tutti e due.
+    soloAmbito: { type: String, default: null },
 });
 
 /**
@@ -59,6 +63,15 @@ const AMBITI = [
 ];
 
 const voci = ref([]);
+
+const ambitiMostrati = computed(() => (
+    props.soloAmbito ? AMBITI.filter((a) => a.chiave === props.soloAmbito) : AMBITI
+));
+
+/** Le voci degli elenchi che si vedono: tutte, o quelle dell'ambito chiesto. */
+const vociInVista = computed(() => (
+    props.soloAmbito ? voci.value.filter((v) => v.ambito === props.soloAmbito) : voci.value
+));
 const nuovo = ref({ cantiere: '', studio: '' });
 
 /**
@@ -135,7 +148,7 @@ function aperte(ambito) {
     return elenco;
 }
 
-const fatte = computed(() => voci.value.filter((v) => v.fatta));
+const fatte = computed(() => vociInVista.value.filter((v) => v.fatta));
 
 /**
  * Le messe da parte, dei due ambiti insieme come le fatte.
@@ -144,9 +157,9 @@ const fatte = computed(() => voci.value.filter((v) => v.fatta));
  * deve potersi ritrovare, o il «mettila in attesa» diventa un modo di
  * perderla.
  */
-const inAttesa = computed(() => voci.value.filter((v) => !v.fatta && v.in_attesa && !v.nascosta));
+const inAttesa = computed(() => vociInVista.value.filter((v) => !v.fatta && v.in_attesa && !v.nascosta));
 
-const nascoste = computed(() => voci.value.filter((v) => !v.fatta && v.nascosta));
+const nascoste = computed(() => vociInVista.value.filter((v) => !v.fatta && v.nascosta));
 
 async function carica() {
     voci.value = (await api.get(`/cantieri/${props.cantiereId}/cose-da-fare`)).data;
@@ -263,7 +276,7 @@ function messaggioDi(e) {
     <div>
         <p v-if="errore" class="error">{{ errore }}</p>
 
-        <div v-for="ambito in AMBITI" :key="ambito.chiave" class="card">
+        <div v-for="ambito in ambitiMostrati" :key="ambito.chiave" class="card">
             <h3 style="margin-top:0;">{{ ambito.titolo }}</h3>
             <p class="muted" style="margin-top:0;">{{ ambito.spiegazione }}</p>
 
