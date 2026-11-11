@@ -116,7 +116,6 @@ const mancanti = computed(() => (checklist.value?.sezioni ?? [])
 const collegamenti = computed(() => [
     usa('verbali') ? { scheda: 'verbali', etichetta: '📋 Verbali DL' } : null,
     usa('disegni') ? { scheda: 'disegni', etichetta: '📐 Disegni' } : null,
-    { scheda: 'cantiere', etichetta: '🏗 Scheda' },
 ].filter(Boolean));
 
 function versoScheda(scheda) {
@@ -144,6 +143,12 @@ function dimenticaVerbaleChiesto() {
                 <p v-if="cantiere.indirizzo || cantiere.comune" class="muted luogo">
                     {{ [cantiere.indirizzo, cantiere.comune].filter(Boolean).join(', ') }}
                 </p>
+                <!-- Sotto il nome e non fra i pulsanti di un lato: serve tanto
+                     al direttore lavori quanto al coordinatore, ed è la via
+                     d'uscita per tutto quello che questa pagina non mostra. -->
+                <router-link :to="versoScheda('cantiere')" class="scheda-completa">
+                    Vai alla scheda completa del cantiere →
+                </router-link>
             </div>
 
             <!-- Solo se c'è davvero una scelta: senza la sicurezza il lato del
@@ -161,18 +166,30 @@ function dimenticaVerbaleChiesto() {
 
             <!-- ==================== DIREZIONE LAVORI ==================== -->
             <template v-if="come === 'dl'">
-                <div class="collegamenti">
+                <div v-if="collegamenti.length" class="collegamenti">
                     <router-link v-for="c in collegamenti" :key="c.scheda" :to="versoScheda(c.scheda)"
                                  class="collegamento">
                         {{ c.etichetta }}
                     </router-link>
                 </div>
 
-                <CoseDaFare :cantiere-id="props.id" solo-ambito="cantiere" />
+                <CoseDaFare :cantiere-id="props.id" solo-ambito="cantiere" elenco-prima voci-a-schede />
             </template>
 
             <!-- ======================== SICUREZZA ======================= -->
+            <!-- Prima i verbali: in cantiere il coordinatore è lì per il
+                 sopralluogo, e il verbale è la cosa che scrive. I documenti
+                 mancanti sono il promemoria da tenere sott'occhio dopo. -->
             <template v-else-if="come === 'cse'">
+                <Verbali
+                    tipo="sicurezza"
+                    :cantiere-id="props.id"
+                    :cantiere="cantiere"
+                    :modificabile="puoSicurezza"
+                    :da-aprire="route.query.verbale ?? null"
+                    @aperto="dimenticaVerbaleChiesto"
+                />
+
                 <div class="card">
                     <h3 style="margin-top:0;">📄 Documenti che mancano</h3>
 
@@ -199,15 +216,6 @@ function dimenticaVerbaleChiesto() {
                         🦺 Apri la sicurezza completa
                     </router-link>
                 </div>
-
-                <Verbali
-                    tipo="sicurezza"
-                    :cantiere-id="props.id"
-                    :cantiere="cantiere"
-                    :modificabile="puoSicurezza"
-                    :da-aprire="route.query.verbale ?? null"
-                    @aperto="dimenticaVerbaleChiesto"
-                />
             </template>
         </template>
     </div>
@@ -217,6 +225,7 @@ function dimenticaVerbaleChiesto() {
 .cambia { display: inline-block; margin-bottom: 8px; font-size: .9rem; }
 
 .testata h1 { margin: 0; }
+.scheda-completa { display: inline-block; margin-top: 6px; font-weight: 600; font-size: .92rem; }
 .luogo { margin: 2px 0 0; }
 
 .lati {

@@ -22,6 +22,13 @@ const props = defineProps({
     // pagina «Sono in cantiere» vuole quello del posto, e le voci di studio
     // lì sarebbero rumore. Senza, ci sono tutti e due.
     soloAmbito: { type: String, default: null },
+    // Sul posto si guarda prima cosa c'è da controllare e solo dopo si
+    // aggiunge: il modulo per una voce nuova scende sotto l'elenco. Alla
+    // scrivania resta sopra, dove si scrive.
+    elencoPrima: { type: Boolean, default: false },
+    // Ogni voce in una scheda sua: su un telefono, con pulsanti e foto, le
+    // righe separate da un filo si confondono l'una con l'altra.
+    vociASchede: { type: Boolean, default: false },
 });
 
 /**
@@ -276,11 +283,13 @@ function messaggioDi(e) {
     <div>
         <p v-if="errore" class="error">{{ errore }}</p>
 
-        <div v-for="ambito in ambitiMostrati" :key="ambito.chiave" class="card">
+        <div v-for="ambito in ambitiMostrati" :key="ambito.chiave" class="card"
+             :class="{ 'elenco-prima': elencoPrima, 'voci-a-schede': vociASchede }">
             <h3 style="margin-top:0;">{{ ambito.titolo }}</h3>
             <p class="muted" style="margin-top:0;">{{ ambito.spiegazione }}</p>
 
             <form class="nuova" @submit.prevent="aggiungi(ambito.chiave)">
+                <h4 v-if="elencoPrima" class="titolo-nuova">＋ Aggiungi una voce</h4>
                 <input v-model="nuovo[ambito.chiave]" maxlength="500" :placeholder="ambito.invito" />
 
                 <!-- Più foto per voce: il parapetto mancante si fotografa da
@@ -383,7 +392,7 @@ function messaggioDi(e) {
         <!-- In attesa di riscontro: fuori dalle priorità, ma sotto gli occhi.
              La palla è a qualcun altro, e l'unica cosa che si può fare è
              sollecitare — per quello serve sapere da quanto. -->
-        <div v-if="inAttesa.length" class="card">
+        <div v-if="inAttesa.length" class="card" :class="{ 'voci-a-schede': vociASchede }">
             <h3 style="margin-top:0;">In attesa di riscontro <span class="muted">({{ inAttesa.length }})</span></h3>
             <p class="muted" style="margin-top:0;">
                 Aspettano una risposta: un preventivo, una mail, un ufficio. Non contano
@@ -407,7 +416,7 @@ function messaggioDi(e) {
 
         <!-- Le rinviate: chiuse di default, perché il senso è non averle
              davanti. Si aprono per correggere una data sbagliata. -->
-        <details v-if="nascoste.length" class="card rinviate">
+        <details v-if="nascoste.length" class="card rinviate" :class="{ 'voci-a-schede': vociASchede }">
             <summary>
                 Rinviate a una data <span class="muted">({{ nascoste.length }})</span>
             </summary>
@@ -431,7 +440,7 @@ function messaggioDi(e) {
         </details>
 
         <!-- Le fatte insieme, dei due ambiti: chiuse, ma non sparite. -->
-        <div v-if="fatte.length" class="card">
+        <div v-if="fatte.length" class="card" :class="{ 'voci-a-schede': vociASchede }">
             <h3 style="margin-top:0;">Fatte</h3>
 
             <ul class="voci fatte">
@@ -458,6 +467,35 @@ function messaggioDi(e) {
 .rinviate > summary::marker { color: #97a1ab; }
 
 .nuova { margin-bottom: 14px; }
+
+/* L'elenco prima, il modulo dopo: si cambia l'ordine e non il markup, così
+   le due disposizioni restano la stessa pagina. */
+.elenco-prima { display: flex; flex-direction: column; }
+.elenco-prima > .nuova {
+    order: 1;
+    margin: 18px 0 0;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+}
+.titolo-nuova { margin: 0 0 8px; font-size: .95rem; }
+
+/* Una scheda per voce. Il filo fra una riga e l'altra lascia il posto a un
+   bordo intero e a un po' d'aria, e la barra della priorità resta sul fianco. */
+.voci-a-schede .voci > :deep(li) {
+    margin-bottom: 10px;
+    padding: 12px;
+    /* Tre lati e non il bordo intero: il quarto, con la priorità, ha il colore
+       che gli dà la voce, e la scorciatoia `border` lo cancellerebbe. */
+    border-top: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(15, 25, 40, .06);
+}
+.voci-a-schede .voci > :deep(li:not(.con-priorita)) { border-left: 1px solid var(--border); }
+.voci-a-schede .voci > :deep(li.con-priorita) { border-left-width: 4px; }
+.voci-a-schede .voci > :deep(li:last-child) { margin-bottom: 0; }
 .nuova > input { width: 100%; }
 
 .foto-nuove { margin-top: 8px; }
