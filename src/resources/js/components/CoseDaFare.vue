@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import api from '../lib/api';
+import { useAuthStore } from '../stores/auth';
 import VoceDaFare from './VoceDaFare.vue';
 import SceltaFile from './SceltaFile.vue';
 import { PRIORITA, PRIORITA_PREDEFINITA, pesoPriorita } from '../lib/priorita';
@@ -103,6 +104,7 @@ const etichetteScelte = ref([]);
 // non chiami nessuno.
 const utenti = ref([]);
 const incaricato = ref({ cantiere: '', studio: '' });
+const auth = useAuthStore();
 
 // Quanto conta la prossima voce di studio. Parte da «media» come il server:
 // chi non ci pensa scrive una voce normale, non una urgente.
@@ -178,6 +180,18 @@ async function caricaEtichette() {
 
 async function caricaUtenti() {
     utenti.value = (await api.get('/users')).data;
+
+    // Una voce nuova parte assegnata a chi la scrive: quasi sempre se la
+    // segna per farla lui, e una voce di nessuno non la cerca nessuno. Chi la
+    // scrive per un altro cambia la scelta prima di aggiungerla. Solo se è
+    // nell'elenco, o la tendina mostrerebbe una scelta che non c'è.
+    const io = auth.user?.id;
+
+    if (io && utenti.value.some((u) => u.id === io)) {
+        for (const ambito of Object.keys(incaricato.value)) {
+            if (!incaricato.value[ambito]) incaricato.value[ambito] = io;
+        }
+    }
 }
 
 onMounted(() => {
@@ -217,8 +231,8 @@ async function aggiungi(ambito) {
             modulo.append('priorita', prioritaNuova.value);
         }
 
-        // Facoltativo: molte voci si scrivono per non dimenticarle, e chi le
-        // farà si decide dopo.
+        // Facoltativo: chi sceglie «nessuno per ora» lascia la voce libera, e
+        // chi la farà si decide dopo.
         if (incaricato.value[ambito]) modulo.append('assegnato_a', incaricato.value[ambito]);
 
         const { data } = await api.post(`/cantieri/${props.cantiereId}/cose-da-fare`, modulo);

@@ -1964,10 +1964,22 @@ function apriCosaDaFare() {
         assegnato_a: '',
     };
 
+    // Assegnata di partenza a chi la scrive, come nelle cose da fare del
+    // cantiere: chi la scrive per un altro cambia la scelta.
+    const assegnaAMe = () => {
+        const io = auth.user?.id;
+
+        if (io && foglio.compito && !foglio.compito.assegnato_a && utenti.value.some((u) => u.id === io)) {
+            foglio.compito.assegnato_a = io;
+        }
+    };
+
     // Una volta sola: chi apre due volte il foglio non rifà la richiesta.
-    if (!utenti.value.length) {
+    if (utenti.value.length) {
+        assegnaAMe();
+    } else {
         api.get('/users')
-            .then(({ data }) => { utenti.value = data; })
+            .then(({ data }) => { utenti.value = data; assegnaAMe(); })
             // Senza l'elenco si scrive la voce e non si assegna a nessuno, che
             // è comunque il caso più frequente: non vale un errore in faccia.
             .catch(() => {});

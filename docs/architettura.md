@@ -374,6 +374,12 @@ cantiere, non fra gli utenti con cui il cantiere è già condiviso: si assegna
 spesso a un collega che ci andrà domani. Lo cambia chiunque veda il cantiere,
 come la spunta.
 
+Nel modulo una voce nuova parte **assegnata a chi la scrive**: quasi sempre ci
+si segna una cosa per farla, e una voce di nessuno non la cerca nessuno. Chi la
+scrive per un collega lo sceglie nella tendina prima di aggiungerla, e «nessuno
+per ora» resta fra le scelte. Il valore di partenza lo mette la pagina e non il
+server: chi usa l'API senza `assegnato_a` scrive ancora una voce libera.
+
 ### Priorità delle cose da fare
 
 `cose_da_fare.priorita` vale `alta`, `media` o `bassa` e dice **quanto conta**.
