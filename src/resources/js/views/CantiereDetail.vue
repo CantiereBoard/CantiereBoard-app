@@ -120,7 +120,11 @@ const schede = computed(() => [
     // I verbali di cantiere hanno una scheda loro e non stanno con quelli di
     // sopralluogo: sono due elenchi che si guardano in momenti diversi e per
     // ragioni diverse. Vedi il modulo `verbali` in config/modules.php.
-    { chiave: 'verbali', etichetta: '📋 Verbali', attiva: usa('verbali') },
+    //
+    // «Verbali DL» e non «Verbali»: accanto c'è la Sicurezza, che ha i suoi, e
+    // la sigla dice di chi sono questi — della direzione lavori — senza dover
+    // aprire la linguetta per scoprirlo.
+    { chiave: 'verbali', etichetta: '📋 Verbali DL', attiva: usa('verbali') },
     { chiave: 'pianificazione', etichetta: '📅 Pianificazione', attiva: usa('gantt') },
     { chiave: 'disegni', etichetta: '📐 Disegni', attiva: usa('disegni') },
     { chiave: 'impostazioni', etichetta: '⚙️ Impostazioni', attiva: puoConfigurare.value || puoEliminare.value },

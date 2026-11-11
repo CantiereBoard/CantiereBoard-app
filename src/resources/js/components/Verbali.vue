@@ -55,7 +55,8 @@ const SPECIE = {
         conNote: false,
     },
     cantiere: {
-        titolo: 'Verbali di cantiere',
+        // Lo stesso nome della linguetta che li apre.
+        titolo: 'Verbali DL',
         // Il CSE no: una riunione sui tempi e sulle varianti non è materia sua
         // (vedi VerbaleController::destinatari).
         spiegazione: 'Il verbale viene inviato sempre a committente, direttore lavori e imprese presenti.',
