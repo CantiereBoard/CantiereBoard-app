@@ -235,7 +235,7 @@ l'una e comincia l'altra.
 | Cosa | Sul PDF |
 |---|---|
 | Aggancio del metro ai vertici | no: non c'è geometria da interrogare, c'è un foglio |
-| «Spegni» (tocca un elemento, spegni il suo livello) | no, per la stessa ragione: il pulsante non compare |
+| «Spegni layer» (tocca un elemento, spegni il suo livello) | no, per la stessa ragione: il pulsante non compare |
 | Esportazione **in DXF** degli appunti | no: da un foglio stampato non si ricava un disegno di CAD |
 | Appunti, misure, PNG, PDF, condivisione, inquadrature | **sì**, identici |
 

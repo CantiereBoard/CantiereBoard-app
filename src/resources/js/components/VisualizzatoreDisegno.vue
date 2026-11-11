@@ -2892,7 +2892,7 @@ function zoom(fattore) {
                 :class="strumento === 'spegni' ? 'btn-attivo' : 'btn-light'"
                 title="Tocca un elemento del disegno per spegnere il livello a cui appartiene"
                 @click="prendi('spegni')"
-            >🎯 Spegni</button>
+            >🎯 Spegni layer</button>
 
             <button
                 class="btn btn-sm"
