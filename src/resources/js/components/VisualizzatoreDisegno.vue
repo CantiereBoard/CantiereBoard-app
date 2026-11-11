@@ -95,6 +95,43 @@ const cursore = ref(null);
 /** Cambia a ogni spostamento della vista: è quello che fa ricalcolare le proiezioni. */
 const inquadratura = ref(0);
 
+/**
+ * Con che cosa si sta toccando la tavola: 'mouse', 'pen' o 'touch'.
+ *
+ * Il metro si comporta in tre modi diversi perché le tre cose sono precise in
+ * modo diverso. Il mouse e la penna hanno una punta, e si posa il punto dove
+ * toccano. Il dito no: copre proprio lo spigolo che si sta cercando, e il punto
+ * che il browser ne ricava è il centro di un polpastrello — mezzo centimetro di
+ * incertezza, che su una pianta in scala 1:100 è mezzo metro. Per il dito c'è
+ * il mirino: vedi `conMirino`.
+ *
+ * Prima di ogni tocco si indovina dallo schermo: un tablet parte col mirino
+ * già pronto, invece di accenderlo al primo tocco andato storto.
+ */
+const tipoPuntatore = ref(
+    typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches ? 'touch' : 'mouse',
+);
+
+/**
+ * Il metro del dito: un mirino fermo in mezzo alla tavola, e la tavola che gli
+ * scorre sotto.
+ *
+ * È il modo in cui si misura col telefono sulle mappe, e per la stessa ragione:
+ * il dito sposta il disegno, che è un gesto impreciso ma che si corregge
+ * guardando, e il punto lo decide il mirino, che il dito non copre. Un tocco
+ * porta il mirino dove si è toccato, il trascinamento lo aggiusta, «Posa il
+ * punto» lo fissa.
+ *
+ * Non c'è quando si è vista una penna: da quel momento il dito serve solo a
+ * spostare, e il palmo appoggiato non deve mettere punti — la stessa regola
+ * degli appunti in modalità stilo.
+ */
+const conMirino = computed(() => misurando.value && tipoPuntatore.value === 'touch' && !stiloVisto.value);
+
+/** I puntatori appoggiati adesso: con due dita è un pizzico, non un tocco. */
+const appoggiati = new Set();
+let gestoMultiplo = false;
+
 /** L'indice dei vertici agganciabili: costruito alla bisogna, non a ogni clic. */
 let punti = null;
 let celle = null;
@@ -227,6 +264,7 @@ onBeforeUnmount(() => {
 
 function segnaInquadratura() {
     inquadratura.value++;
+    aggiornaMirino();
 }
 
 watch(() => props.disegno.id, carica);
@@ -1053,6 +1091,8 @@ function semplifica(p, tolleranza) {
  */
 function penGiu(e) {
     if (e.pointerType === 'pen') stiloVisto.value = true;
+    // Il metro sceglie il suo modo da qui: vedi `tipoPuntatore`.
+    if (e.pointerType) tipoPuntatore.value = e.pointerType;
 
     if (!conInchiostro.value || !vista?.HasRenderer() || caricamento.value) return;
 
@@ -1120,6 +1160,9 @@ function penMuovi(e) {
     // Uno stilo attivo si fa sentire anche mentre sta a mezz'aria: basta questo
     // per sapere che c'è, prima ancora che tocchi.
     if (e.pointerType === 'pen') stiloVisto.value = true;
+    // Il dito si muove solo dopo essersi appoggiato, e l'ha già detto penGiu;
+    // il mouse e la penna si fanno vedere anche sospesi, prima di toccare.
+    if (e.pointerType === 'pen' || e.pointerType === 'mouse') tipoPuntatore.value = e.pointerType;
 
     if (!conInchiostro.value || !premuto || !vista || !scriveQuesto(e)) return;
 
@@ -1214,6 +1257,11 @@ function penSu(e) {
 
 /** Il dito esce dalla finestra: il tratto si chiude dov'è arrivato. */
 function penFuori(e) {
+    // Un dito che il browser si è ripreso non arriverà mai al rilascio: senza
+    // toglierlo da qui, il metro crederebbe per sempre di essere in un pizzico.
+    appoggiati.delete(e.pointerId);
+    if (appoggiati.size === 0) gestoMultiplo = false;
+
     if (premuto) penSu(e);
 }
 
@@ -2265,7 +2313,14 @@ function versoSchermo(punto) {
 function costruisciIndice() {
     const coordinate = [];
 
-    for (const strato of vista.layers.values()) {
+    // Anche il livello di riserva della libreria: ci finisce quello che sta su
+    // un livello che il file non dichiara, e non è nell'elenco dei livelli.
+    // Senza, su quei disegni il metro non si agganciava a niente.
+    const strati = [...vista.layers.values()];
+
+    if (vista.defaultLayer && !strati.includes(vista.defaultLayer)) strati.push(vista.defaultLayer);
+
+    for (const strato of strati) {
         for (const oggetto of strato.objects) {
             // Spento o congelato: agganciarsi a uno spigolo che non si vede
             // sarebbe un misura presa alla cieca.
@@ -2368,22 +2423,101 @@ function azzeraMisura() {
     misura.value = null;
     aggancio.value = null;
     cursore.value = null;
+    // Col mirino la tavola non si è mossa: lo spigolo sotto c'è ancora.
+    aggiornaMirino();
+}
+
+/**
+ * Quanti pixel attorno al punto il metro cerca uno spigolo.
+ *
+ * Dodici per il mouse, come sempre. Meno per la penna, che ha una punta vera:
+ * con un raggio largo, su una pianta fitta lo spigolo «vicino» è spesso quello
+ * accanto a quello voluto. Di più sotto il mirino, che si porta a mano e che
+ * deve poter prendere uno spigolo senza inseguirlo al pixel.
+ */
+function raggioAggancio(tipo) {
+    if (tipo === 'pen') return 8;
+    if (tipo === 'touch') return 20;
+
+    return 12;
 }
 
 function seguiPuntatore(e) {
     if (!misurando.value || !vista) return;
+
+    // Col mirino il dito sposta la tavola e basta: il punto è quello in mezzo,
+    // e lo rimette a posto `aggiornaMirino` a ogni spostamento.
+    if (e.pointerType === 'touch' && conMirino.value) return;
 
     const t = vista.GetCanvas();
     const rettangolo = t.getBoundingClientRect();
     const punto = versoDisegno(e.clientX - rettangolo.left, e.clientY - rettangolo.top);
 
     cursore.value = punto;
-    aggancio.value = agganciaVicino(punto, unitaPerPixel() * 12);
+    aggancio.value = agganciaVicino(punto, unitaPerPixel() * raggioAggancio(e.pointerType));
+}
+
+/** Il centro della tavola, in coordinate del disegno: è dove sta il mirino. */
+function centroTela() {
+    const t = vista.GetCanvas();
+
+    return versoDisegno(t.clientWidth / 2, t.clientHeight / 2);
+}
+
+/** Rimette il punto sotto il mirino, dopo che la tavola gli è scivolata sotto. */
+function aggiornaMirino() {
+    if (!conMirino.value || !vista?.HasRenderer() || caricamento.value) return;
+
+    const centro = centroTela();
+
+    cursore.value = centro;
+    aggancio.value = agganciaVicino(centro, unitaPerPixel() * raggioAggancio('touch'));
+}
+
+watch(conMirino, (acceso) => {
+    if (acceso) aggiornaMirino();
+});
+
+// La tavola appena aperta ha già annunciato la sua inquadratura mentre era
+// ancora «in caricamento»: il mirino va messo a posto quando finisce.
+watch(caricamento, (inCorso) => {
+    if (!inCorso) aggiornaMirino();
+});
+
+/** Porta un punto del disegno sotto il mirino, senza cambiare ingrandimento. */
+function centraSu(punto) {
+    const camera = vista.GetCamera();
+
+    vista.SetView(punto, (camera.right - camera.left) / camera.zoom);
+    vista.Render();
+    aggiornaMirino();
+}
+
+/** Il primo estremo, poi il secondo; il terzo ricomincia una misura nuova. */
+function posaPunto(punto) {
+    if (!misura.value || misura.value.b) misura.value = { a: punto, b: null };
+    else misura.value = { a: misura.value.a, b: punto };
+}
+
+/** «Posa il punto»: quello sotto il mirino, agganciato se c'è uno spigolo. */
+function posaAlMirino() {
+    if (!vista?.HasRenderer()) return;
+
+    posaPunto(aggancio.value ?? centroTela());
 }
 
 function iniziaGesto(e) {
     if (!strumento.value) return;
-    inizioGesto = { x: e.detail.domEvent.clientX, y: e.detail.domEvent.clientY };
+
+    const dom = e.detail.domEvent;
+
+    appoggiati.add(dom.pointerId);
+
+    // Un secondo dito trasforma il gesto in un pizzico: al rilascio il dito
+    // rimasto fermo sembrerebbe un tocco, e metterebbe un punto a caso.
+    if (appoggiati.size > 1) gestoMultiplo = true;
+
+    inizioGesto = { x: dom.clientX, y: dom.clientY };
 }
 
 /**
@@ -2392,16 +2526,29 @@ function iniziaGesto(e) {
  * spostamento renderebbe impossibile inquadrare mentre si misura.
  */
 function chiudiGesto(e) {
+    const dom = e.detail.domEvent;
+
+    appoggiati.delete(dom.pointerId);
+
     if (!strumento.value || !inizioGesto) return;
 
-    const spostamento = Math.hypot(
-        e.detail.domEvent.clientX - inizioGesto.x,
-        e.detail.domEvent.clientY - inizioGesto.y,
-    );
+    if (gestoMultiplo) {
+        // Il gesto finisce quando si alza l'ultimo dito, non il primo.
+        if (appoggiati.size === 0) {
+            gestoMultiplo = false;
+            inizioGesto = null;
+        }
+
+        return;
+    }
+
+    const spostamento = Math.hypot(dom.clientX - inizioGesto.x, dom.clientY - inizioGesto.y);
 
     inizioGesto = null;
 
-    if (spostamento > 4) return;
+    // Un polpastrello si muove di qualche pixel anche quando crede di stare
+    // fermo: con la soglia del mouse metà dei tocchi diventavano spostamenti.
+    if (spostamento > (dom.pointerType === 'touch' ? 10 : 4)) return;
 
     if (strumento.value === 'spegni') {
         spegniQuelloToccato(e.detail.position);
@@ -2409,10 +2556,25 @@ function chiudiGesto(e) {
         return;
     }
 
-    const punto = aggancio.value ?? e.detail.position;
+    if (dom.pointerType === 'touch') {
+        // Vista una penna, il dito non posa: è il palmo appoggiato.
+        if (stiloVisto.value) return;
 
-    if (!misura.value || misura.value.b) misura.value = { a: punto, b: null };
-    else misura.value = { a: misura.value.a, b: punto };
+        // Col mirino un tocco dice «guarda qui», non «misura qui».
+        if (conMirino.value) {
+            centraSu(e.detail.position);
+
+            return;
+        }
+    }
+
+    // L'aggancio si cerca **qui**, attorno al punto del rilascio, e non si
+    // riprende quello calcolato durante l'ultimo movimento. Col mouse è lo
+    // stesso; col dito no: un tocco secco non manda movimenti, e l'aggancio
+    // rimasto era quello del gesto prima — il secondo estremo finiva sullo
+    // spigolo vicino al primo, o dove si era finito di trascinare.
+    posaPunto(agganciaVicino(e.detail.position, unitaPerPixel() * raggioAggancio(dom.pointerType))
+        ?? e.detail.position);
 }
 
 function tastiera(e) {
@@ -2795,15 +2957,21 @@ function zoom(fattore) {
                 </span>
             </span>
 
-            <span v-if="misurando && distanza !== null" class="lettura">
-                {{ misuraScritta }}
-                <button class="azzera" title="Ricomincia" @click="azzeraMisura">×</button>
+            <!-- Il posto della lettura c'è anche prima della misura, vuoto:
+                 comparendo dopo il primo punto rimescolava gli a capo della
+                 barra, e la tavola si spostava sotto il dito. -->
+            <span v-if="misurando" class="lettura">
+                <template v-if="distanza !== null">
+                    {{ misuraScritta }}
+                    <button class="azzera" title="Ricomincia" @click="azzeraMisura">×</button>
+                </template>
             </span>
 
-            <span v-else-if="misurando" class="muted separatore">
-                Tocca due punti.
-                <template v-if="!ePdf">Vicino a uno spigolo il metro ci si aggancia da sé.</template>
-            </span>
+            <!-- I suggerimenti del metro non stanno qui ma sopra la tavola
+                 (vedi `.suggerimento-metro`): una riga di testo che cambia
+                 lunghezza fa cambiare altezza alla barra, e la tavola sotto
+                 saltava di qualche decina di pixel proprio mentre la penna
+                 stava per toccare lo spigolo. -->
 
             <!-- La calibrazione di una planimetria PDF.
                  Le coordinate di un PDF sono punti del foglio stampato: quanti
@@ -2982,6 +3150,44 @@ function zoom(fattore) {
                      :style="{ left: `${segmento.meta.x}px`, top: `${segmento.meta.y}px` }">
                     {{ misuraScritta }}
                 </div>
+
+                <!-- Il suggerimento dice anche con cosa il metro crede di essere
+                     toccato: chi ha in mano la penna e legge le istruzioni del
+                     dito sa che il browser quella penna la vede come un dito —
+                     è il caso degli stili passivi, di gomma — e che il mirino è
+                     la strada giusta anche per lui. Sparisce al primo punto:
+                     da lì la misura che cresce dice da sola cosa fare. -->
+                <div v-if="misurando && !misura && !caricamento && !errore" class="suggerimento-metro">
+                    <template v-if="conMirino">
+                        Porta il mirino sul punto e premi «Posa il punto». Un tocco ce lo porta.
+                    </template>
+                    <template v-else-if="tipoPuntatore === 'pen'">
+                        🖊 Penna: tocca i due punti.
+                        <template v-if="!ePdf">Il quadratino mostra lo spigolo a cui si aggancia.</template>
+                    </template>
+                    <template v-else>
+                        Tocca due punti.
+                        <template v-if="!ePdf">Vicino a uno spigolo il metro ci si aggancia da sé.</template>
+                    </template>
+                </div>
+
+                <!-- Il mirino del dito: due tratti con un buco in mezzo, perché
+                     lo spigolo da prendere deve restare visibile proprio lì. -->
+                <template v-if="conMirino && !caricamento && !errore">
+                    <svg class="mirino" viewBox="-30 -30 60 60" aria-hidden="true">
+                        <g class="mirino-sotto">
+                            <line x1="-26" y1="0" x2="-6" y2="0" /><line x1="6" y1="0" x2="26" y2="0" />
+                            <line x1="0" y1="-26" x2="0" y2="-6" /><line x1="0" y1="6" x2="0" y2="26" />
+                        </g>
+                        <g class="mirino-sopra">
+                            <line x1="-26" y1="0" x2="-6" y2="0" /><line x1="6" y1="0" x2="26" y2="0" />
+                            <line x1="0" y1="-26" x2="0" y2="-6" /><line x1="0" y1="6" x2="0" y2="26" />
+                        </g>
+                    </svg>
+                    <button type="button" class="btn posa-punto" @click="posaAlMirino">
+                        📍 {{ misura && !misura.b ? 'Posa il secondo punto' : 'Posa il punto' }}
+                    </button>
+                </template>
             </div>
 
             <div v-if="caricamento || errore" class="velo">
@@ -3308,6 +3514,58 @@ function zoom(fattore) {
 /* Il mirino dice che si sta misurando: senza, il primo clic sembra non fare
    niente finché non se ne fa un secondo. */
 .area.in-misura .tela { cursor: crosshair; }
+
+/* Col metro in mano il browser non deve prendersi il gesto per scorrere la
+   pagina. Col dito ci pensava già la libreria; con la penna no, e il browser
+   la trattava come l'inizio di uno scorrimento: annullava il tocco, e la punta
+   sembrava non essere nemmeno riconosciuta. */
+.area.in-misura .tela,
+.area.in-misura :deep(canvas) { touch-action: none; }
+
+.mirino {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 60px;
+    height: 60px;
+    transform: translate(-50%, -50%);
+    z-index: 2;
+    pointer-events: none;
+}
+
+.mirino line { stroke-linecap: round; }
+.mirino-sotto line { stroke: #fff; stroke-width: 5; opacity: .85; }
+.mirino-sopra line { stroke: var(--rosso); stroke-width: 2; }
+
+/* In cima alla tavola, sopra il disegno ma senza rubargli il tocco. */
+.suggerimento-metro {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 3;
+    max-width: calc(100% - 24px);
+    padding: 5px 12px;
+    border-radius: 8px;
+    background: rgba(28, 39, 51, .82);
+    color: #fff;
+    font-size: .82rem;
+    text-align: center;
+    pointer-events: none;
+}
+
+/* In basso al centro, dove arriva il pollice di chi tiene il tablet. */
+.posa-punto {
+    position: absolute;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    z-index: 4;
+    padding: 10px 18px;
+    font-size: 1rem;
+    white-space: nowrap;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .25);
+}
 
 /* Gli strati sopra la tavola.
  *
