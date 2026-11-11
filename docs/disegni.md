@@ -423,6 +423,18 @@ tasto si trascina anche il disegno, e altrimenti non si potrebbe inquadrare
 mentre si misura. Il segmento e il numero si disegnano in SVG **sopra** la tela
 e non dentro la scena: in WebGL una linea è spessa un pixel e basta.
 
+Un terzo tocco comincia una misura nuova, ma non è un gesto che si indovina:
+per questo accanto alla lettura c'è *↺ Nuova misura*, che cancella quella fatta.
+
+**Il pizzico è delle dita, non della penna.** Due puntatori appoggiati insieme
+sono un pizzico, e al rilascio non posano niente; ma a contare anche la penna, il
+palmo posato sullo schermo faceva di ogni tocco della punta un «secondo dito», e
+il metro misurava una volta sola — quella prima di appoggiare la mano. Per lo
+stesso motivo il punto di partenza di un gesto si tiene per puntatore: il palmo
+non si prende quello della penna. E il primo dito di un gesto nuovo
+(`isPrimary`) butta via le dita rimaste segnate come appoggiate da un rilascio
+mai arrivato, che altrimenti farebbero sembrare un pizzico ogni tocco seguente.
+
 ### Spegnere toccando
 
 Si tocca un elemento del disegno e si spegne il livello a cui appartiene. Serve

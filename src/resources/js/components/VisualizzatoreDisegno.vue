@@ -128,7 +128,13 @@ const tipoPuntatore = ref(
  */
 const conMirino = computed(() => misurando.value && tipoPuntatore.value === 'touch' && !stiloVisto.value);
 
-/** I puntatori appoggiati adesso: con due dita è un pizzico, non un tocco. */
+/**
+ * Le dita appoggiate adesso: con due è un pizzico, non un tocco.
+ *
+ * Solo le dita: la penna e il mouse non fanno mai un pizzico. Contando anche
+ * la penna, il palmo appoggiato mentre si misura faceva di ogni tocco della
+ * punta un «secondo dito», e la misura si fermava finché il palmo restava giù.
+ */
 const appoggiati = new Set();
 let gestoMultiplo = false;
 
@@ -137,8 +143,13 @@ let punti = null;
 let celle = null;
 let latoCella = 0;
 let indiceDaRifare = true;
-/** Da dove è cominciato il gesto: serve a distinguere un clic da un trascinamento. */
-let inizioGesto = null;
+/**
+ * Da dove è cominciato ogni gesto, per puntatore: serve a distinguere un clic
+ * da un trascinamento. Uno per puntatore e non uno solo, o il palmo posato
+ * dopo la penna si prendeva il punto di partenza della penna, e al rilascio la
+ * punta sembrava essersi spostata di mezzo schermo.
+ */
+const inizioGesto = new Map();
 
 /**
  * Il colore di sfondo è bianco, come un foglio.
@@ -1260,6 +1271,7 @@ function penFuori(e) {
     // Un dito che il browser si è ripreso non arriverà mai al rilascio: senza
     // toglierlo da qui, il metro crederebbe per sempre di essere in un pizzico.
     appoggiati.delete(e.pointerId);
+    inizioGesto.delete(e.pointerId);
     if (appoggiati.size === 0) gestoMultiplo = false;
 
     if (premuto) penSu(e);
@@ -2511,13 +2523,23 @@ function iniziaGesto(e) {
 
     const dom = e.detail.domEvent;
 
-    appoggiati.add(dom.pointerId);
+    if (dom.pointerType === 'touch') {
+        // Il primo dito di un gesto nuovo: le dita che risultano ancora
+        // appoggiate sono rimaste indietro da prima — un rilascio che non è
+        // arrivato — e farebbero sembrare un pizzico ogni tocco da qui in poi.
+        if (dom.isPrimary) {
+            appoggiati.clear();
+            gestoMultiplo = false;
+        }
 
-    // Un secondo dito trasforma il gesto in un pizzico: al rilascio il dito
-    // rimasto fermo sembrerebbe un tocco, e metterebbe un punto a caso.
-    if (appoggiati.size > 1) gestoMultiplo = true;
+        appoggiati.add(dom.pointerId);
 
-    inizioGesto = { x: dom.clientX, y: dom.clientY };
+        // Un secondo dito trasforma il gesto in un pizzico: al rilascio il dito
+        // rimasto fermo sembrerebbe un tocco, e metterebbe un punto a caso.
+        if (appoggiati.size > 1) gestoMultiplo = true;
+    }
+
+    inizioGesto.set(dom.pointerId, { x: dom.clientX, y: dom.clientY });
 }
 
 /**
@@ -2527,24 +2549,22 @@ function iniziaGesto(e) {
  */
 function chiudiGesto(e) {
     const dom = e.detail.domEvent;
+    const inizio = inizioGesto.get(dom.pointerId);
 
     appoggiati.delete(dom.pointerId);
+    inizioGesto.delete(dom.pointerId);
 
-    if (!strumento.value || !inizioGesto) return;
+    if (!strumento.value || !inizio) return;
 
-    if (gestoMultiplo) {
+    // Il pizzico è delle dita: la penna posa anche col palmo appoggiato.
+    if (dom.pointerType === 'touch' && gestoMultiplo) {
         // Il gesto finisce quando si alza l'ultimo dito, non il primo.
-        if (appoggiati.size === 0) {
-            gestoMultiplo = false;
-            inizioGesto = null;
-        }
+        if (appoggiati.size === 0) gestoMultiplo = false;
 
         return;
     }
 
-    const spostamento = Math.hypot(dom.clientX - inizioGesto.x, dom.clientY - inizioGesto.y);
-
-    inizioGesto = null;
+    const spostamento = Math.hypot(dom.clientX - inizio.x, dom.clientY - inizio.y);
 
     // Un polpastrello si muove di qualche pixel anche quando crede di stare
     // fermo: con la soglia del mouse metà dei tocchi diventavano spostamenti.
@@ -2961,11 +2981,15 @@ function zoom(fattore) {
                  comparendo dopo il primo punto rimescolava gli a capo della
                  barra, e la tavola si spostava sotto il dito. -->
             <span v-if="misurando" class="lettura">
-                <template v-if="distanza !== null">
-                    {{ misuraScritta }}
-                    <button class="azzera" title="Ricomincia" @click="azzeraMisura">×</button>
-                </template>
+                <template v-if="distanza !== null">{{ misuraScritta }}</template>
             </span>
+            <!-- Un pulsante vero e non una crocetta: col dito la crocetta non si
+                 prendeva, e senza non era chiaro come cominciare da capo. C'è
+                 sempre, spento finché non c'è niente da cancellare, per la
+                 stessa ragione della lettura: la barra non deve muoversi. -->
+            <button v-if="misurando" class="btn btn-light btn-sm"
+                    title="Cancella questa misura e comincia la prossima"
+                    :disabled="!misura" @click="azzeraMisura">↺ Nuova misura</button>
 
             <!-- I suggerimenti del metro non stanno qui ma sopra la tavola
                  (vedi `.suggerimento-metro`): una riga di testo che cambia
