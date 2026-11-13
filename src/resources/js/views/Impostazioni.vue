@@ -25,6 +25,59 @@ async function carica() {
     canali.value = data.canali;
 }
 
+// --- Le informazioni di base dello studio --------------------------------
+
+/**
+ * Nome, sito e recapiti dello studio. Le cambia un amministratore; agli altri
+ * si mostrano in sola lettura, e solo se c'è qualcosa oltre al nome. Il sito
+ * conta più degli altri campi: è dove porta il nome dello studio in testa a
+ * ogni mail che parte.
+ */
+const studio = ref(null);         // come l'ha restituito il server
+const bozzaStudio = ref({});
+const salvandoStudio = ref(false);
+const erroriStudio = ref({});
+
+const campiStudio = [
+    { chiave: 'sito_web', etichetta: 'Sito web', tipo: 'url', segnaposto: 'https://www.studio.it' },
+    { chiave: 'email', etichetta: 'Email', tipo: 'email', segnaposto: 'info@studio.it' },
+    { chiave: 'telefono', etichetta: 'Telefono', tipo: 'tel', segnaposto: '' },
+    { chiave: 'indirizzo', etichetta: 'Indirizzo', tipo: 'text', segnaposto: 'Via, numero, comune' },
+    { chiave: 'partita_iva', etichetta: 'Partita IVA', tipo: 'text', segnaposto: '' },
+];
+
+const studioCompilato = computed(() => campiStudio.some((c) => studio.value?.[c.chiave]));
+
+async function caricaStudio() {
+    try {
+        const { data } = await api.get('/impostazioni/organizzazione');
+        studio.value = data;
+        bozzaStudio.value = { ...data };
+    } catch (e) {
+        studio.value = null;
+    }
+}
+
+async function salvaStudio() {
+    salvandoStudio.value = true;
+    erroriStudio.value = {};
+
+    try {
+        const { data } = await api.put('/impostazioni/organizzazione', bozzaStudio.value);
+        studio.value = data;
+        bozzaStudio.value = { ...data };
+        // Il nome compare anche nel resto dell'interfaccia: lo si aggiorna
+        // nel profilo invece di ricaricare.
+        if (auth.user?.organization) auth.user.organization.nome = data.nome;
+        avviso.value = { testo: 'Informazioni dello studio salvate.', tipo: 'ok' };
+    } catch (e) {
+        erroriStudio.value = e.response?.data?.errors ?? {};
+        avviso.value = { testo: e.response?.data?.message || 'Non riesco a salvare le informazioni.', tipo: 'errore' };
+    } finally {
+        salvandoStudio.value = false;
+    }
+}
+
 // --- Il testo della mail con cui partono i verbali ----------------------
 
 /**
@@ -101,6 +154,7 @@ async function scegliPaginaIniziale(pagina) {
 
 onMounted(() => {
     carica();
+    caricaStudio();
     caricaTestiVerbale();
 });
 
@@ -202,6 +256,49 @@ function quando(iso) {
         <p class="subtitle" style="margin-top:0;">
             {{ auth.user?.name }} · {{ auth.roleLabel }}<template v-if="auth.organization"> · {{ auth.organization.nome }}</template>
         </p>
+
+        <!-- ============ Le informazioni di base dello studio ============ -->
+        <div v-if="studio && (studio.modificabile || studioCompilato)" class="card" style="max-width:680px;">
+            <h2 style="margin-top:0;">Studio</h2>
+            <p class="muted" style="margin-top:0;">
+                Come si presenta lo studio. Nelle mail il suo nome porta al sito web,
+                se è indicato.
+            </p>
+
+            <form v-if="studio.modificabile" @submit.prevent="salvaStudio">
+                <div class="form-field">
+                    <label for="studio-nome">Nome</label>
+                    <input id="studio-nome" v-model="bozzaStudio.nome" required maxlength="255" />
+                    <small v-if="erroriStudio.nome" class="errore-campo">{{ erroriStudio.nome[0] }}</small>
+                </div>
+                <div v-for="c in campiStudio" :key="c.chiave" class="form-field">
+                    <label :for="`studio-${c.chiave}`">{{ c.etichetta }}</label>
+                    <!-- Il sito come testo e non come url: «www.studio.it» il
+                         browser lo rifiuterebbe, il server ci aggiunge https. -->
+                    <input :id="`studio-${c.chiave}`" v-model="bozzaStudio[c.chiave]"
+                           :type="c.tipo === 'url' ? 'text' : c.tipo" :inputmode="c.tipo === 'url' ? 'url' : undefined"
+                           :placeholder="c.segnaposto" maxlength="255" />
+                    <small v-if="erroriStudio[c.chiave]" class="errore-campo">{{ erroriStudio[c.chiave][0] }}</small>
+                </div>
+                <div class="modal-actions" style="justify-content:flex-start;">
+                    <button class="btn" type="submit" :disabled="salvandoStudio">
+                        {{ salvandoStudio ? 'Salvataggio…' : 'Salva' }}
+                    </button>
+                </div>
+            </form>
+
+            <dl v-else class="dati-studio">
+                <template v-for="c in campiStudio" :key="c.chiave">
+                    <template v-if="studio[c.chiave]">
+                        <dt>{{ c.etichetta }}</dt>
+                        <dd>
+                            <a v-if="c.chiave === 'sito_web'" :href="studio.sito_web" target="_blank" rel="noopener">{{ studio.sito_web }}</a>
+                            <template v-else>{{ studio[c.chiave] }}</template>
+                        </dd>
+                    </template>
+                </template>
+            </dl>
+        </div>
 
         <!-- Una scelta sola fra due pagine: compare solo a chi ha il kanban,
              perché senza c'è soltanto la dashboard. -->
@@ -441,6 +538,11 @@ function quando(iso) {
 </template>
 
 <style scoped>
+.dati-studio { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.dati-studio dt { font-weight: 600; color: #6b7683; }
+.dati-studio dd { margin: 0; overflow-wrap: anywhere; }
+.errore-campo { color: #b42318; }
+
 .scelte-iniziale { display: flex; flex-direction: column; gap: 8px; }
 .scelte-iniziale label { display: flex; gap: 8px; align-items: baseline; cursor: pointer; font-weight: normal; }
 .scelte-iniziale input { width: auto; flex: none; }

@@ -43,6 +43,7 @@ use App\Http\Controllers\TecnicoController;
 use App\Http\Controllers\TimelineCantieriController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\ImpostazioniVerbaleController;
+use App\Http\Controllers\OrganizzazioneProfiloController;
 use App\Http\Controllers\SollecitoDocumentiController;
 use App\Http\Controllers\VerbaleController;
 use Illuminate\Support\Facades\Route;
@@ -98,6 +99,12 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
     // =====================================================================
 
     Route::get('/me', [AuthController::class, 'me']);
+
+    // Le informazioni di base del proprio studio: le legge chiunque ne faccia
+    // parte, le cambia un amministratore (il controllo è nel controller, come
+    // per i testi delle mail dei verbali).
+    Route::get('impostazioni/organizzazione', [OrganizzazioneProfiloController::class, 'index']);
+    Route::put('impostazioni/organizzazione', [OrganizzazioneProfiloController::class, 'update']);
 
     // «Cosa devo fare adesso»: il riepilogo di una persona attraverso tutti i
     // cantieri che vede. Fuori dai moduli — ogni riquadro dentro sa se il suo

@@ -17,7 +17,7 @@
             </div>
 
             <p style="margin:16px 0 0; color:#9aa3ad; font-size:12px;">
-                Inviato con CantiereBoard, l'ERP per i tuoi cantieri.
+                Inviato con <a href="https://cantiereboard.it/" target="_blank" style="color:inherit;">CantiereBoard</a>, l'ERP per i tuoi cantieri.
             </p>
         </div>
     </div>

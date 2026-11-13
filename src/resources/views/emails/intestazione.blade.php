@@ -23,6 +23,14 @@
     giorno in cui si potranno caricare, basta che `Organization::logoPath()`
     restituisca un file: qui dentro non cambia niente.
 
+    ## I link
+
+    Il nome e il logo dello studio portano al suo sito, quando l'ha scritto
+    nelle impostazioni; il marchio porta sempre a cantiereboard.it. Il colore
+    del link è quello del testo e senza sottolineatura: è un'intestazione, non
+    un invito a cliccare, e un nome blu sottolineato sulla fascia scura si
+    leggerebbe peggio.
+
     @param \App\Models\Organization|null $organizzazione
 --}}
 @php
@@ -31,6 +39,7 @@
     // prodotto: scriverlo accanto al marchio sarebbe la stessa parola due
     // volte.
     $nomeStudio = $organizzazione?->nome === config('app.name') ? null : $organizzazione?->nome;
+    $sitoStudio = $organizzazione?->sitoWeb();
 @endphp
 
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
@@ -38,21 +47,29 @@
     <tr>
         <td style="padding:14px 22px; vertical-align:middle;">
             @if($logoStudio)
+                @if($sitoStudio)<a href="{{ $sitoStudio }}" target="_blank" style="text-decoration:none;">@endif
                 <img src="{{ $message->embed($logoStudio) }}" alt="{{ $organizzazione->nome }}"
                      style="display:block; max-height:40px; border:0;">
+                @if($sitoStudio)</a>@endif
             @endif
             @if($nomeStudio)
                 <div style="color:#ffffff; font-weight:700; font-size:16px; {{ $logoStudio ? 'margin-top:6px;' : '' }}">
-                    {{ $nomeStudio }}
+                    @if($sitoStudio)
+                        <a href="{{ $sitoStudio }}" target="_blank" style="color:#ffffff; text-decoration:none;">{{ $nomeStudio }}</a>
+                    @else
+                        {{ $nomeStudio }}
+                    @endif
                 </div>
             @endif
         </td>
         <td style="padding:14px 22px; vertical-align:middle; text-align:right;">
             {{-- Il marchio resta anche quando lo studio ha il suo: dice con
                  cosa è stato fatto il documento che segue. --}}
-            <img src="{{ $message->embed(public_path('brand/logo-email.png')) }}"
-                 alt="CantiereBoard" width="170"
-                 style="display:inline-block; width:170px; height:auto; border:0;">
+            <a href="https://cantiereboard.it/" target="_blank" style="text-decoration:none;">
+                <img src="{{ $message->embed(public_path('brand/logo-email.png')) }}"
+                     alt="CantiereBoard" width="170"
+                     style="display:inline-block; width:170px; height:auto; border:0;">
+            </a>
         </td>
     </tr>
 </table>

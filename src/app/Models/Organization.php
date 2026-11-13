@@ -72,6 +72,43 @@ class Organization extends Model
         return is_file($assoluto) ? $assoluto : null;
     }
 
+    /** Chiave delle informazioni di base dello studio fra le impostazioni. */
+    public const PROFILO = 'profilo';
+
+    /** I campi delle informazioni di base, oltre al nome che ha la sua colonna. */
+    public const CAMPI_PROFILO = ['sito_web', 'email', 'telefono', 'indirizzo', 'partita_iva'];
+
+    /**
+     * Le informazioni di base dello studio: sito, recapiti, partita IVA. Il
+     * nome no, quello sta nella sua colonna.
+     *
+     * Sempre tutte le chiavi, vuote quando mancano: chi le legge non deve
+     * chiedersi se una chiave c'è.
+     *
+     * @return array<string, string>
+     */
+    public function profilo(): array
+    {
+        $salvato = $this->impostazione(self::PROFILO, []);
+        $salvato = is_array($salvato) ? $salvato : [];
+
+        return collect(self::CAMPI_PROFILO)
+            ->mapWithKeys(fn (string $campo) => [$campo => (string) ($salvato[$campo] ?? '')])
+            ->all();
+    }
+
+    /**
+     * Il sito dello studio, se ne ha uno: è dove portano il suo nome e il suo
+     * logo nelle mail. Solo http e https, per non mettere in una mail un link
+     * che fa altro che aprire una pagina.
+     */
+    public function sitoWeb(): ?string
+    {
+        $sito = $this->profilo()['sito_web'];
+
+        return preg_match('#^https?://#i', $sito) ? $sito : null;
+    }
+
     /** Cambia una sola impostazione lasciando le altre dove sono. */
     public function impostaChiave(string $chiave, mixed $valore): void
     {

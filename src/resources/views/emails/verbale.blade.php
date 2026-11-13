@@ -52,7 +52,7 @@
             @endif
 
             <p style="margin:16px 0 0; color:#9aa3ad; font-size:12px;">
-                Documento generato da CantiereBoard, l'ERP per i tuoi cantieri.
+                Documento generato da <a href="https://cantiereboard.it/" target="_blank" style="color:inherit;">CantiereBoard</a>, l'ERP per i tuoi cantieri.
             </p>
         </div>
     </div>
