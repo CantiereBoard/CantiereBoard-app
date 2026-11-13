@@ -48,6 +48,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'scrittura' => \App\Http\Middleware\EnsureUserCanWrite::class,
             // Blocca tutto a chi deve ancora scegliere una password nuova.
             'password-aggiornata' => \App\Http\Middleware\EnsurePasswordAggiornata::class,
+            // L'amministratore che lavora «da editor» (intestazione X-Modalita).
+            'modalita-editor' => \App\Http\Middleware\ModalitaEditor::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

@@ -89,7 +89,9 @@ Route::middleware('throttle:accesso')->group(function () {
 // Il middleware 'scrittura' vale per tutto il gruppo autenticato: nega in
 // blocco POST/PUT/DELETE agli utenti di sola lettura, così un permesso
 // dimenticato su una singola rotta non diventa una falla.
-Route::middleware(['auth:sanctum', 'scrittura', 'password-aggiornata'])->group(function () {
+// 'modalita-editor' viene subito dopo l'autenticazione: deve aver già ridotto
+// il ruolo quando gli altri middleware e i controller lo leggono.
+Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-aggiornata'])->group(function () {
 
     // =====================================================================
     // Base: sempre disponibile a chiunque sia autenticato

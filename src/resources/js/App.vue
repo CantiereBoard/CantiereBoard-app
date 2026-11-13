@@ -157,6 +157,23 @@ async function logout() {
                     <span class="pill">{{ auth.roleLabel }}</span>
                 </span>
             </div>
+            <!-- Admin e superadmin scelgono come lavorare: con tutti i comandi,
+                 o con l'interfaccia di un editor per il lavoro di tutti i
+                 giorni. Il ruolo vero non cambia, si torna indietro qui. -->
+            <div v-if="auth.puoCambiareModalita" class="modalita" role="group" aria-label="Modalità di lavoro">
+                <button type="button" :class="{ attiva: !auth.inModalitaEditor }"
+                        :aria-pressed="!auth.inModalitaEditor"
+                        :title="`Tutti i comandi da ${auth.ruoloRealeLabel.toLowerCase()}`"
+                        @click="auth.inModalitaEditor && auth.cambiaModalita(false)">
+                    {{ auth.ruoloRealeLabel === 'Super amministratore' ? 'Super admin' : 'Admin' }}
+                </button>
+                <button type="button" :class="{ attiva: auth.inModalitaEditor }"
+                        :aria-pressed="auth.inModalitaEditor"
+                        title="Solo i tuoi cantieri, senza i comandi di amministrazione"
+                        @click="!auth.inModalitaEditor && auth.cambiaModalita(true)">
+                    Editor
+                </button>
+            </div>
             <button class="logout" @click="logout">Esci</button>
         </aside>
         <main class="content">
@@ -229,4 +246,33 @@ async function logout() {
 }
 
 .user-nome .pill { margin-left: 4px; }
+
+/* Interruttore a due posizioni sotto il nome, sul fondo scuro della barra. */
+.modalita {
+    display: flex;
+    margin: 2px 12px 6px;
+    padding: 2px;
+    border-radius: 8px;
+    background: rgba(255,255,255,.08);
+}
+
+.modalita button {
+    flex: 1;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #aebccb;
+    font-size: .78rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.modalita button:hover:not(.attiva) { color: #fff; }
+
+.modalita button.attiva {
+    background: var(--primary);
+    color: #fff;
+    cursor: default;
+}
 </style>

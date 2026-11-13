@@ -217,7 +217,39 @@ class User extends Authenticatable
      */
     public function ruolo(): Ruolo
     {
+        if ($this->modalitaEditor) {
+            return Ruolo::Editor;
+        }
+
+        return $this->ruoloReale();
+    }
+
+    /**
+     * Il ruolo scritto in colonna, ignorando la modalità editor. Serve dove
+     * conta chi la persona è davvero: per offrirle l'interruttore e per i
+     * moduli, che la modalità non deve togliere.
+     */
+    public function ruoloReale(): Ruolo
+    {
         return $this->role instanceof Ruolo ? $this->role : Ruolo::Viewer;
+    }
+
+    /**
+     * Un amministratore che lavora «da editor»: vede i cantieri di cui è
+     * membro e non i comandi di amministrazione. Vive solo nella richiesta,
+     * acceso da `ModalitaEditor` quando l'interfaccia lo chiede; non è un
+     * attributo, così un save() dell'utente non lo scrive mai in colonna.
+     */
+    public bool $modalitaEditor = false;
+
+    /**
+     * Può passare alla modalità editor: un admin o un superadmin, purché stia
+     * in uno studio. Un superadmin senza organizzazione, ridotto a editor,
+     * non vedrebbe niente di nessuno.
+     */
+    public function puoUsareModalitaEditor(): bool
+    {
+        return $this->ruoloReale()->amministra() && $this->organization_id !== null;
     }
 
     public function isSuperadmin(): bool
@@ -277,7 +309,9 @@ class User extends Authenticatable
      */
     public function moduliAttivi(): array
     {
-        if ($this->isSuperadmin()) {
+        // Il ruolo vero: la modalità editor cambia cosa si vede, non quali
+        // moduli si hanno.
+        if ($this->ruoloReale() === Ruolo::Superadmin) {
             return Moduli::chiavi();
         }
 

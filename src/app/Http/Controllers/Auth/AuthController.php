@@ -116,6 +116,11 @@ class AuthController extends Controller
             'is_admin' => $user->amministra(),
             'is_superadmin' => $user->isSuperadmin(),
             'can_write' => $user->puoScrivere(),
+            // L'interruttore fra amministratore ed editor: chi può usarlo, e
+            // se questa richiesta è già in modalità editor.
+            'modalita_editor_disponibile' => $user->puoUsareModalitaEditor(),
+            'modalita_editor' => $user->modalitaEditor,
+            'ruolo_reale_label' => $user->ruoloReale()->etichetta(),
             // L'interfaccia deve saperlo subito: chi deve cambiare la password
             // non vede altro finché non l'ha fatto, e il server lo impedisce
             // comunque (vedi EnsurePasswordAggiornata).

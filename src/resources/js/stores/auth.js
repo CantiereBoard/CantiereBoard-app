@@ -4,6 +4,11 @@ import api from '../lib/api';
 // Chiave storica: cambiarla scollegherebbe tutte le sessioni già aperte.
 const TOKEN_KEY = 'bcse_token';
 
+// La modalità editor dell'amministratore. Nel browser e non sul server: è una
+// scelta di come lavorare su questo dispositivo, e la legge anche api.js per
+// mandare l'intestazione X-Modalita a ogni richiesta.
+export const MODALITA_KEY = 'cb_modalita';
+
 export const useAuthStore = defineStore('auth', {
     state: () => ({
         user: null,
@@ -28,6 +33,14 @@ export const useAuthStore = defineStore('auth', {
          * menu non compare per un istante prima di sparire.
          */
         hasModule: (state) => (chiave) => (state.user?.moduli ?? []).includes(chiave),
+
+        // L'interruttore fra amministratore ed editor: lo vede solo chi è
+        // davvero admin o superadmin. Quando è acceso il server risponde come
+        // a un editor, e il profilo dice già is_admin falso: il resto
+        // dell'interfaccia si adegua da sé.
+        puoCambiareModalita: (state) => !!state.user?.modalita_editor_disponibile,
+        inModalitaEditor: (state) => !!state.user?.modalita_editor,
+        ruoloRealeLabel: (state) => state.user?.ruolo_reale_label ?? '',
     },
     actions: {
         restore() {
@@ -41,6 +54,30 @@ export const useAuthStore = defineStore('auth', {
             this.token = data.token;
             this.user = data.user;
             localStorage.setItem(TOKEN_KEY, data.token);
+
+            // Il login sta fuori dalle rotte autenticate e non conosce la
+            // modalità: se era accesa, il profilo giusto è quello di /me.
+            if (localStorage.getItem(MODALITA_KEY) === 'editor' && data.user?.modalita_editor_disponibile) {
+                await this.fetchUser();
+            }
+        },
+        /**
+         * Passa fra amministratore ed editor e ricarica la pagina: ogni
+         * elenco già in pagina è stato chiesto con l'altro ruolo, e rifarli
+         * uno per uno vorrebbe dire toccare tutte le pagine.
+         */
+        cambiaModalita(editor) {
+            try {
+                if (editor) {
+                    localStorage.setItem(MODALITA_KEY, 'editor');
+                } else {
+                    localStorage.removeItem(MODALITA_KEY);
+                }
+            } catch (e) {
+                return;
+            }
+
+            window.location.reload();
         },
         async fetchUser() {
             const { data } = await api.get('/me');
