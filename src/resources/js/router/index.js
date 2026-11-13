@@ -31,6 +31,7 @@ import PubGantt from '../views/PubGantt.vue';
 import LayoutPubblico from '../views/LayoutPubblico.vue';
 import SonoInCantiere from '../views/SonoInCantiere.vue';
 import InCantiere from '../views/InCantiere.vue';
+import LibreriaSicurezza from '../views/LibreriaSicurezza.vue';
 
 // meta.module = chiave del modulo che deve essere attivo per l'utente.
 // Le rotte senza module appartengono alla base e sono sempre raggiungibili.
@@ -147,6 +148,10 @@ const routes = [
     // indirizzo suo, che dice anche cosa contiene.
     { path: '/scadenze', name: 'dashboard', component: Dashboard, meta: { module: 'sicurezza' } },
     { path: '/tipi-documento', name: 'tipi-documento', component: DocumentTypes, meta: { module: 'sicurezza' } },
+
+    // Modulo PSC e fascicolo: la libreria dello studio. Il piano di ogni
+    // cantiere sta invece in una linguetta della sua scheda.
+    { path: '/libreria-sicurezza', name: 'libreria-sicurezza', component: LibreriaSicurezza, meta: { module: 'psc' } },
 ];
 
 const router = createRouter({

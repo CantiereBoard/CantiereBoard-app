@@ -590,6 +590,12 @@ class Cantiere extends Model
         return $this->hasMany(Verbale::class);
     }
 
+    /** Il PSC e il fascicolo dell'opera (modulo psc): al più uno per specie. */
+    public function pianiSicurezza(): HasMany
+    {
+        return $this->hasMany(PianoSicurezza::class);
+    }
+
     /**
      * Diagrammi di Gantt del cantiere (modulo pianificazione).
      *

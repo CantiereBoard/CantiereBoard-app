@@ -118,7 +118,7 @@ class UtenteSposta extends Command
             ));
         }
 
-        foreach (['tipi_documento' => 'Tipi di documento', 'mansioni' => 'Mansioni', 'etichette' => 'Etichette delle cose da fare', 'categorie_nota' => 'Categorie delle note'] as $chiave => $titolo) {
+        foreach (['tipi_documento' => 'Tipi di documento', 'mansioni' => 'Mansioni', 'etichette' => 'Etichette delle cose da fare', 'categorie_nota' => 'Categorie delle note', 'voci_libreria' => 'Voci della libreria PSC'] as $chiave => $titolo) {
             $this->sezione("{$titolo} da creare nella destinazione", array_map(
                 fn ($v) => $v['nome'],
                 array_values(array_filter($piano[$chiave], fn ($v) => $v['destinazione'] === null)),

@@ -46,6 +46,8 @@ use App\Http\Controllers\ImpostazioniVerbaleController;
 use App\Http\Controllers\OrganizzazioneProfiloController;
 use App\Http\Controllers\SollecitoDocumentiController;
 use App\Http\Controllers\VerbaleController;
+use App\Http\Controllers\LibreriaSicurezzaController;
+use App\Http\Controllers\PianoSicurezzaController;
 use Illuminate\Support\Facades\Route;
 
 // --- Pagine pubbliche (nessuna autenticazione richiesta) ---
@@ -499,6 +501,46 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         Route::put('documents/{document}', [DocumentController::class, 'update']);
         Route::get('documents/{document}/download', [DocumentController::class, 'download']);
         Route::delete('documents/{document}', [DocumentController::class, 'destroy']);
+    });
+
+    // =====================================================================
+    // Modulo PSC e fascicolo
+    // Il piano di sicurezza e coordinamento e il fascicolo dell'opera,
+    // composti dalla libreria dello studio. Vedi docs/psc.md.
+    // =====================================================================
+
+    Route::middleware('module:psc')->group(function () {
+
+        // La libreria dello studio: lavorazioni e interventi tipo, testi
+        // ricorrenti, misure dei rischi. La scrive chi ha il modulo.
+        Route::get('libreria-sicurezza', [LibreriaSicurezzaController::class, 'index']);
+        Route::post('libreria-sicurezza/voci', [LibreriaSicurezzaController::class, 'storeVoce']);
+        Route::put('libreria-sicurezza/voci/{voce}', [LibreriaSicurezzaController::class, 'updateVoce']);
+        Route::delete('libreria-sicurezza/voci/{voce}', [LibreriaSicurezzaController::class, 'destroyVoce']);
+        Route::put('libreria-sicurezza/testi/{chiave}', [LibreriaSicurezzaController::class, 'aggiornaTesto'])
+            ->where('chiave', '[a-z_]+\.[a-z_]+');
+
+        // Il piano del cantiere, uno per specie: {tipo} è 'psc' o 'fascicolo'.
+        Route::get('cantieri/{cantiere}/piani/{tipo}', [PianoSicurezzaController::class, 'show']);
+        Route::post('cantieri/{cantiere}/piani/{tipo}', [PianoSicurezzaController::class, 'store']);
+        // Da dove prendere una voce: libreria e piani degli altri cantieri.
+        Route::get('cantieri/{cantiere}/piani/{tipo}/origini', [PianoSicurezzaController::class, 'origini']);
+
+        Route::put('piani/{piano}', [PianoSicurezzaController::class, 'update']);
+        Route::delete('piani/{piano}', [PianoSicurezzaController::class, 'destroy']);
+        Route::post('piani/{piano}/voci', [PianoSicurezzaController::class, 'aggiungiVoce']);
+        Route::put('piani/{piano}/ordine', [PianoSicurezzaController::class, 'ordinaVoci']);
+        Route::put('voci-piano/{voce}', [PianoSicurezzaController::class, 'aggiornaVoce']);
+        Route::delete('voci-piano/{voce}', [PianoSicurezzaController::class, 'eliminaVoce']);
+        Route::post('voci-piano/{voce}/in-libreria', [PianoSicurezzaController::class, 'salvaInLibreria']);
+
+        // Il documento: la bozza composta adesso, o una revisione congelata.
+        // ?formato=docx per il Word, altrimenti PDF. GET perché non cambia
+        // niente: lo scarica anche chi ha la sola lettura.
+        Route::get('piani/{piano}/documento', [PianoSicurezzaController::class, 'documento']);
+        Route::post('piani/{piano}/revisioni', [PianoSicurezzaController::class, 'emetti']);
+        Route::get('revisioni-piano/{revisione}/documento', [PianoSicurezzaController::class, 'documentoRevisione']);
+        Route::delete('revisioni-piano/{revisione}', [PianoSicurezzaController::class, 'eliminaRevisione']);
     });
 
     // =====================================================================

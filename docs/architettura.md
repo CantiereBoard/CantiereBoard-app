@@ -165,6 +165,7 @@ Tutto ciò che è specifico di un modo di lavorare:
 | `sicurezza` | `document_types`, `documents`, `verbali`, checklist, dashboard scadenze |
 | `gantt` | `gantt`, `lavorazioni`, `lavorazione_dipendenze`, feed `.ics` |
 | `disegni` | `disegni` (il file caricato, il DXF derivato, lo stato dei livelli) |
+| `psc` | `piani_sicurezza`, `voci_piano`, `revisioni_piano` (del cantiere); `voci_libreria`, `testi_studio_sicurezza` (dello studio). L'elenco dei rischi e lo scheletro dei documenti stanno in `config/psc.php` |
 | `aggiornamento` | `corsi_aggiornamento`, `avvisi_aggiornamento` — della persona, non dello studio: solo `user_id` |
 
 Un modulo si aggancia alle anagrafiche con una foreign key: `gantt.cantiere_id`

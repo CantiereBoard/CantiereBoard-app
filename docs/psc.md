@@ -1,0 +1,113 @@
+# PSC e fascicolo dell'opera
+
+Il modulo `psc` serve a scrivere i due documenti del coordinatore: il **piano di
+sicurezza e coordinamento** (art. 100 e Allegato XV del D.Lgs. 81/2008) e il
+**fascicolo dell'opera** (Allegato XVI, nella forma semplificata del D.I. 9
+settembre 2014).
+
+Per ora restano fuori la stima dei costi della sicurezza (il capitolo F del PSC
+rimanda a un computo allegato) e la planimetria di cantiere.
+
+## L'idea: quello che si ripete e quello che è del cantiere
+
+Un PSC è fatto per metà di testi che cambiano poco da un cantiere all'altro
+(premessa, organizzazione del cantiere, prescrizioni, emergenze) e per metà di
+cose che sono di quel cantiere: le lavorazioni, il contesto, le imprese. Il
+modulo tiene separate le due metà.
+
+| Cosa | Dove sta | Come si usa nel cantiere |
+|------|----------|--------------------------|
+| L'elenco dei **rischi** | Catalogo (`config/psc.php`), uguale per tutti | Per ogni lavorazione si spuntano quelli presenti, con la stima da 1 a 3 |
+| Lo **scheletro** dei capitoli | Catalogo | Fisso |
+| I **testi ricorrenti** e le **misure di ciascun rischio** | Catalogo, riscritti dallo studio in libreria | Si leggono dallo studio; il cantiere li riscrive solo dove serve |
+| Le **lavorazioni tipo** (PSC) e gli **interventi tipo** (fascicolo) | Libreria dello studio | Si **copiano** nel cantiere e si adattano lì |
+| Anagrafica, soggetti, imprese | Scheda del cantiere | Lette così come sono: non si riscrivono |
+
+### Tre livelli per i testi
+
+Per una sezione ricorrente vince il primo testo che c'è fra quello **riscritto per
+il cantiere**, quello **dello studio** (`testi_studio_sicurezza`) e quello **di
+partenza** del catalogo. Il piano tiene solo le riscritture e le risposte alle
+domande. Correggere un testo in libreria corregge quindi tutti i piani in bozza
+che non l'hanno toccato, ed è proprio quello che si vuole dalle parti che si
+ripetono. Un testo salvato identico a quello dello studio non conta come
+riscrittura, così la sezione continua a seguire la libreria.
+
+### Le voci si copiano
+
+Le lavorazioni no: una lavorazione presa dalla libreria diventa del cantiere.
+Correggere la libreria non deve cambiare un piano già consegnato alle imprese.
+`voce_libreria_id` ricorda da dove è venuta, e il pulsante 📚 la riporta in
+libreria, aggiornando quella di origine o creandone una nuova (lo sceglie chi
+scrive, perché la libreria la usano anche i colleghi).
+
+Una voce si può prendere anche **dal piano di un altro cantiere** visibile, senza
+che sia mai stata salvata in libreria. È il motivo per cui la libreria non deve
+essere perfetta: la lavorazione scritta l'anno scorso è già lì.
+
+### Le specie di sezione
+
+- `standard`: testo ricorrente (premessa, recinzione, emergenze…).
+- `specifico`: sempre del cantiere (area, terreno); nel documento resta «Da
+  compilare» finché non è scritto.
+- `domanda`: «ci sono linee aeree?». Sì → testo di misure (ricorrente); no →
+  una frase fissa; senza risposta → nel documento resta «Da valutare». Un PSC
+  che tace su una linea aerea non dice che non c'è.
+
+I capitoli composti dai dati (anagrafica, lavorazioni, rischi particolari,
+interferenze, firme; per il fascicolo scheda I, schede II-1, II-3, III) hanno
+`automatico` al posto delle sezioni.
+
+## Il documento
+
+`ComposizionePiano` produce un elenco di **blocchi** (titolo, testo, nota,
+coppie etichetta/valore, tabella), che `StampaPiano` rende in **PDF** (dompdf) e
+in **Word** (PHPWord) allo stesso modo. Il Word serve agli ultimi ritocchi, ma le
+correzioni fatte lì **non tornano** nel programma: l'interfaccia lo dice.
+
+Alcune cose si compongono da sole:
+
+- la **stima della fase** è la più alta fra i suoi rischi, a meno che non sia
+  scritta a mano;
+- il capitolo **C.3 Rischi particolari** contiene solo i rischi spuntati in almeno
+  una lavorazione, con le loro misure;
+- le **lavorazioni contemporanee** (capitolo E) si ricavano dalle lavorazioni del
+  PSC collegate al diagramma di Gantt: un aiuto, non un giudizio, perché lo
+  sfasamento spaziale lo conosce solo chi scrive;
+- l'**impresa esecutrice** di una lavorazione collegata al Gantt, se non è
+  scritta, è quella assegnata nel Gantt.
+
+## Revisioni
+
+Emettere una revisione **congela** il documento composto in
+`revisioni_piano.contenuto` (JSON): si ristampa identico anche se poi cambiano la
+libreria o il cantiere. La numerazione parte da 0. Si può eliminare solo l'ultima
+revisione, perché le copie consegnate citano i numeri.
+
+Le revisioni non sono file: niente da cancellare con il cantiere, niente da
+copiare spostando un utente. L'archivio ZIP del cantiere contiene i PDF di ogni
+revisione più la bozza del giorno, che lo dice nel nome.
+
+## Permessi
+
+- Il modulo `psc` si concede come gli altri e si accende per cantiere.
+- **Leggere** il piano: chi vede il cantiere.
+- **Scriverlo**: la capacità `sicurezza` sul cantiere, la stessa dei
+  sopralluoghi. Il direttore dei lavori lo legge, il coordinatore lo scrive.
+- **La libreria**: chiunque abbia il modulo, non solo l'amministratore. È il
+  lavoro dei coordinatori, che la correggono mentre fanno i piani. È sempre
+  quella dello studio di chi guarda, anche per il superadmin.
+
+## La libreria di partenza
+
+`LibreriaSicurezzaSeeder` dà a ogni studio, una volta sola, diciassette
+lavorazioni edili comuni e otto interventi di manutenzione: sono una bozza da
+rivedere. Il segno `libreria_sicurezza_avviata` fra le impostazioni
+dell'organizzazione impedisce che una libreria svuotata di proposito si riempia
+di nuovo al riavvio.
+
+## Aggiungere un rischio o una sezione
+
+Una riga in `config/psc.php`. Le chiavi finiscono nel database: si aggiungono, ma
+non si rinominano e non si tolgono, o le voci che le usano le perdono in stampa
+senza avvisare.

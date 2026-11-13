@@ -196,6 +196,29 @@ class SpostamentoUtente
                 $destinazione->id,
                 ['nome'],
             ),
+            // Le voci della libreria PSC da cui vengono le lavorazioni e gli
+            // interventi dei piani che partono. Le voci dei piani sono copie e
+            // partono comunque intere; questo serve solo a non far puntare
+            // `voce_libreria_id` alla libreria di un altro studio, che di là
+            // non si apre. Si abbinano per specie e nome, e quelle che mancano
+            // si creano: è lavoro di chi parte, come una mansione.
+            //
+            // I testi riscritti dallo studio invece non si portano: un piano in
+            // bozza, di là, legge quelli del nuovo studio — che è la sua voce
+            // verso le imprese. Le revisioni emesse sono congelate e non
+            // cambiano.
+            'voci_libreria' => $this->abbinamenti(
+                'voci_libreria',
+                DB::table('voci_piano')
+                    ->join('piani_sicurezza', 'piani_sicurezza.id', '=', 'voci_piano.piano_sicurezza_id')
+                    ->whereIn('piani_sicurezza.cantiere_id', $idCantieri ?: [0])
+                    ->whereNotNull('voci_piano.voce_libreria_id')
+                    ->distinct()
+                    ->pluck('voci_piano.voce_libreria_id')
+                    ->all(),
+                $destinazione->id,
+                ['tipo', 'nome'],
+            ),
             'promemoria_riassegnati' => DB::table('lavorazione_promemoria')
                 ->join('lavorazioni', 'lavorazioni.id', '=', 'lavorazione_promemoria.lavorazione_id')
                 ->join('gantt', 'gantt.id', '=', 'lavorazioni.gantt_id')
@@ -483,6 +506,7 @@ class SpostamentoUtente
                 $mansioni = $this->creaMancanti('mansioni', $piano['mansioni'], $o2);
                 $etichette = $this->creaMancanti('etichette_da_fare', $piano['etichette'], $o2);
                 $categorie = $this->creaMancanti('categorie_nota', $piano['categorie_nota'], $o2);
+                $vociLibreria = $this->creaMancanti('voci_libreria', $piano['voci_libreria'], $o2);
 
                 // 2. Le anagrafiche: spostate o copiate.
                 $mappa = [];
@@ -522,6 +546,15 @@ class SpostamentoUtente
                         ->where('categoria_nota_id', $vecchia)
                         ->whereIn('cantiere_id', $cantieri ?: [0])
                         ->update(['categoria_nota_id' => $nuova]);
+                }
+
+                // 5c. Le voci dei piani PSC e fascicolo ricordano da quale voce
+                //     della libreria vengono: quella della destinazione.
+                foreach ($vociLibreria as $vecchia => $nuova) {
+                    DB::table('voci_piano')
+                        ->where('voce_libreria_id', $vecchia)
+                        ->whereIn('piano_sicurezza_id', DB::table('piani_sicurezza')->whereIn('cantiere_id', $cantieri ?: [0])->select('id'))
+                        ->update(['voce_libreria_id' => $nuova]);
                 }
 
                 // 6. Condivisioni: via quelle con chi resta, via quelle dell'utente

@@ -1,0 +1,732 @@
+<script setup>
+import { ref, computed, watch, onMounted } from 'vue';
+import api from '../lib/api';
+import { formatData } from '../lib/format';
+import { ordinaCategorie, messaggioDi, scaricaFile, classeStima, ORIGINI } from '../lib/sicurezza';
+import EditorVoceSicurezza from './EditorVoceSicurezza.vue';
+
+/**
+ * Il PSC o il fascicolo dell'opera di un cantiere.
+ *
+ * La pagina segue la divisione che regge tutto il modulo: quello che è sempre
+ * uguale e quello che è di questo cantiere. Le sezioni ricorrenti si leggono
+ * col testo dello studio e si riscrivono solo dove serve; le domande del
+ * contesto si rispondono con un sì o un no; le voci — lavorazioni o interventi
+ * — si prendono dalla libreria o da un altro cantiere e si adattano qui.
+ *
+ * Il documento non si vede a schermo: si scarica. Un'anteprima fedele di un
+ * PDF di trenta pagine nel browser non è più comoda del PDF stesso, e il Word
+ * c'è per chi deve ritoccarlo.
+ */
+const props = defineProps({
+    cantiereId: { type: [Number, String], required: true },
+    tipo: { type: String, required: true },
+});
+
+const caricamento = ref(true);
+const errore = ref('');
+const piano = ref(null);
+const catalogo = ref(null);
+const modificabile = ref(false);
+const lavorazioniGantt = ref([]);
+
+const parte = ref('voci');
+
+async function carica() {
+    caricamento.value = true;
+    errore.value = '';
+    try {
+        const { data } = await api.get(`/cantieri/${props.cantiereId}/piani/${props.tipo}`);
+        piano.value = data.piano;
+        catalogo.value = data.catalogo;
+        modificabile.value = data.modificabile;
+        lavorazioniGantt.value = data.lavorazioni_gantt ?? [];
+        preparaDati();
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+    } finally {
+        caricamento.value = false;
+    }
+}
+
+onMounted(carica);
+watch(() => [props.cantiereId, props.tipo], carica);
+
+const parti = computed(() => [
+    { chiave: 'voci', etichetta: catalogo.value ? cap(catalogo.value.voci) : '' },
+    { chiave: 'testi', etichetta: 'Contesto e testi' },
+    ...(props.tipo === 'psc' ? [{ chiave: 'rischi', etichetta: 'Misure per rischio' }] : []),
+    { chiave: 'dati', etichetta: props.tipo === 'psc' ? "Dati dell'opera" : 'Dati e schede' },
+    { chiave: 'revisioni', etichetta: 'Revisioni' },
+]);
+
+function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+
+async function inizia() {
+    try {
+        const { data } = await api.post(`/cantieri/${props.cantiereId}/piani/${props.tipo}`);
+        piano.value = data.piano;
+        preparaDati();
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+    }
+}
+
+async function eliminaPiano() {
+    if (!confirm(`Eliminare il ${catalogo.value.sigla} di questo cantiere, con le sue ${catalogo.value.voci} e le revisioni emesse? Non si può annullare.`)) return;
+    try {
+        await api.delete(`/piani/${piano.value.id}`);
+        piano.value = null;
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+    }
+}
+
+// --- Documento -----------------------------------------------------------
+
+const scaricando = ref('');
+
+async function scarica(formato, revisione = null) {
+    scaricando.value = `${revisione?.id ?? 'bozza'}-${formato}`;
+    errore.value = '';
+    try {
+        const url = revisione ? `/revisioni-piano/${revisione.id}/documento` : `/piani/${piano.value.id}/documento`;
+        await scaricaFile(url, { formato });
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+    } finally {
+        scaricando.value = '';
+    }
+}
+
+// --- Voci ----------------------------------------------------------------
+
+const aperta = ref(null);
+const salvandoVoce = ref(false);
+
+async function salvaVoce(voce, dati) {
+    salvandoVoce.value = true;
+    errore.value = '';
+    try {
+        const { data } = await api.put(`/voci-piano/${voce.id}`, dati);
+        sostituisciVoce(data);
+        aperta.value = null;
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+    } finally {
+        salvandoVoce.value = false;
+    }
+}
+
+function sostituisciVoce(nuova) {
+    const i = piano.value.voci.findIndex((v) => v.id === nuova.id);
+    if (i >= 0) piano.value.voci.splice(i, 1, nuova);
+}
+
+async function eliminaVoce(voce) {
+    if (!confirm(`Togliere «${voce.nome}» dal piano?`)) return;
+    try {
+        await api.delete(`/voci-piano/${voce.id}`);
+        piano.value.voci = piano.value.voci.filter((v) => v.id !== voce.id);
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+    }
+}
+
+async function sposta(voce, verso) {
+    const voci = [...piano.value.voci];
+    const i = voci.findIndex((v) => v.id === voce.id);
+    const j = i + verso;
+    if (j < 0 || j >= voci.length) return;
+    [voci[i], voci[j]] = [voci[j], voci[i]];
+    piano.value.voci = voci;
+    try {
+        const { data } = await api.put(`/piani/${piano.value.id}/ordine`, { ordine: voci.map((v) => v.id) });
+        piano.value.voci = data;
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+        carica();
+    }
+}
+
+/**
+ * Riporta la voce in libreria. Se era venuta da lì, chiede se aggiornare
+ * quella o crearne una nuova: la libreria la usano anche i colleghi, e
+ * sovrascrivere una voce comune con la versione adattata a un cantiere non è
+ * una cosa da fare senza saperlo.
+ */
+async function inLibreria(voce) {
+    let aggiorna = false;
+    if (voce.voce_libreria_id) {
+        aggiorna = confirm(`«${voce.nome}» viene dalla libreria dello studio.\n\nOK: aggiorna la voce della libreria con questa versione.\nAnnulla: salvala come voce nuova.`);
+    }
+    try {
+        const { data } = await api.post(`/voci-piano/${voce.id}/in-libreria`, { aggiorna });
+        sostituisciVoce(data.voce);
+        avviso.value = aggiorna ? 'Voce della libreria aggiornata.' : 'Salvata nella libreria dello studio.';
+        setTimeout(() => { avviso.value = ''; }, 3500);
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+    }
+}
+
+const avviso = ref('');
+
+// --- Aggiungere una voce: dalla libreria, da un altro cantiere, da zero ---
+
+const scelta = ref(null); // { q, libreria, cantieri, caricamento }
+
+async function apriScelta() {
+    scelta.value = { q: '', libreria: [], cantieri: [], caricamento: true, da: 'libreria' };
+    await cercaOrigini();
+}
+
+let attesa = null;
+function cercaPiuTardi() {
+    clearTimeout(attesa);
+    attesa = setTimeout(cercaOrigini, 250);
+}
+
+async function cercaOrigini() {
+    if (!scelta.value) return;
+    scelta.value.caricamento = true;
+    try {
+        const { data } = await api.get(`/cantieri/${props.cantiereId}/piani/${props.tipo}/origini`, { params: { q: scelta.value.q } });
+        scelta.value.libreria = data.libreria;
+        scelta.value.cantieri = data.cantieri;
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+    } finally {
+        if (scelta.value) scelta.value.caricamento = false;
+    }
+}
+
+const libreriaPerCategoria = computed(() => {
+    const gruppi = {};
+    for (const v of scelta.value?.libreria ?? []) {
+        (gruppi[v.categoria || 'Senza categoria'] ??= []).push(v);
+    }
+    return ordinaCategorie(gruppi);
+});
+
+async function aggiungi(corpo) {
+    try {
+        const { data } = await api.post(`/piani/${piano.value.id}/voci`, corpo);
+        piano.value.voci.push(data);
+        scelta.value = null;
+        aperta.value = data.id;
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+    }
+}
+
+function nomiRischi(rischi) {
+    const nomi = Object.fromEntries((catalogo.value?.rischi ?? []).map((r) => [r.chiave, r.nome]));
+    return Object.keys(rischi ?? {}).map((k) => nomi[k]).filter(Boolean).join(', ');
+}
+
+// --- Sezioni ricorrenti e domande del contesto --------------------------
+
+const capitoli = computed(() => {
+    const gruppi = [];
+    for (const s of piano.value?.sezioni ?? []) {
+        let g = gruppi.find((x) => x.titolo === s.capitolo);
+        if (!g) gruppi.push(g = { titolo: s.capitolo, sezioni: [] });
+        g.sezioni.push(s);
+    }
+    return gruppi;
+});
+
+const inModifica = ref(null); // { chiave, testo }
+
+function modificaSezione(s) {
+    inModifica.value = { chiave: s.chiave, testo: s.testo_cantiere ?? (s.tipo === 'specifico' ? '' : s.testo_base) };
+}
+
+async function salvaSezione(s, valori) {
+    errore.value = '';
+    try {
+        const { data } = await api.put(`/piani/${piano.value.id}`, {
+            sezioni: { [s.chiave]: { presente: s.presente, testo: s.testo_cantiere, ...valori } },
+        });
+        piano.value.sezioni = data.piano.sezioni;
+        inModifica.value = null;
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+    }
+}
+
+function salvaTestoSezione(s) {
+    // Un testo uguale a quello dello studio non è una riscrittura: salvarlo
+    // come tale fermerebbe la sezione, che non seguirebbe più le correzioni
+    // della libreria.
+    const testo = inModifica.value.testo.trim() === (s.testo_base ?? '').trim() ? null : inModifica.value.testo;
+    salvaSezione(s, { testo });
+}
+
+// --- Misure per rischio (PSC) ------------------------------------------
+
+const rischiPresenti = computed(() => {
+    const presenti = new Set();
+    for (const v of piano.value?.voci ?? []) Object.keys(v.rischi ?? {}).forEach((k) => presenti.add(k));
+    return (catalogo.value?.rischi ?? []).filter((r) => presenti.has(r.chiave));
+});
+
+const rischioInModifica = ref(null);
+
+async function salvaTestoRischio(chiave, testo) {
+    errore.value = '';
+    const base = piano.value.testi_rischi[chiave]?.testo_base ?? '';
+    try {
+        const { data } = await api.put(`/piani/${piano.value.id}`, {
+            testi_rischi: { [chiave]: testo !== null && testo.trim() === base.trim() ? null : testo },
+        });
+        piano.value.testi_rischi = data.piano.testi_rischi;
+        rischioInModifica.value = null;
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+    }
+}
+
+// --- Dati dell'opera e tabelle del fascicolo ----------------------------
+
+const dati = ref({});
+const salvandoDati = ref(false);
+
+function preparaDati() {
+    const d = piano.value?.dati ?? {};
+    dati.value = {
+        natura_opera: d.natura_opera ?? '',
+        descrizione: d.descrizione ?? '',
+        responsabile_lavori: d.responsabile_lavori ?? '',
+        durata_giorni: d.durata_giorni ?? '',
+        importo: d.importo ?? '',
+        max_lavoratori: d.max_lavoratori ?? '',
+        uomini_giorno: d.uomini_giorno ?? '',
+        dotazioni: (d.dotazioni ?? []).map((r) => ({ ...r })),
+        documentazione: (d.documentazione ?? []).map((r) => ({ ...r })),
+    };
+}
+
+async function salvaDati() {
+    salvandoDati.value = true;
+    errore.value = '';
+    try {
+        const { data } = await api.put(`/piani/${piano.value.id}`, { dati: dati.value });
+        piano.value.dati = data.piano.dati;
+        preparaDati();
+        avviso.value = 'Dati salvati.';
+        setTimeout(() => { avviso.value = ''; }, 2500);
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+    } finally {
+        salvandoDati.value = false;
+    }
+}
+
+const GRUPPI_DOCUMENTAZIONE = {
+    contesto: 'III-1 Contesto e manutenzione',
+    struttura: 'III-2 Struttura architettonica e statica',
+    impianti: 'III-3 Impianti',
+};
+
+// --- Revisioni -----------------------------------------------------------
+
+const emissione = ref(null);
+
+function apriEmissione() {
+    const prossima = piano.value.revisioni.length ? Math.max(...piano.value.revisioni.map((r) => r.numero)) + 1 : 0;
+    emissione.value = { numero: prossima, data: new Date().toISOString().slice(0, 10), motivo: prossima === 0 ? 'Prima emissione' : '' };
+}
+
+async function emetti() {
+    try {
+        const { data } = await api.post(`/piani/${piano.value.id}/revisioni`, { data: emissione.value.data, motivo: emissione.value.motivo });
+        piano.value.revisioni.unshift(data);
+        emissione.value = null;
+        parte.value = 'revisioni';
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+    }
+}
+
+async function eliminaRevisione(r) {
+    if (!confirm(`Eliminare la revisione ${r.numero}? Le copie già consegnate la citano.`)) return;
+    try {
+        await api.delete(`/revisioni-piano/${r.id}`);
+        piano.value.revisioni = piano.value.revisioni.filter((x) => x.id !== r.id);
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+    }
+}
+</script>
+
+<template>
+    <div class="card piano-sicurezza">
+        <div v-if="caricamento" class="muted">Caricamento…</div>
+
+        <template v-else-if="catalogo">
+            <div class="toolbar" style="margin-bottom:6px; flex-wrap:wrap; gap:8px;">
+                <h3 style="margin:0;">{{ catalogo.nome }}</h3>
+                <div v-if="piano" class="azioni-documento">
+                    <button class="btn btn-light btn-sm" :disabled="!!scaricando" @click="scarica('pdf')">
+                        {{ scaricando === 'bozza-pdf' ? '…' : '⬇ Bozza PDF' }}
+                    </button>
+                    <button class="btn btn-light btn-sm" :disabled="!!scaricando" title="Per gli ultimi ritocchi: le modifiche fatte in Word non tornano qui." @click="scarica('docx')">
+                        {{ scaricando === 'bozza-docx' ? '…' : '⬇ Word' }}
+                    </button>
+                    <button v-if="modificabile" class="btn btn-sm" @click="apriEmissione">Emetti revisione</button>
+                </div>
+            </div>
+
+            <p v-if="errore" class="error">{{ errore }}</p>
+            <p v-if="avviso" class="avviso-ok">{{ avviso }}</p>
+
+            <div v-if="!piano" class="vuoto">
+                <p class="muted">
+                    Questo cantiere non ha ancora un {{ catalogo.sigla }}. Si parte dai testi dello studio
+                    e si aggiungono le {{ catalogo.voci }}, prendendole dalla libreria o da altri cantieri.
+                </p>
+                <button v-if="modificabile" class="btn" @click="inizia">Inizia il {{ catalogo.sigla }}</button>
+            </div>
+
+            <template v-else>
+                <nav class="parti">
+                    <button v-for="p in parti" :key="p.chiave" type="button" :class="{ attiva: parte === p.chiave }" @click="parte = p.chiave">
+                        {{ p.etichetta }}
+                        <span v-if="p.chiave === 'voci'" class="conta">{{ piano.voci.length }}</span>
+                        <span v-if="p.chiave === 'revisioni' && piano.revisioni.length" class="conta">{{ piano.revisioni.length }}</span>
+                    </button>
+                </nav>
+
+                <!-- ======================== VOCI ======================== -->
+                <section v-show="parte === 'voci'">
+                    <p class="muted spiega">
+                        {{ tipo === 'psc'
+                            ? 'Le lavorazioni del cantiere, nell\'ordine del cronoprogramma. Per ognuna si spuntano i rischi dall\'elenco comune: il capitolo dei rischi particolari si compone da solo.'
+                            : 'Gli interventi di manutenzione prevedibili sull\'opera, uno per scheda II-1.' }}
+                    </p>
+
+                    <div v-if="!piano.voci.length" class="muted" style="margin:8px 0;">Nessuna {{ catalogo.voce }} ancora.</div>
+
+                    <div v-for="(v, i) in piano.voci" :key="v.id" class="voce" :class="{ aperta: aperta === v.id }">
+                        <div class="testa-voce">
+                            <button type="button" class="titolo-voce" @click="aperta = aperta === v.id ? null : v.id">
+                                <span class="numero">{{ i + 1 }}</span>
+                                <span class="nome">{{ v.nome }}</span>
+                                <span v-if="tipo === 'psc'" :class="classeStima(v.stima_effettiva)">
+                                    {{ v.stima_effettiva ? `${v.stima_effettiva} ${catalogo.stime[v.stima_effettiva]}` : 'senza stima' }}
+                                </span>
+                                <span v-if="v.lavorazione" class="pill" title="Collegata al Gantt">📅 {{ v.lavorazione.data_inizio ? formatData(v.lavorazione.data_inizio) : 'Gantt' }}</span>
+                            </button>
+                            <div v-if="modificabile" class="comandi">
+                                <button class="btn btn-light btn-sm" :disabled="i === 0" title="Sposta su" @click="sposta(v, -1)">↑</button>
+                                <button class="btn btn-light btn-sm" :disabled="i === piano.voci.length - 1" title="Sposta giù" @click="sposta(v, 1)">↓</button>
+                                <button class="btn btn-light btn-sm" title="Salva nella libreria dello studio, per riusarla in altri cantieri" @click="inLibreria(v)">📚</button>
+                                <button class="btn btn-danger btn-sm" title="Togli dal piano" @click="eliminaVoce(v)">✕</button>
+                            </div>
+                        </div>
+                        <div v-if="aperta !== v.id && Object.keys(v.rischi).length" class="riassunto muted">{{ nomiRischi(v.rischi) }}</div>
+
+                        <EditorVoceSicurezza
+                            v-if="aperta === v.id"
+                            :voce="v"
+                            :tipo="tipo"
+                            :catalogo="catalogo"
+                            :modificabile="modificabile"
+                            :lavorazioni-gantt="lavorazioniGantt"
+                            :salvando="salvandoVoce"
+                            style="margin-top:10px;"
+                            @salva="salvaVoce(v, $event)"
+                            @annulla="aperta = null"
+                        />
+                    </div>
+
+                    <button v-if="modificabile" class="btn btn-sm" style="margin-top:8px;" @click="apriScelta">+ Aggiungi {{ catalogo.voce }}</button>
+                </section>
+
+                <!-- ================== SEZIONI E DOMANDE ================== -->
+                <section v-show="parte === 'testi'">
+                    <p class="muted spiega">
+                        I testi ricorrenti vengono dalla libreria dello studio: si riscrivono qui solo se questo cantiere
+                        ha bisogno di qualcosa di diverso. Le domande del contesto vanno risposte: finché non lo sono,
+                        nel documento resta scritto «da valutare».
+                    </p>
+
+                    <div v-for="c in capitoli" :key="c.titolo" class="capitolo">
+                        <h4>{{ c.titolo }}</h4>
+
+                        <div v-for="s in c.sezioni" :key="s.chiave" class="sezione">
+                            <div class="testa-sezione">
+                                <strong>{{ s.titolo }}</strong>
+                                <span v-if="s.tipo !== 'domanda' || s.presente" class="origine" :class="s.testo_cantiere ? 'cantiere' : s.origine_base">
+                                    {{ s.testo_cantiere ? ORIGINI.cantiere : (s.tipo === 'specifico' ? 'Da scrivere per il cantiere' : ORIGINI[s.origine_base]) }}
+                                </span>
+                            </div>
+
+                            <div v-if="s.tipo === 'domanda'" class="domanda">
+                                <span>{{ s.domanda }}</span>
+                                <div class="risposte">
+                                    <label><input type="radio" :checked="s.presente === true" :disabled="!modificabile" @change="salvaSezione(s, { presente: true })" /> Sì</label>
+                                    <label><input type="radio" :checked="s.presente === false" :disabled="!modificabile" @change="salvaSezione(s, { presente: false })" /> No</label>
+                                    <label class="muted"><input type="radio" :checked="s.presente === null" :disabled="!modificabile" @change="salvaSezione(s, { presente: null })" /> Da valutare</label>
+                                </div>
+                                <p v-if="s.presente === false" class="testo muted">{{ s.assente }}</p>
+                            </div>
+
+                            <template v-if="s.tipo !== 'domanda' || s.presente">
+                                <div v-if="inModifica?.chiave === s.chiave">
+                                    <textarea v-model="inModifica.testo" rows="8" style="width:100%; box-sizing:border-box;" :placeholder="s.traccia ?? ''"></textarea>
+                                    <div class="comandi-sezione">
+                                        <button class="btn btn-sm" @click="salvaTestoSezione(s)">Salva</button>
+                                        <button class="btn btn-light btn-sm" @click="inModifica = null">Annulla</button>
+                                    </div>
+                                </div>
+                                <template v-else>
+                                    <p v-if="s.testo_cantiere || s.tipo !== 'specifico'" class="testo">{{ s.testo_cantiere ?? s.testo_base }}</p>
+                                    <p v-else class="testo da-fare">Da compilare: {{ s.traccia }}</p>
+                                    <div v-if="modificabile" class="comandi-sezione">
+                                        <button class="btn btn-light btn-sm" @click="modificaSezione(s)">{{ s.tipo === 'specifico' ? 'Scrivi' : 'Riscrivi per questo cantiere' }}</button>
+                                        <button v-if="s.testo_cantiere && s.tipo !== 'specifico'" class="btn btn-light btn-sm" @click="salvaSezione(s, { testo: null })">Torna al testo dello studio</button>
+                                    </div>
+                                </template>
+                            </template>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ================== MISURE PER RISCHIO ================== -->
+                <section v-if="tipo === 'psc'" v-show="parte === 'rischi'">
+                    <p class="muted spiega">
+                        Il capitolo dei rischi particolari contiene solo i rischi individuati in almeno una lavorazione,
+                        ciascuno con le sue misure. Le misure vengono dalla libreria dello studio e si riscrivono qui se il cantiere lo chiede.
+                    </p>
+                    <div v-if="!rischiPresenti.length" class="muted">Nessun rischio individuato: spunta i rischi nelle lavorazioni.</div>
+                    <div v-for="r in rischiPresenti" :key="r.chiave" class="sezione">
+                        <div class="testa-sezione">
+                            <strong>{{ r.nome }}</strong>
+                            <span class="origine" :class="piano.testi_rischi[r.chiave].testo_cantiere ? 'cantiere' : piano.testi_rischi[r.chiave].origine_base">
+                                {{ piano.testi_rischi[r.chiave].testo_cantiere ? ORIGINI.cantiere : ORIGINI[piano.testi_rischi[r.chiave].origine_base] }}
+                            </span>
+                        </div>
+                        <div v-if="rischioInModifica?.chiave === r.chiave">
+                            <textarea v-model="rischioInModifica.testo" rows="6" style="width:100%; box-sizing:border-box;"></textarea>
+                            <div class="comandi-sezione">
+                                <button class="btn btn-sm" @click="salvaTestoRischio(r.chiave, rischioInModifica.testo)">Salva</button>
+                                <button class="btn btn-light btn-sm" @click="rischioInModifica = null">Annulla</button>
+                            </div>
+                        </div>
+                        <template v-else>
+                            <p class="testo">{{ piano.testi_rischi[r.chiave].testo_cantiere ?? piano.testi_rischi[r.chiave].testo_base }}</p>
+                            <div v-if="modificabile" class="comandi-sezione">
+                                <button class="btn btn-light btn-sm" @click="rischioInModifica = { chiave: r.chiave, testo: piano.testi_rischi[r.chiave].testo_cantiere ?? piano.testi_rischi[r.chiave].testo_base }">Riscrivi per questo cantiere</button>
+                                <button v-if="piano.testi_rischi[r.chiave].testo_cantiere" class="btn btn-light btn-sm" @click="salvaTestoRischio(r.chiave, null)">Torna al testo dello studio</button>
+                            </div>
+                        </template>
+                    </div>
+                </section>
+
+                <!-- ======================== DATI ======================== -->
+                <section v-show="parte === 'dati'">
+                    <p class="muted spiega">
+                        Indirizzo, committente, coordinatori, direttore dei lavori, tecnici e imprese vengono dalla scheda del cantiere:
+                        qui c'è solo quello che la scheda non ha.
+                    </p>
+                    <form @submit.prevent="salvaDati">
+                        <fieldset :disabled="!modificabile" style="border:0; padding:0; margin:0; min-width:0;">
+                            <div class="form-row">
+                                <div><label>Natura dell'opera</label><input v-model="dati.natura_opera" placeholder="Es. Ristrutturazione di edificio residenziale" /></div>
+                                <div><label>Responsabile dei lavori</label><input v-model="dati.responsabile_lavori" /></div>
+                            </div>
+                            <div v-if="tipo === 'psc'" class="form-row">
+                                <div><label>Durata presunta (giorni naturali)</label><input v-model="dati.durata_giorni" type="number" min="0" /></div>
+                                <div><label>Ammontare presunto dei lavori (€)</label><input v-model="dati.importo" type="number" min="0" step="0.01" /></div>
+                            </div>
+                            <div v-if="tipo === 'psc'" class="form-row">
+                                <div><label>Numero massimo di lavoratori</label><input v-model="dati.max_lavoratori" type="number" min="0" /></div>
+                                <div><label>Entità presunta (uomini-giorno)</label><input v-model="dati.uomini_giorno" type="number" min="0" /></div>
+                            </div>
+                            <div class="form-field">
+                                <label>Descrizione sintetica dei lavori <span class="muted">(se vuota vale quella della scheda del cantiere)</span></label>
+                                <textarea v-model="dati.descrizione" rows="4" style="width:100%; box-sizing:border-box;"></textarea>
+                            </div>
+
+                            <template v-if="tipo === 'fascicolo'">
+                                <h4>Scheda II-3 · Misure preventive in dotazione dell'opera</h4>
+                                <table class="tabella-righe">
+                                    <thead><tr><th>Misura</th><th>Ubicazione</th><th>Verifiche e controlli</th><th>Periodicità</th><th></th></tr></thead>
+                                    <tbody>
+                                        <tr v-for="(r, i) in dati.dotazioni" :key="i">
+                                            <td><input v-model="r.misura" placeholder="Es. Linea vita" /></td>
+                                            <td><input v-model="r.ubicazione" /></td>
+                                            <td><input v-model="r.verifiche" /></td>
+                                            <td><input v-model="r.periodicita" /></td>
+                                            <td><button type="button" class="btn btn-light btn-sm" @click="dati.dotazioni.splice(i, 1)">✕</button></td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                                <button type="button" class="btn btn-light btn-sm" @click="dati.dotazioni.push({ misura: '', ubicazione: '', verifiche: '', periodicita: '' })">+ Riga</button>
+
+                                <h4 style="margin-top:18px;">Schede III · Documentazione dell'opera</h4>
+                                <table class="tabella-righe">
+                                    <thead><tr><th>Scheda</th><th>Elaborato</th><th>Autore</th><th>Data</th><th>Collocazione</th><th></th></tr></thead>
+                                    <tbody>
+                                        <tr v-for="(r, i) in dati.documentazione" :key="i">
+                                            <td>
+                                                <select v-model="r.gruppo">
+                                                    <option v-for="(n, k) in GRUPPI_DOCUMENTAZIONE" :key="k" :value="k">{{ n }}</option>
+                                                </select>
+                                            </td>
+                                            <td><input v-model="r.elaborato" /></td>
+                                            <td><input v-model="r.autore" /></td>
+                                            <td><input v-model="r.data" placeholder="gg/mm/aaaa" /></td>
+                                            <td><input v-model="r.collocazione" /></td>
+                                            <td><button type="button" class="btn btn-light btn-sm" @click="dati.documentazione.splice(i, 1)">✕</button></td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                                <button type="button" class="btn btn-light btn-sm" @click="dati.documentazione.push({ gruppo: 'contesto', elaborato: '', autore: '', data: '', collocazione: '' })">+ Riga</button>
+                            </template>
+                        </fieldset>
+                        <div v-if="modificabile" style="margin-top:14px;">
+                            <button class="btn btn-sm" :disabled="salvandoDati">{{ salvandoDati ? 'Salvo…' : 'Salva' }}</button>
+                        </div>
+                    </form>
+                </section>
+
+                <!-- ===================== REVISIONI ====================== -->
+                <section v-show="parte === 'revisioni'">
+                    <p class="muted spiega">
+                        Una revisione congela il documento com'era al momento dell'emissione: si riscarica identica anche
+                        se poi cambiano la libreria o il cantiere. La bozza invece è sempre composta adesso.
+                    </p>
+                    <div v-if="!piano.revisioni.length" class="muted">Nessuna revisione emessa.</div>
+                    <table v-else class="tabella-righe">
+                        <thead><tr><th>Rev.</th><th>Data</th><th>Motivo</th><th>Emessa da</th><th></th></tr></thead>
+                        <tbody>
+                            <tr v-for="(r, i) in piano.revisioni" :key="r.id">
+                                <td>{{ r.numero }}</td>
+                                <td>{{ formatData(r.data) }}</td>
+                                <td>{{ r.motivo }}</td>
+                                <td>{{ r.autore?.name }}</td>
+                                <td class="comandi">
+                                    <button class="btn btn-light btn-sm" :disabled="!!scaricando" @click="scarica('pdf', r)">PDF</button>
+                                    <button class="btn btn-light btn-sm" :disabled="!!scaricando" @click="scarica('docx', r)">Word</button>
+                                    <button v-if="modificabile && i === 0" class="btn btn-danger btn-sm" @click="eliminaRevisione(r)">✕</button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+
+                    <div v-if="modificabile" style="margin-top:24px; border-top:1px solid var(--border); padding-top:12px;">
+                        <button class="btn btn-danger btn-sm" @click="eliminaPiano">Elimina il {{ catalogo.sigla }} di questo cantiere</button>
+                    </div>
+                </section>
+            </template>
+        </template>
+
+        <p v-else-if="errore" class="error">{{ errore }}</p>
+    </div>
+
+    <!-- Da dove prendere una voce -->
+    <div v-if="scelta" class="modal-backdrop" @click.self="scelta = null">
+        <div class="modal" style="max-width:760px;">
+            <h3>Aggiungi {{ catalogo.voce }}</h3>
+            <input v-model="scelta.q" placeholder="Cerca per nome…" style="width:100%; box-sizing:border-box; margin-bottom:10px;" @input="cercaPiuTardi" />
+
+            <nav class="parti" style="margin-bottom:8px;">
+                <button type="button" :class="{ attiva: scelta.da === 'libreria' }" @click="scelta.da = 'libreria'">Libreria dello studio <span class="conta">{{ scelta.libreria.length }}</span></button>
+                <button type="button" :class="{ attiva: scelta.da === 'cantieri' }" @click="scelta.da = 'cantieri'">Da altri cantieri <span class="conta">{{ scelta.cantieri.length }}</span></button>
+            </nav>
+
+            <div class="origini">
+                <div v-if="scelta.caricamento" class="muted">Cerco…</div>
+                <template v-else-if="scelta.da === 'libreria'">
+                    <div v-if="!scelta.libreria.length" class="muted">Niente in libreria{{ scelta.q ? ' con questo nome' : '' }}.</div>
+                    <div v-for="(voci, categoria) in libreriaPerCategoria" :key="categoria">
+                        <div class="categoria">{{ categoria }}</div>
+                        <button v-for="v in voci" :key="v.id" type="button" class="origine-voce" @click="aggiungi({ da_libreria: v.id })">
+                            <strong>{{ v.nome }}</strong>
+                            <span class="muted">{{ nomiRischi(v.rischi) }}</span>
+                        </button>
+                    </div>
+                </template>
+                <template v-else>
+                    <div v-if="!scelta.cantieri.length" class="muted">Nessuna {{ catalogo.voce }} negli altri cantieri{{ scelta.q ? ' con questo nome' : '' }}.</div>
+                    <button v-for="v in scelta.cantieri" :key="v.id" type="button" class="origine-voce" @click="aggiungi({ da_voce: v.id })">
+                        <strong>{{ v.nome }}</strong> <span class="pill">{{ v.cantiere }}</span>
+                        <span class="muted">{{ nomiRischi(v.rischi) }}</span>
+                    </button>
+                </template>
+            </div>
+
+            <div class="modal-actions">
+                <button class="btn btn-light" @click="scelta = null">Annulla</button>
+                <button class="btn" @click="aggiungi({ nome: scelta.q })">Crea da zero{{ scelta.q ? ` «${scelta.q}»` : '' }}</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Emissione di una revisione -->
+    <div v-if="emissione" class="modal-backdrop" @click.self="emissione = null">
+        <form class="modal" @submit.prevent="emetti">
+            <h3>Emetti la revisione {{ emissione.numero }}</h3>
+            <p class="muted" style="font-size:.88rem;">
+                Il documento si congela così com'è adesso. Le modifiche successive andranno nella prossima revisione.
+            </p>
+            <div class="form-field"><label>Data</label><input v-model="emissione.data" type="date" required /></div>
+            <div class="form-field"><label>Motivo</label><input v-model="emissione.motivo" maxlength="255" placeholder="Es. Ingresso nuova impresa, variante" /></div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-light" @click="emissione = null">Annulla</button>
+                <button class="btn">Emetti</button>
+            </div>
+        </form>
+    </div>
+</template>
+
+<style scoped>
+.azioni-documento { display: flex; gap: 6px; flex-wrap: wrap; }
+.avviso-ok { color: var(--verde); font-size: .9rem; margin: 4px 0; }
+.vuoto { padding: 10px 0; }
+.spiega { font-size: .86rem; margin: 4px 0 12px; max-width: 900px; }
+
+.parti { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--border); margin: 6px 0 12px; }
+.parti button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 7px 10px; cursor: pointer; font-size: .9rem; color: #44505d; }
+.parti button.attiva { border-bottom-color: var(--primary); color: var(--primary); font-weight: 600; }
+.conta { background: #eef1f5; border-radius: 9px; padding: 0 6px; font-size: .75rem; margin-left: 3px; }
+
+.voce { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; background: #fff; }
+.voce.aperta { border-color: #b8c0ca; box-shadow: 0 1px 4px rgba(0,0,0,.05); }
+.testa-voce { display: flex; align-items: center; gap: 8px; }
+.titolo-voce { flex: 1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: none; border: 0; text-align: left; cursor: pointer; padding: 2px 0; font-size: .95rem; color: inherit; }
+.numero { background: var(--primary); color: #fff; border-radius: 50%; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: .75rem; flex: none; }
+.nome { font-weight: 600; }
+.comandi { display: flex; gap: 4px; flex: none; }
+.riassunto { font-size: .8rem; margin: 3px 0 0 30px; }
+
+.capitolo h4 { margin: 18px 0 6px; color: var(--primary-dark); }
+.sezione { border-left: 3px solid var(--border); padding: 4px 0 8px 10px; margin-bottom: 8px; }
+.testa-sezione { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.origine { font-size: .72rem; border-radius: 9px; padding: 1px 7px; background: #eef1f5; color: #44505d; }
+.origine.cantiere { background: #e7f0fb; color: #1f3a5f; }
+.origine.studio { background: #eaf6ee; color: #1d6b3a; }
+.testo { white-space: pre-wrap; font-size: .88rem; margin: 4px 0; max-width: 900px; line-height: 1.45; }
+.da-fare { color: #b4541a; font-style: italic; }
+.domanda { font-size: .9rem; margin: 4px 0; }
+.risposte { display: flex; gap: 14px; margin: 4px 0; }
+.risposte label { font-weight: normal; }
+.comandi-sezione { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+
+.tabella-righe { width: 100%; border-collapse: collapse; font-size: .86rem; margin-bottom: 6px; }
+.tabella-righe th { text-align: left; font-weight: 600; padding: 4px; border-bottom: 1px solid var(--border); }
+.tabella-righe td { padding: 3px 4px; border-bottom: 1px solid #f0f2f5; }
+.tabella-righe input, .tabella-righe select { width: 100%; box-sizing: border-box; }
+
+.origini { max-height: 50vh; overflow: auto; }
+.categoria { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: #6b7785; margin: 10px 0 4px; }
+.origine-voce { display: block; width: 100%; text-align: left; background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; margin-bottom: 4px; cursor: pointer; }
+.origine-voce:hover { background: #f6f8fb; }
+.origine-voce .muted { display: block; font-size: .78rem; margin-top: 2px; }
+label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: 4px; }
+.form-row input, .form-row textarea { width: 100%; box-sizing: border-box; }
+</style>

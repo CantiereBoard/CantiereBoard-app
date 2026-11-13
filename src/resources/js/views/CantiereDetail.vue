@@ -21,6 +21,7 @@ import MiniaturaCantiere from '../components/MiniaturaCantiere.vue';
 import StellinaPreferito from '../components/StellinaPreferito.vue';
 import CoseDaFare from '../components/CoseDaFare.vue';
 import Verbali from '../components/Verbali.vue';
+import PianoSicurezza from '../components/PianoSicurezza.vue';
 import NoteCantiere from '../components/NoteCantiere.vue';
 
 const auth = useAuthStore();
@@ -125,6 +126,9 @@ const schede = computed(() => [
     // la sigla dice di chi sono questi — della direzione lavori — senza dover
     // aprire la linguetta per scoprirlo.
     { chiave: 'verbali', etichetta: '📋 Verbali DL', attiva: usa('verbali') },
+    // Accanto alla sicurezza e non dentro: il PSC lo scrive chi coordina, la
+    // sicurezza la segue chiunque. Vedi il modulo `psc` in config/modules.php.
+    { chiave: 'psc', etichetta: '📘 PSC e fascicolo', attiva: usa('psc') },
     { chiave: 'pianificazione', etichetta: '📅 Pianificazione', attiva: usa('gantt') },
     { chiave: 'disegni', etichetta: '📐 Disegni', attiva: usa('disegni') },
     { chiave: 'impostazioni', etichetta: '⚙️ Impostazioni', attiva: puoConfigurare.value || puoEliminare.value },
@@ -233,6 +237,9 @@ async function salvaModuli() {
 }
 
 const scheda = ref('cantiere');
+
+// Nella linguetta PSC e fascicolo, quale dei due documenti è aperto.
+const pianoAperto = ref('psc');
 
 /**
  * Dalla ricerca globale si può arrivare su questa stessa pagina — un altro
@@ -1689,6 +1696,19 @@ async function salvaCantiere() {
             @aperto="dimenticaVerbaleChiesto"
         />
 
+        <!-- =================== PSC E FASCICOLO =================== -->
+        <!-- v-if come i verbali: ciascun piano chiede i suoi dati quando
+             viene montato. I due documenti stanno uno sotto l'altro nella
+             stessa linguetta, scelti con il selettore: sono dello stesso
+             coordinatore e si scrivono insieme. -->
+        <div v-if="scheda === 'psc'">
+            <div class="scelta-piano">
+                <button type="button" :class="{ attiva: pianoAperto === 'psc' }" @click="pianoAperto = 'psc'">Piano di sicurezza e coordinamento</button>
+                <button type="button" :class="{ attiva: pianoAperto === 'fascicolo' }" @click="pianoAperto = 'fascicolo'">Fascicolo dell'opera</button>
+            </div>
+            <PianoSicurezza :key="pianoAperto" :cantiere-id="props.id" :tipo="pianoAperto" />
+        </div>
+
         <!-- ==================== IMPOSTAZIONI ==================== -->
         <!-- Moduli, archiviazione ed eliminazione: cose che si fanno una volta
              ogni tanto e che non devono stare fra i piedi mentre si lavora. -->
@@ -2352,6 +2372,9 @@ async function salvaCantiere() {
 </template>
 
 <style scoped>
+.scelta-piano { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 10px; background: #fff; }
+.scelta-piano button { border: 0; background: none; padding: 7px 14px; cursor: pointer; font-size: .9rem; color: #44505d; }
+.scelta-piano button.attiva { background: var(--primary); color: #fff; }
 .legenda-documenti { display: flex; flex-direction: column; gap: 8px; }
 .legenda-documenti .piccolo { font-size: .85rem; }
 

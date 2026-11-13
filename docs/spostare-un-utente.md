@@ -32,6 +32,7 @@ con un clic.
 | Documenti, email e referenti di un'anagrafica copiata | Si copiano anche loro, file compreso. |
 | Tecnici | Un collega che resta si copia come esterno. La scheda dell'utente stesso è l'unica cosa che **si sposta**, ed è una persona, non un contatto: se di qua la usa ancora un cantiere resta — senza il legame con l'accesso — e di là ne nasce una copia. |
 | Tipi di documento, mansioni, etichette | Si abbinano per nome a quelli della destinazione; quelli che mancano si creano. |
+| PSC e fascicolo | Seguono il cantiere, revisioni comprese. Le voci della libreria da cui vengono le lavorazioni si abbinano per specie e nome a quelle della destinazione, e quelle che mancano si creano. I testi riscritti dallo studio non partono: un piano in bozza, di là, legge quelli del nuovo studio; le revisioni emesse restano come sono state consegnate. |
 | Promemoria non ancora inviati scritti da colleghi | Passano all'utente. |
 | Cose da fare aperte assegnate a chi resta | Tornano senza incaricato. |
 | Programmi lavori dei cantieri che partono, di cui rispondeva chi resta | Passano all'utente. Quelli dei cantieri che restano, di cui rispondeva lui, tornano senza responsabile e ricadono sul proprietario. |

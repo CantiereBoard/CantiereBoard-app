@@ -166,4 +166,5 @@ Nel menu, le voci di un modulo stanno dentro `v-if="auth.hasModule('...')"`.
 | `disegni` | Disegni | community | ✅ utilizzabile in sola visualizzazione — vedi [disegni.md](disegni.md) |
 | `verbali` | Verbali di cantiere | community | ✅ completo — vedi [verbali.md](verbali.md) |
 | `aggiornamento` | Aggiornamento CSP/CSE | community | ✅ completo — vedi [aggiornamento.md](aggiornamento.md) |
+| `psc` | PSC e fascicolo | community | ✅ utilizzabile — vedi [psc.md](psc.md); fuori per ora il computo della sicurezza e la planimetria di cantiere |
 | `kanban` | Kanban dello studio | community | ✅ completo — le cose da fare in studio di tutti i cantieri in quattro colonne (da fare, in corso, in attesa, fatte); può essere la pagina iniziale, a scelta di ognuno dalle Impostazioni |

@@ -109,6 +109,11 @@ async function logout() {
                     Scadenze documenti
                 </router-link>
                 <router-link :to="{ name: 'archivio' }">Archivio</router-link>
+                <!-- Fra il lavoro e non nella configurazione: la libreria si
+                     scrive mentre si fanno i piani, non una volta all'anno. -->
+                <router-link v-if="auth.hasModule('psc')" :to="{ name: 'libreria-sicurezza' }">
+                    Libreria PSC
+                </router-link>
 
                 <!-- Condivise fra tutti i moduli: lo stesso artigiano porta i
                      documenti alla sicurezza e le lavorazioni al gantt. -->

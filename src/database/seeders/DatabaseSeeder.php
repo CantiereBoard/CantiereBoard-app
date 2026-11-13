@@ -17,6 +17,7 @@ class DatabaseSeeder extends Seeder
         $this->seedMansioni();
         $this->seedEtichetteDaFare();
         $this->seedCategorieNota();
+        $this->call(LibreriaSicurezzaSeeder::class);
     }
 
     /**

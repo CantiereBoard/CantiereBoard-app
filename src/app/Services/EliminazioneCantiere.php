@@ -21,6 +21,11 @@ use Illuminate\Support\Facades\Storage;
  * riga persa in mezzo a un metodo che fa anche i controlli di permesso.
  *
  * Chi aggiunge un modulo che carica file aggiunge un metodo qui.
+ *
+ * Il PSC e il fascicolo (modulo psc) non ne hanno uno, e non per svista: le
+ * revisioni emesse non sono file ma righe — il documento congelato sta in
+ * `revisioni_piano.contenuto` e il PDF si rifà da lì — e se ne vanno con il
+ * cantiere per cascata come le voci.
  */
 class EliminazioneCantiere
 {

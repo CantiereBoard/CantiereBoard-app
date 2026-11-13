@@ -158,6 +158,32 @@ return [
     ],
 
     /*
+    | Il piano di sicurezza e coordinamento e il fascicolo dell'opera: i due
+    | documenti che il coordinatore scrive, non quelli che raccoglie.
+    |
+    | Un modulo a se' e non una parte di 'sicurezza' per la stessa ragione
+    | dell'aggiornamento: la sicurezza (documenti, checklist, sopralluoghi) la
+    | usa chiunque segua un cantiere, il PSC lo scrive solo chi coordina. In
+    | uno studio di dieci persone ce l'hanno in due, e agli altri non serve una
+    | linguetta in piu' su ogni cantiere.
+    |
+    | Il modulo separa quello che si ripete da quello che e' del cantiere: i
+    | testi ricorrenti e le lavorazioni tipo stanno nella libreria dello studio,
+    | il cantiere si prende le sue lavorazioni copiandole e le adatta. Vedi
+    | docs/psc.md.
+    */
+    'psc' => [
+        'nome' => 'PSC e fascicolo',
+        'descrizione' => "Piano di sicurezza e coordinamento e fascicolo dell'opera, composti dalla libreria dello studio. In PDF e in Word.",
+        'icona' => '📘',
+        'edition' => 'community',
+        'core' => false,
+        // Il documento si scrive dentro il cantiere; la libreria ha una pagina
+        // sua, ed e' quella a cui porta il menu.
+        'rotta' => 'libreria-sicurezza',
+    ],
+
+    /*
     | Le cose da fare in studio di tutti i cantieri, su una lavagna sola.
     |
     | Le voci restano quelle della scheda di ogni cantiere: il kanban non ne ha

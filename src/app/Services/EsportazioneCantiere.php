@@ -7,6 +7,7 @@ use App\Models\Disegno;
 use App\Models\Document;
 use App\Models\Gantt;
 use App\Models\Lavorazione;
+use App\Models\RevisionePiano;
 use App\Models\User;
 use App\Models\Verbale;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -134,6 +135,10 @@ class EsportazioneCantiere
 
         if ($specie !== []) {
             $this->aggiungiVerbali($zip, $radice, $cantiere, $specie);
+        }
+
+        if (in_array('psc', $moduli, true)) {
+            $this->aggiungiPiani($zip, $radice, $cantiere);
         }
 
         $this->aggiungiFotoDaFare($zip, $radice, $cantiere);
@@ -411,6 +416,51 @@ class EsportazioneCantiere
         }
 
         $this->aggiungiFotoVerbali($zip, $radice, $verbali);
+    }
+
+    /**
+     * Il PSC e il fascicolo dell'opera: ogni revisione emessa, così com'era
+     * quando è stata consegnata, più la bozza di adesso.
+     *
+     * La bozza c'è anche quando esistono revisioni, e lo dice nel nome: quello
+     * che è cambiato dopo l'ultima emissione è proprio la cosa che chi riceve
+     * l'archivio deve poter vedere, e non deve scambiarla per un documento
+     * consegnato.
+     */
+    private function aggiungiPiani(ZipArchive $zip, string $radice, Cantiere $cantiere): void
+    {
+        $composizione = app(ComposizionePiano::class);
+        $stampa = app(StampaPiano::class);
+
+        foreach ($cantiere->pianiSicurezza()->with('revisioni')->get() as $piano) {
+            $documenti = $piano->revisioni->sortBy('numero')->map(fn (RevisionePiano $r) => [
+                'nome' => "{$piano->sigla()}-rev{$r->numero}-{$r->data->format('Y-m-d')}.pdf",
+                'descrizione' => "{$piano->nome()}, revisione {$r->numero}",
+                'contenuto' => fn () => $r->contenuto,
+            ])->values()->all();
+
+            $documenti[] = [
+                'nome' => "{$piano->sigla()}-bozza-".now()->format('Y-m-d').'.pdf',
+                'descrizione' => "{$piano->nome()}, bozza non emessa",
+                'contenuto' => fn () => $composizione->componi($piano),
+            ];
+
+            foreach ($documenti as $documento) {
+                try {
+                    $pdf = $stampa->pdfBinario(($documento['contenuto'])());
+                } catch (Throwable $e) {
+                    // Come per i verbali: un piano che non si impagina non deve
+                    // far fallire tutto l'archivio.
+                    Log::warning("[esportazione] PDF del piano {$piano->id} non riuscito: {$e->getMessage()}");
+
+                    continue;
+                }
+
+                $percorso = $this->percorsoLibero("{$radice}/psc-e-fascicolo", $this->pulisci($documento['nome'], true));
+                $zip->addFromString($percorso, $pdf);
+                $this->allegati[$percorso] = $documento['descrizione'];
+            }
+        }
     }
 
     /**
