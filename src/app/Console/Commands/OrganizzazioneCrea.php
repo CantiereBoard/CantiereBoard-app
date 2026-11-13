@@ -62,8 +62,8 @@ class OrganizzazioneCrea extends Command
             'updated_at' => $adesso,
         ], $moduli));
 
-        // Il seeder è idempotente e replica i tipi di documento per ogni
-        // organizzazione: chiamarlo qui evita che il nuovo tenant parta a vuoto.
+        // Il seeder dà gli elenchi di partenza solo a chi non ne ha: chiamarlo
+        // qui evita che il nuovo tenant parta a vuoto, senza toccare gli altri.
         $this->call('db:seed', ['--force' => true]);
 
         $this->info("Organizzazione creata: {$organizzazione->nome} (slug {$organizzazione->slug}, id {$organizzazione->id})");

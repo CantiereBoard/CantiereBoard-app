@@ -23,11 +23,11 @@ class DatabaseSeeder extends Seeder
      * Mansioni di partenza: un elenco corto e di uso comune, da cui ogni
      * organizzazione parte per costruirsi il proprio.
      *
-     * firstOrCreate e non updateOrCreate: una mansione rinominata dall'utente
-     * non deve tornare al nome originale al primo riavvio del container, e una
-     * cancellata di proposito non deve riapparire… ma questo secondo caso
-     * accade comunque, perché il seeder non sa distinguere "mai creata" da
-     * "creata e poi eliminata". È il compromesso di un elenco iniziale.
+     * **Solo a chi non ne ha nessuna**, come le categorie delle note. Il seeder
+     * gira a ogni avvio del container, e cercare le voci per nome le faceva
+     * risorgere: una mansione rinominata ("Cartongesso" → "Cartongessi") o
+     * eliminata di proposito tornava al riavvio successivo, accanto a quella
+     * dell'utente. Con un elenco già avviato, l'elenco è dello studio.
      */
     protected function seedMansioni(): void
     {
@@ -43,8 +43,12 @@ class DatabaseSeeder extends Seeder
         ];
 
         foreach (Organization::orderBy('id')->get() as $organizzazione) {
+            if (Mansione::withoutGlobalScopes()->where('organization_id', $organizzazione->id)->exists()) {
+                continue;
+            }
+
             foreach ($mansioni as $nome) {
-                Mansione::withoutGlobalScopes()->firstOrCreate([
+                Mansione::withoutGlobalScopes()->create([
                     'organization_id' => $organizzazione->id,
                     'nome' => $nome,
                 ]);
@@ -60,10 +64,8 @@ class DatabaseSeeder extends Seeder
      * terrebbe utile. Icona e colore sono quelli di partenza, e l'amministratore
      * li cambia dalla sua pagina.
      *
-     * `firstOrCreate` come per le mansioni, con lo stesso compromesso: una
-     * etichetta rinominata non torna al nome originale, una eliminata di
-     * proposito invece riappare, perché il seeder non sa distinguerla da una
-     * mai creata.
+     * Solo a chi non ne ha nessuna, per lo stesso motivo delle mansioni: una
+     * etichetta rinominata o eliminata non deve tornare al riavvio.
      */
     protected function seedEtichetteDaFare(): void
     {
@@ -78,11 +80,17 @@ class DatabaseSeeder extends Seeder
         ];
 
         foreach (Organization::orderBy('id')->get() as $organizzazione) {
+            if (EtichettaDaFare::withoutGlobalScopes()->where('organization_id', $organizzazione->id)->exists()) {
+                continue;
+            }
+
             foreach ($etichette as [$nome, $icona, $colore]) {
-                EtichettaDaFare::withoutGlobalScopes()->firstOrCreate(
-                    ['organization_id' => $organizzazione->id, 'nome' => $nome],
-                    ['icona' => $icona, 'colore' => $colore],
-                );
+                EtichettaDaFare::withoutGlobalScopes()->create([
+                    'organization_id' => $organizzazione->id,
+                    'nome' => $nome,
+                    'icona' => $icona,
+                    'colore' => $colore,
+                ]);
             }
         }
     }
@@ -150,30 +158,26 @@ class DatabaseSeeder extends Seeder
             // ['artigiano', 'Attestati formazione', false, true],
         ];
 
-        // updateOrCreate (anziché firstOrCreate): mantiene allineati attributi
-        // e ordine di visualizzazione a ogni esecuzione. Resta additivo: non
-        // elimina i tipi non in lista (es. quelli aggiunti a mano dall'interfaccia).
-        // L'indice della lista definisce l'ordine in pagina.
-        //
-        // I tipi di documento appartengono al tenant, quindi l'elenco va
-        // replicato per ogni organizzazione: da qui in poi ognuna è libera di
-        // personalizzare i propri senza toccare quelli delle altre.
-        // organization_id fa parte della chiave di ricerca: senza, la seconda
-        // organizzazione sovrascriverebbe le righe della prima.
+        // Solo a chi non ne ha nessuno. Prima era un updateOrCreate per nome a
+        // ogni avvio, e faceva due danni: rimetteva obbligatorio, scadenza e
+        // ordine come in questa lista, annullando le modifiche fatte dalla
+        // pagina dei tipi, e faceva risorgere i tipi eliminati o rinominati.
+        // La lista è il punto di partenza di uno studio nuovo; da lì in poi i
+        // tipi sono suoi. L'indice della lista definisce l'ordine in pagina.
         foreach (Organization::orderBy('id')->get() as $organizzazione) {
+            if (DocumentType::withoutGlobalScopes()->where('organization_id', $organizzazione->id)->exists()) {
+                continue;
+            }
+
             foreach ($tipi as $i => [$scope, $nome, $obbligatorio, $scadenza]) {
-                DocumentType::withoutGlobalScopes()->updateOrCreate(
-                    [
-                        'organization_id' => $organizzazione->id,
-                        'nome' => $nome,
-                        'scope' => $scope,
-                    ],
-                    [
-                        'obbligatorio' => $obbligatorio,
-                        'richiede_scadenza' => $scadenza,
-                        'ordine' => $i + 1,
-                    ]
-                );
+                DocumentType::withoutGlobalScopes()->create([
+                    'organization_id' => $organizzazione->id,
+                    'nome' => $nome,
+                    'scope' => $scope,
+                    'obbligatorio' => $obbligatorio,
+                    'richiede_scadenza' => $scadenza,
+                    'ordine' => $i + 1,
+                ]);
             }
         }
     }

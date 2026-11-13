@@ -43,9 +43,10 @@ class OrganizationController extends Controller
 
         $this->sincronizzaModuli($organizzazione, $data['moduli'] ?? array_keys(Moduli::assegnabili()));
 
-        // I tipi di documento predefiniti: senza, il nuovo tenant partirebbe con
-        // una checklist vuota e sembrerebbe rotto.
-        $this->seminaTipiDocumento($organizzazione);
+        // Gli elenchi di partenza (tipi di documento, mansioni, etichette,
+        // categorie delle note): senza, il nuovo tenant partirebbe vuoto e
+        // sembrerebbe rotto. Il seeder tocca solo chi non ne ha.
+        $this->seminaElenchiIniziali($organizzazione);
 
         return response()->json($this->riga($organizzazione->loadCount('utenti')), 201);
     }
@@ -168,10 +169,10 @@ class OrganizationController extends Controller
     }
 
     /**
-     * Copia i tipi di documento predefiniti nel nuovo tenant, prendendoli dal
-     * seeder attraverso il comando: una sola definizione dell'elenco.
+     * Copia gli elenchi di partenza nel nuovo tenant, prendendoli dal seeder
+     * attraverso il comando: una sola definizione degli elenchi.
      */
-    private function seminaTipiDocumento(Organization $organizzazione): void
+    private function seminaElenchiIniziali(Organization $organizzazione): void
     {
         try {
             Artisan::call('db:seed', ['--force' => true]);
