@@ -16,6 +16,8 @@ use Illuminate\Http\Request;
  *
  * Non aggiunge dati: legge quelli che il cantiere ha già. Per questo non ha
  * niente da esportare né da cancellare insieme al cantiere.
+ *
+ * Mostra solo i cantieri in esecuzione: è lì che si va di persona.
  */
 class InCantiereController extends Controller
 {
@@ -33,6 +35,9 @@ class InCantiereController extends Controller
 
         $cantieri = Cantiere::visibiliA($utente)
             ->attivi()
+            // Solo i cantieri in esecuzione: in progettazione non c'è ancora
+            // un cancello davanti a cui stare, e chiusi non ce n'è più.
+            ->where('stato', 'esecuzione')
             ->with(['direttoreLavori', 'csp', 'cse'])
             ->orderBy('nome')
             ->get()

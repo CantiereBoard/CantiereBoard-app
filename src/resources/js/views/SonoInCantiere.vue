@@ -103,10 +103,17 @@ function figure(c) {
         <input v-if="conRicerca" v-model="cerca" type="search" class="cerca"
                placeholder="Cerca per nome o comune…" aria-label="Cerca un cantiere" />
 
+        <!-- Subito sotto la ricerca e ben visibile: in fondo alla griglia, sul
+             telefono, finiva sotto il pollice di nessuno. -->
+        <button v-if="spentiNascosti" type="button" class="btn altri" @click="conSpenti = true">
+            Mostra anche {{ spentiNascosti === 1 ? 'il cantiere spento' : `i ${spentiNascosti} cantieri spenti` }}
+            sulla dashboard
+        </button>
+
         <p v-if="errore" class="error">{{ errore }}</p>
         <p v-if="cantieri === null" class="muted">Carico i cantieri…</p>
         <p v-else-if="!cantieri.length && !errore" class="muted">
-            Non hai cantieri aperti. Quelli archiviati non compaiono qui.
+            Non hai cantieri in esecuzione. Quelli in progettazione, chiusi o archiviati non compaiono qui.
         </p>
         <p v-else-if="!mostrati.length" class="muted">Nessun cantiere corrisponde alla ricerca.</p>
 
@@ -122,11 +129,6 @@ function figure(c) {
                 </span>
             </button>
         </div>
-
-        <button v-if="spentiNascosti" type="button" class="btn btn-light altri" @click="conSpenti = true">
-            Mostra anche {{ spentiNascosti === 1 ? 'il cantiere spento' : `i ${spentiNascosti} cantieri spenti` }}
-            sulla dashboard
-        </button>
     </div>
 </template>
 
@@ -198,5 +200,13 @@ function figure(c) {
 
 .riquadro.spento { opacity: .7; }
 
-.altri { margin-top: 16px; }
+.altri {
+    display: block;
+    width: 100%;
+    max-width: 420px;
+    margin: 0 0 14px;
+    padding: 10px 12px;
+    font-size: 1rem;
+    font-weight: 700;
+}
 </style>
