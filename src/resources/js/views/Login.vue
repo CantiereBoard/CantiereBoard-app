@@ -55,6 +55,13 @@ async function submit() {
                     Password dimenticata?
                 </router-link>
             </p>
+            <!-- Prima di accedere, non dopo: l'informativa va data a chi sta
+                 per consegnare i propri dati, e qui li consegna. -->
+            <p class="login-informative">
+                <router-link :to="{ name: 'privacy' }">Privacy</router-link>
+                ·
+                <router-link :to="{ name: 'cookie' }">Cookie</router-link>
+            </p>
         </form>
     </div>
 </template>

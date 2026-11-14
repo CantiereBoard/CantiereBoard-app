@@ -409,6 +409,27 @@ In `segnalazione` il browser non blocca niente e continua a scrivere nel log
 cosa avrebbe bloccato: si corregge la regola e si torna ad `attiva`. `spenta`
 toglie l'intestazione del tutto.
 
+## Informativa privacy e cookie
+
+Le pagine `/privacy` e `/cookie` sono pubbliche e si raggiungono dal login, dal
+fondo della barra laterale e dal piede delle pagine pubbliche. Il testo è uguale
+per tutte le installazioni; quello che cambia lo legge da `src/.env`
+(`config/informativa.php`, servito da `GET /api/informativa`):
+
+| Variabile | Cosa dice la pagina |
+|---|---|
+| `INFORMATIVA_GESTORE_NOME`, `_INDIRIZZO`, `_PIVA`, `_EMAIL`, `_PEC` | chi gestisce l'installazione e come contattarlo |
+| `INFORMATIVA_LUOGO_SERVER` | dove stanno i server, per dire se i dati escono dall'UE |
+| `INFORMATIVA_AGGIORNATA_IL` | la data di ultimo aggiornamento del testo |
+
+Senza nome ed email la pagina rimanda allo studio. Il nome del cookie di
+sessione, la sua durata e la scadenza dei token li prende dalla configurazione
+viva, così non smentiscono `.env`.
+
+Il testo descrive quello che il programma fa davvero: una funzione che salva
+qualcosa di nuovo nel browser o manda dati a un servizio esterno va aggiunta in
+`InformativaCookie.vue` o `InformativaPrivacy.vue`, cambiando la data.
+
 ## Backup
 
 Tutti i dati persistenti stanno nella cartella `data/`, esclusa da git:

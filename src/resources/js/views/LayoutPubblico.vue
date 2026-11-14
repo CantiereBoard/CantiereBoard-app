@@ -52,10 +52,14 @@ const MARCHIO = {
                 </a>
                 <nav class="pubblica-piede__collegamenti">
                     <a :href="MARCHIO.sito" target="_blank" rel="noopener">{{ MARCHIO.sitoEtichetta }}</a>
+                    <router-link :to="{ name: 'privacy' }">Privacy</router-link>
+                    <router-link :to="{ name: 'cookie' }">Cookie</router-link>
                 </nav>
             </div>
 
-            <p class="pubblica-piede__nota">
+            <!-- Sulle informative la frase sarebbe falsa: non sono il cantiere
+                 di nessuno, sono le regole del programma. -->
+            <p v-if="!$route.meta.informativa" class="pubblica-piede__nota">
                 Pagina pubblica di sola lettura, generata con {{ MARCHIO.nome }} — {{ MARCHIO.motto }}.
             </p>
             <p class="pubblica-piede__nota">

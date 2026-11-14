@@ -19,6 +19,7 @@ use App\Http\Controllers\DocumentTypeController;
 use App\Http\Controllers\GanttController;
 use App\Http\Controllers\ImpresaController;
 use App\Http\Controllers\InCantiereController;
+use App\Http\Controllers\InformativaController;
 use App\Http\Controllers\KanbanController;
 use App\Http\Controllers\LavorazioneController;
 use App\Http\Controllers\MansioneController;
@@ -75,6 +76,10 @@ Route::middleware('throttle:30,1')->group(function () {
 // suo, che scrivendo si consuma in fretta (vedi AppServiceProvider).
 Route::middleware('throttle:ricerca-pubblica')
     ->get('/pub/cantieri/{token}/cerca', [PubCantiereController::class, 'cerca']);
+
+// I recapiti del gestore e i parametri che le pagine /privacy e /cookie
+// riportano. Senza login: l'informativa si legge prima di avere un account.
+Route::middleware('throttle:60,1')->get('/informativa', InformativaController::class);
 
 // --- Autenticazione ---
 // Il limite 'accesso' (AppServiceProvider) frena per indirizzo IP chi prova

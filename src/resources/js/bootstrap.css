@@ -93,6 +93,10 @@ a { color: var(--primary); text-decoration: none; }
     cursor: pointer;
 }
 .logout:hover { background: rgba(255,255,255,.1); }
+/* Privacy e cookie in fondo alla barra: ci sono sempre, ma non chiedono attenzione. */
+.sidebar-informative { margin-top: 10px; text-align: center; font-size: .78rem; color: #7f8fa0; }
+.sidebar-informative a { color: #aebccb; }
+.sidebar-informative a:hover { color: #fff; }
 
 .content {
     flex: 1;
@@ -270,6 +274,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #c6d4e8; border-c
 .login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--primary-dark); }
 .login-card { background: #fff; padding: 34px; border-radius: 14px; width: 100%; max-width: 380px; }
 .login-card h1 { text-align: center; font-size: 1.35rem; }
+.login-informative { text-align: center; margin: 10px 0 0; font-size: .8rem; color: #9aa3ad; }
+.login-informative a { color: #6b7785; }
 
 .muted { color: #6b7785; font-size: .88rem; }
 .error { color: var(--rosso); font-size: .85rem; margin-top: 8px; }

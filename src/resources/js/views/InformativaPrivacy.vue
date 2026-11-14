@@ -1,0 +1,260 @@
+<script setup>
+/**
+ * Informativa sul trattamento dei dati personali (art. 13 e 14 GDPR).
+ *
+ * Scritta su quello che il programma fa davvero, non su un modello: ogni dato
+ * nominato qui ha una tabella o una chiamata dietro. Quando una funzione nuova
+ * raccoglie qualcosa di nuovo, o lo manda a un servizio esterno, va aggiunta
+ * anche qui — e va cambiata `INFORMATIVA_AGGIORNATA_IL`.
+ *
+ * I recapiti del gestore arrivano dalla configurazione (config/informativa.php):
+ * ogni installazione ha il suo.
+ */
+import PaginaInformativa from '../components/PaginaInformativa.vue';
+</script>
+
+<template>
+    <PaginaInformativa titolo="Informativa sulla privacy" v-slot="{ info }">
+        <p>
+            Questa pagina spiega quali dati personali tratta {{ info.applicazione }}, il gestionale
+            con cui gli studi tecnici seguono i propri cantieri, perché li tratta, a chi li comunica e
+            per quanto tempo li conserva. Riguarda chi usa il programma con un proprio account, le
+            persone i cui dati vi sono registrati (imprese, artigiani, tecnici, contatti di cantiere)
+            e chi visita una pagina pubblica ricevuta con un collegamento.
+        </p>
+
+        <h2>1. Chi tratta i dati</h2>
+        <p>Sui dati di {{ info.applicazione }} lavorano due soggetti, con ruoli diversi.</p>
+        <ul>
+            <li>
+                <strong>Lo studio</strong> (l'organizzazione che ti ha dato l'accesso, o che ha
+                registrato i tuoi dati) è <strong>titolare del trattamento</strong> di tutto ciò che
+                inserisce: cantieri, anagrafiche, documenti, verbali, fotografie, note e gli account
+                dei propri collaboratori. Decide lui quali dati raccogliere e per quali scopi, e i
+                suoi recapiti li trovi nelle comunicazioni che ti ha inviato o, se hai un account,
+                in <em>Impostazioni → Studio</em>.
+            </li>
+            <li>
+                <strong>Il gestore</strong> di questa installazione fornisce il programma e i server
+                su cui gira. Tratta i dati degli studi <strong>per loro conto</strong>, come
+                responsabile del trattamento (art. 28 GDPR), e non li usa per scopi propri. È
+                titolare soltanto dei dati tecnici che servono a far funzionare il servizio e a
+                proteggerlo (registri degli accessi e degli errori).
+            </li>
+        </ul>
+
+        <div v-if="info.gestore.nome || info.gestore.email" class="riquadro">
+            <p><strong>Gestore:</strong> {{ info.gestore.nome || '—' }}</p>
+            <p v-if="info.gestore.indirizzo">{{ info.gestore.indirizzo }}</p>
+            <p v-if="info.gestore.partita_iva">P. IVA {{ info.gestore.partita_iva }}</p>
+            <p v-if="info.gestore.email">
+                Email: <a :href="`mailto:${info.gestore.email}`">{{ info.gestore.email }}</a>
+            </p>
+            <p v-if="info.gestore.pec">
+                PEC: <a :href="`mailto:${info.gestore.pec}`">{{ info.gestore.pec }}</a>
+            </p>
+        </div>
+        <div v-else class="riquadro avviso">
+            <p>
+                Il gestore di questa installazione non ha ancora indicato i propri recapiti. Per
+                qualunque richiesta rivolgiti allo studio che ti ha dato l'accesso o che ti ha
+                inviato il collegamento.
+            </p>
+        </div>
+
+        <h2>2. Quali dati</h2>
+
+        <h3>Se hai un account</h3>
+        <ul>
+            <li>nome, indirizzo email, ruolo nello studio e cantieri a cui hai accesso;</li>
+            <li>
+                la password, conservata solo in forma cifrata non reversibile: nessuno, nemmeno il
+                gestore, può leggerla;
+            </li>
+            <li>le preferenze (pagina iniziale, notifiche) e il momento dell'ultima attività;</li>
+            <li>
+                i canali di notifica che scegli di attivare: un indirizzo email, l'identificativo
+                della chat Telegram, il topic ntfy o l'iscrizione alle notifiche push del browser;
+            </li>
+            <li>
+                se il tuo studio usa il modulo apposito, i corsi di aggiornamento da coordinatore
+                per la sicurezza e i relativi attestati;
+            </li>
+            <li>
+                le segnalazioni che invii dal pulsante 🐞: il testo, l'eventuale immagine e il
+                contesto raccolto in automatico (pagina, browser, dimensione della finestra,
+                ruolo), insieme al tuo nome e alla tua email.
+            </li>
+        </ul>
+
+        <h3>Se i tuoi dati sono nell'anagrafica di uno studio</h3>
+        <p>
+            Lo studio registra le imprese, gli artigiani, i tecnici e i contatti con cui lavora:
+            ragione sociale o nome, recapiti, partita IVA, codice fiscale, mansioni e i cantieri in
+            cui sono presenti. Vi associa i documenti richiesti dalla normativa sulla sicurezza nei
+            cantieri (D.Lgs. 81/2008), come DURC, attestati di formazione e documenti di idoneità
+            tecnico professionale, e li cita nei verbali di sopralluogo e di riunione.
+        </p>
+        <p>
+            Lo studio può caricare documenti che contengono dati particolari, per esempio sanitari:
+            lo fa sotto la propria responsabilità di titolare e solo quando una norma lo richiede.
+        </p>
+
+        <h3>Dati tecnici, per tutti</h3>
+        <ul>
+            <li>
+                <strong>Registro delle attività</strong>, se lo studio lo usa: per ogni accesso e
+                per ogni operazione che modifica qualcosa, chi l'ha fatta, quando, l'indirizzo IP e
+                il tipo di browser.
+            </li>
+            <li>
+                <strong>Limiti contro gli abusi</strong>: l'indirizzo IP, per contare per pochi
+                minuti i tentativi di accesso e le aperture delle pagine pubbliche.
+            </li>
+            <li>
+                <strong>Registri del server</strong>: gli errori del programma e le richieste
+                ricevute dal server web, che servono a correggere i guasti.
+            </li>
+        </ul>
+
+        <h3>Se apri una pagina pubblica</h3>
+        <p>
+            Le pagine pubbliche (un cantiere o un programma dei lavori condiviso con un collegamento)
+            non chiedono di accedere e non sanno chi sei. Di te restano soltanto i dati tecnici
+            descritti sopra.
+        </p>
+
+        <h2>3. Perché e su quale base</h2>
+        <div class="tabella">
+            <table>
+                <thead>
+                    <tr><th>Finalità</th><th>Base giuridica</th></tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Fornire il servizio a chi ha un account: accesso, cantieri, anagrafiche, documenti</td>
+                        <td>Contratto fra lo studio e il gestore, e rapporto di lavoro o di collaborazione fra lo studio e te (art. 6.1.b GDPR)</td>
+                    </tr>
+                    <tr>
+                        <td>Tenere le anagrafiche e i documenti delle imprese, verificarne l'idoneità, redigere verbali e piani di sicurezza</td>
+                        <td>Obblighi di legge del committente, del coordinatore e del direttore dei lavori (art. 6.1.c GDPR, D.Lgs. 81/2008) e incarico ricevuto dallo studio (art. 6.1.b)</td>
+                    </tr>
+                    <tr>
+                        <td>Inviare promemoria e notifiche sui canali che hai scelto</td>
+                        <td>La tua richiesta, revocabile in ogni momento dalle impostazioni (art. 6.1.b)</td>
+                    </tr>
+                    <tr>
+                        <td>Proteggere il servizio: registro delle attività, limiti ai tentativi, registri del server</td>
+                        <td>Legittimo interesse dello studio e del gestore alla sicurezza dei dati (art. 6.1.f e art. 32 GDPR)</td>
+                    </tr>
+                    <tr>
+                        <td>Rispondere alle segnalazioni e migliorare il programma</td>
+                        <td>Legittimo interesse del gestore (art. 6.1.f)</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <p>
+            {{ info.applicazione }} non fa profilazione, non prende decisioni automatiche che ti
+            riguardano, non mostra pubblicità e non vende né cede dati a nessuno. Le sue pagine sono
+            escluse dai motori di ricerca.
+        </p>
+
+        <h2>4. A chi vengono comunicati</h2>
+        <ul>
+            <li>
+                <strong>Alle persone dello studio</strong>, ciascuna secondo il proprio ruolo e i
+                cantieri che le sono stati condivisi.
+            </li>
+            <li>
+                <strong>A chi riceve un collegamento pubblico</strong>: vede soltanto ciò che lo
+                studio ha scelto di pubblicare, finché non revoca il collegamento.
+            </li>
+            <li>
+                <strong>Ai destinatari dei verbali e dei solleciti</strong> che lo studio invia per
+                email, per esempio le imprese presenti in cantiere.
+            </li>
+            <li>
+                <strong>Ai fornitori tecnici del gestore</strong>: chi ospita i server e il servizio
+                di posta che recapita le email.
+            </li>
+            <li>
+                <strong>Ai servizi di notifica che attivi tu</strong>: Telegram, il server ntfy che
+                indichi, o il servizio push del tuo browser (Google per Chrome ed Edge su Android,
+                Mozilla per Firefox, Apple per Safari, Microsoft per Edge su Windows). Il testo delle
+                notifiche push viaggia cifrato e quei servizi non possono leggerlo; Telegram e ntfy
+                invece ricevono il testo del messaggio.
+            </li>
+        </ul>
+
+        <h2>5. Dove si trovano</h2>
+        <p>
+            I dati stanno sui server del gestore<template v-if="info.luogo_server">
+            ({{ info.luogo_server }})</template>. {{ info.applicazione }} non carica caratteri, script
+            o immagini da altri siti, e il tuo browser non contatta servizi di terzi mentre lo usi.
+        </p>
+        <p>
+            I dati possono uscire dall'Unione europea solo se attivi un canale di notifica che li
+            porta fuori: Telegram, un server ntfy situato altrove (quello predefinito, ntfy.sh, è
+            negli Stati Uniti) o il servizio push del tuo browser. In questi casi il trasferimento
+            avviene alle condizioni di quei servizi, perché lo hai chiesto tu (art. 49.1.b GDPR), e
+            si interrompe togliendo il canale dalle impostazioni.
+        </p>
+
+        <h2>6. Per quanto tempo</h2>
+        <ul>
+            <li>
+                <strong>Account</strong>: finché lo studio non lo elimina. Un accesso dal browser che
+                resta inutilizzato per {{ info.inattivita_token_giorni }} giorni scade e viene
+                cancellato.
+            </li>
+            <li>
+                <strong>Cantieri, anagrafiche e documenti</strong>: per il tempo deciso dallo studio,
+                che tiene conto degli obblighi di conservazione della documentazione di cantiere.
+                Eliminando un cantiere si cancellano anche i suoi file.
+            </li>
+            <li>
+                <strong>Registro delle attività</strong>: per il tempo stabilito dallo studio, che può
+                consultarlo e risponde della sua durata.
+            </li>
+            <li>
+                <strong>Segnalazioni</strong>: finché il ticket corrispondente resta nel sistema di
+                gestione delle segnalazioni del gestore.
+            </li>
+            <li>
+                <strong>Contatori contro gli abusi</strong>: pochi minuti.
+            </li>
+        </ul>
+
+        <h2>7. I tuoi diritti</h2>
+        <p>
+            Puoi chiedere di accedere ai tuoi dati, di correggerli, di cancellarli, di limitarne il
+            trattamento, di riceverli in un formato leggibile da un programma, e opporti ai
+            trattamenti basati sul legittimo interesse (art. 15–22 GDPR).
+        </p>
+        <p>
+            La richiesta va allo <strong>studio</strong>, che è il titolare dei dati: se la mandi al
+            gestore, lui la inoltra allo studio interessato e lo aiuta a risponderti. Molte cose puoi
+            farle da solo: dalle <em>Impostazioni</em> cambi la password e togli i canali di
+            notifica, e lo studio può esportare in un archivio tutti i dati di un cantiere.
+        </p>
+        <p>
+            Se ritieni che i tuoi dati siano trattati in modo non conforme puoi presentare reclamo al
+            Garante per la protezione dei dati personali
+            (<a href="https://www.garanteprivacy.it" target="_blank" rel="noopener">garanteprivacy.it</a>).
+        </p>
+
+        <h2>8. Cookie e archiviazione nel browser</h2>
+        <p>
+            {{ info.applicazione }} usa solo cookie tecnici e qualche dato salvato nel browser per
+            tenerti collegato e ricordare le tue scelte. Il dettaglio è nell'<router-link
+            :to="{ name: 'cookie' }">informativa sui cookie</router-link>.
+        </p>
+
+        <h2>9. Modifiche</h2>
+        <p>
+            Quando il programma cambia il modo in cui tratta i dati, questa pagina si aggiorna e la
+            data in alto lo indica.
+        </p>
+    </PaginaInformativa>
+</template>

@@ -183,6 +183,12 @@ async function logout() {
                 </button>
             </div>
             <button class="logout" @click="logout">Esci</button>
+            <!-- In fondo e in piccolo, come in ogni sito: si cercano lì. -->
+            <div class="sidebar-informative">
+                <router-link :to="{ name: 'privacy' }">Privacy</router-link>
+                ·
+                <router-link :to="{ name: 'cookie' }">Cookie</router-link>
+            </div>
         </aside>
         <main class="content">
             <!-- La chiave è il percorso: da un cantiere a un altro (dalla

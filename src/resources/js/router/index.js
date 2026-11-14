@@ -33,6 +33,8 @@ import SonoInCantiere from '../views/SonoInCantiere.vue';
 import InCantiere from '../views/InCantiere.vue';
 import LibreriaSicurezza from '../views/LibreriaSicurezza.vue';
 import Segnalazioni from '../views/Segnalazioni.vue';
+import InformativaPrivacy from '../views/InformativaPrivacy.vue';
+import InformativaCookie from '../views/InformativaCookie.vue';
 
 // meta.module = chiave del modulo che deve essere attivo per l'utente.
 // Le rotte senza module appartengono alla base e sono sempre raggiungibili.
@@ -57,6 +59,13 @@ const routes = [
             // diversi e si revocano separatamente.
             { path: 'gantt/:token', name: 'pub-gantt', component: PubGantt },
             { path: ':token', name: 'pub-cantiere', component: PubCantiere },
+
+            // Le informative: pubbliche perché si leggono anche senza account,
+            // e con la stessa cornice delle altre pagine pubbliche. Il percorso
+            // assoluto le tiene fuori da /pub: «/privacy» è l'indirizzo che
+            // chiunque si aspetta, e si scrive a memoria.
+            { path: '/privacy', name: 'privacy', component: InformativaPrivacy, meta: { informativa: true } },
+            { path: '/cookie', name: 'cookie', component: InformativaCookie, meta: { informativa: true } },
         ],
     },
 
