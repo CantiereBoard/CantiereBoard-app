@@ -32,6 +32,7 @@ import LayoutPubblico from '../views/LayoutPubblico.vue';
 import SonoInCantiere from '../views/SonoInCantiere.vue';
 import InCantiere from '../views/InCantiere.vue';
 import LibreriaSicurezza from '../views/LibreriaSicurezza.vue';
+import Segnalazioni from '../views/Segnalazioni.vue';
 
 // meta.module = chiave del modulo che deve essere attivo per l'utente.
 // Le rotte senza module appartengono alla base e sono sempre raggiungibili.
@@ -151,6 +152,10 @@ const routes = [
 
     // Modulo PSC e fascicolo: la libreria dello studio. Il piano di ogni
     // cantiere sta invece in una linguetta della sua scheda.
+    // Modulo segnalazioni: lo stato di quelle fatte. Si scrivono dal pulsante
+    // 🐞 accanto alla campanella, da qualunque pagina.
+    { path: '/segnalazioni', name: 'segnalazioni', component: Segnalazioni, meta: { module: 'segnalazioni' } },
+
     { path: '/libreria-sicurezza', name: 'libreria-sicurezza', component: LibreriaSicurezza, meta: { module: 'psc' } },
 ];
 

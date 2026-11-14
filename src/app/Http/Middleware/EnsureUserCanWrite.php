@@ -38,6 +38,9 @@ class EnsureUserCanWrite
         'logout',
         'notifiche/*',
         'profilo/*',
+        // Chi ha la sola lettura trova i difetti come tutti gli altri, e deve
+        // poterli dire: una segnalazione non tocca i dati dello studio.
+        'segnalazioni',
         'disegni/*/appunti/pdf',
         'disegni/*/appunti/dxf',
     ];

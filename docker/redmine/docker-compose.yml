@@ -1,0 +1,86 @@
+# ============================================================================
+# Redmine: dove si gestiscono le segnalazioni di CantiereBoard
+# ============================================================================
+#
+# Un progetto docker compose a sé, accanto a quello di CantiereBoard e non
+# dentro: si aggiorna, si ferma e si salva per conto suo, e un suo guasto non
+# tocca l'applicazione — le segnalazioni restano in coda di là finché non
+# torna (vedi docs/segnalazioni.md).
+#
+# Si attacca alla rete `buntcse` di CantiereBoard, dove sta anche il reverse
+# proxy: l'app lo chiama `http://redmine:3000` e il proxy lo pubblica sul suo
+# dominio, senza porte aperte sull'host.
+#
+# Avvio, dalla cartella docker/redmine:
+#
+#   cp .env.example .env      # e cambia le password
+#   docker compose up -d
+#   ./configura.sh            # una volta: progetto, API, utente di servizio
+#
+# Memoria: Redmine ne usa 300-500 MB, il suo MariaDB, così tarato, un centinaio.
+# I limiti sotto sono un tetto, non una prenotazione.
+
+name: cantiereboard-redmine
+
+services:
+  redmine-db:
+    image: mariadb:10.11
+    container_name: cb_redmine_db
+    restart: unless-stopped
+    # Un database piccolo per un programma piccolo: il pool predefinito di
+    # InnoDB (128 MB) è il doppio di quello che servirà mai a qualche migliaio
+    # di ticket, e performance_schema da solo prende più di cento mega.
+    command:
+      - --innodb-buffer-pool-size=64M
+      - --performance-schema=OFF
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      MARIADB_DATABASE: redmine
+      MARIADB_USER: redmine
+      MARIADB_PASSWORD: ${REDMINE_DB_PASSWORD:?imposta REDMINE_DB_PASSWORD nel .env}
+      MARIADB_ROOT_PASSWORD: ${REDMINE_DB_ROOT_PASSWORD:?imposta REDMINE_DB_ROOT_PASSWORD nel .env}
+    volumes:
+      - ./data/db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 384m
+    networks:
+      - interna
+
+  redmine:
+    image: redmine:6.0
+    container_name: cb_redmine
+    restart: unless-stopped
+    environment:
+      REDMINE_DB_MYSQL: redmine-db
+      REDMINE_DB_DATABASE: redmine
+      REDMINE_DB_USERNAME: redmine
+      REDMINE_DB_PASSWORD: ${REDMINE_DB_PASSWORD}
+      REDMINE_SECRET_KEY_BASE: ${REDMINE_SECRET_KEY_BASE:?imposta REDMINE_SECRET_KEY_BASE nel .env}
+    volumes:
+      # Gli allegati: le immagini delle segnalazioni stanno qui.
+      - ./data/files:/usr/src/redmine/files
+      # Le mail di Redmine (nuovo ticket, nuova nota) a chi lavora i ticket:
+      # vedi configuration.yml.example. Si scommenta dopo averlo copiato.
+      # - ./configuration.yml:/usr/src/redmine/config/configuration.yml:ro
+    depends_on:
+      redmine-db:
+        condition: service_healthy
+    mem_limit: 1g
+    networks:
+      interna:
+      cantiereboard:
+        aliases:
+          - redmine
+
+networks:
+  # Solo fra Redmine e il suo database: il database non si vede da fuori.
+  interna:
+  # La rete di CantiereBoard, già esistente: va avviato prima quel progetto.
+  cantiereboard:
+    external: true
+    name: buntcse

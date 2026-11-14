@@ -5,6 +5,7 @@ import { useAuthStore } from './stores/auth';
 import CampanellaNotifiche from './components/CampanellaNotifiche.vue';
 import RicercaGlobale from './components/RicercaGlobale.vue';
 import InvitoInstallazione from './components/InvitoInstallazione.vue';
+import SegnalaProblema from './components/SegnalaProblema.vue';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -153,10 +154,12 @@ async function logout() {
                 <router-link v-if="auth.hasModule('aggiornamento')" :to="{ name: 'aggiornamento' }">
                     Aggiornamento CSP/CSE
                 </router-link>
+                <router-link v-if="auth.hasModule('segnalazioni')" :to="{ name: 'segnalazioni' }">Segnalazioni</router-link>
                 <router-link :to="{ name: 'impostazioni' }">Impostazioni</router-link>
             </nav>
             <div v-if="auth.user" class="user-box">
                 <CampanellaNotifiche />
+                <SegnalaProblema v-if="auth.hasModule('segnalazioni')" />
                 <span class="user-nome">
                     {{ auth.user.name }}
                     <span class="pill">{{ auth.roleLabel }}</span>

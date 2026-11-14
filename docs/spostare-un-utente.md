@@ -39,6 +39,7 @@ con un clic.
 | Moduli | L'utente tiene solo quelli del piano della destinazione. |
 | Registro attività, notifiche già recapitate | Restano dove sono. |
 | Contatti utili del cantiere | Seguono il cantiere. Quelli che puntano a un'impresa, un artigiano o un tecnico contano come un uso — l'anagrafica si copia anche se il cantiere la nomina solo lì — e vengono ripuntati alla copia come le lavorazioni. |
+| Segnalazioni | Seguono l'utente: sono sue, e di là ne vede ancora lo stato. Il ticket in Redmine non cambia. |
 | Corsi di aggiornamento e attestati | Seguono l'utente da soli: sono suoi e non dello studio, e la tabella ha solo `user_id`. Se la destinazione non ha il modulo `aggiornamento` restano lì, invisibili, finché non glielo concede. |
 
 Tutto avviene in una transazione: un errore a metà non sposta niente e cancella

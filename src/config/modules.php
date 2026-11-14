@@ -205,6 +205,31 @@ return [
     ],
 
     /*
+    | Le segnalazioni di chi usa il programma: un difetto, una funzione che
+    | manca, una domanda.
+    |
+    | Si scrivono qui, dal pulsante in alto, e si gestiscono altrove: in un
+    | Redmine che gira in un docker accanto (docker/redmine), dove chi
+    | sviluppa le smista, le discute e le chiude. CantiereBoard le tiene in
+    | una tabella sua prima di mandarle — se il Redmine e' spento non si perde
+    | niente — e ne rilegge lo stato; le risposte scritte in Redmine come note
+    | pubbliche arrivano per mail a chi aveva segnalato. Vedi
+    | docs/segnalazioni.md.
+    |
+    | E' un modulo per poterlo spegnere a uno studio, non perche' qualcuno ne
+    | faccia a meno: chi trova un difetto deve poterlo dire, anche se ha la
+    | sola lettura.
+    */
+    'segnalazioni' => [
+        'nome' => 'Segnalazioni',
+        'descrizione' => 'Segnalare un difetto, proporre una funzione o fare una domanda, e seguirne lo stato.',
+        'icona' => '🐞',
+        'edition' => 'community',
+        'core' => false,
+        'rotta' => 'segnalazioni',
+    ],
+
+    /*
     | Il registro di quello che succede nell'organizzazione: chi ha creato,
     | modificato o eliminato cosa, e quando ciascuno si e' fatto vivo l'ultima
     | volta.

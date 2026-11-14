@@ -37,3 +37,7 @@ Thumbs.db
 
 # ===== FOSCO =====
 Makefile
+# Redmine (docker/redmine): dati, segreti e configurazione locale
+/docker/redmine/data/
+/docker/redmine/.env
+/docker/redmine/configuration.yml

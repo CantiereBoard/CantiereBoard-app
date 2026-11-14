@@ -48,6 +48,7 @@ use App\Http\Controllers\SollecitoDocumentiController;
 use App\Http\Controllers\VerbaleController;
 use App\Http\Controllers\LibreriaSicurezzaController;
 use App\Http\Controllers\PianoSicurezzaController;
+use App\Http\Controllers\SegnalazioneController;
 use Illuminate\Support\Facades\Route;
 
 // --- Pagine pubbliche (nessuna autenticazione richiesta) ---
@@ -501,6 +502,17 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         Route::put('documents/{document}', [DocumentController::class, 'update']);
         Route::get('documents/{document}/download', [DocumentController::class, 'download']);
         Route::delete('documents/{document}', [DocumentController::class, 'destroy']);
+    });
+
+    // =====================================================================
+    // Modulo segnalazioni
+    // Difetti, proposte e domande, gestiti in Redmine. Aperte anche alla sola
+    // lettura: vedi EnsureUserCanWrite.
+    // =====================================================================
+
+    Route::middleware('module:segnalazioni')->group(function () {
+        Route::get('segnalazioni', [SegnalazioneController::class, 'index']);
+        Route::post('segnalazioni', [SegnalazioneController::class, 'store'])->middleware('throttle:10,1');
     });
 
     // =====================================================================

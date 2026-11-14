@@ -40,6 +40,14 @@ Schedule::command('documenti:estrai-testo')
     ->withoutOverlapping()
     ->runInBackground();
 
+// Ogni cinque minuti: le segnalazioni rimaste indietro partono per Redmine,
+// e le risposte scritte lì arrivano a chi aveva segnalato. Cinque minuti
+// bastano per una risposta che si legge per mail, e sono poche chiamate.
+Schedule::command('segnalazioni:sincronizza')
+    ->everyFiveMinutes()
+    ->withoutOverlapping()
+    ->runInBackground();
+
 // Una volta al giorno, di mattina: gli avvisi sui crediti di aggiornamento
 // ragionano a giorni, e arrivare all'ora in cui si apre la posta basta.
 Schedule::command('aggiornamento:avvisa')

@@ -581,6 +581,12 @@ class SpostamentoUtente
                 // 9. La rubrica che resta smette di indicare chi se ne va.
                 $this->scollegaRubricaRimasta($utente, (int) $piano['origine']['id']);
 
+                // 9b. Le sue segnalazioni lo seguono: sono sue, e di là deve
+                //     continuare a vederne lo stato. Il ticket in Redmine non
+                //     cambia — Redmine non sa niente degli studi.
+                DB::table('segnalazioni')->where('user_id', $utente->id)
+                    ->update(['organization_id' => $o2, 'updated_at' => now()]);
+
                 // 10. L'utente, e la sua scheda fra i tecnici della destinazione:
                 //    se di là non ne aveva una, qui la crea come per ogni accesso
                 //    nuovo (vedi Tecnico::perUtente).

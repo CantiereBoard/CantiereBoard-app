@@ -1,0 +1,17 @@
+# Le mail che Redmine manda a chi lavora i ticket (nuova segnalazione, nota,
+# cambio di stato). Chi segnala NON le riceve da qui: le risposte gliele
+# manda CantiereBoard, che sa chi è.
+#
+# Copialo in configuration.yml, compila, e scommenta il volume nel
+# docker-compose.yml. Poi in Redmine: Amministrazione > Impostazioni >
+# Notifiche via email, per l'indirizzo del mittente.
+production:
+  email_delivery:
+    delivery_method: :smtp
+    smtp_settings:
+      address: smtp.tuoprovider.it
+      port: 587
+      enable_starttls_auto: true
+      authentication: :login
+      user_name: "utente@tuodominio.it"
+      password: "la_password_smtp"
