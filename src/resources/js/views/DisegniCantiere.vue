@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import { formatDataOra, formatDimensione } from '../lib/format';
@@ -43,6 +43,28 @@ const avviso = ref(null);
 
 // Il disegno aperto, completo dello stato dei livelli.
 const aperto = ref(null);
+
+/**
+ * La tavola aperta prende il posto dell'elenco, non gli si mette sotto.
+ *
+ * Sotto, con un elenco lungo, finiva fuori dallo schermo: si toccava «Apri», non
+ * cambiava niente di visibile, e si pensava che il pulsante non funzionasse.
+ * Al posto dell'elenco si vede subito; chiudendola si torna alla riga da cui
+ * si era partiti, non in cima a trenta tavole.
+ */
+const radice = ref(null);
+let ultimaGuardata = null;
+
+watch(aperto, async (adesso) => {
+    await nextTick();
+
+    if (adesso) {
+        ultimaGuardata = adesso.id;
+        radice.value?.scrollIntoView({ block: 'start' });
+    } else if (ultimaGuardata !== null) {
+        radice.value?.querySelector(`tr[data-disegno="${ultimaGuardata}"]`)?.scrollIntoView({ block: 'center' });
+    }
+});
 const inApertura = ref(false);
 
 // Il modulo di caricamento, aperto solo quando serve.
@@ -573,11 +595,11 @@ async function scaricaOriginale(disegno) {
 </script>
 
 <template>
-    <div>
+    <div ref="radice">
         <Avviso v-if="avviso" :testo="avviso.testo" :tipo="avviso.tipo" :durata="avviso.tipo === 'ok' ? 3000 : 0"
                 @chiudi="avviso = null" />
 
-        <div class="card">
+        <div v-show="!aperto && !inApertura" class="card">
             <div class="toolbar" style="margin-bottom:6px;">
                 <h3 style="margin:0;">Disegni</h3>
                 <div v-if="auth.canWrite && !nuovo" style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -689,7 +711,7 @@ async function scaricaOriginale(disegno) {
                     </tr>
                 </thead>
                 <tbody>
-                    <tr v-for="d in disegni" :key="d.id" :class="{ corrente: aperto?.id === d.id }">
+                    <tr v-for="d in disegni" :key="d.id" :data-disegno="d.id" :class="{ corrente: aperto?.id === d.id }">
                         <td>
                             <div class="tavola">
                                 <!-- La miniatura apre la tavola come il nome:
@@ -750,7 +772,7 @@ async function scaricaOriginale(disegno) {
                     <button v-if="auth.canWrite && !aperto.temporaneo && disegni.length > 1" class="btn btn-light btn-sm"
                             title="Prendi gruppi e inquadrature da un'altra tavola"
                             @click="apriEredita(aperto)">Eredita…</button>
-                    <button class="btn btn-light btn-sm" @click="chiudi">Chiudi</button>
+                    <button class="btn btn-light btn-sm" title="Chiudi la tavola e torna all'elenco" @click="chiudi">← Tutti i disegni</button>
                 </div>
             </div>
 
