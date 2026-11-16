@@ -11,5 +11,8 @@
  * `new Worker(new URL(...), { type: 'module' })`.
  */
 import { DxfViewer } from 'dxf-viewer';
+// Prima di tutto: corregge il lettore e la scena della libreria perché
+// disegnino lo spessore delle polilinee. Vedi il file.
+import './polilineeSpesse';
 
 DxfViewer.SetupWorker();
