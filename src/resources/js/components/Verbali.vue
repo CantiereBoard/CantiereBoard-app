@@ -6,6 +6,8 @@ import { usaFoto } from '../lib/foto';
 import NomeAnagrafica from './NomeAnagrafica.vue';
 import Recapito from './Recapito.vue';
 import TestoFormattato from './TestoFormattato.vue';
+import Citazione from './Citazione.vue';
+import { spezzaCitazioni } from '../lib/citazioni';
 
 /**
  * I verbali di un cantiere, di una specie sola.
@@ -84,6 +86,24 @@ const errore = ref('');
 
 /** Se il menu dei suggerimenti è aperto: si apre scrivendo e col tasto giù. */
 const suggerimentiAperti = ref(false);
+
+/**
+ * Le persone citate con @ nel contenuto, una volta sola ciascuna.
+ *
+ * Il contenuto si legge in un campo di testo anche quando il verbale è chiuso,
+ * e lì una citazione resta scritta per intero e non si tocca: le persone
+ * citate si ripetono sotto, toccabili, così i recapiti sono a un tocco anche
+ * rileggendo un verbale di mesi fa.
+ */
+const citati = computed(() => {
+    const visti = new Map();
+
+    for (const p of spezzaCitazioni(verbale.value?.contenuto ?? '')) {
+        if (p.citazione) visti.set(`${p.citazione.tipo}:${p.citazione.id}:${p.citazione.nome}`, p.citazione);
+    }
+
+    return [...visti.values()];
+});
 
 /** Il riferimento alla textarea del contenuto: serve a infilarci i richiami. */
 const areaContenuto = ref(null);
@@ -863,8 +883,15 @@ function messaggioDi(e) {
 
             <div class="form-field">
                 <label>Contenuto del verbale</label>
-                <textarea ref="areaContenuto" v-cresce v-model="verbale.contenuto" :disabled="verbale.readonly"
+                <textarea ref="areaContenuto" v-cresce v-citazioni="cantiereId" v-model="verbale.contenuto" :disabled="verbale.readonly"
                           rows="8" placeholder="Scrivi qui il verbale…"></textarea>
+                <p v-if="citati.length" class="citati">
+                    <span class="muted piccolo">Persone citate:</span>
+                    <Citazione v-for="c in citati" :key="`${c.tipo}${c.id}${c.nome}`" v-bind="c" />
+                </p>
+                <p v-else-if="!verbale.readonly" class="muted piccolo" style="margin:4px 0 0;">
+                    Scrivi @ per citare qualcuno dell'anagrafica del cantiere: rileggendo, un tocco sul nome dà i recapiti.
+                </p>
                 <p v-if="verbale.foto.length && !verbale.readonly" class="muted piccolo" style="margin:4px 0 0;">
                     Con «↳ [foto n]», più sotto, infili il richiamo a una foto dove sta il cursore.
                 </p>
@@ -1097,6 +1124,7 @@ function messaggioDi(e) {
    parte, esattamente come nel PDF. */
 .punto { border-left: 3px solid var(--grigio); padding: 2px 0 2px 8px; margin: 0 0 8px; }
 .punto-testo { display: block; line-height: 1.45; }
+.citati { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin: 6px 0 0; }
 
 .note-scelta { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; }
 .note-scelta li { padding: 5px 0; border-bottom: 1px solid #f1f4f7; }

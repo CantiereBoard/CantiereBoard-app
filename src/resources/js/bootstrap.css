@@ -437,3 +437,35 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #c6d4e8; border-c
 body.gantt-schermo-intero { overflow: hidden; }
 body.gantt-schermo-intero .pannello { z-index: 52; }
 body.gantt-schermo-intero .modal-backdrop { z-index: 53; }
+
+/* ============================================================
+   CITAZIONI CON @  (vedi lib/citazioni.js)
+   L'elenco che compare sotto un campo di testo quando si scrive @.
+   Sta qui e non in un componente perché lo crea una direttiva,
+   appeso al body: sopra le finestre e mai tagliato.
+   ============================================================ */
+.menu-citazioni {
+    position: fixed;
+    z-index: 3000;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 6px 20px rgba(15, 34, 49, .16);
+    padding: 4px;
+    max-height: 300px;
+    overflow-y: auto;
+}
+.menu-citazioni .voce {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 7px 9px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: .9rem;
+}
+.menu-citazioni .voce span { color: #6b7785; font-size: .8rem; }
+.menu-citazioni .voce.scelta,
+.menu-citazioni .voce:hover { background: #e7f0fb; }
+.menu-citazioni .voce.spenta strong { color: #6b7785; }
+.menu-citazioni .vuoto { padding: 8px 9px; color: #6b7785; font-size: .86rem; }

@@ -25,6 +25,7 @@ documentazione da correggere nello stesso commit.
 | [verbali.md](verbali.md) | Le due specie di verbale, le foto numerate, i punti dalle note, il testo della mail |
 | [psc.md](psc.md) | Il modulo PSC e fascicolo: catalogo, libreria dello studio e piano del cantiere, revisioni congelate, PDF e Word |
 | [segnalazioni.md](segnalazioni.md) | Le segnalazioni degli utenti e il Redmine che le gestisce: installazione, giro dei ticket, risposte per mail |
+| [citazioni.md](citazioni.md) | Le citazioni con @ in note, cose da fare e verbali: chi si cita, come sta scritta, dove si legge |
 | [aggiornamento.md](aggiornamento.md) | I crediti di aggiornamento del CSP/CSE: la finestra di cinque anni, la linea del tempo, gli avvisi |
 | [port-buntgant.md](port-buntgant.md) | Il port di BuntGant nel modulo pianificazione: mappatura, stato, cosa manca |
 | [operazioni.md](operazioni.md) | Comandi quotidiani: avvio, migrazioni, build, amministratori |

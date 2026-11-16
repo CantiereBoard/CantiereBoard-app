@@ -1,6 +1,7 @@
 <script setup>
 import { computed, h } from 'vue';
 import { blocchiFormattati } from '../lib/formattazione';
+import Citazione from './Citazione.vue';
 
 /**
  * Una nota con la sua formattazione semplice: titoli, grassetto, corsivo,
@@ -27,7 +28,7 @@ const Pezzo = (p) => {
     const pezzo = p.pezzo;
     const schedaNuova = pezzo.href !== null && !pezzo.href.startsWith('mailto:');
 
-    let nodo = pezzo.href
+    let nodo = pezzo.citazione ? h(Citazione, { ...pezzo.citazione }) : pezzo.href
         ? h('a', {
             href: pezzo.href,
             target: schedaNuova ? '_blank' : null,

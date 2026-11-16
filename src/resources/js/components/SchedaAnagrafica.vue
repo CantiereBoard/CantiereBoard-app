@@ -31,14 +31,19 @@ const scheda = ref(null);
 const caricamento = ref(true);
 const errore = ref('');
 
-const NOMI_TIPO = { impresa: 'Impresa', artigiano: 'Artigiano', tecnico: 'Tecnico' };
+const NOMI_TIPO = { impresa: 'Impresa', artigiano: 'Artigiano', tecnico: 'Tecnico', contatto: 'Contatto del cantiere' };
 
 async function carica() {
     caricamento.value = true;
     errore.value = '';
 
     try {
-        scheda.value = (await api.get(`/anagrafiche/${props.tipo}/${props.id}`)).data;
+        // Un contatto utile con i dati suoi non è un'anagrafica: lo cita una
+        // nota con @, e la sua scheda ha un indirizzo suo. La forma è la stessa.
+        const indirizzo = props.tipo === 'contatto'
+            ? `/contatti-cantiere/${props.id}/scheda`
+            : `/anagrafiche/${props.tipo}/${props.id}`;
+        scheda.value = (await api.get(indirizzo)).data;
     } catch (e) {
         // Il 403 qui non è un errore da nascondere: dice una cosa precisa, cioè
         // che questa anagrafica non lavora su nessuno dei cantieri di chi

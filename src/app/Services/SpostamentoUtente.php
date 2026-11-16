@@ -6,6 +6,7 @@ use App\Models\Organization;
 use App\Models\Tecnico;
 use App\Models\User;
 use App\Support\Moduli;
+use App\Support\Testo;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -521,6 +522,7 @@ class SpostamentoUtente
 
                 // 3. I cantieri che partono puntano alle anagrafiche giuste.
                 $this->ripuntaCantieri($cantieri, $mappa);
+                $this->ripuntaCitazioni($cantieri, $mappa);
 
                 // 4. I documenti dei cantieri prendono i tipi della destinazione.
                 foreach ($tipi as $vecchio => $nuovo) {
@@ -785,6 +787,62 @@ class SpostamentoUtente
      *
      * @param  array<string, array<int, int>>  $mappa
      */
+    /**
+     * Le citazioni con @ nei testi dei cantieri che partono puntano alle copie.
+     *
+     * Una citazione è `@[Nome](impresa:12)` dentro il testo (vedi
+     * `Testo::CITAZIONE`): l'id è quello dell'anagrafica nello studio di
+     * partenza, e di là aprirebbe una scheda che non si vede più. Si riscrivono
+     * solo le righe che ne contengono una. I contatti utili con i dati loro
+     * (`contatto:`) seguono il cantiere e non cambiano.
+     */
+    private function ripuntaCitazioni(array $cantieri, array $mappa): void
+    {
+        if ($cantieri === []) {
+            return;
+        }
+
+        $cambia = function (?string $testo) use ($mappa): ?string {
+            if ($testo === null || ! str_contains($testo, '@[')) {
+                return $testo;
+            }
+
+            return preg_replace_callback(Testo::CITAZIONE, function (array $m) use ($mappa) {
+                $nuovo = $mappa[$m[2]][(int) $m[3]] ?? null;
+
+                return $nuovo === null ? $m[0] : "@[{$m[1]}]({$m[2]}:{$nuovo})";
+            }, $testo) ?? $testo;
+        };
+
+        $verbali = DB::table('verbali')->whereIn('cantiere_id', $cantieri)->select('id');
+        $cose = DB::table('cose_da_fare')->whereIn('cantiere_id', $cantieri)->select('id');
+
+        foreach ([
+            ['note_cantiere', ['testo'], fn ($q) => $q->whereIn('cantiere_id', $cantieri)],
+            ['cose_da_fare', ['testo', 'descrizione'], fn ($q) => $q->whereIn('cantiere_id', $cantieri)],
+            ['commenti_cosa_da_fare', ['testo'], fn ($q) => $q->whereIn('cosa_da_fare_id', $cose)],
+            ['verbali', ['contenuto'], fn ($q) => $q->whereIn('cantiere_id', $cantieri)],
+            ['punti_nota_verbale', ['testo'], fn ($q) => $q->whereIn('verbale_id', $verbali)],
+        ] as [$tabella, $colonne, $filtro]) {
+            $righe = $filtro(DB::table($tabella))
+                ->where(fn ($q) => collect($colonne)->each(fn ($c) => $q->orWhere($c, 'like', '%@[%')))
+                ->get(['id', ...$colonne]);
+
+            foreach ($righe as $riga) {
+                $nuovi = [];
+                foreach ($colonne as $colonna) {
+                    $nuovo = $cambia($riga->{$colonna});
+                    if ($nuovo !== $riga->{$colonna}) {
+                        $nuovi[$colonna] = $nuovo;
+                    }
+                }
+                if ($nuovi !== []) {
+                    DB::table($tabella)->where('id', $riga->id)->update($nuovi);
+                }
+            }
+        }
+    }
+
     private function ripuntaCantieri(array $cantieri, array $mappa): void
     {
         if ($cantieri === []) {

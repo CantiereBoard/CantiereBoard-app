@@ -1,3 +1,5 @@
+import { spezzaCitazioni } from './citazioni';
+
 /**
  * Riconosce gli indirizzi dentro un testo scritto a mano.
  *
@@ -68,12 +70,22 @@ function dove(indirizzo) {
 }
 
 /**
- * Spezza un testo in pezzi da stampare: quelli con `href` sono collegamenti.
+ * Spezza un testo in pezzi da stampare: quelli con `href` sono collegamenti,
+ * quelli con `citazione` sono persone citate con @ (vedi citazioni.js).
+ *
+ * Le citazioni per prime: dentro una citazione non si cercano indirizzi, e un
+ * indirizzo non può contenere una citazione.
  *
  * @param {string} testo
- * @returns {Array<{testo: string, href: string|null}>}
+ * @returns {Array<{testo: string, href: string|null, citazione?: object}>}
  */
 export function spezzaConLink(testo) {
+    return spezzaCitazioni(testo).flatMap((pezzo) => (pezzo.citazione
+        ? [{ testo: pezzo.testo, href: null, citazione: pezzo.citazione }]
+        : soloLink(pezzo.testo)));
+}
+
+function soloLink(testo) {
     if (!testo) return [];
 
     const pezzi = [];

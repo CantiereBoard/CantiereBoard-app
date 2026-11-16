@@ -172,6 +172,7 @@ function quando(iso) {
             <textarea
                 v-model="testo"
                 v-cresce
+                v-citazioni="cantiereId"
                 rows="4"
                 maxlength="5000"
                 placeholder="Il committente ha chiesto di spostare il ponteggio…"
@@ -181,6 +182,7 @@ function quando(iso) {
                 Puoi usare <code>**grassetto**</code>, <code>*corsivo*</code>, titoli
                 (righe che cominciano con <code>#</code>, <code>##</code> o <code>###</code>)
                 ed elenchi: righe che cominciano con <code>-</code> oppure con <code>1.</code>
+                Con <code>@</code> citi qualcuno dell'anagrafica del cantiere: rileggendo, un tocco sul nome dà i recapiti.
             </p>
 
             <!-- L'anteprima compare solo quando c'è qualcosa da vedere: per

@@ -111,7 +111,7 @@
     @endif
 
     <h2>Contenuto</h2>
-    <div class="contenuto">{{ $verbale->contenuto ?: '—' }}</div>
+    <div class="contenuto">{{ \App\Support\Testo::citazioniInChiaro($verbale->contenuto) ?: '—' }}</div>
 
     {{-- I punti presi dalla lista note del cantiere.
          Stanno in una sezione loro e dicono da dove vengono, con chi li aveva

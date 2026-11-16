@@ -44,6 +44,29 @@ class Testo
     private const NUMERATO = '~^\s*(\d{1,3})[.)]\s+(\S.*)$~u';
 
     /**
+     * Una persona citata con @: `@[Mario Rossi](tecnico:12)`.
+     *
+     * Il nome viaggia insieme al riferimento perché il testo resti leggibile
+     * anche dove il riferimento non serve a niente — un PDF, una mail, la
+     * scheda esportata — e perché una persona tolta dal cantiere non lasci un
+     * buco nella frase. La stessa forma sta in `resources/js/lib/citazioni.js`.
+     */
+    public const CITAZIONE = '~@\[([^\]\n]{1,120})\]\((impresa|artigiano|tecnico|contatto):(\d{1,10})\)~u';
+
+    /**
+     * Le citazioni ridotte a «@Nome»: per le pagine e i messaggi che il server
+     * stampa, dove una scheda da aprire non c'è.
+     */
+    public static function citazioniInChiaro(?string $testo): ?string
+    {
+        if ($testo === null || $testo === '') {
+            return $testo;
+        }
+
+        return preg_replace(self::CITAZIONE, '@$1', $testo) ?? $testo;
+    }
+
+    /**
      * Il pezzo di testo intorno alla prima volta che compare `$termine`.
      *
      * Serve ai risultati di una ricerca: chi trova un verbale o un PDF lungo
@@ -64,6 +87,7 @@ class Testo
             return null;
         }
 
+        $testo = self::citazioniInChiaro($testo);
         $piatto = preg_replace('~\s+~u', ' ', $testo) ?? $testo;
         $dove = mb_strpos(self::piega($piatto), self::piega($termine));
 
@@ -128,6 +152,8 @@ class Testo
         if ($testo === null || trim($testo) === '') {
             return new HtmlString('');
         }
+
+        $testo = self::citazioniInChiaro($testo);
 
         // [tipo, righe o voci già in HTML, numero di partenza o livello]
         $blocchi = [];
@@ -227,6 +253,8 @@ class Testo
         if ($testo === null || $testo === '') {
             return new HtmlString('');
         }
+
+        $testo = self::citazioniInChiaro($testo);
 
         // Su un testo che non è UTF-8 valido il motore si ferma e non trova
         // niente: si stampa il testo così com'è, escato, invece di lasciare la

@@ -4,6 +4,7 @@ import App from './App.vue';
 import router from './router';
 import { useAuthStore } from './stores/auth';
 import cresce from './lib/cresce';
+import { vCitazioni } from './lib/citazioni';
 // Prima di tutto il resto: Chrome annuncia l'installazione mentre l'app carica.
 import './lib/installazione';
 import './bootstrap.css';
@@ -15,6 +16,8 @@ app.use(pinia);
 
 // Le textarea che crescono col testo: vedi `lib/cresce.js`.
 app.directive('cresce', cresce);
+// Le citazioni con @ nei campi di testo: vedi lib/citazioni.js.
+app.directive('citazioni', vCitazioni);
 
 // Ripristina la sessione salvata prima di montare il router
 const auth = useAuthStore();

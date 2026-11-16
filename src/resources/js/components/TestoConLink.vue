@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { spezzaConLink } from '../lib/collegamenti';
+import Citazione from './Citazione.vue';
 
 /**
  * Un testo scritto da qualcuno, con gli indirizzi resi cliccabili.
@@ -35,7 +36,9 @@ const pezzi = computed(() => spezzaConLink(props.testo).map((pezzo) => ({
         :target="pezzo.schedaNuova ? '_blank' : null"
         :rel="pezzo.schedaNuova ? 'noopener noreferrer' : null"
         @click.stop
-    >{{ pezzo.testo }}</a><template v-else>{{ pezzo.testo }}</template></template></span>
+    >{{ pezzo.testo }}</a><Citazione
+        v-else-if="pezzo.citazione" v-bind="pezzo.citazione"
+    /><template v-else>{{ pezzo.testo }}</template></template></span>
 </template>
 
 <style scoped>

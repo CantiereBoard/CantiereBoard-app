@@ -315,7 +315,7 @@ async function annullaRinvio() {
         </div>
 
         <form v-if="descrizioneInModifica !== null" class="descrizione-modifica" @submit.prevent="salvaDescrizione">
-            <textarea v-model="descrizioneInModifica" rows="3" maxlength="5000"
+            <textarea v-model="descrizioneInModifica" v-citazioni="cantiereId" rows="3" maxlength="5000"
                       placeholder="Quello che chi la farà deve sapere prima di partire…"></textarea>
             <div class="azioni">
                 <button class="btn btn-sm">Salva</button>
@@ -444,6 +444,7 @@ async function annullaRinvio() {
             <form class="nuovo-commento" @submit.prevent="commenta">
                 <textarea
                     v-model="nuovoCommento"
+                    v-citazioni="cantiereId"
                     rows="2"
                     maxlength="2000"
                     placeholder="Cosa hai visto in cantiere…"

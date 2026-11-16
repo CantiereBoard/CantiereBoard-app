@@ -304,7 +304,7 @@ function messaggioDi(e) {
 
             <form class="nuova" @submit.prevent="aggiungi(ambito.chiave)">
                 <h4 v-if="elencoPrima" class="titolo-nuova">＋ Aggiungi una voce</h4>
-                <input v-model="nuovo[ambito.chiave]" maxlength="500" :placeholder="ambito.invito" />
+                <input v-model="nuovo[ambito.chiave]" v-citazioni="cantiereId" maxlength="500" :placeholder="ambito.invito" />
 
                 <!-- Più foto per voce: il parapetto mancante si fotografa da
                      due lati. Si tengono intere, come prova. -->
@@ -318,6 +318,7 @@ function messaggioDi(e) {
                     <textarea
                         :id="`descrizione-${ambito.chiave}`"
                         v-model="descrizione[ambito.chiave]"
+                        v-citazioni="cantiereId"
                         rows="3"
                         maxlength="5000"
                         :placeholder="ambito.chiave === 'cantiere'

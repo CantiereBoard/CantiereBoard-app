@@ -9,6 +9,7 @@ use App\Http\Controllers\CanaliNotificaController;
 use App\Http\Controllers\CantiereController;
 use App\Http\Controllers\ComputoController;
 use App\Http\Controllers\ContattoCantiereController;
+use App\Http\Controllers\CitazioniController;
 use App\Http\Controllers\CosaDaFareController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
@@ -392,6 +393,12 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
     Route::post('cantieri/{cantiere}/contatti', [ContattoCantiereController::class, 'store']);
     Route::put('cantieri/{cantiere}/contatti/{contatto}', [ContattoCantiereController::class, 'update']);
     Route::delete('cantieri/{cantiere}/contatti/{contatto}', [ContattoCantiereController::class, 'destroy']);
+
+    // Chi si può citare con @ in note, cose da fare e verbali: tutta
+    // l'anagrafica del cantiere. E la scheda di un contatto utile con i dati
+    // suoi, che la citazione apre come apre quella di un'impresa.
+    Route::get('cantieri/{cantiere}/citabili', [CitazioniController::class, 'citabili']);
+    Route::get('contatti-cantiere/{contatto}/scheda', [CitazioniController::class, 'contatto']);
 
     // I preventivi a forfait: le cifre pattuite con un'impresa o un artigiano.
     // Fuori dai moduli come le pratiche — l'accordo economico è del cantiere, e
