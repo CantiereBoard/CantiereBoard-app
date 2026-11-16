@@ -48,8 +48,9 @@ const OPACO = /fragColor\s*=\s*vec4\((.*),\s*1\.0\s*\);/;
  * @param {object} vista  il DxfViewer
  * @param {Map<string, number>} trasparenze  livello → percentuale (0 = opaco)
  * @param {'originali'|'grigi'|'monocromo'} colori
+ * @param {Set<string>} aColori  i livelli che restano a colori anche in grigi o monocromo
  */
-export function applicaAspettoDxf(vista, trasparenze, colori) {
+export function applicaAspettoDxf(vista, trasparenze, colori, aColori = new Set()) {
     if (!vista?.layers) return;
 
     // Anche il livello di riserva della libreria, che non è in `layers`: ci
@@ -62,11 +63,12 @@ export function applicaAspettoDxf(vista, trasparenze, colori) {
 
     for (const [nome, livello] of strati) {
         const opacita = 1 - Math.min(90, Math.max(0, trasparenze.get(nome) ?? 0)) / 100;
+        const modo = aColori.has(nome) ? 'originali' : colori;
 
         for (const oggetto of livello.objects ?? []) {
             const originale = oggetto.userData.materialeOriginale ?? oggetto.material;
 
-            if (opacita >= 1 && colori === 'originali') {
+            if (opacita >= 1 && modo === 'originali') {
                 if (oggetto.userData.materialeOriginale) {
                     oggetto.material = originale;
                     delete oggetto.userData.materialeOriginale;
@@ -75,7 +77,7 @@ export function applicaAspettoDxf(vista, trasparenze, colori) {
             }
 
             oggetto.userData.materialeOriginale = originale;
-            oggetto.material = materialeVariato(originale, opacita, colori);
+            oggetto.material = materialeVariato(originale, opacita, modo);
         }
     }
 }

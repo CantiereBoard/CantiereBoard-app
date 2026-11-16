@@ -759,7 +759,15 @@ class DisegnoController extends Controller
             'trasparenze' => ['sometimes', 'nullable', 'array'],
             'trasparenze.*' => ['integer', 'min:0', 'max:'.GruppoLivelli::TRASPARENZA_MASSIMA],
             'colori' => ['sometimes', Rule::in(GruppoLivelli::COLORI)],
+            // I livelli che restano a colori quando il resto è in grigi o in
+            // monocromo.
+            'livelli_a_colori' => ['sometimes', 'nullable', 'array'],
+            'livelli_a_colori.*' => ['string', 'max:255'],
         ], ['nome.unique' => 'C\'è già un gruppo con questo nome su questo disegno.']);
+
+        if (array_key_exists('livelli_a_colori', $data)) {
+            $data['livelli_a_colori'] = array_values(array_unique($data['livelli_a_colori'] ?? [])) ?: null;
+        }
 
         if (array_key_exists('trasparenze', $data)) {
             // Solo i livelli che non sono pieni, e con un nome sensato: una

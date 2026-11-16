@@ -351,9 +351,14 @@ Tutta la tavola si può vedere **a colori**, **in scala di grigi** o in
 campiture piene in monocromo diventano nere e coprono quello che hanno sotto,
 come nella stampa: è il caso in cui dare una trasparenza a quel livello.
 
-Trasparenze e colori **si salvano con il gruppo** (`gruppi_livelli.trasparenze`,
-`gruppi_livelli.colori`) e tornano quando lo si applica; un livello che il
-gruppo non nomina è opaco. Un gruppo è «quello attivo» solo se combaciano anche
+In grigi o in monocromo, accanto a ogni livello compare 🎨: il livello **resta
+a colori** mentre il resto si converte. È il modo di far saltare all'occhio un
+impianto su una pianta tutta grigia.
+
+Trasparenze, colori e livelli a colori **si salvano con il gruppo**
+(`gruppi_livelli.trasparenze`, `gruppi_livelli.colori`,
+`gruppi_livelli.livelli_a_colori`) e tornano quando lo si applica; un livello
+che il gruppo non nomina è opaco e si converte come gli altri. Un gruppo è «quello attivo» solo se combaciano anche
 colori e trasparenze dei livelli accesi. «Come nel file» riporta tutto opaco e a
 colori. Gli appunti presi a mano non cambiano mai: un appunto rosso resta rosso
 anche sulla tavola in monocromo.
@@ -375,7 +380,31 @@ Come lo si ottiene, perché nessuno dei due motori lo sa fare da sé:
   c'è sotto, come in stampa. Il contenuto che nel PDF non sta in nessun livello
   finisce in ogni passata e si scurisce appena. Grigi e monocromo si applicano
   ai pixel dell'immagine composta, non con un filtro CSS: così finiscono anche
-  in quello che si esporta e si condivide.
+  in quello che si esporta e si condivide. I livelli che restano a colori
+  hanno la loro passata posata **dopo** la conversione, sempre in
+  moltiplicazione: sopra di loro le linee nere restano nere, come in stampa.
+
+### Lo spessore delle polilinee
+
+Una polilinea con spessore — un muro tracciato a 30 cm, una freccia che si
+assottiglia, il bordo di un cartiglio — si vede larga quanto dice il file, e
+ingrandendo si allarga come in un CAD. Gli spigoli sono a punta come in
+AutoCAD; dove la larghezza salta in un vertice (il gambo di una freccia che
+diventa punta) i due tratti si accostano senza punta, perché i bordi prolungati
+si incontrerebbero dentro il tratto dopo e ne mangerebbero la base.
+
+dxf-viewer non lo fa: legge la larghezza e disegna comunque una linea di un
+pixel (nel suo sorgente quel pezzo è un segnaposto), e per le polilinee vecchio
+stile, POLYLINE con i suoi VERTEX, il lettore scarta anche i codici 40 e 41.
+[`polilineeSpesse.js`](../src/resources/js/lib/polilineeSpesse.js), caricato
+dal lavoratore prima di tutto, avvolge il lettore di POLYLINE e VERTEX per
+annotare quei codici, e trasforma in triangoli pieni le polilinee che hanno uno
+spessore. Quelle senza spessore restano della libreria, identiche a prima.
+
+Tocca moduli interni della libreria: è legato alla 1.0.48 del lockfile.
+**Aggiornando dxf-viewer va riaperto un disegno con polilinee spesse** — una
+LWPOLYLINE con larghezza costante, una con larghezze diverse sui vertici, una
+POLYLINE vecchio stile — e guardato.
 
 ### Inquadrature
 

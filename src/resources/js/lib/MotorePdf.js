@@ -106,6 +106,7 @@ export class MotorePdf {
         // modo dei colori. Vedi `ImpostaAspetto`.
         this.trasparenze = new Map();
         this.colori = 'originali';
+        this.aColori = new Set();
 
         this.istantanea = null;
         this.compiti = [];
@@ -369,10 +370,12 @@ export class MotorePdf {
      *
      * @param {Map<string, number>} trasparenze  id del livello → percentuale
      * @param {'originali'|'grigi'|'monocromo'} colori
+     * @param {Set<string>} aColori  i livelli che restano a colori
      */
-    ImpostaAspetto(trasparenze, colori) {
+    ImpostaAspetto(trasparenze, colori, aColori = new Set()) {
         this.trasparenze = new Map([...trasparenze].filter(([, v]) => v > 0));
         this.colori = colori;
+        this.aColori = new Set(aColori);
     }
 
     // --- Disegnare -------------------------------------------------------
@@ -549,38 +552,55 @@ export class MotorePdf {
         // contenuto che nel PDF non appartiene a nessun livello — un cartiglio,
         // a volte — finisce in ogni passata e si scurisce appena: sul nero non
         // si vede, su un grigio sì, ed è il prezzo di una passata per livello.
-        const trasparenti = this.ocg
-            ? [...this.trasparenze].filter(([id]) => !this.spenti.has(id) && this.ocg.getGroup(id))
-            : [];
+        //
+        // I livelli che restano a colori seguono la stessa strada, ma la loro
+        // passata si posa **dopo** la conversione in grigio: è l'unico modo di
+        // lasciarli colorati su una tavola che pdf.js dipinge in un colpo solo.
         const accesi = this.GetLayers().map((l) => l.name).filter((id) => !this.spenti.has(id));
+        const convertita = this.colori !== 'originali';
+        const aColori = convertita ? accesi.filter((id) => this.aColori.has(id)) : [];
+        const trasparenti = accesi
+            .filter((id) => (this.trasparenze.get(id) ?? 0) > 0 && !aColori.includes(id))
+            .map((id) => [id, this.trasparenze.get(id)]);
+        const dopo = aColori.map((id) => [id, this.trasparenze.get(id) ?? 0]);
+
+        const velina = async (id, percento) => {
+            for (const altro of accesi) this.ocg.setVisibility(altro, altro === id);
+
+            const tela = document.createElement('canvas');
+
+            tela.width = fuori.width;
+            tela.height = fuori.height;
+
+            const v = tela.getContext('2d');
+
+            v.fillStyle = '#ffffff';
+            v.fillRect(0, 0, tela.width, tela.height);
+
+            await this.dipingi(v, scala);
+
+            p.save();
+            p.globalCompositeOperation = 'multiply';
+            p.globalAlpha = 1 - percento / 100;
+            p.drawImage(tela, 0, 0);
+            p.restore();
+        };
 
         try {
-            for (const [id] of trasparenti) this.ocg.setVisibility(id, false);
+            for (const [id] of [...trasparenti, ...dopo]) this.ocg.setVisibility(id, false);
 
             await this.dipingi(p, scala);
 
             for (const [id, percento] of trasparenti) {
                 if (mia !== this.generazione) return;
+                await velina(id, percento);
+            }
 
-                for (const altro of accesi) this.ocg.setVisibility(altro, altro === id);
+            if (convertita) ricolora(p, fuori.width, fuori.height, this.colori);
 
-                const velina = document.createElement('canvas');
-
-                velina.width = fuori.width;
-                velina.height = fuori.height;
-
-                const v = velina.getContext('2d');
-
-                v.fillStyle = '#ffffff';
-                v.fillRect(0, 0, velina.width, velina.height);
-
-                await this.dipingi(v, scala);
-
-                p.save();
-                p.globalCompositeOperation = 'multiply';
-                p.globalAlpha = 1 - percento / 100;
-                p.drawImage(velina, 0, 0);
-                p.restore();
+            for (const [id, percento] of dopo) {
+                if (mia !== this.generazione) return;
+                await velina(id, percento);
             }
         } catch (e) {
             // Quasi sempre è un disegno annullato perché ne è partito un altro
@@ -595,10 +615,6 @@ export class MotorePdf {
             if (this.ocg) {
                 for (const id of accesi) this.ocg.setVisibility(id, true);
             }
-        }
-
-        if (this.colori !== 'originali') {
-            ricolora(p, fuori.width, fuori.height, this.colori);
         }
 
         // I bordi delle pagine per ultimi: dopo la conversione dei colori, che

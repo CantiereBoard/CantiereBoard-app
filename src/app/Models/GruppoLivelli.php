@@ -34,9 +34,9 @@ class GruppoLivelli extends Model
      */
     public const TRASPARENZA_MASSIMA = 90;
 
-    protected $fillable = ['disegno_id', 'nome', 'livelli', 'trasparenze', 'colori'];
+    protected $fillable = ['disegno_id', 'nome', 'livelli', 'trasparenze', 'colori', 'livelli_a_colori'];
 
-    protected $casts = ['livelli' => 'array', 'trasparenze' => 'array'];
+    protected $casts = ['livelli' => 'array', 'trasparenze' => 'array', 'livelli_a_colori' => 'array'];
 
     protected $attributes = ['colori' => 'originali'];
 

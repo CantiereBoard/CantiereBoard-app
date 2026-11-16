@@ -173,7 +173,7 @@ class Disegno extends Model
 
             // Con le trasparenze e i colori: sono parte di come il gruppo fa
             // vedere la tavola, e un gruppo ereditato senza sarebbe un altro.
-            $this->gruppi()->create($gruppo->only(['nome', 'livelli', 'trasparenze', 'colori']));
+            $this->gruppi()->create($gruppo->only(['nome', 'livelli', 'trasparenze', 'colori', 'livelli_a_colori']));
             $nomiGruppi[] = $gruppo->nome;
             $presi['gruppi']++;
         }

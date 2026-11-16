@@ -483,6 +483,8 @@ function componiLivelli() {
                 bloccato: stato ? stato.bloccato : false,
                 // Percentuale, da 0 (opaco) a 90: vedi `aspetto()`.
                 trasparenza: 0,
+                // Resta del suo colore quando la tavola è in grigi o monocromo.
+                aColori: false,
             };
         })
         .sort((a, b) => a.etichetta.localeCompare(b.etichetta, 'it', { numeric: true }));
@@ -580,9 +582,10 @@ function aspetto() {
     if (!vista) return;
 
     const trasparenze = new Map(livelli.value.filter((l) => l.trasparenza > 0).map((l) => [l.nome, l.trasparenza]));
+    const aColori = new Set(livelli.value.filter((l) => l.aColori).map((l) => l.nome));
 
-    if (ePdf.value) vista.ImpostaAspetto?.(trasparenze, colori.value);
-    else applicaAspettoDxf(vista, trasparenze, colori.value);
+    if (ePdf.value) vista.ImpostaAspetto?.(trasparenze, colori.value, aColori);
+    else applicaAspettoDxf(vista, trasparenze, colori.value, aColori);
 
     vista.Render();
 }
@@ -603,6 +606,15 @@ function aspettoPresto() {
 function regolaTrasparenza(livello, valore) {
     livello.trasparenza = Number(valore);
     aspettoPresto();
+}
+
+/**
+ * Un livello che resta a colori su una tavola in grigi o monocromo: l'impianto
+ * che salta all'occhio sulla pianta tutta grigia.
+ */
+function commutaAColori(livello) {
+    livello.aColori = !livello.aColori;
+    aspetto();
 }
 
 function scegliColori(modo) {
@@ -2246,10 +2258,15 @@ const gruppoAttivo = computed(() => {
         // vedono, e un gruppo non smette di essere «quello» per una cosa che
         // non si vede.
         const salvate = g.trasparenze ?? {};
+        // I livelli a colori contano solo se la tavola è convertita: a colori
+        // pieni sono tutti a colori, e la scelta non si vede.
+        const aColori = new Set(g.livelli_a_colori ?? []);
+        const convertita = colori.value !== 'originali';
 
         return livelli.value
             .filter((l) => l.acceso)
-            .every((l) => (salvate[l.nome] ?? 0) === l.trasparenza);
+            .every((l) => (salvate[l.nome] ?? 0) === l.trasparenza
+                && (!convertita || aColori.has(l.nome) === l.aColori));
     })?.id ?? null;
 });
 
@@ -2261,8 +2278,11 @@ function applicaGruppo(gruppo) {
     // tavola intera, non solo cosa cambia.
     const trasparenze = gruppo.trasparenze ?? {};
 
+    const aColori = new Set(gruppo.livelli_a_colori ?? []);
+
     for (const livello of livelli.value) {
         livello.trasparenza = trasparenze[livello.nome] ?? 0;
+        livello.aColori = aColori.has(livello.nome);
     }
 
     colori.value = gruppo.colori ?? 'originali';
@@ -2328,7 +2348,11 @@ function confermaNome() {
         // in cui si corregge, visto che è così che è nato.
         // Insieme ai livelli accesi, come si stanno guardando: trasparenze e
         // colori. È il gruppo per intero, come lo si vede adesso.
-        const aspettoGruppo = { trasparenze: trasparenzeAttuali.value, colori: colori.value };
+        const aspettoGruppo = {
+            trasparenze: trasparenzeAttuali.value,
+            colori: colori.value,
+            livelli_a_colori: livelli.value.filter((l) => l.aColori).map((l) => l.nome),
+        };
 
         if (battesimo.value.id) emit('aggiorna-gruppo', { id: battesimo.value.id, nome, livelli: accesi.value, ...aspettoGruppo });
         else emit('salva-gruppo', { nome, livelli: accesi.value, ...aspettoGruppo });
@@ -3557,6 +3581,13 @@ function zoom(fattore) {
                             {{ livello.trasparenza > 0 ? `${livello.trasparenza}%` : '◐' }}
                         </button>
 
+                        <!-- Solo quando la tavola è convertita: a colori pieni
+                             non c'è niente da escludere. -->
+                        <button v-if="colori !== 'originali'" class="a-colori" :class="{ attivo: livello.aColori }"
+                                :aria-pressed="livello.aColori"
+                                :title="livello.aColori ? 'Resta a colori: tocca per convertirlo come il resto' : 'Lascia questo livello a colori'"
+                                @click="commutaAColori(livello)">🎨</button>
+
                         <button class="solo" title="Mostra solo questo livello" @click="isola(livello)">solo</button>
 
                         <label v-if="inRegolazione === livello.nome" class="cursore">
@@ -4088,7 +4119,13 @@ function zoom(fattore) {
 
 .vuoto { padding: 0 12px; font-size: .88rem; }
 
-.livelli ul { list-style: none; margin: 0; padding: 0 4px 8px; overflow-y: auto; }
+.livelli ul { list-style: none; margin: 0; padding: 0 4px 8px; overflow-y: auto; flex: 1 1 auto; min-height: 0; }
+
+/* Nella colonna del pannello si restringe solo l'elenco dei livelli, che
+   scorre. Tutto il resto tiene la sua altezza: con quaranta livelli la
+   colonna è piena, e i comandi sopra — il selettore dei colori per primo —
+   venivano schiacciati fino a tagliare le scritte. */
+.livelli > :not(ul) { flex: none; }
 
 .livelli li {
     display: flex;
@@ -4144,14 +4181,24 @@ function zoom(fattore) {
    larghezza sotto il nome. */
 .livelli li { flex-wrap: wrap; }
 
+/* I comandi di riga hanno un'area da toccare di 28 px anche se il segno è
+   piccolo: in cantiere il pannello si usa col dito. */
+.trasparenza, .a-colori {
+    min-width: 28px;
+    min-height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
 .trasparenza {
     border: 0;
     background: none;
     cursor: pointer;
-    font-size: .75rem;
+    font-size: .85rem;
     color: #6b7785;
-    padding: 2px 3px;
-    opacity: .35;
+    padding: 2px 4px;
+    opacity: .45;
 }
 
 .livelli li:hover .trasparenza, .trasparenza:focus, .trasparenza.regolata { opacity: 1; }
@@ -4182,13 +4229,31 @@ function zoom(fattore) {
     flex: 1;
     border: 0;
     background: #fff;
-    padding: 4px 0;
-    font-size: .8rem;
+    /* Abbastanza alto da prenderlo col dito: in cantiere il disegno si
+       guarda dal telefono. */
+    min-height: 34px;
+    padding: 6px 0;
+    font-size: .88rem;
     cursor: pointer;
     color: #44505d;
 }
 
 .modo-colori button + button { border-left: 1px solid var(--border); }
+
+.a-colori {
+    border: 1px solid transparent;
+    background: none;
+    cursor: pointer;
+    font-size: .95rem;
+    line-height: 1;
+    padding: 2px 4px;
+    border-radius: 6px;
+    filter: grayscale(1);
+    opacity: .45;
+}
+
+.livelli li:hover .a-colori, .a-colori:focus { opacity: .8; }
+.a-colori.attivo { filter: none; opacity: 1; border-color: var(--border); background: #fff; }
 .modo-colori button.attivo { background: var(--primary); color: #fff; }
 
 /* Sul telefono il pannello dei livelli non può stare accanto al disegno:
