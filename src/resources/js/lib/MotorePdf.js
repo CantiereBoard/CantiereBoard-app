@@ -102,6 +102,10 @@ export class MotorePdf {
         this.ocg = null;
         this.statoNelFile = null;
         this.spenti = new Set();
+        // Come si guarda la tavola: la trasparenza dei livelli (id → %) e il
+        // modo dei colori. Vedi `ImpostaAspetto`.
+        this.trasparenze = new Map();
+        this.colori = 'originali';
 
         this.istantanea = null;
         this.compiti = [];
@@ -355,6 +359,22 @@ export class MotorePdf {
         // ridisegno ci pensa la `Render()` che la pagina chiama subito dopo.
     }
 
+    /**
+     * Trasparenza dei livelli e colori, nella stessa forma che il
+     * visualizzatore usa per i DXF (vedi lib/aspettoLivelli.js).
+     *
+     * Qui non si possono cambiare dei materiali: la pagina la dipinge pdf.js
+     * in un colpo solo, e non sa disegnare un livello semitrasparente. Il
+     * lavoro lo fa `disegnaNitido`: vedi lì.
+     *
+     * @param {Map<string, number>} trasparenze  id del livello → percentuale
+     * @param {'originali'|'grigi'|'monocromo'} colori
+     */
+    ImpostaAspetto(trasparenze, colori) {
+        this.trasparenze = new Map([...trasparenze].filter(([, v]) => v > 0));
+        this.colori = colori;
+    }
+
     // --- Disegnare -------------------------------------------------------
 
     /**
@@ -516,41 +536,51 @@ export class MotorePdf {
             scala,
         };
 
+        // I livelli accesi che devono apparire trasparenti. pdf.js non sa
+        // disegnare un livello a metà, quindi si lavora per passate:
+        //
+        //  1. la tavola con quei livelli spenti;
+        //  2. per ognuno, una tela con **solo** quel livello acceso, posata
+        //     sopra in moltiplicazione con la sua opacità.
+        //
+        // La moltiplicazione è quello che fa una stampa: il bianco non cambia
+        // niente, l'inchiostro scurisce quello che c'è sotto. Così il livello
+        // si posa sul resto invece di coprirlo con il suo foglio bianco. Il
+        // contenuto che nel PDF non appartiene a nessun livello — un cartiglio,
+        // a volte — finisce in ogni passata e si scurisce appena: sul nero non
+        // si vede, su un grigio sì, ed è il prezzo di una passata per livello.
+        const trasparenti = this.ocg
+            ? [...this.trasparenze].filter(([id]) => !this.spenti.has(id) && this.ocg.getGroup(id))
+            : [];
+        const accesi = this.GetLayers().map((l) => l.name).filter((id) => !this.spenti.has(id));
+
         try {
-            for (const pagina of this.pagineInVista()) {
-                const angolo = this.versoTela(pagina.x, pagina.y + pagina.altezza);
-                const vista = pagina.pagina.getViewport({ scale: scala });
+            for (const [id] of trasparenti) this.ocg.setVisibility(id, false);
 
-                // Il foglio: bianco pieno e un filo di bordo. Il bordo non è
-                // decorazione — su fondo bianco due pagine di seguito
-                // sarebbero un unico campo chiaro, e non si capirebbe dove
-                // finisce l'una e comincia l'altra.
-                p.fillStyle = '#ffffff';
-                p.fillRect(angolo.x, angolo.y, pagina.larghezza * scala, pagina.altezza * scala);
-                p.strokeStyle = '#d7dde3';
-                p.lineWidth = 1;
-                p.strokeRect(
-                    angolo.x + 0.5, angolo.y + 0.5,
-                    pagina.larghezza * scala - 1, pagina.altezza * scala - 1,
-                );
+            await this.dipingi(p, scala);
 
-                const compito = pagina.pagina.render({
-                    canvasContext: p,
-                    viewport: vista,
-                    // pdf.js disegna la pagina con l'angolo in alto a sinistra
-                    // nello zero della tela: questa la porta dove sta adesso.
-                    transform: [1, 0, 0, 1, angolo.x, angolo.y],
-                    // **Fondo trasparente, e non è un dettaglio.** pdf.js
-                    // comincia ogni disegno riempiendo di bianco la tela
-                    // *intera*: con più pagine su una tela sola, la seconda
-                    // cancellava la prima — e si vedeva una pagina bianca
-                    // sopra quella giusta.
-                    background: 'rgba(0, 0, 0, 0)',
-                    optionalContentConfigPromise: this.ocg ? Promise.resolve(this.ocg) : undefined,
-                });
+            for (const [id, percento] of trasparenti) {
+                if (mia !== this.generazione) return;
 
-                this.compiti.push(compito);
-                await compito.promise;
+                for (const altro of accesi) this.ocg.setVisibility(altro, altro === id);
+
+                const velina = document.createElement('canvas');
+
+                velina.width = fuori.width;
+                velina.height = fuori.height;
+
+                const v = velina.getContext('2d');
+
+                v.fillStyle = '#ffffff';
+                v.fillRect(0, 0, velina.width, velina.height);
+
+                await this.dipingi(v, scala);
+
+                p.save();
+                p.globalCompositeOperation = 'multiply';
+                p.globalAlpha = 1 - percento / 100;
+                p.drawImage(velina, 0, 0);
+                p.restore();
             }
         } catch (e) {
             // Quasi sempre è un disegno annullato perché ne è partito un altro
@@ -558,7 +588,22 @@ export class MotorePdf {
             // raccontare. In ogni caso l'immagine è monca e non va tenuta:
             // resta a schermo l'ultima buona.
             return;
+        } finally {
+            // I livelli tornano come li vuole il pannello, qualunque cosa sia
+            // successo: lo stato di pdf.js è anche quello che `leggiStato`
+            // racconta.
+            if (this.ocg) {
+                for (const id of accesi) this.ocg.setVisibility(id, true);
+            }
         }
+
+        if (this.colori !== 'originali') {
+            ricolora(p, fuori.width, fuori.height, this.colori);
+        }
+
+        // I bordi delle pagine per ultimi: dopo la conversione dei colori, che
+        // in monocromo li farebbe neri, e una sola volta.
+        this.bordi(p, scala);
 
         // Nel frattempo la mano si è mossa di nuovo: questa immagine parla di
         // un'inquadratura che non c'è più.
@@ -571,6 +616,53 @@ export class MotorePdf {
         this.daRifare = false;
 
         for (const fatto of this.inAttesa.splice(0)) fatto();
+    }
+
+    /** Dipinge le pagine in vista sulla tela indicata: il foglio bianco e il contenuto. */
+    async dipingi(p, scala) {
+        for (const pagina of this.pagineInVista()) {
+            const angolo = this.versoTela(pagina.x, pagina.y + pagina.altezza);
+            const vista = pagina.pagina.getViewport({ scale: scala });
+
+            p.fillStyle = '#ffffff';
+            p.fillRect(angolo.x, angolo.y, pagina.larghezza * scala, pagina.altezza * scala);
+
+            const compito = pagina.pagina.render({
+                canvasContext: p,
+                viewport: vista,
+                // pdf.js disegna la pagina con l'angolo in alto a sinistra
+                // nello zero della tela: questa la porta dove sta adesso.
+                transform: [1, 0, 0, 1, angolo.x, angolo.y],
+                // **Fondo trasparente, e non è un dettaglio.** pdf.js comincia
+                // ogni disegno riempiendo di bianco la tela *intera*: con più
+                // pagine su una tela sola, la seconda cancellava la prima — e
+                // si vedeva una pagina bianca sopra quella giusta.
+                background: 'rgba(0, 0, 0, 0)',
+                optionalContentConfigPromise: this.ocg ? Promise.resolve(this.ocg) : undefined,
+            });
+
+            this.compiti.push(compito);
+            await compito.promise;
+        }
+    }
+
+    /**
+     * Un filo di bordo attorno a ogni pagina. Non è decorazione: su fondo
+     * bianco due pagine di seguito sarebbero un unico campo chiaro, e non si
+     * capirebbe dove finisce l'una e comincia l'altra.
+     */
+    bordi(p, scala) {
+        p.strokeStyle = '#d7dde3';
+        p.lineWidth = 1;
+
+        for (const pagina of this.pagineInVista()) {
+            const angolo = this.versoTela(pagina.x, pagina.y + pagina.altezza);
+
+            p.strokeRect(
+                angolo.x + 0.5, angolo.y + 0.5,
+                pagina.larghezza * scala - 1, pagina.altezza * scala - 1,
+            );
+        }
     }
 
     pagineInVista() {
@@ -831,4 +923,29 @@ export class MotorePdf {
         this.istantanea = null;
         this.tela.remove();
     }
+}
+
+/**
+ * Grigi e monocromo, sui pixel dell'immagine già composta.
+ *
+ * Sui pixel e non con un filtro CSS sulla tela: quello che si esporta e si
+ * condivide si compone leggendo la tela, e un filtro CSS non ci finirebbe
+ * dentro — chi riceve l'immagine vedrebbe i colori che a schermo non c'erano.
+ *
+ * Il monocromo porta a nero tutto quello che non è quasi bianco, come il
+ * pennino monocromatico di una stampa: anche le linee gialle chiare, che sono
+ * proprio quelle che in scala di grigi si perderebbero.
+ */
+function ricolora(p, larghezza, altezza, colori) {
+    const immagine = p.getImageData(0, 0, larghezza, altezza);
+    const d = immagine.data;
+
+    for (let i = 0; i < d.length; i += 4) {
+        const l = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+        const valore = colori === 'monocromo' ? (l >= 242 ? 255 : 0) : l;
+
+        d[i] = d[i + 1] = d[i + 2] = valore;
+    }
+
+    p.putImageData(immagine, 0, 0);
 }

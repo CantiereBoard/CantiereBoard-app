@@ -295,9 +295,9 @@ function aggiornaRiga(id, campi) {
 
 // --- Gruppi e inquadrature della tavola aperta -------------------------
 
-async function salvaGruppo({ nome, livelli }) {
+async function salvaGruppo(gruppo) {
     try {
-        const { data } = await api.post(`/disegni/${aperto.value.id}/gruppi`, { nome, livelli });
+        const { data } = await api.post(`/disegni/${aperto.value.id}/gruppi`, gruppo);
 
         aggiornaRiga(aperto.value.id, { gruppi: [...(aperto.value.gruppi ?? []), data] });
     } catch (e) {
@@ -305,9 +305,9 @@ async function salvaGruppo({ nome, livelli }) {
     }
 }
 
-async function aggiornaGruppo({ id, nome, livelli }) {
+async function aggiornaGruppo({ id, ...gruppo }) {
     try {
-        const { data } = await api.put(`/gruppi-livelli/${id}`, { nome, livelli });
+        const { data } = await api.put(`/gruppi-livelli/${id}`, gruppo);
 
         aggiornaRiga(aperto.value.id, {
             gruppi: (aperto.value.gruppi ?? []).map((g) => (g.id === id ? data : g)),

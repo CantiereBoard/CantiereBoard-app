@@ -749,11 +749,31 @@ class DisegnoController extends Controller
      */
     protected function validaGruppo(Request $request, Disegno $disegno, ?int $tranne = null): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'nome' => ['required', 'string', 'max:60', $this->nomeUnico('gruppi_livelli', $disegno, $tranne)],
             'livelli' => ['present', 'array'],
             'livelli.*' => ['string', 'max:255'],
+            // Livello => percentuale di trasparenza. Facoltative tutte e due:
+            // un gruppo salvato da un'interfaccia che non le conosce resta un
+            // gruppo valido, opaco e a colori.
+            'trasparenze' => ['sometimes', 'nullable', 'array'],
+            'trasparenze.*' => ['integer', 'min:0', 'max:'.GruppoLivelli::TRASPARENZA_MASSIMA],
+            'colori' => ['sometimes', Rule::in(GruppoLivelli::COLORI)],
         ], ['nome.unique' => 'C\'è già un gruppo con questo nome su questo disegno.']);
+
+        if (array_key_exists('trasparenze', $data)) {
+            // Solo i livelli che non sono pieni, e con un nome sensato: una
+            // trasparenza a zero è l'assenza di trasparenza, e tenerla
+            // vorrebbe dire due modi di scrivere la stessa cosa.
+            $trasparenze = array_filter(
+                $data['trasparenze'] ?? [],
+                fn ($valore, $livello) => $valore > 0 && is_string($livello) && mb_strlen($livello) <= 255,
+                ARRAY_FILTER_USE_BOTH,
+            );
+            $data['trasparenze'] = $trasparenze ?: null;
+        }
+
+        return $data;
     }
 
     protected function validaInquadratura(Request $request, Disegno $disegno, ?int $tranne = null): array

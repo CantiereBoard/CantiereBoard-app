@@ -336,6 +336,47 @@ scorciatoie servono anche a chi ha la sola lettura, che è poi la maggior parte
 di chi apre un disegno. Crearli e cancellarli invece sì, ed è riservato a chi
 può scrivere sul cantiere.
 
+### Trasparenza dei livelli e colori
+
+Ogni livello può essere reso **trasparente**, dallo 0 al 90% a scatti di 10:
+è il modo di tenere sullo sfondo il rilievo o gli arredi mentre si guarda
+l'impianto, senza spegnerli e perdere il riferimento. Non si arriva al 100%,
+perché un livello trasparente del tutto è un livello spento, e per quello c'è
+l'interruttore. Quando un livello ha una trasparenza, la percentuale resta
+scritta accanto al nome: un livello sbiadito senza spiegazione sembra un
+difetto della tavola.
+
+Tutta la tavola si può vedere **a colori**, **in scala di grigi** o in
+**monocromo** (tutto nero, come una stampa con il pennino monocromatico). Le
+campiture piene in monocromo diventano nere e coprono quello che hanno sotto,
+come nella stampa: è il caso in cui dare una trasparenza a quel livello.
+
+Trasparenze e colori **si salvano con il gruppo** (`gruppi_livelli.trasparenze`,
+`gruppi_livelli.colori`) e tornano quando lo si applica; un livello che il
+gruppo non nomina è opaco. Un gruppo è «quello attivo» solo se combaciano anche
+colori e trasparenze dei livelli accesi. «Come nel file» riporta tutto opaco e a
+colori. Gli appunti presi a mano non cambiano mai: un appunto rosso resta rosso
+anche sulla tavola in monocromo.
+
+Come lo si ottiene, perché nessuno dei due motori lo sa fare da sé:
+
+- **DWG e DXF** ([`aspettoLivelli.js`](../src/resources/js/lib/aspettoLivelli.js)).
+  dxf-viewer condivide i materiali **per colore**, non per livello: tutte le
+  linee rosse della tavola usano lo stesso materiale. Un livello che deve
+  apparire diverso riceve quindi copie sue dei materiali, con lo shader che
+  accetta l'opacità e il colore già convertito. La riga dello shader si cerca
+  per forma (`vec4(…, 1.0)`) e non per testo esatto, perché cambia fra le
+  versioni della libreria: con il testo esatto le trasparenze restavano senza
+  effetto in silenzio, mentre i grigi funzionavano.
+- **PDF** (`MotorePdf`). pdf.js non sa disegnare un livello semitrasparente.
+  Si disegna la tavola con i livelli trasparenti spenti, poi per ognuno una
+  passata con **solo** quel livello acceso, posata sopra in moltiplicazione con
+  la sua opacità: il bianco non cambia niente, l'inchiostro scurisce quello che
+  c'è sotto, come in stampa. Il contenuto che nel PDF non sta in nessun livello
+  finisce in ogni passata e si scurisce appena. Grigi e monocromo si applicano
+  ai pixel dell'immagine composta, non con un filtro CSS: così finiscono anche
+  in quello che si esporta e si condivide.
+
 ### Inquadrature
 
 Pezzi di disegno a cui si torna: il bagno del primo piano, il vano scala, il

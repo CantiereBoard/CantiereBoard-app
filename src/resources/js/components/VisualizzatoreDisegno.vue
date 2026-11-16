@@ -6,6 +6,7 @@ import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import { PRIORITA, PRIORITA_PREDEFINITA } from '../lib/priorita';
 import fontUrl from '../../fonts/LiberationSans-Regular.ttf?url';
+import { applicaAspettoDxf, liberaAspetto, MODI_COLORE } from '../lib/aspettoLivelli';
 
 /**
  * Un disegno da guardare: si sposta, si ingrandisce, e i livelli si accendono.
@@ -281,6 +282,7 @@ onBeforeUnmount(() => {
     if (vista) {
         vista.GetCanvas()?.removeEventListener('pointermove', seguiPuntatore);
         vista.Destroy();
+        liberaAspetto();
         vista = null;
     }
 
@@ -479,6 +481,8 @@ function componiLivelli() {
                 // il progettista l'aveva lasciato in uno dei due modi.
                 acceso: stato ? stato.acceso && !stato.congelato : true,
                 bloccato: stato ? stato.bloccato : false,
+                // Percentuale, da 0 (opaco) a 90: vedi `aspetto()`.
+                trasparenza: 0,
             };
         })
         .sort((a, b) => a.etichetta.localeCompare(b.etichetta, 'it', { numeric: true }));
@@ -489,7 +493,10 @@ function componiLivelli() {
     // DXF derivato è scritto così apposta, e un PDF appena aperto sta come dice
     // il file — quindi chi non compare in `prima` vale acceso.
     livelli.value.filter((l) => l.acceso !== (prima.get(l.nome) ?? true)).forEach(applica);
-    vista.Render();
+    // Ricomporre l'elenco vuol dire tornare al disegno come nel file: opaco e
+    // con i suoi colori.
+    colori.value = 'originali';
+    aspetto();
 }
 
 function coloreCss(numero) {
@@ -549,6 +556,58 @@ function accendiTutti() {
     }
 
     vista.Render();
+}
+
+// --- Trasparenza e colori -----------------------------------------------
+
+/**
+ * Come si colora il disegno: con i colori del file, in scala di grigi o in
+ * monocromo. Vale per tutta la tavola, e si salva con il gruppo.
+ */
+const colori = ref('originali');
+
+/** Il livello di cui si sta regolando la trasparenza, se ce n'è uno. */
+const inRegolazione = ref(null);
+
+/**
+ * Rimanda al motore la trasparenza di ogni livello e il modo dei colori.
+ *
+ * Le due strade si dividono qui, come all'apertura: per un DXF si cambiano i
+ * materiali della scena (lib/aspettoLivelli.js), per un PDF ci pensa il
+ * motore al prossimo ridisegno.
+ */
+function aspetto() {
+    if (!vista) return;
+
+    const trasparenze = new Map(livelli.value.filter((l) => l.trasparenza > 0).map((l) => [l.nome, l.trasparenza]));
+
+    if (ePdf.value) vista.ImpostaAspetto?.(trasparenze, colori.value);
+    else applicaAspettoDxf(vista, trasparenze, colori.value);
+
+    vista.Render();
+}
+
+/**
+ * Il cursore della trasparenza ridisegna a ogni scatto, ma non più di una volta
+ * per fotogramma: trascinato, ne manda decine al secondo.
+ */
+let aspettoInArrivo = 0;
+function aspettoPresto() {
+    if (aspettoInArrivo) return;
+    aspettoInArrivo = requestAnimationFrame(() => {
+        aspettoInArrivo = 0;
+        aspetto();
+    });
+}
+
+function regolaTrasparenza(livello, valore) {
+    livello.trasparenza = Number(valore);
+    aspettoPresto();
+}
+
+function scegliColori(modo) {
+    colori.value = modo;
+    aspetto();
 }
 
 /** Il disegno come l'ha lasciato chi l'ha fatto. */
@@ -2180,13 +2239,40 @@ const gruppoAttivo = computed(() => {
     return gruppi.value.find((g) => {
         const attesi = g.livelli.filter((n) => presenti.has(n));
 
-        return attesi.length === acceso.size && attesi.every((n) => acceso.has(n));
+        if (attesi.length !== acceso.size || !attesi.every((n) => acceso.has(n))) return false;
+        if ((g.colori ?? 'originali') !== colori.value) return false;
+
+        // Le trasparenze contano solo sui livelli accesi: su uno spento non si
+        // vedono, e un gruppo non smette di essere «quello» per una cosa che
+        // non si vede.
+        const salvate = g.trasparenze ?? {};
+
+        return livelli.value
+            .filter((l) => l.acceso)
+            .every((l) => (salvate[l.nome] ?? 0) === l.trasparenza);
     })?.id ?? null;
 });
 
 function applicaGruppo(gruppo) {
     mostraSolo(gruppo.livelli);
+
+    // Con le trasparenze e i colori che aveva quando è stato salvato. Un
+    // livello che il gruppo non nomina è opaco: il gruppo dice com'è la
+    // tavola intera, non solo cosa cambia.
+    const trasparenze = gruppo.trasparenze ?? {};
+
+    for (const livello of livelli.value) {
+        livello.trasparenza = trasparenze[livello.nome] ?? 0;
+    }
+
+    colori.value = gruppo.colori ?? 'originali';
+    aspetto();
 }
+
+/** Le trasparenze di adesso, nella forma in cui si salvano: solo quelle sopra zero. */
+const trasparenzeAttuali = computed(() => Object.fromEntries(
+    livelli.value.filter((l) => l.trasparenza > 0).map((l) => [l.nome, l.trasparenza]),
+));
 
 /**
  * L'esempio nel campo del nome cambia con quello che si sta battezzando: un
@@ -2240,8 +2326,12 @@ function confermaNome() {
     } else if (battesimo.value.tipo === 'gruppo') {
         // Un gruppo esistente si risalva con i livelli accesi adesso: è il modo
         // in cui si corregge, visto che è così che è nato.
-        if (battesimo.value.id) emit('aggiorna-gruppo', { id: battesimo.value.id, nome, livelli: accesi.value });
-        else emit('salva-gruppo', { nome, livelli: accesi.value });
+        // Insieme ai livelli accesi, come si stanno guardando: trasparenze e
+        // colori. È il gruppo per intero, come lo si vede adesso.
+        const aspettoGruppo = { trasparenze: trasparenzeAttuali.value, colori: colori.value };
+
+        if (battesimo.value.id) emit('aggiorna-gruppo', { id: battesimo.value.id, nome, livelli: accesi.value, ...aspettoGruppo });
+        else emit('salva-gruppo', { nome, livelli: accesi.value, ...aspettoGruppo });
     } else {
         emit('salva-inquadratura', { nome, ...inquadraturaCorrente() });
     }
@@ -3288,7 +3378,15 @@ function zoom(fattore) {
 
                 <div class="livelli-azioni">
                     <button class="btn btn-light btn-sm" @click="accendiTutti">Accendi tutti</button>
-                    <button class="btn btn-light btn-sm" @click="comeNelFile">Come nel file</button>
+                    <button class="btn btn-light btn-sm" title="Livelli, trasparenze e colori come nel file" @click="comeNelFile">Come nel file</button>
+                </div>
+
+                <!-- Come si colora tutta la tavola. Si salva con il gruppo. -->
+                <div class="modo-colori" role="group" aria-label="Colori del disegno">
+                    <button v-for="(etichetta, modo) in MODI_COLORE" :key="modo" type="button"
+                            :class="{ attivo: colori === modo }" :aria-pressed="colori === modo"
+                            :title="{ originali: 'Con i colori del file', grigi: 'In scala di grigi', monocromo: 'Tutto nero, come una stampa monocromatica' }[modo]"
+                            @click="scegliColori(modo)">{{ etichetta }}</button>
                 </div>
 
                 <!-- Gruppi: la scorciatoia per guardare la tavola da un
@@ -3450,7 +3548,23 @@ function zoom(fattore) {
 
                         <span v-if="livello.bloccato" class="muted lucchetto" title="Bloccato nel disegno originale">🔒</span>
 
+                        <!-- La trasparenza: la percentuale si vede sempre quando
+                             c'è, perché un livello sbiadito senza dire perché
+                             sembra un difetto della tavola. -->
+                        <button class="trasparenza" :class="{ regolata: livello.trasparenza > 0 }"
+                                :title="`Trasparenza ${livello.trasparenza}%: tocca per regolarla`"
+                                @click="inRegolazione = inRegolazione === livello.nome ? null : livello.nome">
+                            {{ livello.trasparenza > 0 ? `${livello.trasparenza}%` : '◐' }}
+                        </button>
+
                         <button class="solo" title="Mostra solo questo livello" @click="isola(livello)">solo</button>
+
+                        <label v-if="inRegolazione === livello.nome" class="cursore">
+                            <span>Trasparenza</span>
+                            <input type="range" min="0" max="90" step="10" :value="livello.trasparenza"
+                                   @input="regolaTrasparenza(livello, $event.target.value)" />
+                            <strong>{{ livello.trasparenza }}%</strong>
+                        </label>
                     </li>
                 </ul>
             </aside>
@@ -4025,6 +4139,57 @@ function zoom(fattore) {
 }
 
 .livelli li:hover .solo, .solo:focus { opacity: 1; }
+
+/* Il riga va a capo per il cursore della trasparenza, che prende tutta la
+   larghezza sotto il nome. */
+.livelli li { flex-wrap: wrap; }
+
+.trasparenza {
+    border: 0;
+    background: none;
+    cursor: pointer;
+    font-size: .75rem;
+    color: #6b7785;
+    padding: 2px 3px;
+    opacity: .35;
+}
+
+.livelli li:hover .trasparenza, .trasparenza:focus, .trasparenza.regolata { opacity: 1; }
+.trasparenza.regolata { color: var(--primary); font-weight: 600; }
+
+.cursore {
+    flex-basis: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 4px 4px 26px;
+    font-size: .78rem;
+    color: #44505d;
+}
+
+.cursore input { flex: 1; min-width: 0; }
+.cursore strong { width: 34px; text-align: right; }
+
+.modo-colori {
+    display: flex;
+    margin: 0 12px 8px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    overflow: hidden;
+}
+
+.modo-colori button {
+    flex: 1;
+    border: 0;
+    background: #fff;
+    padding: 4px 0;
+    font-size: .8rem;
+    cursor: pointer;
+    color: #44505d;
+}
+
+.modo-colori button + button { border-left: 1px solid var(--border); }
+.modo-colori button.attivo { background: var(--primary); color: #fff; }
 
 /* Sul telefono il pannello dei livelli non può stare accanto al disegno:
    toglierebbe metà della tavola. Si sovrappone, e si chiude quando serve. */

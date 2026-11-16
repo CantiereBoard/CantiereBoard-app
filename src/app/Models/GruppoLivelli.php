@@ -22,9 +22,23 @@ class GruppoLivelli extends Model
     /** L'inflector inglese non sa niente dei plurali italiani. */
     protected $table = 'gruppi_livelli';
 
-    protected $fillable = ['disegno_id', 'nome', 'livelli'];
+    /**
+     * Come si colora il disegno quando il gruppo è applicato. Le chiavi
+     * finiscono nel database e nel browser: non si cambiano.
+     */
+    public const COLORI = ['originali', 'grigi', 'monocromo'];
 
-    protected $casts = ['livelli' => 'array'];
+    /**
+     * La trasparenza più alta che si può dare a un livello. Non 100: un livello
+     * trasparente del tutto è un livello spento, e c'è già l'interruttore.
+     */
+    public const TRASPARENZA_MASSIMA = 90;
+
+    protected $fillable = ['disegno_id', 'nome', 'livelli', 'trasparenze', 'colori'];
+
+    protected $casts = ['livelli' => 'array', 'trasparenze' => 'array'];
+
+    protected $attributes = ['colori' => 'originali'];
 
     protected $hidden = ['disegno_id'];
 
