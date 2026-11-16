@@ -11,8 +11,11 @@
  * `new Worker(new URL(...), { type: 'module' })`.
  */
 import { DxfViewer } from 'dxf-viewer';
-// Prima di tutto: corregge il lettore e la scena della libreria perché
-// disegnino lo spessore delle polilinee. Vedi il file.
+// Prima di tutto, le correzioni al lettore e alla scena della libreria: ognuna
+// rimedia a una cosa che dxf-viewer non disegna come un CAD. Vedi i file.
 import './polilineeSpesse';
+import './blocchiLayerZero';
+import './corniceTesti';
+import './direttrici';
 
 DxfViewer.SetupWorker();

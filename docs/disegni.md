@@ -406,6 +406,35 @@ Tocca moduli interni della libreria: è legato alla 1.0.48 del lockfile.
 LWPOLYLINE con larghezza costante, una con larghezze diverse sui vertici, una
 POLYLINE vecchio stile — e guardato.
 
+### Blocchi, cornici e direttrici come nel CAD
+
+Tre cose che dxf-viewer non fa come un CAD, corrette nel lavoratore che legge il
+file come lo spessore delle polilinee (stesso avviso sull'aggiornamento della
+libreria):
+
+- **I blocchi sul layer 0 prendono il layer dell'inserimento**
+  ([`blocchiLayerZero.js`](../src/resources/js/lib/blocchiLayerZero.js)). Una
+  porta disegnata sul layer 0 e inserita su «PORTE» è del colore di «PORTE» e si
+  spegne con lui. La libreria lo faceva solo per le entità del blocco senza
+  layer, non per quelle che dichiarano il layer «0» — cioè quasi tutte. Un'entità
+  del blocco con un colore suo lo tiene.
+- **La cornice dei testi** ([`corniceTesti.js`](../src/resources/js/lib/corniceTesti.js)):
+  un MTEXT con «Cornice testo» ha il bit 16 nel codice 90, e la libreria non lo
+  leggeva. La cornice si traccia attorno all'ingombro dei caratteri, nel sistema
+  del testo (ruota con lui), staccata di (fattore − 1) / 2 volte l'altezza.
+- **Direttrici e multidirettrici** ([`direttrici.js`](../src/resources/js/lib/direttrici.js),
+  [`multidirettrici.js`](../src/resources/js/lib/multidirettrici.js)): la
+  libreria le scartava come entità sconosciute. Le direttrici sono una spezzata
+  con la freccia (DIMASZ × DIMSCALE dallo stile di quota); le multidirettrici
+  un'entità con sezioni annidate, che arriva alla libreria **come un MTEXT** con
+  le linee attaccate, perché solo così il suo testo carica i caratteri dei font.
+  Il contenuto a blocco non si disegna: restano linee e freccia. La freccia è
+  sempre chiusa e piena, anche dove lo stile ne prevede un'altra.
+
+Il lettore della libreria dà i codici 290–299 come booleani (`false`, non `0`):
+confrontarli con zero li fa sempre veri. È costato una cornice su ogni
+multidirettrice di una tavola vera.
+
 ### Inquadrature
 
 Pezzi di disegno a cui si torna: il bagno del primo piano, il vano scala, il
