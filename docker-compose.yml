@@ -113,6 +113,9 @@ services:
     image: cantiereboard-app
     container_name: bcse_scheduler
     restart: unless-stopped
+    # `schedule:work` come PID 1 non raccoglie i processi orfani dei task:
+    # senza un init diventano zombie e si accumulano a migliaia.
+    init: true
     working_dir: /var/www/html
     # Entrypoint dedicato: quello di `app` esegue anche `migrate --seed`, e due
     # container che migrano insieme lo stesso database si pestano i piedi.
