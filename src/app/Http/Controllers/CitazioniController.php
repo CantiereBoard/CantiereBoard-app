@@ -29,7 +29,7 @@ class CitazioniController extends Controller
 
         $cantiere->load([
             'imprese.referenti', 'artigiani.referenti', 'tecnici.referenti',
-            'direttoreLavori', 'csp', 'cse', 'contattiUtili.anagrafica',
+            'direttoreLavori', 'csp', 'cse', 'rup', 'contattiUtili.anagrafica',
         ]);
 
         $persone = [];
@@ -71,7 +71,7 @@ class CitazioniController extends Controller
             }
         }
 
-        foreach (['direttoreLavori' => 'direttore dei lavori', 'csp' => 'CSP', 'cse' => 'CSE'] as $relazione => $figura) {
+        foreach (['direttoreLavori' => 'direttore dei lavori', 'csp' => 'CSP', 'cse' => 'CSE', 'rup' => 'RUP'] as $relazione => $figura) {
             if ($t = $cantiere->{$relazione}) {
                 $aggiungi('tecnico', $t->id, $t->etichetta(), $figura);
             }

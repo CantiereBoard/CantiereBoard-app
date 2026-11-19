@@ -38,7 +38,7 @@ class InCantiereController extends Controller
             // Solo i cantieri in esecuzione: in progettazione non c'è ancora
             // un cancello davanti a cui stare, e chiusi non ce n'è più.
             ->where('stato', 'esecuzione')
-            ->with(['direttoreLavori', 'csp', 'cse'])
+            ->with(['direttoreLavori', 'csp', 'cse', 'rup'])
             ->orderBy('nome')
             ->get()
             ->map(fn (Cantiere $c) => [

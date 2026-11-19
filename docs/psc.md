@@ -58,6 +58,23 @@ I capitoli composti dai dati (anagrafica, lavorazioni, rischi particolari,
 interferenze, firme; per il fascicolo scheda I, schede II-1, II-3, III) hanno
 `automatico` al posto delle sezioni.
 
+## Lavori pubblici e RUP
+
+Un cantiere segnato come **lavoro pubblico** (finestra «Modifica cantiere») ha
+una figura in più, il **RUP**, scelto dall'anagrafica dei tecnici come le altre.
+Nel PSC e nel fascicolo compare fra i soggetti e fra le firme, e l'appalto è
+detto pubblico nella descrizione dell'opera. Poiché per l'art. 89 c. 1 lett. c
+del D.Lgs. 81/2008 il RUP è anche il **responsabile dei lavori**, quella riga lo
+riporta da sé quando nei dati del piano non è scritto un altro nome.
+
+Togliendo la spunta il RUP si toglie dal cantiere, e con lui l'associazione fra
+chi ci lavora nata solo da quella figura (se l'incarico è ancora «RUP» e la
+persona non ricopre un'altra figura): un lavoro privato non deve stampare un
+RUP.
+
+Fra i soggetti del piano le figure compaiono una volta sola: i tecnici associati
+al cantiere che sono già figure non si ripetono sotto.
+
 ## Il documento
 
 `ComposizionePiano` produce un elenco di **blocchi** (titolo, testo, nota,

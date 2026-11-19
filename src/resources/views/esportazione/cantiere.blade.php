@@ -119,6 +119,12 @@
                     <dd>{{ $cantiere->cse_nome }} <span class="muted">{{ $cantiere->cse_email }}</span></dd>
                 </div>
             @endif
+            @if ($cantiere->lavoro_pubblico)
+                <div>
+                    <dt>Lavoro pubblico — RUP</dt>
+                    <dd>{{ $cantiere->rup_nome ?? 'da individuare' }} <span class="muted">{{ $cantiere->rup_email }}</span></dd>
+                </div>
+            @endif
             @if ($cantiere->data_inizio || $cantiere->data_fine_presunta)
                 <div>
                     <dt>Durata prevista</dt>

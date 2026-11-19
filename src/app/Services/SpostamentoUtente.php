@@ -90,7 +90,7 @@ class SpostamentoUtente
     ];
 
     /** Le colonne dei cantieri che puntano a un tecnico. */
-    private const FIGURE = ['direttore_lavori_tecnico_id', 'csp_tecnico_id', 'cse_tecnico_id'];
+    private const FIGURE = ['direttore_lavori_tecnico_id', 'csp_tecnico_id', 'cse_tecnico_id', 'rup_tecnico_id'];
 
     /** @var list<string> file copiati durante l'esecuzione, da togliere se qualcosa va storto */
     private array $fileCopiati = [];

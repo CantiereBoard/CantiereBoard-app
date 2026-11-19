@@ -32,6 +32,7 @@ function blank() {
         // Le tre figure sono persone dell'anagrafica dei tecnici: qui
         // viaggia il loro id, e sceglierle le porta dentro al cantiere.
         direttore_lavori_tecnico_id: null, csp_tecnico_id: null, cse_tecnico_id: null,
+        lavoro_pubblico: false, rup_tecnico_id: null,
         data_inizio: '', stato: 'progettazione',
     };
 }
@@ -274,6 +275,19 @@ async function salva() {
                     <div><label>Committente</label><input v-model="form.committente" /></div>
                     <div><label>Email committente</label><input v-model="form.committente_email" type="email" /></div>
                 </div>
+                <!-- Un'opera pubblica ha una figura in più, il RUP: si sceglie come
+                     le altre, e nel PSC e nel fascicolo è anche il responsabile
+                     dei lavori. La riga compare solo se serve. -->
+                <div class="form-row pubblico">
+                    <div>
+                        <label class="spunta-pubblico"><input type="checkbox" v-model="form.lavoro_pubblico" /> Lavoro pubblico</label>
+                        <small class="muted">Appalto di un ente pubblico: aggiunge il RUP.</small>
+                    </div>
+                    <FiguraCantiere v-if="form.lavoro_pubblico" etichetta="RUP — responsabile unico del progetto" incarico="RUP"
+                                    :tecnici="tecnici" aiuto="Nel PSC e nel fascicolo è anche il responsabile dei lavori."
+                                    v-model="form.rup_tecnico_id"
+                                    @aggiunto="tecnici.push($event)" />
+                </div>
                 <!-- Le tre figure del cantiere, scelte dall'anagrafica: il
                      direttore lavori è spesso un collega — e in anagrafica c'è
                      già — il coordinatore spesso un esterno, che si aggiunge
@@ -304,6 +318,10 @@ async function salva() {
 </template>
 
 <style scoped>
+.spunta-pubblico { display: flex; align-items: center; gap: 6px; font-weight: 600; margin: 22px 0 2px; }
+/* Lo stile dei campi del modulo allarga ogni input a tutta riga: la spunta
+   no, sta accanto alla sua scritta. */
+.spunta-pubblico input { width: auto; flex: none; margin: 0; }
 .sezione-stato { margin-bottom: 22px; }
 .tabella-cantieri { table-layout: fixed; }
 .tabella-cantieri td { overflow-wrap: anywhere; }

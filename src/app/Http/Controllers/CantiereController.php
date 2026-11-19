@@ -33,7 +33,7 @@ class CantiereController extends Controller
             // Le tre figure escono in ogni riga (vedi gli accessor su
             // Cantiere): senza il caricamento anticipato sarebbero tre query
             // per cantiere, e le pagine che elencano i cantieri sono parecchie.
-            ->with(['direttoreLavori.indirizziEmail', 'csp.indirizziEmail', 'cse.indirizziEmail', 'organization:id,nome'])
+            ->with(['direttoreLavori.indirizziEmail', 'csp.indirizziEmail', 'cse.indirizziEmail', 'rup.indirizziEmail', 'organization:id,nome'])
             ->orderBy('nome');
 
         // Gli elenchi correnti mostrano solo ciò che è in uso: l'archivio si
@@ -103,6 +103,7 @@ class CantiereController extends Controller
             'direttoreLavori.indirizziEmail',
             'csp.indirizziEmail',
             'cse.indirizziEmail',
+            'rup.indirizziEmail',
             // Con i contatti: da qui il verbale sa a chi scrivere, e chiede a
             // quali indirizzi di un'impresa mandare quando ne ha più d'uno.
             'imprese' => fn ($q) => $q->orderBy('ragione_sociale')->with(['indirizziEmail', 'referenti']),
@@ -161,6 +162,7 @@ class CantiereController extends Controller
             $cantiere->csp?->user_id,
             $cantiere->cse?->user_id,
             $cantiere->direttoreLavori?->user_id,
+            $cantiere->rup?->user_id,
         ]);
 
         $suggerite = [];
@@ -238,7 +240,25 @@ class CantiereController extends Controller
 
         $data = $this->validateData($request);
 
+        $rupPrima = $cantiere->rup_tecnico_id;
+
         $cantiere->update($data);
+
+        // Un cantiere che smette di essere pubblico perde il RUP, e con lui
+        // l'associazione nata solo da quella figura: resterebbe fra chi ci
+        // lavora con l'incarico «RUP», e il PSC lo stamperebbe come tale su un
+        // lavoro privato. Le altre figure restano associate quando cambiano —
+        // ci hanno lavorato — ma il RUP di un appalto che non c'è non è
+        // nessuno. Solo se l'incarico è ancora quello messo in automatico e la
+        // persona non ricopre un'altra figura: chi l'ha riscritto l'ha voluto.
+        if ($rupPrima && ! $cantiere->lavoro_pubblico && $cantiere->wasChanged('rup_tecnico_id')) {
+            $altraFigura = collect(array_keys(Cantiere::FIGURE))
+                ->contains(fn ($relazione) => (int) $cantiere->getAttribute(Cantiere::colonnaFigura($relazione)) === (int) $rupPrima);
+
+            if (! $altraFigura) {
+                $cantiere->tecnici()->wherePivot('descrizione', 'RUP')->detach($rupPrima);
+            }
+        }
 
         return response()->json($cantiere);
     }
@@ -663,7 +683,7 @@ class CantiereController extends Controller
             Rule::exists('tecnici', 'id')->where('organization_id', $request->user()->organization_id),
         ];
 
-        return $request->validate([
+        $data = $request->validate([
             'nome' => ['required', 'string', 'max:255'],
             'codice' => ['nullable', 'string', 'max:255'],
             'indirizzo' => ['nullable', 'string', 'max:255'],
@@ -680,6 +700,10 @@ class CantiereController extends Controller
             'direttore_lavori_tecnico_id' => $tecnico,
             'csp_tecnico_id' => $tecnico,
             'cse_tecnico_id' => $tecnico,
+            // Il RUP, nei lavori pubblici: stesso genere di scelta delle altre
+            // figure.
+            'lavoro_pubblico' => ['sometimes', 'boolean'],
+            'rup_tecnico_id' => $tecnico,
             'descrizione' => ['nullable', 'string'],
             'data_inizio' => ['nullable', 'date'],
             'data_fine_presunta' => ['nullable', 'date'],
@@ -692,6 +716,16 @@ class CantiereController extends Controller
             'direttore_lavori_tecnico_id.exists' => "Il direttore lavori scelto non è nell'anagrafica dei tecnici.",
             'csp_tecnico_id.exists' => "Il CSP scelto non è nell'anagrafica dei tecnici.",
             'cse_tecnico_id.exists' => "Il CSE scelto non è nell'anagrafica dei tecnici.",
+            'rup_tecnico_id.exists' => "Il RUP scelto non è nell'anagrafica dei tecnici.",
         ]);
+
+        // Un cantiere privato non ha RUP: togliere la spunta lo toglie, invece
+        // di lasciarlo scritto da qualche parte dove nessuno lo vede più ma il
+        // PSC continuerebbe a stamparlo. Il tecnico resta fra chi ci lavora.
+        if (array_key_exists('lavoro_pubblico', $data) && ! $data['lavoro_pubblico']) {
+            $data['rup_tecnico_id'] = null;
+        }
+
+        return $data;
     }
 }

@@ -102,7 +102,7 @@ class FusioneAnagrafica
     ];
 
     /** Le tre figure del cantiere: puntano a un tecnico e a nient'altro. */
-    private const FIGURE = ['direttore_lavori_tecnico_id', 'csp_tecnico_id', 'cse_tecnico_id'];
+    private const FIGURE = ['direttore_lavori_tecnico_id', 'csp_tecnico_id', 'cse_tecnico_id', 'rup_tecnico_id'];
 
     /** La chiave con cui si raggruppano i documenti senza tipo. */
     public const DOCUMENTI_LIBERI = 'liberi';

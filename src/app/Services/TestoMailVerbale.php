@@ -57,6 +57,7 @@ class TestoMailVerbale
             'committente' => 'Nome del committente',
             'direttore_lavori' => 'Nome del direttore lavori',
             'cse' => 'Nome del coordinatore per l\'esecuzione',
+            'rup' => 'Nome del RUP, nei lavori pubblici',
             'imprese_presenti' => 'Elenco delle imprese presenti, separate da virgola',
             'artigiani_presenti' => 'Elenco degli artigiani presenti',
             'autore' => 'Chi ha scritto il verbale',
@@ -158,6 +159,7 @@ class TestoMailVerbale
             'committente' => (string) ($cantiere?->committente ?? ''),
             'direttore_lavori' => (string) ($cantiere?->direttore_lavori_nome ?? ''),
             'cse' => (string) ($cantiere?->cse_nome ?? ''),
+            'rup' => (string) ($cantiere?->lavoro_pubblico ? ($cantiere->rup_nome ?? '') : ''),
             'imprese_presenti' => $verbale->impresePresenti->pluck('ragione_sociale')->join(', '),
             'artigiani_presenti' => $verbale->artigianiPresenti
                 ->map(fn ($a) => trim("{$a->cognome} {$a->nome}"))
@@ -188,6 +190,7 @@ class TestoMailVerbale
             'committente' => 'Condominio Via Roma 12',
             'direttore_lavori' => 'Ing. Mario Rossi',
             'cse' => 'Arch. Laura Bianchi',
+            'rup' => 'Ing. Paolo Neri',
             'imprese_presenti' => 'Edilcostruzioni Srl, Impianti Verdi Snc',
             'artigiani_presenti' => 'Bruno Ferrari',
             'autore' => 'Fosco',

@@ -536,7 +536,7 @@ async function eliminaRevisione(r) {
                         <fieldset :disabled="!modificabile" style="border:0; padding:0; margin:0; min-width:0;">
                             <div class="form-row">
                                 <div><label>Natura dell'opera</label><input v-model="dati.natura_opera" placeholder="Es. Ristrutturazione di edificio residenziale" /></div>
-                                <div><label>Responsabile dei lavori</label><input v-model="dati.responsabile_lavori" /></div>
+                                <div><label>Responsabile dei lavori</label><input v-model="dati.responsabile_lavori" placeholder="Nei lavori pubblici, se vuoto, vale il RUP del cantiere" /></div>
                             </div>
                             <div v-if="tipo === 'psc'" class="form-row">
                                 <div><label>Durata presunta (giorni naturali)</label><input v-model="dati.durata_giorni" type="number" min="0" /></div>

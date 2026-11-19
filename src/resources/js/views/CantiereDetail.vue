@@ -333,6 +333,7 @@ const figureDelCantiere = computed(() => {
         ['direttore_lavori_tecnico_id', 'direttore lavori'],
         ['csp_tecnico_id', 'CSP'],
         ['cse_tecnico_id', 'CSE'],
+        ['rup_tecnico_id', 'RUP'],
     ]) {
         const id = cantiere.value?.[campo];
         if (id) (mappa[id] ??= []).push(etichetta);
@@ -1103,6 +1104,8 @@ async function apriModificaCantiere() {
         direttore_lavori_tecnico_id: c.direttore_lavori_tecnico_id,
         csp_tecnico_id: c.csp_tecnico_id,
         cse_tecnico_id: c.cse_tecnico_id,
+        lavoro_pubblico: !!c.lavoro_pubblico,
+        rup_tecnico_id: c.rup_tecnico_id,
         descrizione: c.descrizione,
         data_inizio: c.data_inizio ? c.data_inizio.slice(0, 10) : '',
         data_fine_presunta: c.data_fine_presunta ? c.data_fine_presunta.slice(0, 10) : '',
@@ -1279,6 +1282,16 @@ async function salvaCantiere() {
                         <dd>
                             <NomeAnagrafica tipo="tecnico" :id="cantiere.cse_tecnico_id" :nome="cantiere.cse_nome" />
                             <Recapito class="muted" tipo="email" :valore="cantiere.cse_email" se-vuoto="" />
+                        </dd>
+                    </div>
+                    <div v-if="cantiere.lavoro_pubblico">
+                        <dt>RUP</dt>
+                        <dd>
+                            <template v-if="cantiere.rup_nome">
+                                <NomeAnagrafica tipo="tecnico" :id="cantiere.rup_tecnico_id" :nome="cantiere.rup_nome" />
+                                <Recapito class="muted" tipo="email" :valore="cantiere.rup_email" se-vuoto="" />
+                            </template>
+                            <span v-else class="muted">lavoro pubblico, RUP da indicare</span>
                         </dd>
                     </div>
                     <div v-if="cantiere.data_inizio || cantiere.data_fine_presunta">
@@ -2190,6 +2203,19 @@ async function salvaCantiere() {
                     <div><label>Committente</label><input v-model="modificaCantiere.committente" /></div>
                     <div><label>Email committente</label><input v-model="modificaCantiere.committente_email" type="email" /></div>
                 </div>
+                <!-- Un'opera pubblica ha una figura in più, il RUP: si sceglie come
+                     le altre, e nel PSC e nel fascicolo è anche il responsabile
+                     dei lavori. La riga compare solo se serve. -->
+                <div class="form-row pubblico">
+                    <div>
+                        <label class="spunta-pubblico"><input type="checkbox" v-model="modificaCantiere.lavoro_pubblico" /> Lavoro pubblico</label>
+                        <small class="muted">Appalto di un ente pubblico: aggiunge il RUP.</small>
+                    </div>
+                    <FiguraCantiere v-if="modificaCantiere.lavoro_pubblico" etichetta="RUP — responsabile unico del progetto" incarico="RUP"
+                                    :tecnici="tecniciDisponibili" aiuto="Nel PSC e nel fascicolo è anche il responsabile dei lavori."
+                                    v-model="modificaCantiere.rup_tecnico_id"
+                                    @aggiunto="tecniciDisponibili.push($event)" />
+                </div>
                 <!-- Le tre figure si scelgono dall'anagrafica dei tecnici, e
                      chi si sceglie entra fra chi lavora su questo cantiere.
                      Vedi FiguraCantiere. -->
@@ -2438,6 +2464,10 @@ async function salvaCantiere() {
 /* Le tre figure del cantiere: in fila su uno schermo largo, in colonna su un
    telefono. Sono tre riquadri di tre campi, affiancarli a forza li renderebbe
    illeggibili. */
+.spunta-pubblico { display: flex; align-items: center; gap: 6px; font-weight: 600; margin: 22px 0 2px; }
+/* Lo stile dei campi del modulo allarga ogni input a tutta riga: la spunta
+   no, sta accanto alla sua scritta. */
+.spunta-pubblico input { width: auto; flex: none; margin: 0; }
 .form-row.tre { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; align-items: start; }
 @media (max-width: 900px) { .form-row.tre { grid-template-columns: 1fr; } }
 /* --- Riepilogo del cantiere --- */

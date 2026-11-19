@@ -44,7 +44,7 @@ class ComposizionePiano
      */
     public function componi(PianoSicurezza $piano, ?array $revisione = null): array
     {
-        $piano->loadMissing(['cantiere.imprese', 'cantiere.artigiani', 'cantiere.tecnici', 'voci.lavorazione.assegnatario']);
+        $piano->loadMissing(['cantiere.imprese', 'cantiere.artigiani', 'cantiere.tecnici', 'cantiere.rup', 'voci.lavorazione.assegnatario']);
         $cantiere = $piano->cantiere;
         $this->testiStudio = $this->caricaTestiStudio($cantiere->organization_id);
 
@@ -222,6 +222,7 @@ class ComposizionePiano
             ['Cantiere', $cantiere->nome],
             ['Indirizzo', $this->indirizzo($cantiere)],
             ['Natura dell\'opera', $dati['natura_opera'] ?? null],
+            ['Appalto', $cantiere->lavoro_pubblico ? 'lavoro pubblico' : null],
             ['Inizio dei lavori', $this->data($cantiere->data_inizio)],
             ['Fine presunta dei lavori', $this->data($cantiere->data_fine_presunta)],
             ['Durata presunta', isset($dati['durata_giorni']) ? $dati['durata_giorni'].' giorni naturali consecutivi' : null],
@@ -230,15 +231,34 @@ class ComposizionePiano
             ['Entità presunta del cantiere', isset($dati['uomini_giorno']) ? $dati['uomini_giorno'].' uomini-giorno' : null],
         ];
 
-        $soggetti = [
+        // Nei lavori pubblici il responsabile dei lavori è il RUP (art. 89
+        // c. 1 lett. c D.Lgs. 81/2008): se nel piano non ne è scritto un
+        // altro, la riga lo dice da sé invece di restare «da individuare».
+        $pubblico = (bool) $cantiere->lavoro_pubblico;
+        $responsabile = $this->pieno($dati['responsabile_lavori'] ?? null)
+            ?? ($pubblico && $cantiere->rup_nome ? "{$cantiere->rup_nome} (RUP)" : null);
+
+        $soggetti = array_values(array_filter([
             ['Committente', $cantiere->committente],
-            ['Responsabile dei lavori', $dati['responsabile_lavori'] ?? null],
+            $pubblico ? ['Responsabile unico del progetto (RUP)', $cantiere->rup_nome] : null,
+            ['Responsabile dei lavori', $responsabile],
             ['Coordinatore per la progettazione (CSP)', $cantiere->csp_nome],
             ['Coordinatore per l\'esecuzione (CSE)', $cantiere->cse_nome],
             ['Direttore dei lavori', $cantiere->direttore_lavori_nome],
-        ];
+        ]));
+
+        // Gli altri tecnici del cantiere, senza le figure già scritte sopra:
+        // scegliere una figura la associa al cantiere, e senza questo filtro
+        // il CSE compariva due volte, la seconda come «CSE» fra i tecnici.
+        $figure = array_filter(array_map(
+            fn ($relazione) => $cantiere->getAttribute(Cantiere::colonnaFigura($relazione)),
+            array_keys(Cantiere::FIGURE),
+        ));
 
         foreach ($cantiere->tecnici->where('pivot.attivo', '!=', false) as $tecnico) {
+            if (in_array($tecnico->id, $figure)) {
+                continue;
+            }
             $soggetti[] = [$tecnico->pivot->descrizione ?: 'Tecnico', $tecnico->etichetta()];
         }
 
@@ -388,11 +408,12 @@ class ComposizionePiano
 
     private function firme(Cantiere $cantiere): array
     {
-        $righe = [
+        $righe = array_values(array_filter([
             ['Committente', (string) $cantiere->committente, ''],
+            $cantiere->lavoro_pubblico ? ['Responsabile unico del progetto', (string) $cantiere->rup_nome, ''] : null,
             ['Coordinatore per la progettazione', (string) $cantiere->csp_nome, ''],
             ['Coordinatore per l\'esecuzione', (string) $cantiere->cse_nome, ''],
-        ];
+        ]));
 
         foreach ($this->maestranze($cantiere) as [$nome, $ruolo]) {
             $righe[] = [ucfirst($ruolo), $nome, ''];

@@ -80,6 +80,14 @@
             <td>{{ $verbale->cantiere->cse_nome }}</td>
         </tr>
         @endif
+        {{-- Nei lavori pubblici il RUP è anche il responsabile dei lavori: un
+             verbale che lo tace manca della persona che lo deve ricevere. --}}
+        @if($verbale->cantiere->lavoro_pubblico && $verbale->cantiere->rup_nome)
+        <tr>
+            <td class="label">RUP</td>
+            <td>{{ $verbale->cantiere->rup_nome }}</td>
+        </tr>
+        @endif
         @if(!empty($verbale->tags))
         <tr>
             <td class="label">Tag</td>

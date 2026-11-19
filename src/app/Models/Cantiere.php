@@ -45,12 +45,15 @@ class Cantiere extends Model
         'comune',
         'committente',
         'committente_email',
-        // Le tre figure del cantiere si scelgono dall'anagrafica dei tecnici:
+        // Un'opera pubblica: porta con sé il RUP. Vedi `rup()`.
+        'lavoro_pubblico',
+        // Le figure del cantiere si scelgono dall'anagrafica dei tecnici:
         // vedi `direttoreLavori()` qui sotto per il perché non siano più due
         // caselle di testo.
         'direttore_lavori_tecnico_id',
         'csp_tecnico_id',
         'cse_tecnico_id',
+        'rup_tecnico_id',
         'descrizione',
         'data_inizio',
         'data_fine_presunta',
@@ -87,6 +90,8 @@ class Cantiere extends Model
         'csp_email',
         'cse_nome',
         'cse_email',
+        'rup_nome',
+        'rup_email',
     ];
 
     protected $casts = [
@@ -96,6 +101,7 @@ class Cantiere extends Model
         // null = tutti i moduli disponibili; un elenco limita a quelli.
         'moduli' => 'array',
         'gestione_economica' => 'boolean',
+        'lavoro_pubblico' => 'boolean',
     ];
 
     /**
@@ -110,6 +116,9 @@ class Cantiere extends Model
         'direttoreLavori' => 'direttore lavori',
         'csp' => 'CSP',
         'cse' => 'CSE',
+        // Solo nei lavori pubblici: altrove la colonna resta vuota (la svuota
+        // il controller), e chi scorre le figure non trova niente.
+        'rup' => 'RUP',
     ];
 
     /**
@@ -137,6 +146,18 @@ class Cantiere extends Model
     public function cse(): BelongsTo
     {
         return $this->belongsTo(Tecnico::class, 'cse_tecnico_id');
+    }
+
+    /**
+     * Il responsabile unico del progetto, nei lavori pubblici.
+     *
+     * Per il D.Lgs. 81/2008 è anche il responsabile dei lavori (art. 89 c. 1
+     * lett. c): per questo il PSC e il fascicolo lo mettono in quella riga
+     * quando non ne è scritto un altro.
+     */
+    public function rup(): BelongsTo
+    {
+        return $this->belongsTo(Tecnico::class, 'rup_tecnico_id');
     }
 
     /** Come si chiama dove compare una riga sola. Vedi `Impresa::etichetta()`. */
@@ -228,6 +249,16 @@ class Cantiere extends Model
     public function getCseEmailAttribute(): ?string
     {
         return $this->cse?->emailPrincipale();
+    }
+
+    public function getRupNomeAttribute(): ?string
+    {
+        return $this->rup?->nominativo_esteso;
+    }
+
+    public function getRupEmailAttribute(): ?string
+    {
+        return $this->rup?->emailPrincipale();
     }
 
     /**
@@ -338,6 +369,7 @@ class Cantiere extends Model
             'direttoreLavori' => 'direttore_lavori_tecnico_id',
             'csp' => 'csp_tecnico_id',
             'cse' => 'cse_tecnico_id',
+            'rup' => 'rup_tecnico_id',
         };
     }
 
