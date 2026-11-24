@@ -157,6 +157,25 @@ class GanttController extends Controller
         ]);
     }
 
+    /**
+     * Copia il programma nello stesso cantiere: lavorazioni, sotto-lavorazioni
+     * e dipendenze. Promemoria, pubblicazione e calendario restano
+     * all'originale (vedi `Gantt::duplica`).
+     */
+    public function duplica(Request $request, Gantt $gantt): JsonResponse
+    {
+        abort_unless($gantt->isVisibleTo($request->user()), 403, 'Diagramma non accessibile.');
+        abort_unless($gantt->userCanWrite($request->user()), 403, 'Non puoi modificare la pianificazione di questo cantiere: chiedi al proprietario il permesso.');
+
+        $data = $request->validate([
+            'nome' => ['required', 'string', 'max:255'],
+        ]);
+
+        $copia = $gantt->duplica($request->user(), $data['nome']);
+
+        return response()->json($this->riga($copia->loadCount('lavorazioni')), 201);
+    }
+
     public function destroy(Request $request, Gantt $gantt): JsonResponse
     {
         abort_unless($gantt->isVisibleTo($request->user()), 403, 'Diagramma non accessibile.');

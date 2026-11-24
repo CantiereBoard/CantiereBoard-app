@@ -582,6 +582,9 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         Route::post('cantieri/{cantiere}/gantt', [GanttController::class, 'store']);
         Route::put('gantt/{gantt}', [GanttController::class, 'update']);
         Route::delete('gantt/{gantt}', [GanttController::class, 'destroy']);
+        // Copia nello stesso cantiere: uno scenario da provare senza toccare
+        // quello buono.
+        Route::post('gantt/{gantt}/duplica', [GanttController::class, 'duplica']);
 
         // Colloca nel tempo un diagramma a giorni relativi: traslazione, non
         // riscrittura del piano.

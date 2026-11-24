@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
@@ -206,6 +207,85 @@ class Gantt extends Model
         $this->save();
 
         return $eraPubblicato;
+    }
+
+    // --- Duplicazione -----------------------------------------------------
+
+    /**
+     * Una copia del programma nello stesso cantiere, con un altro nome.
+     *
+     * Serve a provare uno scenario alternativo senza toccare quello buono, o a
+     * partire dal preliminare per scrivere l'esecutivo. Si copiano le
+     * lavorazioni con **tutte le loro colonne** (una colonna aggiunta domani
+     * entra da sé, come nelle istantanee), le sotto-lavorazioni sotto i padri
+     * nuovi e le dipendenze fra le copie.
+     *
+     * Non si copia quello che riguarda il mondo fuori dal programma:
+     *
+     * - **i promemoria**: partirebbero due volte, uno per l'originale e uno per
+     *   la copia, alle stesse persone per la stessa lavorazione;
+     * - **la pubblicazione**: il link è dell'originale, la copia nasce privata;
+     * - **il calendario**: la copia non ci entra, se no ogni lavorazione
+     *   comparirebbe due volte nello stesso giorno. La si accende dalle
+     *   impostazioni quando la copia diventa quella buona.
+     *
+     * Ne risponde chi la fa: è suo lo scenario nuovo.
+     */
+    public function duplica(User $autore, string $nome): self
+    {
+        return DB::transaction(function () use ($autore, $nome) {
+            $copia = self::create([
+                'cantiere_id' => $this->cantiere_id,
+                'responsabile_id' => $autore->id,
+                'nome' => $nome,
+                'scala' => $this->scala,
+                'data_zero' => $this->data_zero,
+                'mostra_in_calendario' => false,
+                'pubblico' => false,
+            ]);
+
+            $colonne = array_values(array_diff(
+                Schema::getColumnListing('lavorazioni'),
+                ['id', 'gantt_id', 'parent_id', 'created_at', 'updated_at'],
+            ));
+
+            $righe = DB::table('lavorazioni')
+                ->where('gantt_id', $this->id)
+                // Prima i padri, così quando arriva una figlia il padre nuovo
+                // c'è già e ha il suo id.
+                ->orderByRaw('parent_id IS NOT NULL')
+                ->orderBy('id')
+                ->get(array_merge(['id', 'parent_id'], $colonne));
+
+            $adesso = now();
+            $nuovi = [];
+
+            foreach ($righe as $riga) {
+                $valori = array_intersect_key((array) $riga, array_flip($colonne));
+
+                $nuovi[(int) $riga->id] = DB::table('lavorazioni')->insertGetId($valori + [
+                    'gantt_id' => $copia->id,
+                    'parent_id' => $riga->parent_id === null ? null : $nuovi[(int) $riga->parent_id],
+                    'created_at' => $adesso,
+                    'updated_at' => $adesso,
+                ]);
+            }
+
+            $dipendenze = DB::table('lavorazione_dipendenze')
+                ->whereIn('lavorazione_id', array_keys($nuovi) ?: [0])
+                ->get()
+                ->map(fn ($d) => [
+                    'lavorazione_id' => $nuovi[(int) $d->lavorazione_id],
+                    'dipende_da_id' => $nuovi[(int) $d->dipende_da_id],
+                ])
+                ->all();
+
+            if ($dipendenze !== []) {
+                DB::table('lavorazione_dipendenze')->insert($dipendenze);
+            }
+
+            return $copia;
+        });
     }
 
     // --- Pubblicazione -----------------------------------------------------

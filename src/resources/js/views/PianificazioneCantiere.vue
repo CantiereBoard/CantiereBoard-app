@@ -621,6 +621,29 @@ async function salvaRinomina() {
     }
 }
 
+/**
+ * Copia il programma nello stesso cantiere e passa alla copia.
+ *
+ * La copia nasce fuori dal calendario e senza promemoria: altrimenti ogni
+ * lavorazione comparirebbe due volte e ogni avviso partirebbe due volte. Lo si
+ * dice subito, perché chi duplica per fare lo scenario buono se lo aspetta.
+ */
+async function duplicaDiagramma(g) {
+    const nome = prompt('Nome della copia:', `${g.nome} (copia)`)?.trim();
+    if (!nome) return;
+
+    try {
+        const { data } = await api.post(`/gantt/${g.id}/duplica`, { nome });
+
+        diagrammi.value.push(data);
+        attivoId.value = data.id;
+        avviso.value = `Creata «${data.nome}». La copia non compare nel calendario e non ha promemoria: `
+            + 'accendi il calendario dalle Impostazioni quando diventa il programma buono.';
+    } catch (e) {
+        avviso.value = e.response?.data?.message || 'Non riesco a duplicare il programma.';
+    }
+}
+
 async function eliminaDiagramma(g) {
     if (!confirm(`Eliminare il programma "${g.nome}" e tutte le sue lavorazioni?`)) return;
 
@@ -1225,6 +1248,9 @@ async function apriDalCalendario(evento) {
                             🔗 Condividi
                             <span v-if="attivo.pubblico" class="pill">attivo</span>
                         </button>
+                        <button class="btn btn-light btn-sm"
+                                title="Copia lavorazioni e dipendenze in un nuovo programma dello stesso cantiere"
+                                @click="duplicaDiagramma(attivo)">Duplica</button>
                         <button class="btn btn-danger btn-sm" @click="eliminaDiagramma(attivo)">Elimina</button>
                     </div>
                 </div>
