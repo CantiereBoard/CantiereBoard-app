@@ -168,15 +168,17 @@ class PubCantiereController extends Controller
         return $checklist;
     }
 
-    public function downloadDocumento(string $token, Document $document): StreamedResponse
+    public function downloadDocumento(string $token, Document $document, DocumentChecklistService $service): StreamedResponse
     {
         $cantiere = $this->cantiere($token);
 
-        // Il documento deve appartenere al cantiere (direttamente o per contesto).
-        $appartiene = $document->cantiere_id === $cantiere->id
-            || ($document->documentable_type === 'cantiere' && $document->documentable_id === $cantiere->id);
+        // Si scarica solo quello che la pagina mostra, con gli stessi confini
+        // della ricerca. Non basta che il documento sia del cantiere: le
+        // versioni sostituite e i documenti fuori dalla checklist pubblicata
+        // sono del cantiere anche loro, e con gli id in fila si trovavano.
+        $mostrati = $this->idDocumentiMostrati($this->soloDocumentiDisponibili($service->perCantiere($cantiere)));
 
-        abort_unless($appartiene, 403, 'Documento non accessibile.');
+        abort_unless(in_array($document->id, $mostrati, true), 404);
         abort_unless(Storage::disk('public')->exists($document->file_path), 404);
 
         return Storage::disk('public')->download($document->file_path, $document->nome_file);
