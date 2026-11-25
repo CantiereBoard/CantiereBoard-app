@@ -46,7 +46,9 @@ class RicercaController extends Controller
         }
 
         $utente = $request->user();
-        $come = "%{$termine}%";
+        // «%» e «_» si cercano come caratteri, non come jolly: «__» non
+        // deve rispondere con tutto quello che c'è.
+        $come = '%'.addcslashes($termine, '%_\\').'%';
 
         $gruppi = [
             $this->gruppo('cantieri', 'Cantieri', '🏗', $this->cantieri($utente, $come)),

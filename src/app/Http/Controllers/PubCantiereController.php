@@ -90,10 +90,17 @@ class PubCantiereController extends Controller
                 ->orWhere('titolo', 'like', $come)
                 ->orWhere('note', 'like', $come)
                 ->orWhereHas('documentType', fn ($t) => $t->where('nome', 'like', $come)))
-            ->get(['id', 'testo'])
+            // Non il testo intero, che arriva a 3 MB a documento e con una
+            // parola comune corrisponderebbe in tutti: una finestra intorno
+            // alla prima volta che compare, ritagliata dal database. LOCATE
+            // confronta con la collation della colonna, come il LIKE, quindi
+            // trova lo stesso punto anche fra maiuscole e accenti.
+            ->select('id')
+            ->selectRaw('SUBSTRING(testo, GREATEST(LOCATE(?, testo) - 300, 1), 800) AS finestra', [$termine])
+            ->get()
             ->map(fn (Document $d) => [
                 'id' => $d->id,
-                'estratto' => Testo::estratto($d->testo, $termine),
+                'estratto' => Testo::estratto($d->finestra, $termine),
             ])
             ->all();
 
