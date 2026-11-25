@@ -61,6 +61,11 @@ class SegnalazioneController extends Controller
         ]);
 
         $utente = $request->user();
+
+        // Una segnalazione è di uno studio: un superadmin senza studio passa il
+        // controllo del modulo (li ha tutti) e finiva in un 500 sul NOT NULL.
+        abort_if($utente->organization_id === null, 422, 'Per segnalare serve uno studio a cui appartenere.');
+
         $contesto = collect($data['contesto'] ?? [])->only(['pagina', 'titolo_pagina', 'browser', 'finestra'])->filter()->all();
         $contesto['ruolo'] = $utente->ruolo()->etichetta();
 
