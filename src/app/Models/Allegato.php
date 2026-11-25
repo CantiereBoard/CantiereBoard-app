@@ -21,14 +21,22 @@ class Allegato extends Model
 {
     protected $table = 'allegati';
 
-    protected $fillable = ['allegabile_type', 'allegabile_id', 'user_id', 'path', 'nome', 'mime', 'dimensione', 'ordine', 'scattata_il', 'etichette'];
+    protected $fillable = ['allegabile_type', 'allegabile_id', 'user_id', 'path', 'nome', 'mime', 'dimensione', 'ordine', 'scattata_il', 'etichette', 'appunti'];
 
     protected $casts = [
         'dimensione' => 'integer',
         'ordine' => 'integer',
         'scattata_il' => 'datetime',
         'etichette' => 'array',
+        'appunti' => 'array',
     ];
+
+    /**
+     * Gli appunti scritti sopra la foto restano fuori da ogni elenco: sono
+     * migliaia di numeri, e si chiedono solo quando la foto si apre (vedi
+     * `FotografieController::appunti()`). Gli elenchi dicono solo se ci sono.
+     */
+    protected $hidden = ['appunti'];
 
     protected static function booted(): void
     {
@@ -91,6 +99,13 @@ class Allegato extends Model
             'dimensione' => $this->dimensione,
             'etichette' => $this->etichette ?? [],
             'scattata_il' => $this->scattata_il?->toIso8601String(),
+            'con_appunti' => self::conAppunti($this->appunti),
         ];
+    }
+
+    /** Se sopra una foto c'è scritto qualcosa: un foglio vuoto non conta. */
+    public static function conAppunti(?array $appunti): bool
+    {
+        return ! empty($appunti['elementi']);
     }
 }

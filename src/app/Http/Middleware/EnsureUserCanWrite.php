@@ -43,6 +43,9 @@ class EnsureUserCanWrite
         'segnalazioni',
         'disegni/*/appunti/pdf',
         'disegni/*/appunti/dxf',
+        // Lo stesso per gli appunti sopra una foto: chi ha la sola lettura
+        // li può scrivere per sé, senza salvarli, e portarseli via.
+        'fotografie/*/*/appunti/pdf',
         // Lo stesso per il cronoprogramma in PDF: i fogli del diagramma li
         // disegna il browser e arrivano nel corpo, e chi lo stampa per la
         // baracca è spesso proprio chi il programma non lo scrive.

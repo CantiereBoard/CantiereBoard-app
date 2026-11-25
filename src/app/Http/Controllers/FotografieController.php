@@ -14,12 +14,15 @@ use App\Models\User;
 use App\Models\Verbale;
 use App\Services\Allegati;
 use App\Services\MiniatureFoto;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -35,6 +38,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * sul cantiere può scrivere, come gli appunti sulle tavole. Togliere una foto
  * o un punto è di chi li ha messi, del proprietario del cantiere e di chi
  * amministra: come per le foto delle cose da fare.
+ *
+ * Sopra ogni foto si possono scrivere **appunti e quote** — tratti a mano,
+ * testi, linee di quotatura con il loro valore — che stanno sulla riga della
+ * foto e non la toccano: il file resta quello scattato. Si esportano in
+ * immagine e in PDF dalla foto aperta, e nell'archivio del cantiere come SVG
+ * accanto alla foto (vedi `AppuntiFotoSvg`).
  */
 class FotografieController extends Controller
 {
@@ -215,19 +224,7 @@ class FotografieController extends Controller
     {
         [$foto, $cantiere] = $this->foto($tipo, $id, $request->user());
 
-        abort_unless($request->user()->puoScrivere(), 403, 'Il tuo utente ha accesso in sola lettura.');
-
-        // Le foto di un sopralluogo sono della sicurezza: le etichetta chi può
-        // scrivere i verbali di sopralluogo, come per la didascalia. Anche su un
-        // verbale inviato, però: l'etichetta serve a ritrovare la foto nella
-        // cronologia, non cambia quello che il verbale ha detto.
-        if ($foto instanceof FotoVerbale && $foto->verbale->modulo() === 'sicurezza') {
-            abort_unless(
-                $cantiere->puoModificare($request->user(), Cantiere::SICUREZZA),
-                403,
-                'Non puoi modificare la sicurezza di questo cantiere: chiedi al proprietario il permesso.'
-            );
-        }
+        $this->assicuraFotoModificabile($foto, $cantiere, $request->user());
 
         $dati = $request->validate(self::REGOLE_ETICHETTE);
         $etichette = $this->pulisciEtichette($dati['etichette'] ?? []);
@@ -245,7 +242,7 @@ class FotografieController extends Controller
 
         // Un PDF o uno ZIP allegato a una nota si leggerebbe intero a ogni
         // richiesta, per poi non diventare una miniatura.
-        abort_unless($foto instanceof FotoVerbale || $foto->isImmagine(), 404);
+        $this->assicuraImmagine($foto);
 
         $percorso = $this->miniature->per($foto->path, $cantiere->id);
 
@@ -254,6 +251,315 @@ class FotografieController extends Controller
         return Storage::disk('public')->response($percorso, 'miniatura.jpg', [
             'Cache-Control' => 'private, max-age=604800',
         ]);
+    }
+
+    // --- Appunti e quote sopra una foto -------------------------------------
+
+    /**
+     * Gli appunti scritti sopra una foto, e se chi guarda li può cambiare.
+     *
+     * A parte e non nell'elenco: sono migliaia di numeri per foto, e servono
+     * solo a foto aperta.
+     */
+    public function appunti(Request $request, string $tipo, int $id): JsonResponse
+    {
+        [$foto, $cantiere] = $this->foto($tipo, $id, $request->user());
+        $this->assicuraImmagine($foto);
+
+        return response()->json([
+            'appunti' => $foto->appunti,
+            'modificabili' => $this->puoModificareFoto($foto, $cantiere, $request->user()),
+        ]);
+    }
+
+    /**
+     * Si riscrive il foglio intero, come per gli appunti sulle tavole: chi
+     * salva ha davanti quello che ha disegnato lui, ed è quello che si aspetta
+     * di ritrovare. Un foglio vuoto toglie gli appunti.
+     *
+     * Le regole per chi li scrive sono quelle delle etichette: anche su un
+     * verbale inviato, perché gli appunti stanno sopra la foto e non dentro il
+     * verbale — il PDF mandato resta quello che era.
+     */
+    public function salvaAppunti(Request $request, string $tipo, int $id): JsonResponse
+    {
+        [$foto, $cantiere] = $this->foto($tipo, $id, $request->user());
+        $this->assicuraImmagine($foto);
+        $this->assicuraFotoModificabile($foto, $cantiere, $request->user());
+
+        $appunti = $this->validaAppunti($request);
+
+        $foto->appunti = $appunti;
+        $foto->save();
+
+        return response()->json(['appunti' => $foto->appunti, 'con_appunti' => Allegato::conAppunti($foto->appunti)]);
+    }
+
+    /**
+     * Il PDF della foto con sopra gli appunti, su un foglio da mandare.
+     *
+     * Come per le tavole: l'immagine arriva composta dal browser, che è dove
+     * gli appunti si disegnano, e qui si aggiunge il cartiglio — di quale
+     * cantiere, da dove viene la foto, quando è stata scattata, chi esporta.
+     * Funziona anche per chi ha la sola lettura (vedi `EnsureUserCanWrite`):
+     * non salva niente, e quello che esporta può essere un appunto preso solo
+     * per sé, senza salvarlo sulla foto.
+     */
+    public function pdfAppunti(Request $request, string $tipo, int $id): Response
+    {
+        [$foto, $cantiere] = $this->foto($tipo, $id, $request->user());
+        $this->assicuraImmagine($foto);
+
+        $dati = $request->validate([
+            // In JPEG: una foto in PNG pesa cinque volte tanto. Il tetto sta
+            // sui caratteri, come per le tavole, e il browser rimpicciolisce
+            // prima di mandare — vedi `esportaPdf()` in `AppuntiFoto.vue`.
+            'immagine' => ['required', 'string', 'max:15000000', 'regex:/^data:image\/(jpeg|png);base64,/'],
+            'nota' => ['nullable', 'string', 'max:500'],
+        ], [
+            'immagine.regex' => 'L\'immagine con gli appunti non è arrivata in JPEG né in PNG.',
+        ]);
+
+        $grezza = base64_decode(substr($dati['immagine'], strpos($dati['immagine'], ',') + 1), true);
+        $misure = $grezza === false ? false : @getimagesizefromstring($grezza);
+
+        // Una foto finta da miliardi di pixel non deve arrivare a dompdf, che
+        // la decomprimerebbe intera: il browser ne manda al massimo qualche
+        // milione.
+        abort_if(! $misure || $misure[0] <= 0 || $misure[1] <= 0, 422, 'L\'immagine con gli appunti non si legge.');
+        abort_if($misure[0] * $misure[1] > 40_000_000, 422, 'L\'immagine con gli appunti è troppo grande.');
+
+        $orizzontale = $misure[0] >= $misure[1];
+        // La cassa del foglio A4 tolti margini, cartiglio e piede. Il
+        // cartiglio qui è di tre righe e non di una come per le tavole, e una
+        // foto che sfora in fondo spinge il piede su una seconda pagina vuota:
+        // meglio un dito di bianco in più. La nota, se c'è, ne vuole altro.
+        [$cassaL, $cassaA] = $orizzontale ? [277.0, 122.0] : [190.0, 205.0];
+        $cassaA -= empty($dati['nota']) ? 0 : 20;
+        $cassaA -= empty($foto->etichette) ? 0 : 6;
+
+        $pdf = Pdf::loadView('pdf.appunti-foto', [
+            'nome' => $foto->nome ?: 'Foto',
+            'cantiere' => $cantiere,
+            'fonte' => $this->fonteDi($foto),
+            'scattata' => $foto->scattata_il,
+            'etichette' => $foto->etichette ?? [],
+            'immagine' => $dati['immagine'],
+            'larghezza' => min($cassaL, $cassaA * ($misure[0] / $misure[1])),
+            'nota' => $dati['nota'] ?? null,
+            'utente' => $request->user(),
+            'quando' => now(),
+        ])->setPaper('a4', $orizzontale ? 'landscape' : 'portrait');
+
+        return $pdf->download($this->nomeFile($foto->nome).' - appunti.pdf');
+    }
+
+    /**
+     * Il foglio degli appunti, ripulito: solo i campi che servono, e numeri
+     * che si possono scrivere.
+     *
+     * A mano e non con le regole a asterisco del validatore: un tratto sono
+     * migliaia di numeri, e le regole a asterisco si espandono una per numero
+     * — su un foglio annotato a lungo il salvataggio durerebbe secondi. Così
+     * resta un giro solo, e fuori resta tutto quello che non è del formato:
+     * un campo in più mandato a mano non finisce salvato nel database.
+     *
+     * Le coordinate sono pixel della foto (`larghezza` × `altezza`), lo
+     * spessore e la grandezza del testo pure: sono inchiostro sulla foto, e
+     * crescono con lei quando la si ingrandisce.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function validaAppunti(Request $request): ?array
+    {
+        $dati = $request->validate([
+            'appunti' => ['present', 'nullable', 'array'],
+            'appunti.larghezza' => ['required_with:appunti', 'numeric', 'gt:0', 'max:100000'],
+            'appunti.altezza' => ['required_with:appunti', 'numeric', 'gt:0', 'max:100000'],
+            // `nullable` e non `present_with`: «appunti: null» è il modo in
+            // cui l'interfaccia toglie tutto, e `present_with` lo rifiutava
+            // perché il campo padre c'è anche quando vale null.
+            'appunti.elementi' => ['nullable', 'array', 'max:1000'],
+        ], [
+            'appunti.elementi.max' => 'Sopra una foto ci stanno al massimo mille segni.',
+            // L'interfaccia questi non li sbaglia mai: arrivano solo da una
+            // richiesta scritta a mano, e una frase sola basta a tutti.
+            'appunti.*' => 'Gli appunti non sono nel formato giusto: servono la larghezza e l\'altezza della foto e l\'elenco dei segni.',
+            'appunti.present' => 'Mancano gli appunti: per toglierli tutti, mandali vuoti.',
+            'appunti.array' => 'Gli appunti non sono nel formato giusto.',
+        ]);
+
+        if (empty($dati['appunti']['elementi'])) {
+            return null;
+        }
+
+        $errori = [];
+        $elementi = [];
+        $puntiTotali = 0;
+
+        foreach (array_values($dati['appunti']['elementi']) as $i => $e) {
+            $tipo = is_array($e) ? ($e['tipo'] ?? null) : null;
+            $chiave = "appunti.elementi.{$i}";
+
+            if (! in_array($tipo, ['tratto', 'testo', 'quota'], true)) {
+                $errori[$chiave] = 'Un segno sopra la foto non è né un tratto, né un testo, né una quota.';
+
+                continue;
+            }
+
+            $colore = $e['colore'] ?? null;
+
+            if (! is_string($colore) || ! preg_match('/^#[0-9a-fA-F]{6}$/', $colore)) {
+                $errori["{$chiave}.colore"] = 'Il colore di un segno non è uno di quelli della penna.';
+
+                continue;
+            }
+
+            $pulito = ['tipo' => $tipo, 'colore' => strtolower($colore)];
+
+            if ($tipo !== 'testo') {
+                $pulito['spessore'] = $this->misura($e['spessore'] ?? null);
+            }
+
+            if ($tipo !== 'tratto') {
+                $pulito['dimensione'] = $this->misura($e['dimensione'] ?? null);
+            }
+
+            if (in_array(null, $pulito, true)) {
+                $errori[$chiave] = 'Lo spessore o la grandezza di un segno non sono un numero valido.';
+
+                continue;
+            }
+
+            if ($tipo === 'testo') {
+                $x = $this->coordinata($e['x'] ?? null);
+                $y = $this->coordinata($e['y'] ?? null);
+                $testo = is_string($e['testo'] ?? null) ? trim(str_replace("\r\n", "\n", $e['testo'])) : '';
+
+                if ($x === null || $y === null) {
+                    $errori[$chiave] = 'Un testo sopra la foto non ha una posizione valida.';
+                } elseif ($testo === '' || mb_strlen($testo) > 500 || substr_count($testo, "\n") >= 20) {
+                    $errori["{$chiave}.testo"] = 'Un testo sopra la foto va da un carattere a cinquecento, in non più di venti righe.';
+                } else {
+                    $elementi[] = $pulito + ['x' => $x, 'y' => $y, 'testo' => $testo];
+                }
+
+                continue;
+            }
+
+            $punti = $this->coppie($e['punti'] ?? null, $tipo === 'quota' ? 4 : 2, $tipo === 'quota' ? 4 : 20000);
+
+            if ($punti === null) {
+                $errori["{$chiave}.punti"] = $tipo === 'quota'
+                    ? 'Una quota va da un punto a un altro.'
+                    : 'Un tratto ha da uno a diecimila punti.';
+
+                continue;
+            }
+
+            $puntiTotali += count($punti);
+
+            if ($tipo === 'quota') {
+                $valore = is_string($e['valore'] ?? null) ? trim($e['valore']) : '';
+
+                if ($valore === '' || mb_strlen($valore) > 40 || str_contains($valore, "\n")) {
+                    $errori["{$chiave}.valore"] = 'Il valore di una quota va da un carattere a quaranta, su una riga.';
+
+                    continue;
+                }
+
+                $pulito['valore'] = $valore;
+            }
+
+            $elementi[] = $pulito + ['punti' => $punti];
+        }
+
+        if ($puntiTotali > 200000) {
+            $errori['appunti.elementi'] = 'Gli appunti su questa foto sono troppi per salvarli: togline qualcuno.';
+        }
+
+        if ($errori !== []) {
+            throw ValidationException::withMessages($errori);
+        }
+
+        return [
+            'larghezza' => (float) $dati['appunti']['larghezza'],
+            'altezza' => (float) $dati['appunti']['altezza'],
+            'elementi' => $elementi,
+        ];
+    }
+
+    /** Uno spessore o una grandezza: positivo e finito. */
+    private function misura(mixed $valore): ?float
+    {
+        return is_numeric($valore) && (float) $valore > 0 && (float) $valore <= 100000 ? (float) $valore : null;
+    }
+
+    /**
+     * Una coordinata in pixel della foto. Un po' fuori dalla foto è normale —
+     * un tratto che esce dal bordo — ma «1e999» passa `is_numeric` e diventa
+     * INF, che né il database né il JSON accettano.
+     */
+    private function coordinata(mixed $valore): ?float
+    {
+        return is_numeric($valore) && abs((float) $valore) <= 1e7 ? (float) $valore : null;
+    }
+
+    /** Coppie x,y in fila, da `$minimo` a `$massimo` numeri. @return list<float>|null */
+    private function coppie(mixed $punti, int $minimo, int $massimo): ?array
+    {
+        if (! is_array($punti) || ! array_is_list($punti) || count($punti) < $minimo || count($punti) > $massimo || count($punti) % 2) {
+            return null;
+        }
+
+        $puliti = [];
+
+        foreach ($punti as $valore) {
+            $c = $this->coordinata($valore);
+
+            if ($c === null) {
+                return null;
+            }
+
+            // Mezzo pixel della foto è già più di quanto un dito sappia
+            // posare: due decimali bastano, e il JSON si accorcia di metà.
+            $puliti[] = round($c, 2);
+        }
+
+        return $puliti;
+    }
+
+    /** Da dove viene la foto, detto come lo dice la cronologia. */
+    private function fonteDi(Allegato|FotoVerbale $foto): string
+    {
+        if ($foto instanceof FotoVerbale) {
+            $verbale = $foto->verbale;
+
+            return ($verbale->isDiCantiere() ? 'Verbale di cantiere' : 'Verbale di sopralluogo')
+                .($verbale->data_verbale ? ' del '.$verbale->data_verbale->format('d/m/Y') : '')
+                .($verbale->titolo ? ' — '.$this->estratto($verbale->titolo) : '')
+                .($foto->didascalia ? ' — '.$foto->didascalia : '');
+        }
+
+        $su = $foto->allegabile;
+
+        return match (true) {
+            $su instanceof PuntoFoto => 'Tavola '.($su->disegno?->nome ?? '?').($su->titolo ? ' — '.$su->titolo : ''),
+            $su instanceof NotaCantiere => 'Nota del '.$su->created_at?->format('d/m/Y')
+                .(($e = $this->estratto($su->testo)) ? ' — '.$e : ''),
+            $su instanceof CosaDaFare => 'Da fare — '.$this->estratto($su->testo),
+            $su instanceof CommentoCosaDaFare => 'Commento a una cosa da fare — '.$this->estratto($su->cosaDaFare?->testo),
+            default => '',
+        };
+    }
+
+    /** Il nome della foto senza estensione, ridotto a qualcosa che stia in un nome di file. */
+    private function nomeFile(?string $nome): string
+    {
+        $base = pathinfo((string) $nome, PATHINFO_FILENAME);
+        $ripulito = trim(preg_replace('/\s+/u', ' ', preg_replace('/[^\p{L}\p{N} _.-]+/u', '', $base) ?? '') ?? '');
+
+        return $ripulito === '' ? 'foto' : mb_substr($ripulito, 0, 80);
     }
 
     // --- Cronologia --------------------------------------------------------
@@ -366,6 +672,7 @@ class FotografieController extends Controller
                 'caricata_il' => $f->created_at?->toIso8601String(),
                 'autore' => $f->autore?->name,
                 'etichette' => $f->etichette ?? [],
+                'con_appunti' => Allegato::conAppunti($f->appunti),
                 'file' => "/verbali/{$f->verbale_id}/foto/{$f->id}",
                 'fonte' => [
                     'tipo' => 'verbale',
@@ -435,6 +742,7 @@ class FotografieController extends Controller
             'caricata_il' => $a->created_at?->toIso8601String(),
             'autore' => $a->autore?->name,
             'etichette' => $a->etichette ?? [],
+            'con_appunti' => Allegato::conAppunti($a->appunti),
             'file' => "/allegati/{$a->id}",
             'fonte' => $fonte,
             'punto' => $punto,
@@ -513,6 +821,44 @@ class FotografieController extends Controller
         $this->assicuraCantiere($cantiere, $utente);
 
         return [$foto, $cantiere];
+    }
+
+    /**
+     * Chi può cambiare quello che sta attaccato a una foto — etichette,
+     * appunti — senza cambiare la foto: chi scrive sul cantiere.
+     *
+     * Le foto di un sopralluogo sono della sicurezza: le tocca chi può
+     * scrivere i verbali di sopralluogo, come per la didascalia. Anche su un
+     * verbale inviato, però: etichette e appunti servono a ritrovare e a
+     * spiegare la foto, non cambiano quello che il verbale ha detto.
+     */
+    private function puoModificareFoto(Allegato|FotoVerbale $foto, Cantiere $cantiere, User $utente): bool
+    {
+        if (! $utente->puoScrivere()) {
+            return false;
+        }
+
+        if ($foto instanceof FotoVerbale && $foto->verbale->modulo() === 'sicurezza') {
+            return $cantiere->puoModificare($utente, Cantiere::SICUREZZA);
+        }
+
+        return true;
+    }
+
+    private function assicuraFotoModificabile(Allegato|FotoVerbale $foto, Cantiere $cantiere, User $utente): void
+    {
+        abort_unless($utente->puoScrivere(), 403, 'Il tuo utente ha accesso in sola lettura.');
+        abort_unless(
+            $this->puoModificareFoto($foto, $cantiere, $utente),
+            403,
+            'Non puoi modificare la sicurezza di questo cantiere: chiedi al proprietario il permesso.'
+        );
+    }
+
+    /** Gli appunti si scrivono sopra una foto: un PDF allegato a una nota non ne ha. */
+    private function assicuraImmagine(Allegato|FotoVerbale $foto): void
+    {
+        abort_unless($foto instanceof FotoVerbale || $foto->isImmagine(), 404);
     }
 
     private function assicuraCantiere(?Cantiere $cantiere, User $utente): void

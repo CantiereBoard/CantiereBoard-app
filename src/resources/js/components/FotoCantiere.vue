@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import api from '../lib/api';
 import { usaImmaginiProtette, vInVista } from '../lib/immaginiProtette';
+import AppuntiFoto from './AppuntiFoto.vue';
 import EtichetteFoto from './EtichetteFoto.vue';
 
 /**
@@ -38,6 +39,7 @@ const filtroEtichette = ref([]);
 const filtroFonte = ref('');
 const recentiPrima = ref(true);
 const aperta = ref(null);   // indice in `visibili` della foto a tutto schermo
+const annotando = ref(null);   // la foto su cui si scrivono appunti e quote
 
 /** Da dove può venire una foto: per il filtro e per l'icona accanto. */
 const FONTI = {
@@ -150,6 +152,12 @@ function apri(indice) {
     if (dopo) carica(dopo.file);
 }
 
+/** Appunti e quote sopra la foto: si apre sulla foto intera, che serve comunque. */
+function apriAppunti(f) {
+    annotando.value = f;
+    caricaSubito(f.file);
+}
+
 function scorri(passo) {
     if (aperta.value === null) return;
 
@@ -159,7 +167,8 @@ function scorri(passo) {
 }
 
 function tastiera(e) {
-    if (aperta.value === null) return;
+    // Con gli appunti aperti Esc e le frecce sono loro.
+    if (aperta.value === null || annotando.value) return;
 
     if (e.key === 'Escape') aperta.value = null;
     else if (e.key === 'ArrowRight') scorri(1);
@@ -230,6 +239,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
                             >
                                 <img v-if="url[miniatura(f)]" :src="url[miniatura(f)]" :alt="f.nome" loading="lazy" />
                                 <span v-else-if="errori[miniatura(f)]" class="muted">📷<br>{{ f.nome }}</span>
+                                <span v-if="f.con_appunti" class="con-appunti" title="Sopra questa foto ci sono appunti o quote">✏️</span>
                             </button>
 
                             <div class="dettagli">
@@ -283,10 +293,22 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
                     {{ nomeGiorno((fotoAperta.quando ?? '').slice(0, 10)) }}, {{ ora(fotoAperta.quando) }}
                     · {{ fotoAperta.fonte.etichetta }}
                     <RouterLink :to="collegamento(fotoAperta)" @click="aperta = null">apri ›</RouterLink>
+                    <button type="button" class="annota" @click="apriAppunti(fotoAperta)">
+                        ✏️ {{ fotoAperta.con_appunti ? 'Vedi gli appunti' : 'Appunti e quote' }}
+                    </button>
                 </figcaption>
             </figure>
             <button type="button" class="freccia destra" :disabled="aperta >= visibili.length - 1" @click="scorri(1)">›</button>
         </div>
+
+        <AppuntiFoto
+            v-if="annotando"
+            :foto="{ tipo: annotando.tipo, id: annotando.id, nome: annotando.nome }"
+            :src="url[annotando.file]"
+            :titolo="annotando.fonte.etichetta"
+            @salvati="annotando.con_appunti = $event"
+            @chiudi="annotando = null"
+        />
     </div>
 </template>
 
@@ -319,7 +341,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
     cursor: zoom-in; display: flex; align-items: center; justify-content: center;
     font-size: 12px; text-align: center; overflow: hidden;
 }
+.francobollo { position: relative; }
 .francobollo img { width: 100%; height: 100%; object-fit: cover; }
+.con-appunti {
+    position: absolute; top: 6px; right: 6px; background: rgba(255, 255, 255, .92);
+    border-radius: 999px; padding: 1px 6px; font-size: 13px;
+}
 
 .dettagli { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 6px; }
 .piccolo { font-size: 12px; }
@@ -345,6 +372,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
 .grande img { max-width: 88vw; max-height: 84vh; object-fit: contain; cursor: zoom-out; }
 .grande figcaption { color: #e8ecf0; font-size: 13px; text-align: center; }
 .grande figcaption a { color: #9cc7ff; }
+.annota {
+    margin-left: 10px; background: rgba(255, 255, 255, .14); color: #fff; border: 1px solid rgba(255, 255, 255, .3);
+    border-radius: 999px; padding: 4px 12px; font-size: 13px; cursor: pointer;
+}
 .caricamento { color: #fff; }
 .freccia {
     background: rgba(255, 255, 255, .12); color: #fff; border: 0; border-radius: 50%;

@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import api from '../lib/api';
 import { formatDataOra } from '../lib/format';
 import { usaImmaginiProtette } from '../lib/immaginiProtette';
+import AppuntiFoto from './AppuntiFoto.vue';
 import EtichetteFoto from './EtichetteFoto.vue';
 
 /**
@@ -38,6 +39,7 @@ const scelte = ref([]);
 const salvando = ref(false);
 const errore = ref('');
 const grande = ref(null);   // la foto aperta a tutto schermo
+const annotando = ref(null);   // la foto su cui si scrivono appunti e quote
 
 /** L'anteprima del punto appena posato è un blob: si mostra da sé. */
 const anteprimaNuova = props.nuovo?.anteprima ? URL.createObjectURL(props.nuovo.anteprima) : null;
@@ -167,6 +169,11 @@ async function eliminaPunto() {
     }
 }
 
+function apriAppunti(foto) {
+    annotando.value = foto;
+    caricaSubito(`/allegati/${foto.id}`);
+}
+
 function apriGrande(foto) {
     grande.value = foto;
     caricaSubito(`/allegati/${foto.id}`);
@@ -210,6 +217,7 @@ function apriGrande(foto) {
                         <img v-if="url[miniatura(f)]" :src="url[miniatura(f)]" :alt="f.nome" />
                         <span v-else-if="errori[miniatura(f)]" class="muted">📷 {{ f.nome }}</span>
                         <span v-else class="muted">…</span>
+                        <span v-if="f.con_appunti" class="con-appunti" title="Sopra questa foto ci sono appunti o quote">✏️</span>
                     </button>
                     <figcaption>
                         <span class="muted quando">
@@ -221,8 +229,13 @@ function apriGrande(foto) {
                             :suggerimenti="suggerimenti"
                             @cambiate="etichetteCambiate(f, $event)"
                         />
-                        <button v-if="f.eliminabile" type="button" class="btn btn-light btn-sm togli"
-                                title="Togli questa foto" @click="eliminaFoto(f)">🗑</button>
+                        <div class="azioni">
+                            <button type="button" class="btn btn-light btn-sm"
+                                    :title="f.con_appunti ? 'Vedi gli appunti e le quote sulla foto' : 'Scrivi appunti e quote sulla foto'"
+                                    @click="apriAppunti(f)">✏️ {{ f.con_appunti ? 'Appunti' : 'Annota' }}</button>
+                            <button v-if="f.eliminabile" type="button" class="btn btn-light btn-sm"
+                                    title="Togli questa foto" @click="eliminaFoto(f)">🗑</button>
+                        </div>
                     </figcaption>
                 </figure>
             </div>
@@ -264,6 +277,15 @@ function apriGrande(foto) {
             <img v-if="url[`/allegati/${grande.id}`]" :src="url[`/allegati/${grande.id}`]" :alt="grande.nome" />
             <span v-else class="caricamento">Carico la foto…</span>
         </div>
+
+        <AppuntiFoto
+            v-if="annotando"
+            :foto="{ tipo: 'allegato', id: annotando.id, nome: annotando.nome }"
+            :src="url[`/allegati/${annotando.id}`]"
+            :titolo="punto?.titolo || 'Punto foto'"
+            @salvati="annotando.con_appunti = $event"
+            @chiudi="annotando = null"
+        />
     </div>
 </template>
 
@@ -287,7 +309,12 @@ figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
 .francobollo img { width: 100%; height: 100%; object-fit: cover; }
 figcaption { display: flex; flex-direction: column; gap: 4px; position: relative; }
 .quando { font-size: 11.5px; }
-.togli { align-self: flex-start; }
+.azioni { display: flex; gap: 6px; }
+.francobollo { position: relative; }
+.con-appunti {
+    position: absolute; top: 5px; right: 5px; background: rgba(255, 255, 255, .92);
+    border-radius: 999px; padding: 1px 6px; font-size: 12px;
+}
 
 .aggiungi { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; }
 .serie { display: flex; flex-direction: column; gap: 4px; }

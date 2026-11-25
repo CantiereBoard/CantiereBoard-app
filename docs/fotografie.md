@@ -8,7 +8,10 @@ cose da fare, nei verbali, nel telefono di chi le ha scattate. Il modulo
   attacca quante foto servono, ognuna con le sue **etichette**;
 - nella linguetta **📷 Foto** del cantiere raccoglie in una **cronologia tutte
   le foto della commessa**, da dovunque vengano, ognuna con il collegamento a
-  dove sta e, se viene da un punto, il pezzo di tavola che mostra dov'è.
+  dove sta e, se viene da un punto, il pezzo di tavola che mostra dov'è;
+- sopra ogni foto si scrivono **appunti e quote** — tratti a mano, testi,
+  linee di quotatura con la misura — che si salvano sulla foto e si esportano
+  in immagine, in PDF e nell'archivio del cantiere.
 
 È un modulo a sé e non una parte dei disegni: la cronologia ha senso anche su
 un cantiere senza tavole. I punti invece senza il modulo `disegni` non si
@@ -64,6 +67,84 @@ cronologia si etichettano anche quelle arrivate da una nota o da un verbale.
 Stanno in una colonna JSON (`allegati.etichette`, `foto_verbale.etichette`):
 sono poche per foto, se ne vanno con la foto, e si filtrano nella pagina.
 
+## Appunti e quote sopra una foto
+
+Dalla foto aperta — nella cronologia (**✏️ Appunti e quote**) o nel pannello di
+un punto (**✏️ Annota**) — si apre l'editor a tutto schermo
+(`AppuntiFoto.vue`). Gli strumenti:
+
+| Strumento | Cosa fa |
+|---|---|
+| ✋ Sposta | sposta la foto ingrandita; la rotella e le due dita ingrandiscono con qualunque strumento |
+| ✏️ Penna | tratti a mano libera, con colore e spessore |
+| 🔤 Testo | si tocca dove scrivere, il testo si batte nella barra in basso (anche su più righe); toccare un testo lo riapre |
+| 📏 Quota | si tira la linea da un punto all'altro, poi si scrive la misura; frecce e trattini di fine li mette lei, il valore sta sopra la linea e non è mai a testa in giù |
+| 🧽 Gomma | toglie il segno intero sotto il dito |
+
+Più **annulla** (anche Ctrl+Z), **togli tutto** e **torna alla foto intera**.
+
+Scelte che contano:
+
+- **La misura la scrive chi quota.** Una foto non ha una scala, e la misura che
+  conta è quella presa col metro in cantiere: la quota serve a dire *dove* è
+  stata presa, non a calcolarla.
+- **Tutto in pixel della foto** (`larghezza` × `altezza`, le misure vere
+  dell'immagine): i segni restano sul loro pezzo di muro a qualunque grandezza
+  si guardi la foto. Spessori e caratteri si scelgono come si vedono a schermo
+  e si salvano in pixel della foto: sono inchiostro sulla foto, e crescono con
+  lei quando la si ingrandisce.
+- **La foto non si tocca.** Gli appunti stanno in una colonna JSON della riga
+  della foto (`allegati.appunti`, `foto_verbale.appunti`), come le etichette:
+  se ne vanno con la foto da qualunque strada la si tolga, e un verbale già
+  inviato resta quello che era — gli appunti stanno sopra la foto, non nel PDF
+  del verbale. Negli elenchi c'è solo `con_appunti`; i segni si chiedono a foto
+  aperta, perché sono migliaia di numeri.
+- **Chi li scrive**: come per le etichette, chi scrive sul cantiere, e per le
+  foto dei sopralluoghi chi può modificare la sicurezza. Gli altri — la sola
+  lettura compresa — scrivono lo stesso, per sé: gli appunti restano
+  nell'editor finché non lo chiudono, e si esportano.
+- **Si riscrive il foglio intero** a ogni salvataggio, come per i lucidi sulle
+  tavole. Il server lo ripulisce a mano (`validaAppunti()`): tiene solo i campi
+  del formato, controlla colori e numeri e mette i tetti — mille segni,
+  duecentomila coordinate. Le regole a asterisco del validatore si
+  espanderebbero una per numero, e un foglio lungo durerebbe secondi.
+
+### Il formato
+
+```json
+{
+  "larghezza": 4032, "altezza": 3024,
+  "elementi": [
+    { "tipo": "tratto", "colore": "#d92d20", "spessore": 18, "punti": [x1, y1, x2, y2, …] },
+    { "tipo": "testo",  "colore": "#fdb022", "dimensione": 90, "x": 400, "y": 300, "testo": "Crepa\nda sigillare" },
+    { "tipo": "quota",  "colore": "#d92d20", "spessore": 12, "dimensione": 80, "punti": [x1, y1, x2, y2], "valore": "2,40 m" }
+  ]
+}
+```
+
+Un `PUT` con `"appunti": null`, o con l'elenco vuoto, toglie gli appunti.
+
+### L'esportazione
+
+- **⬇ Immagine**: un JPEG della foto con sopra gli appunti, fino a 6000 pixel
+  sul lato lungo — è la foto, non un'anteprima.
+- **⬇ PDF**: la foto su un A4 (orizzontale o verticale secondo la foto) con il
+  cartiglio — cantiere, da dove viene la foto, quando è stata scattata, le
+  etichette, chi esporta e quando. L'immagine la compone il browser e la
+  manda rimpicciolita a 2400 pixel; il server aggiunge il cartiglio. Come per
+  le tavole, la rotta è esente dalla sola lettura: non salva niente.
+- Tutte e due **fotografano lo stesso SVG che sta a schermo**, invece di
+  ridisegnare i segni su una tela: quello che si scarica è per forza quello che
+  si vedeva.
+- **Nell'archivio ZIP**, accanto a ogni foto annotata c'è
+  `<foto> - appunti.svg`: richiama la foto per nome dalla stessa cartella e ci
+  disegna sopra i segni (`AppuntiFotoSvg`). Si apre con un doppio clic in
+  qualunque browser e si adatta alla finestra. La foto non è dentro l'SVG — ci
+  sarebbe due volte — e il server non compone un JPEG, che vorrebbe dire
+  decodificare foto da decine di megapixel per due righe. Il disegno dei segni
+  in `AppuntiFotoSvg` è lo stesso di `AppuntiFoto.vue`: chi cambia la forma di
+  una quota da una parte la cambia anche dall'altra.
+
 ## La cronologia
 
 `GET /api/cantieri/{cantiere}/fotografie` restituisce tutte le foto del
@@ -109,13 +190,17 @@ fatta per riconoscere il cantiere, non una foto del suo stato.
   anteprima; la cartella delle miniature se ne va intera.
 - **Eliminazione di una tavola**: i suoi punti, con foto e anteprime.
 - **Eliminazione di una foto**: anche la sua miniatura (`Allegato` e
-  `FotoVerbale` lo fanno nel `deleting`).
+  `FotoVerbale` lo fanno nel `deleting`). Gli appunti sono sulla sua riga, e
+  se ne vanno con lei.
 - **Archivio ZIP**: `fotografie/<tavola>/punto N - <titolo>/` con le foto, le
   anteprime in `fotografie/anteprime/`, e nella scheda una tabella dei punti
-  con anteprima, numero di foto ed etichette. Solo per chi ha sia `fotografie`
-  sia `disegni`.
+  con anteprima, numero di foto (e quante con appunti) ed etichette. Solo per
+  chi ha sia `fotografie` sia `disegni`. Per ogni foto annotata, da qualunque
+  cartella — punti, note, cose da fare, verbali — c'è accanto
+  `<foto> - appunti.svg`.
 - **Spostamento di un utente**: niente da fare. I punti sono figli del cantiere
-  e lo seguono; `user_id` dice solo chi l'ha messo.
+  e lo seguono; `user_id` dice solo chi l'ha messo. Gli appunti sulle foto
+  non nominano nessuno: sono sulla riga della foto, e la seguono.
 
 ## API
 
@@ -134,3 +219,6 @@ anche i disegni) lo controlla `FotografieController`.
 | `DELETE` | `/api/punti-foto/{punto}/foto/{allegato}` | Una foto |
 | `PUT` | `/api/fotografie/{allegato\|verbale}/{id}/etichette` | Le etichette di una foto qualsiasi del cantiere |
 | `GET` | `/api/fotografie/{allegato\|verbale}/{id}/miniatura` | La miniatura per la cronologia |
+| `GET` | `/api/fotografie/{allegato\|verbale}/{id}/appunti` | Gli appunti e le quote di una foto, e se chi guarda li può cambiare |
+| `PUT` | `/api/fotografie/{allegato\|verbale}/{id}/appunti` | Salva il foglio intero; `null` o vuoto li toglie |
+| `POST` | `/api/fotografie/{allegato\|verbale}/{id}/appunti/pdf` | Il PDF con cartiglio, dall'immagine composta nel browser (`immagine`, `nota`); anche in sola lettura |

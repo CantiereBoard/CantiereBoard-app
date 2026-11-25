@@ -33,11 +33,12 @@ class FotoVerbale extends Model
     /** L'inflector inglese direbbe `foto_verbales`. Il nome italiano va dichiarato. */
     protected $table = 'foto_verbale';
 
-    protected $fillable = ['verbale_id', 'user_id', 'ordine', 'didascalia', 'path', 'nome', 'path_stampa', 'scattata_il', 'etichette'];
+    protected $fillable = ['verbale_id', 'user_id', 'ordine', 'didascalia', 'path', 'nome', 'path_stampa', 'scattata_il', 'etichette', 'appunti'];
 
     protected $casts = [
         'scattata_il' => 'datetime',
         'etichette' => 'array',
+        'appunti' => 'array',
     ];
 
     protected static function booted(): void
@@ -54,8 +55,11 @@ class FotoVerbale extends Model
      * Non sono un segreto in sé, ma sono la strada per il file, e il file si
      * consegna solo dopo il controllo di accesso: pubblicare il percorso
      * vorrebbe dire invitare a provarlo. Il frontend usa l'id.
+     *
+     * Gli appunti scritti sopra la foto restano fuori per un'altra ragione:
+     * sono pesanti e servono solo a foto aperta. Vedi `Allegato::$hidden`.
      */
-    protected $hidden = ['path', 'path_stampa'];
+    protected $hidden = ['path', 'path_stampa', 'appunti'];
 
     public function verbale(): BelongsTo
     {

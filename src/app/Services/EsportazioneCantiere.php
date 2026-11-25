@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use App\Models\Allegato;
 use App\Models\Cantiere;
 use App\Models\Disegno;
 use App\Models\Document;
+use App\Models\FotoVerbale;
 use App\Models\Gantt;
 use App\Models\Lavorazione;
 use App\Models\PuntoFoto;
@@ -41,6 +43,10 @@ use ZipArchive;
  *   disegni/miniature/…      le loro miniature, che la scheda mostra
  *   fotografie/<tavola>/…    le foto dei punti sulle tavole, un punto per cartella
  * ```
+ *
+ * Accanto a ogni foto su cui qualcuno ha scritto appunti o quote c'è
+ * «<foto> - appunti.svg», che la mostra con sopra quello che è stato scritto.
+ 
  *
  * ## Perché HTML e non PDF per la scheda
  *
@@ -249,7 +255,7 @@ class EsportazioneCantiere
     {
         foreach ($cantiere->coseDaFare as $cosa) {
             foreach ($cosa->allegati as $allegato) {
-                $this->aggiungiFile($zip, "{$radice}/da-fare", $allegato->nome, $allegato->path, mb_substr($cosa->testo, 0, 80));
+                $this->aggiungiFoto($zip, "{$radice}/da-fare", $allegato->nome, $allegato, mb_substr($cosa->testo, 0, 80));
             }
         }
 
@@ -258,11 +264,11 @@ class EsportazioneCantiere
         foreach ($cantiere->coseDaFare as $cosa) {
             foreach ($cosa->commenti as $commento) {
                 foreach ($commento->allegati as $allegato) {
-                    $this->aggiungiFile(
+                    $this->aggiungiFoto(
                         $zip,
                         "{$radice}/da-fare",
                         $allegato->nome,
-                        $allegato->path,
+                        $allegato,
                         mb_substr($cosa->testo, 0, 60).' — '.$commento->created_at->format('d/m/Y'),
                     );
                 }
@@ -280,11 +286,11 @@ class EsportazioneCantiere
             $cartella = $this->pulisci(mb_strtolower($nota->categoria?->nome ?? 'senza categoria'));
 
             foreach ($nota->allegati as $allegato) {
-                $this->aggiungiFile(
+                $this->aggiungiFoto(
                     $zip,
                     "{$radice}/note/{$cartella}",
                     $allegato->nome,
-                    $allegato->path,
+                    $allegato,
                     'Nota del '.$nota->created_at?->format('d/m/Y').($nota->testo !== '' ? ' — '.mb_substr($nota->testo, 0, 60) : ''),
                 );
             }
@@ -404,11 +410,11 @@ class EsportazioneCantiere
                 foreach ($punto->allegati as $foto) {
                     $etichette = $foto->etichette ? ' ['.implode(', ', $foto->etichette).']' : '';
 
-                    $this->aggiungiFile(
+                    $this->aggiungiFoto(
                         $zip,
                         $cartella,
                         $foto->nome,
-                        $foto->path,
+                        $foto,
                         "Tavola {$punto->disegno->nome}, punto {$punto->numero}".($punto->titolo ? " ({$punto->titolo})" : '')
                             .($foto->scattata_il ? ', scattata il '.$foto->scattata_il->format('d/m/Y H:i') : '')
                             .$etichette,
@@ -540,13 +546,13 @@ class EsportazioneCantiere
             foreach ($verbale->foto as $foto) {
                 $giorno = $verbale->data_verbale?->format('Y-m-d') ?? 'senza-data';
 
-                $this->aggiungiFile(
+                $this->aggiungiFoto(
                     $zip,
                     "{$radice}/verbali/foto",
                     // Il numero davanti al nome: nel PDF la foto è «Foto 2», e
                     // chi apre la cartella deve ritrovare quella.
                     "{$giorno}-foto-{$foto->ordine}-".($foto->nome ?: 'foto.jpg'),
-                    $foto->path,
+                    $foto,
                     trim(($foto->didascalia ?: '').' — verbale del '.$giorno, ' —'),
                 );
             }
@@ -853,7 +859,32 @@ class EsportazioneCantiere
 
     // --- Utilità -----------------------------------------------------------
 
-    private function aggiungiFile(ZipArchive $zip, string $cartella, string $nome, string $percorsoDisco, string $descrizione): void
+    /**
+     * Una foto, e accanto i suoi appunti se qualcuno ci ha scritto sopra.
+     *
+     * Gli appunti diventano un SVG che richiama la foto per nome e ci disegna
+     * sopra tratti, testi e quote: si apre con un doppio clic in qualunque
+     * browser, e l'originale resta com'era, accanto. Vedi `AppuntiFotoSvg`.
+     * Il nome è quello della foto con « - appunti.svg» in coda, così nella
+     * cartella i due file stanno vicini.
+     */
+    private function aggiungiFoto(ZipArchive $zip, string $cartella, ?string $nome, Allegato|FotoVerbale $foto, string $descrizione): void
+    {
+        $percorso = $this->aggiungiFile($zip, $cartella, (string) $nome, $foto->path, $descrizione);
+
+        if ($percorso === null || ! Allegato::conAppunti($foto->appunti)) {
+            return;
+        }
+
+        $nomeFoto = basename($percorso);
+        $percorsoSvg = $this->percorsoLibero($cartella, pathinfo($nomeFoto, PATHINFO_FILENAME).' - appunti.svg');
+
+        $zip->addFromString($percorsoSvg, app(AppuntiFotoSvg::class)->scrivi($foto->appunti, $nomeFoto));
+        $this->allegati[$percorsoSvg] = "Appunti e quote sopra «{$nomeFoto}» — si apre col browser, con la foto accanto";
+    }
+
+    /** @return string|null il percorso nell'archivio, o null se il file sul disco non c'è */
+    private function aggiungiFile(ZipArchive $zip, string $cartella, string $nome, string $percorsoDisco, string $descrizione): ?string
     {
         $disco = Storage::disk('public');
 
@@ -863,12 +894,14 @@ class EsportazioneCantiere
             // archivio che non si scarica.
             $this->allegati["{$cartella}/{$nome}"] = "{$descrizione} — FILE MANCANTE SUL SERVER";
 
-            return;
+            return null;
         }
 
         $percorso = $this->percorsoLibero($cartella, $this->pulisci($nome, true));
         $zip->addFile($disco->path($percorsoDisco), $percorso);
         $this->allegati[$percorso] = $descrizione;
+
+        return $percorso;
     }
 
     /**

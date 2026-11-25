@@ -732,6 +732,16 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
             ->whereIn('tipo', ['allegato', 'verbale'])->whereNumber('id');
         Route::get('fotografie/{tipo}/{id}/miniatura', [FotografieController::class, 'miniatura'])
             ->whereIn('tipo', ['allegato', 'verbale'])->whereNumber('id');
+
+        // Appunti e quote scritti sopra una foto. Il PDF è un POST perché
+        // l'immagine composta arriva dal browser, e come per le tavole lo può
+        // chiedere anche chi ha la sola lettura (vedi `EnsureUserCanWrite`).
+        Route::get('fotografie/{tipo}/{id}/appunti', [FotografieController::class, 'appunti'])
+            ->whereIn('tipo', ['allegato', 'verbale'])->whereNumber('id');
+        Route::put('fotografie/{tipo}/{id}/appunti', [FotografieController::class, 'salvaAppunti'])
+            ->whereIn('tipo', ['allegato', 'verbale'])->whereNumber('id');
+        Route::post('fotografie/{tipo}/{id}/appunti/pdf', [FotografieController::class, 'pdfAppunti'])
+            ->whereIn('tipo', ['allegato', 'verbale'])->whereNumber('id');
     });
 
 });
