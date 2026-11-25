@@ -15,6 +15,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\EsportazioneCantiereController;
 use App\Http\Controllers\EtichettaDaFareController;
+use App\Http\Controllers\FotografieController;
 use App\Http\Controllers\DisegnoController;
 use App\Http\Controllers\DocumentTypeController;
 use App\Http\Controllers\GanttController;
@@ -702,6 +703,31 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         // campo del caricamento: capita di accorgersene dopo, e allora l'unica
         // alternativa sarebbe ricaricare il file.
         Route::post('disegni/{disegno}/eredita', [DisegnoController::class, 'ereditaDa']);
+    });
+
+    // --- Modulo fotografie --------------------------------------------------
+    // I punti sulle tavole con le loro foto, le etichette e la cronologia di
+    // tutte le foto del cantiere. Che il cantiere usi il modulo — e per i
+    // punti anche i disegni — lo controlla `FotografieController`.
+    Route::middleware('module:fotografie')->group(function () {
+        Route::get('cantieri/{cantiere}/fotografie', [FotografieController::class, 'cronologia']);
+
+        Route::get('disegni/{disegno}/punti-foto', [FotografieController::class, 'punti']);
+        Route::post('disegni/{disegno}/punti-foto', [FotografieController::class, 'creaPunto']);
+        // POST e non PUT: può portare l'anteprima rifatta, cioè un file, e PHP
+        // non legge i file di una PUT multipart.
+        Route::post('punti-foto/{punto}', [FotografieController::class, 'aggiornaPunto']);
+        Route::delete('punti-foto/{punto}', [FotografieController::class, 'eliminaPunto']);
+        Route::get('punti-foto/{punto}/anteprima', [FotografieController::class, 'anteprima']);
+        Route::post('punti-foto/{punto}/foto', [FotografieController::class, 'aggiungiFoto']);
+        Route::delete('punti-foto/{punto}/foto/{allegato}', [FotografieController::class, 'eliminaFoto']);
+
+        // Una foto qualsiasi del cantiere — `allegato` (note, cose da fare,
+        // punti) o `verbale` — per la cronologia.
+        Route::put('fotografie/{tipo}/{id}/etichette', [FotografieController::class, 'etichette'])
+            ->whereIn('tipo', ['allegato', 'verbale'])->whereNumber('id');
+        Route::get('fotografie/{tipo}/{id}/miniatura', [FotografieController::class, 'miniatura'])
+            ->whereIn('tipo', ['allegato', 'verbale'])->whereNumber('id');
     });
 
 });

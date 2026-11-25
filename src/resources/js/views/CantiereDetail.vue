@@ -12,6 +12,7 @@ import { useAuthStore } from '../stores/auth';
 import { useRoute, useRouter } from 'vue-router';
 import PianificazioneCantiere from './PianificazioneCantiere.vue';
 import DisegniCantiere from './DisegniCantiere.vue';
+import FotoCantiere from '../components/FotoCantiere.vue';
 import FiguraCantiere from '../components/FiguraCantiere.vue';
 import NomeAnagrafica from '../components/NomeAnagrafica.vue';
 import ContattiUtili from '../components/ContattiUtili.vue';
@@ -131,6 +132,8 @@ const schede = computed(() => [
     { chiave: 'psc', etichetta: '📘 PSC e fascicolo', attiva: usa('psc') },
     { chiave: 'pianificazione', etichetta: '📅 Pianificazione', attiva: usa('gantt') },
     { chiave: 'disegni', etichetta: '📐 Disegni', attiva: usa('disegni') },
+    // Tutte le foto del cantiere in ordine di scatto, da dovunque vengano.
+    { chiave: 'foto', etichetta: '📷 Foto', attiva: usa('fotografie') },
     { chiave: 'impostazioni', etichetta: '⚙️ Impostazioni', attiva: puoConfigurare.value || puoEliminare.value },
 ].filter((s) => s.attiva));
 
@@ -2069,8 +2072,13 @@ async function salvaCantiere() {
              livelli di una tavola in memoria, e non ha senso che resti montato
              mentre si guarda un'altra linguetta. -->
         <div v-if="scheda === 'disegni'">
-            <DisegniCantiere :id="id" />
+            <DisegniCantiere :id="id" :con-fotografie="usa('fotografie')" />
         </div>
+
+        <!-- ====================== FOTO ====================== -->
+        <!-- v-if come i disegni: la cronologia scarica miniature, e non ha
+             senso che lo faccia mentre si guarda un'altra linguetta. -->
+        <FotoCantiere v-if="scheda === 'foto'" :cantiere-id="Number(id)" />
 
         <!-- Modale upload -->
         <div v-if="upload" class="modal-backdrop" @click.self="upload = null">

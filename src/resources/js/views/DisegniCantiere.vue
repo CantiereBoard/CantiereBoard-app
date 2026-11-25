@@ -5,6 +5,8 @@ import { useAuthStore } from '../stores/auth';
 import { formatDataOra, formatDimensione } from '../lib/format';
 import Avviso from '../components/Avviso.vue';
 import MiniaturaDisegno from '../components/MiniaturaDisegno.vue';
+import PuntoFoto from '../components/PuntoFoto.vue';
+import { useRoute } from 'vue-router';
 
 /**
  * Il visualizzatore si scarica solo quando si apre un disegno.
@@ -32,7 +34,13 @@ const VisualizzatoreDisegno = defineAsyncComponent(
  * precedente, che è esattamente quello che serve quando in cantiere qualcuno
  * sta ancora lavorando sulla versione di prima.
  */
-const props = defineProps({ id: { type: [String, Number], required: true } });
+const props = defineProps({
+    id: { type: [String, Number], required: true },
+    // Se sul cantiere si usano anche le fotografie: i punti sulle tavole.
+    conFotografie: { type: Boolean, default: false },
+});
+
+const route = useRoute();
 
 const auth = useAuthStore();
 
@@ -231,6 +239,65 @@ function allaChiusuraDellaPagina() {
 window.addEventListener('pagehide', allaChiusuraDellaPagina);
 onBeforeUnmount(() => window.removeEventListener('pagehide', allaChiusuraDellaPagina));
 
+// --- Punti delle fotografie ---------------------------------------------
+
+/**
+ * I punti della tavola aperta, e quello aperto nel pannello.
+ *
+ * Si chiedono a parte e non con il disegno: sono di un altro modulo, e una
+ * tavola si deve aprire anche dove le fotografie sono spente.
+ */
+const puntiFoto = ref([]);
+const pannelloPunto = ref(null);   // { punto } oppure { nuovo: { x, y, anteprima } }
+const puntoEvidenziato = ref(null);
+
+const etichetteUsate = computed(() => [...new Set(
+    puntiFoto.value.flatMap((p) => p.foto.flatMap((f) => f.etichette ?? [])),
+)].sort());
+
+watch(aperto, async (adesso, prima) => {
+    if (adesso?.id === prima?.id) return;
+
+    puntiFoto.value = [];
+    pannelloPunto.value = null;
+
+    if (!props.conFotografie || !adesso || adesso.temporaneo) return;
+
+    try {
+        puntiFoto.value = (await api.get(`/disegni/${adesso.id}/punti-foto`)).data;
+
+        // Arrivati dalla cronologia delle foto: il punto si apre da sé.
+        const chiesto = puntiFoto.value.find((p) => p.id === puntoEvidenziato.value);
+        if (chiesto) pannelloPunto.value = { punto: chiesto };
+    } catch {
+        // Il 403 vuol dire «fotografie non in uso qui»: la tavola resta com'è.
+    }
+});
+
+/**
+ * A schermo intero si vede solo il visualizzatore: il pannello, che sta fuori,
+ * resterebbe invisibile dietro. Si esce dallo schermo intero, che è anche
+ * quello che si vuole — le foto si guardano grandi.
+ */
+function apriPannello(cosa) {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+
+    pannelloPunto.value = cosa;
+}
+
+function puntoSalvato(punto, appenaCreato) {
+    const altri = puntiFoto.value.filter((p) => p.id !== punto.id);
+    puntiFoto.value = [...altri, punto];
+    pannelloPunto.value = { punto };
+
+    if (appenaCreato) puntoEvidenziato.value = punto.id;
+}
+
+function puntoEliminato(id) {
+    puntiFoto.value = puntiFoto.value.filter((p) => p.id !== id);
+    pannelloPunto.value = null;
+}
+
 async function carica() {
     caricando.value = true;
 
@@ -238,6 +305,13 @@ async function carica() {
         const { data } = await api.get(`/cantieri/${props.id}/disegni`);
         disegni.value = data.disegni;
         converteDwg.value = data.converte_dwg;
+
+        // Un collegamento può chiedere una tavola, e un punto su di lei.
+        const chiesto = Number(route.query.disegno);
+        if (chiesto && !aperto.value && disegni.value.some((d) => d.id === chiesto)) {
+            puntoEvidenziato.value = Number(route.query.punto) || null;
+            apri({ id: chiesto });
+        }
     } catch (e) {
         // Il 403 qui vuol dire «il modulo non è in uso su questo cantiere»:
         // non è un errore da mostrare, è una parte di pagina che non c'è.
@@ -815,6 +889,23 @@ async function scaricaOriginale(disegno) {
                 @salva-lucido="salvaLucido"
                 @aggiorna-lucido="aggiornaLucido"
                 @elimina-lucido="eliminaLucido"
+                :punti-foto="conFotografie && !aperto.temporaneo ? puntiFoto : null"
+                :punto-evidenziato="puntoEvidenziato"
+                @posa-punto-foto="apriPannello({ nuovo: $event })"
+                @apri-punto-foto="apriPannello({ punto: $event })"
+            />
+
+            <PuntoFoto
+                v-if="pannelloPunto"
+                :key="pannelloPunto.punto?.id ?? 'nuovo'"
+                :disegno-id="aperto.id"
+                :punto="pannelloPunto.punto ?? null"
+                :nuovo="pannelloPunto.nuovo ?? null"
+                :puo-scrivere="auth.canWrite"
+                :suggerimenti="etichetteUsate"
+                @salvato="puntoSalvato"
+                @eliminato="puntoEliminato"
+                @chiudi="pannelloPunto = null"
             />
         </div>
 

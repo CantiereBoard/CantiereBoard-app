@@ -40,6 +40,14 @@ Schedule::command('documenti:estrai-testo')
     ->withoutOverlapping()
     ->runInBackground();
 
+// Ogni ora: la data di scatto delle foto caricate prima che la si leggesse,
+// per la cronologia delle fotografie. Il primo giro dopo il rilascio si porta
+// in pari, i successivi non trovano niente.
+Schedule::command('fotografie:date-di-scatto')
+    ->hourly()
+    ->withoutOverlapping()
+    ->runInBackground();
+
 // Ogni cinque minuti: le segnalazioni rimaste indietro partono per Redmine,
 // e le risposte scritte lì arrivano a chi aveva segnalato. Cinque minuti
 // bastano per una risposta che si legge per mail, e sono poche chiamate.

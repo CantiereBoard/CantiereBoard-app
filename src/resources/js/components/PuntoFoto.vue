@@ -1,0 +1,303 @@
+<script setup>
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import api from '../lib/api';
+import { formatDataOra } from '../lib/format';
+import { usaImmaginiProtette } from '../lib/immaginiProtette';
+import EtichetteFoto from './EtichetteFoto.vue';
+
+/**
+ * Un punto delle fotografie su una tavola: le sue foto, il titolo, le etichette.
+ *
+ * Serve a due momenti. Appena posato (`nuovo`), è il modulo che chiede cosa
+ * c'è lì e quali foto attaccarci — le foto si possono anche lasciare per dopo:
+ * chi è in cantiere segna i punti prima del giro e scatta passando. Aperto da
+ * un segno sulla tavola, è la galleria di quel punto, dove se ne aggiungono
+ * altre e si sistemano le etichette.
+ *
+ * Le chiamate all'API le fa lui: chi lo apre deve solo sapere quando un punto
+ * è nato, cambiato o sparito, per ridisegnare i segni.
+ */
+const props = defineProps({
+    disegnoId: { type: Number, required: true },
+    // Il punto esistente, oppure null se è appena stato posato.
+    punto: { type: Object, default: null },
+    // Il punto appena posato: { x, y, anteprima: Blob|null }.
+    nuovo: { type: Object, default: null },
+    puoScrivere: { type: Boolean, default: false },
+    // Le etichette già usate nel cantiere, da suggerire mentre si scrive.
+    suggerimenti: { type: Array, default: () => [] },
+});
+
+const emit = defineEmits(['salvato', 'eliminato', 'chiudi']);
+
+const { url, errori, carica, caricaSubito } = usaImmaginiProtette();
+
+const titolo = ref(props.punto?.titolo ?? '');
+const etichette = ref([]);
+const scelte = ref([]);
+const salvando = ref(false);
+const errore = ref('');
+const grande = ref(null);   // la foto aperta a tutto schermo
+
+/** L'anteprima del punto appena posato è un blob: si mostra da sé. */
+const anteprimaNuova = props.nuovo?.anteprima ? URL.createObjectURL(props.nuovo.anteprima) : null;
+
+onBeforeUnmount(() => {
+    if (anteprimaNuova) URL.revokeObjectURL(anteprimaNuova);
+});
+
+const indirizzoAnteprima = computed(() => (props.punto?.anteprima
+    ? `/punti-foto/${props.punto.id}/anteprima?v=${props.punto.anteprima}`
+    : null));
+
+onMounted(() => {
+    if (indirizzoAnteprima.value) caricaSubito(indirizzoAnteprima.value);
+    (props.punto?.foto ?? []).forEach((f) => carica(miniatura(f)));
+});
+
+function miniatura(foto) {
+    return `/fotografie/allegato/${foto.id}/miniatura`;
+}
+
+function scegli(evento) {
+    scelte.value = [...evento.target.files];
+}
+
+function messaggio(e, ripiego) {
+    const errori = e.response?.data?.errors;
+
+    return (errori && Object.values(errori)[0]?.[0]) || e.response?.data?.message || ripiego;
+}
+
+/** Il modulo da mandare: le foto scelte con le etichette di questa serie. */
+function moduloFoto() {
+    const modulo = new FormData();
+
+    scelte.value.forEach((f) => modulo.append('foto[]', f));
+    etichette.value.forEach((e) => modulo.append('etichette[]', e));
+
+    return modulo;
+}
+
+async function creaPunto() {
+    salvando.value = true;
+    errore.value = '';
+
+    try {
+        const modulo = moduloFoto();
+        modulo.append('x', props.nuovo.x);
+        modulo.append('y', props.nuovo.y);
+        if (titolo.value.trim()) modulo.append('titolo', titolo.value.trim());
+        if (props.nuovo.anteprima) modulo.append('anteprima', props.nuovo.anteprima, 'anteprima.png');
+
+        const { data } = await api.post(`/disegni/${props.disegnoId}/punti-foto`, modulo);
+        emit('salvato', data, true);
+    } catch (e) {
+        errore.value = messaggio(e, 'Non riesco a salvare il punto.');
+    } finally {
+        salvando.value = false;
+    }
+}
+
+async function aggiungiFoto() {
+    if (!scelte.value.length) return;
+
+    salvando.value = true;
+    errore.value = '';
+
+    try {
+        const { data } = await api.post(`/punti-foto/${props.punto.id}/foto`, moduloFoto());
+        scelte.value = [];
+        etichette.value = [];
+        data.foto.forEach((f) => carica(miniatura(f)));
+        emit('salvato', data, false);
+    } catch (e) {
+        errore.value = messaggio(e, 'Non riesco a caricare le foto.');
+    } finally {
+        salvando.value = false;
+    }
+}
+
+async function salvaTitolo() {
+    if (!props.punto || !props.puoScrivere || (titolo.value.trim() || null) === (props.punto.titolo || null)) return;
+
+    try {
+        const modulo = new FormData();
+        modulo.append('titolo', titolo.value.trim());
+        const { data } = await api.post(`/punti-foto/${props.punto.id}`, modulo);
+        emit('salvato', data, false);
+    } catch (e) {
+        errore.value = messaggio(e, 'Non riesco a salvare il titolo.');
+    }
+}
+
+async function etichetteCambiate(foto, nuove) {
+    try {
+        const { data } = await api.put(`/fotografie/allegato/${foto.id}/etichette`, { etichette: nuove });
+        foto.etichette = data.etichette;
+    } catch (e) {
+        errore.value = messaggio(e, 'Non riesco a salvare le etichette.');
+    }
+}
+
+async function eliminaFoto(foto) {
+    if (!confirm(`Togliere «${foto.nome}» da questo punto? La foto si cancella.`)) return;
+
+    try {
+        const { data } = await api.delete(`/punti-foto/${props.punto.id}/foto/${foto.id}`);
+        emit('salvato', data, false);
+    } catch (e) {
+        errore.value = messaggio(e, 'Non riesco a togliere la foto.');
+    }
+}
+
+async function eliminaPunto() {
+    const quante = props.punto.foto?.length ?? 0;
+    const avviso = quante
+        ? `Eliminare il punto con le sue ${quante === 1 ? 'una foto' : `${quante} foto`}? Le foto si cancellano.`
+        : 'Eliminare questo punto?';
+
+    if (!confirm(avviso)) return;
+
+    try {
+        await api.delete(`/punti-foto/${props.punto.id}`);
+        emit('eliminato', props.punto.id);
+    } catch (e) {
+        errore.value = messaggio(e, 'Non riesco a eliminare il punto.');
+    }
+}
+
+function apriGrande(foto) {
+    grande.value = foto;
+    caricaSubito(`/allegati/${foto.id}`);
+}
+</script>
+
+<template>
+    <div class="modal-backdrop" @click.self="emit('chiudi')">
+        <div class="modal punto-foto">
+            <div class="testa">
+                <h3>{{ nuovo ? 'Nuovo punto foto' : (punto.titolo || 'Punto foto') }}</h3>
+                <button type="button" class="btn btn-light btn-sm" title="Chiudi" @click="emit('chiudi')">✕</button>
+            </div>
+
+            <div class="dove">
+                <img v-if="anteprimaNuova" :src="anteprimaNuova" alt="Il punto sulla tavola" class="anteprima" />
+                <img v-else-if="indirizzoAnteprima && url[indirizzoAnteprima]" :src="url[indirizzoAnteprima]"
+                     alt="Il punto sulla tavola" class="anteprima" />
+
+                <div class="campi">
+                    <label class="etichetta">Cosa c'è qui</label>
+                    <input
+                        v-model="titolo"
+                        type="text"
+                        maxlength="160"
+                        placeholder="es. Pilastro P3, nodo trave-solaio"
+                        :disabled="!puoScrivere"
+                        @blur="salvaTitolo"
+                        @keydown.enter.prevent="salvaTitolo"
+                    />
+                    <small v-if="punto" class="muted">
+                        Messo da {{ punto.autore || 'qualcuno' }} il {{ formatDataOra(punto.created_at) }}
+                    </small>
+                </div>
+            </div>
+
+            <!-- Le foto del punto. -->
+            <div v-if="punto?.foto?.length" class="griglia">
+                <figure v-for="f in punto.foto" :key="f.id">
+                    <button type="button" class="francobollo" @click="apriGrande(f)" :title="f.nome">
+                        <img v-if="url[miniatura(f)]" :src="url[miniatura(f)]" :alt="f.nome" />
+                        <span v-else-if="errori[miniatura(f)]" class="muted">📷 {{ f.nome }}</span>
+                        <span v-else class="muted">…</span>
+                    </button>
+                    <figcaption>
+                        <span class="muted quando">
+                            {{ formatDataOra(f.scattata_il) }}<template v-if="f.autore"> · {{ f.autore }}</template>
+                        </span>
+                        <EtichetteFoto
+                            :etichette="f.etichette"
+                            :modificabili="puoScrivere"
+                            :suggerimenti="suggerimenti"
+                            @cambiate="etichetteCambiate(f, $event)"
+                        />
+                        <button v-if="f.eliminabile" type="button" class="btn btn-light btn-sm togli"
+                                title="Togli questa foto" @click="eliminaFoto(f)">🗑</button>
+                    </figcaption>
+                </figure>
+            </div>
+            <p v-else-if="punto" class="muted">Ancora nessuna foto su questo punto.</p>
+
+            <!-- Aggiungere foto: al punto nuovo e a uno esistente. -->
+            <div v-if="puoScrivere" class="aggiungi">
+                <label class="etichetta">{{ nuovo ? 'Foto (anche dopo)' : 'Aggiungi foto' }}</label>
+                <input type="file" accept="image/*" multiple @change="scegli" />
+                <div v-if="scelte.length" class="serie">
+                    <span class="muted">{{ scelte.length }} {{ scelte.length === 1 ? 'foto scelta' : 'foto scelte' }}, con le etichette:</span>
+                    <EtichetteFoto
+                        :etichette="etichette"
+                        modificabili
+                        aperte
+                        :suggerimenti="suggerimenti"
+                        @cambiate="etichette = $event"
+                    />
+                </div>
+            </div>
+
+            <p v-if="errore" class="errore">{{ errore }}</p>
+
+            <div class="modal-actions">
+                <button v-if="punto?.eliminabile" type="button" class="btn btn-danger" @click="eliminaPunto">Elimina il punto</button>
+                <span class="spazio"></span>
+                <button type="button" class="btn btn-light" @click="emit('chiudi')">{{ nuovo ? 'Annulla' : 'Chiudi' }}</button>
+                <button v-if="nuovo" type="button" class="btn" :disabled="salvando" @click="creaPunto">
+                    {{ salvando ? 'Salvataggio…' : 'Salva il punto' }}
+                </button>
+                <button v-else-if="puoScrivere && scelte.length" type="button" class="btn" :disabled="salvando" @click="aggiungiFoto">
+                    {{ salvando ? 'Caricamento…' : 'Carica le foto' }}
+                </button>
+            </div>
+        </div>
+
+        <!-- La foto intera, sopra tutto. Si chiude toccandola. -->
+        <div v-if="grande" class="grande" @click="grande = null">
+            <img v-if="url[`/allegati/${grande.id}`]" :src="url[`/allegati/${grande.id}`]" :alt="grande.nome" />
+            <span v-else class="caricamento">Carico la foto…</span>
+        </div>
+    </div>
+</template>
+
+<style scoped>
+.punto-foto { width: min(720px, 100%); max-height: 92vh; overflow-y: auto; }
+.testa { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.testa h3 { margin: 0; }
+
+.dove { display: flex; gap: 14px; align-items: flex-start; margin: 12px 0; flex-wrap: wrap; }
+.anteprima { width: 200px; max-width: 100%; border: 1px solid var(--bordo, #e2e6ec); border-radius: 6px; background: #fff; }
+.campi { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 4px; }
+.etichetta { font-weight: 600; font-size: 13px; }
+
+.griglia { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin: 10px 0; }
+figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.francobollo {
+    width: 100%; aspect-ratio: 4 / 3; padding: 0; border: 1px solid var(--bordo, #e2e6ec);
+    border-radius: 6px; background: #f4f6f8; overflow: hidden; cursor: zoom-in;
+    display: flex; align-items: center; justify-content: center; font-size: 12px;
+}
+.francobollo img { width: 100%; height: 100%; object-fit: cover; }
+figcaption { display: flex; flex-direction: column; gap: 4px; position: relative; }
+.quando { font-size: 11.5px; }
+.togli { align-self: flex-start; }
+
+.aggiungi { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; }
+.serie { display: flex; flex-direction: column; gap: 4px; }
+.errore { color: var(--rosso, #c0392b); }
+.spazio { flex: 1; }
+
+.grande {
+    position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, .88);
+    display: flex; align-items: center; justify-content: center; cursor: zoom-out;
+}
+.grande img { max-width: 96vw; max-height: 94vh; object-fit: contain; }
+.caricamento { color: #fff; }
+</style>

@@ -1,5 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
+import { useRoute } from 'vue-router';
+import { richiama } from '../lib/richiamo';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import VoceDaFare from './VoceDaFare.vue';
@@ -194,10 +196,15 @@ async function caricaUtenti() {
     }
 }
 
-onMounted(() => {
-    carica();
+const route = useRoute();
+
+onMounted(async () => {
     caricaEtichette();
     caricaUtenti();
+    await carica();
+
+    // Arrivati da un collegamento a una voce precisa (la cronologia delle foto).
+    if (route.query.voce) richiama(`[data-voce="${Number(route.query.voce)}"]`);
 });
 
 function commutaEtichetta(id) {
@@ -390,6 +397,7 @@ function messaggioDi(e) {
 
                 <ul class="voci">
                     <VoceDaFare
+                    :data-voce="v.id"
                         v-for="v in aperte(ambito.chiave)"
                         :key="v.id"
                         :voce="v"
@@ -416,6 +424,7 @@ function messaggioDi(e) {
 
             <ul class="voci">
                 <VoceDaFare
+                    :data-voce="v.id"
                     v-for="v in inAttesa"
                     :key="v.id"
                     :voce="v"
@@ -441,6 +450,7 @@ function messaggioDi(e) {
 
             <ul class="voci">
                 <VoceDaFare
+                    :data-voce="v.id"
                     v-for="v in nascoste"
                     :key="v.id"
                     :voce="v"
@@ -460,6 +470,7 @@ function messaggioDi(e) {
 
             <ul class="voci fatte">
                 <VoceDaFare
+                    :data-voce="v.id"
                     v-for="v in fatte"
                     :key="v.id"
                     :voce="v"

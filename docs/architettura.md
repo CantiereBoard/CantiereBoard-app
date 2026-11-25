@@ -167,6 +167,7 @@ Tutto ciò che è specifico di un modo di lavorare:
 | `disegni` | `disegni` (il file caricato, il DXF derivato, lo stato dei livelli) |
 | `psc` | `piani_sicurezza`, `voci_piano`, `revisioni_piano` (del cantiere); `voci_libreria`, `testi_studio_sicurezza` (dello studio). L'elenco dei rischi e lo scheletro dei documenti stanno in `config/psc.php` |
 | `segnalazioni` | `segnalazioni` — il gemello locale di un ticket Redmine: stato e risposte |
+| `fotografie` | `punti_foto` (le foto sono `allegati`); `etichette` e `scattata_il` su `allegati` e `foto_verbale`. Vedi [fotografie.md](fotografie.md) |
 | `aggiornamento` | `corsi_aggiornamento`, `avvisi_aggiornamento` — della persona, non dello studio: solo `user_id` |
 
 Un modulo si aggancia alle anagrafiche con una foreign key: `gantt.cantiere_id`
@@ -327,6 +328,7 @@ in cui la separazione si vede: una sola pagina con una linguetta per livello.
 | 🦺 **Sicurezza** | Checklist documentale, link pubblico, verbali | con il modulo `sicurezza` |
 | 📅 **Pianificazione** | Diagrammi, lista delle lavorazioni, calendario | con il modulo `gantt` |
 | 📐 **Disegni** | Le tavole DWG e DXF, da guardare con i livelli governabili | con il modulo `disegni` |
+| 📷 **Foto** | La cronologia di tutte le foto del cantiere, con etichette e provenienza | con il modulo `fotografie` |
 | ⚙️ **Impostazioni** | Moduli in uso, esportazione ZIP, archiviazione, eliminazione | a proprietario e amministratori |
 
 Una linguetta per **cosa si sta facendo**, non per dove stanno i dati: chi apre
@@ -469,6 +471,7 @@ lo estrae `pdftotext` (Poppler, nell'immagine) al caricamento e lo tiene in
   da-fare/…                le foto attaccate alle cose da fare
   verbali/…                un PDF per verbale
   pianificazione/…         un CSV per diagramma, più l'.ics dove ha senso
+  fotografie/…             le foto dei punti sulle tavole, un punto per cartella
 ```
 
 Serve a due cose che chiedono la stessa cosa: **consegnare il fascicolo** a un

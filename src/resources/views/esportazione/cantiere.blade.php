@@ -367,6 +367,31 @@
         </div>
     @endif
 
+    @if ($puntiFoto->isNotEmpty())
+        <div class="scheda">
+            <h2>Fotografie sulle tavole</h2>
+            <p class="muted">Le foto sono nella cartella <code>fotografie/</code> dell'archivio, una cartella per tavola e una per punto.</p>
+            <table>
+                <thead><tr><th>Dove</th><th>Tavola</th><th>Punto</th><th>Foto</th><th>Etichette</th></tr></thead>
+                <tbody>
+                @foreach ($puntiFoto as $punto)
+                    <tr>
+                        <td>
+                            @if ($punto->anteprima_in_archivio)
+                                <img src="{{ $punto->anteprima_in_archivio }}" alt="" class="miniatura-tavola">
+                            @endif
+                        </td>
+                        <td data-label="Tavola">{{ $punto->disegno->nome }}</td>
+                        <td data-label="Punto">{{ $punto->numero }}@if ($punto->titolo) — {{ $punto->titolo }}@endif</td>
+                        <td data-label="Foto">{{ $punto->allegati->count() }}</td>
+                        <td data-label="Etichette">{{ $punto->allegati->pluck('etichette')->flatten()->filter()->unique()->implode(', ') ?: '—' }}</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
     @foreach ($diagrammi as $piano)
         <div class="scheda">
             <h2>{{ $piano['gantt']->nome }}</h2>

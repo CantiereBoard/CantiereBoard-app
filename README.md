@@ -23,6 +23,7 @@ Stack: **Laravel 12** (API) + **Vue.js 3** (SPA) + **MariaDB**, il tutto orchest
 | Aggiornamento CSP/CSE | `aggiornamento` | I corsi di aggiornamento del coordinatore: i 40 crediti nei cinque anni, con le scadenze annunciate per tempo. | ✅ |
 | PSC e fascicolo | `psc` | Piano di sicurezza e coordinamento e fascicolo dell'opera: testi ricorrenti e lavorazioni tipo nella libreria dello studio, rischi da un elenco comune, revisioni, PDF e Word. | ✅ |
 | Segnalazioni | `segnalazioni` | Difetti, proposte e domande dal pulsante 🐞, gestiti in un Redmine accanto (`docker/redmine`); le risposte arrivano per mail. | ✅ |
+| Fotografie | `fotografie` | Foto attaccate ai punti delle tavole, con le etichette, e la cronologia di tutte le foto del cantiere con il collegamento a dove stanno. | ✅ |
 | Kanban dello studio | `kanban` | Le cose da fare in studio di tutti i cantieri su una lavagna: da fare, in corso, in attesa, fatte. Può essere la pagina iniziale. | ✅ |
 
 Le **anagrafiche sono condivise fra i moduli**: lo stesso cantiere, con le sue

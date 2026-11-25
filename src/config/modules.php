@@ -139,6 +139,32 @@ return [
     ],
 
     /*
+    | Le fotografie del cantiere: i punti sulle tavole a cui si attaccano le
+    | foto, e la cronologia di tutte le foto della commessa.
+    |
+    | Le foto in un cantiere si fanno comunque, e finivano sparse: nelle note,
+    | nelle cose da fare, nei verbali, nel telefono di chi le ha scattate. Il
+    | modulo fa due cose. Sulle tavole mette dei punti — «qui», sulla pianta —
+    | con quante foto servono, e un'etichetta per ritrovarle («impianti»,
+    | «prima della chiusura»). E raccoglie in una cronologia **tutte** le foto
+    | del cantiere, da dovunque vengano, ognuna con il collegamento a dove sta.
+    |
+    | Un modulo e non una parte di 'disegni': la cronologia ha senso anche su
+    | un cantiere senza tavole, e chi guarda i disegni non e' detto che voglia
+    | una linguetta di foto. I punti invece senza 'disegni' non si mettono:
+    | stanno su una tavola. Vedi docs/fotografie.md.
+    */
+    'fotografie' => [
+        'nome' => 'Fotografie',
+        'descrizione' => 'Foto attaccate ai punti delle tavole, con le etichette, e la cronologia di tutte le foto del cantiere.',
+        'icona' => '📷',
+        'edition' => 'community',
+        'core' => false,
+        // Come i disegni: si guardano dentro il cantiere.
+        'rotta' => 'cantieri',
+    ],
+
+    /*
     | L'aggiornamento del coordinatore per la sicurezza: i corsi frequentati, i
     | loro crediti e il conto dei quaranta nei cinque anni.
     |

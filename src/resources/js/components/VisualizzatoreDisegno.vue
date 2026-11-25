@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';
 import { DxfViewer } from 'dxf-viewer';
 import * as three from 'three';
 import api from '../lib/api';
@@ -22,6 +22,12 @@ import { applicaAspettoDxf, liberaAspetto, MODI_COLORE } from '../lib/aspettoLiv
  */
 const props = defineProps({
     disegno: { type: Object, required: true },
+    // I punti delle fotografie su questa tavola. Null quando il modulo non è
+    // in uso: niente pulsante e niente segni, invece di un elenco vuoto.
+    puntiFoto: { type: Array, default: null },
+    // Il punto da far vedere all'apertura — si arriva dalla cronologia delle
+    // foto — e da tenere evidenziato.
+    puntoEvidenziato: { type: Number, default: null },
 });
 
 const emit = defineEmits([
@@ -30,6 +36,7 @@ const emit = defineEmits([
     'salva-lucido', 'aggiorna-lucido', 'elimina-lucido',
     'imposta-unita', 'imposta-calibrazione',
     'miniatura',
+    'posa-punto-foto', 'apri-punto-foto',
 ]);
 
 const auth = useAuthStore();
@@ -2672,6 +2679,131 @@ function posaAlMirino() {
     posaPunto(aggancio.value ?? centroTela());
 }
 
+// --- Punti delle fotografie -------------------------------------------
+
+/** I segni dei punti si possono nascondere: su una tavola fitta coprono. */
+const mostraPunti = ref(true);
+
+/**
+ * I punti, portati a schermo.
+ *
+ * Non stanno nel gruppo con la matrice come i tratti: sono pulsanti, e un
+ * pulsante deve restare grande quanto un dito a qualunque ingrandimento.
+ * Si riproiettano quando la vista cambia, cioè a ogni `inquadratura`: sono
+ * pochi, e proiettare una decina di punti non costa niente.
+ */
+const segniPunti = computed(() => {
+    inquadratura.value;
+
+    if (!props.puntiFoto || !mostraPunti.value || caricamento.value || !vista?.HasRenderer()) return [];
+
+    const t = vista.GetCanvas();
+
+    return props.puntiFoto
+        .map((punto) => ({ punto, ...versoSchermo({ x: punto.x, y: punto.y }) }))
+        .filter((s) => s.x > -20 && s.y > -20 && s.x < t.clientWidth + 20 && s.y < t.clientHeight + 20);
+});
+
+/**
+ * Un tocco con lo strumento delle foto: si posa un punto lì.
+ *
+ * L'anteprima — il pezzo di tavola attorno al punto, con il segno sopra — si
+ * fotografa **adesso**, con la vista che chi tocca ha davanti: è quella con
+ * cui ha scelto il punto, quindi è anche quella che lo fa riconoscere. La
+ * cronologia la mostra accanto alle foto.
+ */
+async function posaPuntoFoto(punto) {
+    const anteprima = await componiAnteprimaPunto(punto);
+
+    prendi('foto');
+    emit('posa-punto-foto', { x: punto.x, y: punto.y, anteprima });
+}
+
+/** Il pezzo di tavola attorno al punto: 4:3, con il segno al suo posto. */
+function componiAnteprimaPunto(punto) {
+    if (!vista?.HasRenderer()) return Promise.resolve(null);
+
+    vista.Render();
+
+    const tela = vista.GetCanvas();
+    const scala = tela.width / tela.clientWidth;
+    const centro = versoSchermo(punto);
+
+    // Il ritaglio in pixel della tela: 360×270 a schermo, dentro i bordi.
+    const sw = Math.min(360 * scala, tela.width);
+    const sh = Math.min(270 * scala, tela.height);
+    const sx = Math.min(Math.max(centro.x * scala - sw / 2, 0), tela.width - sw);
+    const sy = Math.min(Math.max(centro.y * scala - sh / 2, 0), tela.height - sh);
+
+    const fuori = document.createElement('canvas');
+    fuori.width = 320;
+    fuori.height = 240;
+
+    const pennello = fuori.getContext('2d');
+    pennello.fillStyle = '#ffffff';
+    pennello.fillRect(0, 0, 320, 240);
+    pennello.imageSmoothingQuality = 'high';
+    pennello.drawImage(tela, sx, sy, sw, sh, 0, 0, 320, 240);
+
+    // Come per la miniatura: rimpicciolite, le linee di un DXF si stemperano.
+    if (!ePdf.value) {
+        pennello.globalCompositeOperation = 'multiply';
+        pennello.drawImage(fuori, 0, 0);
+        pennello.globalCompositeOperation = 'source-over';
+    }
+
+    const mx = ((centro.x * scala - sx) / sw) * 320;
+    const my = ((centro.y * scala - sy) / sh) * 240;
+
+    pennello.beginPath();
+    pennello.arc(mx, my, 9, 0, Math.PI * 2);
+    pennello.fillStyle = 'rgba(214, 51, 51, .9)';
+    pennello.fill();
+    pennello.lineWidth = 3;
+    pennello.strokeStyle = '#ffffff';
+    pennello.stroke();
+
+    return new Promise((fatto) => fuori.toBlob(fatto, 'image/png'));
+}
+
+/**
+ * Porta la vista sul punto chiesto, abbastanza vicino da riconoscerlo: un
+ * quarto della larghezza dell'inquadratura d'insieme.
+ */
+function vaiAlPunto(id) {
+    const punto = props.puntiFoto?.find((p) => p.id === id);
+
+    if (!punto || !vista?.HasRenderer()) return;
+
+    const camera = vista.GetCamera();
+    const larghezza = (camera.right - camera.left) / camera.zoom;
+
+    vista.SetView({ x: punto.x, y: punto.y }, larghezza / 4);
+    vista.Render();
+    segnaInquadratura();
+}
+
+// Si arriva dalla cronologia: aperta la tavola, si va sul punto. Una volta
+// sola per punto chiesto, o ogni ricaricamento dei punti riporterebbe lì.
+let puntoGiaMostrato = null;
+
+watch(
+    () => [caricamento.value, props.puntoEvidenziato, props.puntiFoto?.length],
+    async ([inCaricamento, id]) => {
+        if (inCaricamento || !id || id === puntoGiaMostrato) return;
+
+        // La vista d'insieme si imposta appena finito il caricamento: si
+        // aspetta che sia a posto, o la si sovrascriverebbe.
+        await nextTick();
+        window.setTimeout(() => {
+            if (props.puntiFoto?.some((p) => p.id === id)) {
+                puntoGiaMostrato = id;
+                vaiAlPunto(id);
+            }
+        }, 150);
+    },
+);
+
 function iniziaGesto(e) {
     if (!strumento.value) return;
 
@@ -2728,6 +2860,16 @@ function chiudiGesto(e) {
 
     if (strumento.value === 'spegni') {
         spegniQuelloToccato(e.detail.position);
+
+        return;
+    }
+
+    // Il punto delle foto si posa dove si tocca, senza agganci: si indica un
+    // posto della tavola, non uno spigolo.
+    if (strumento.value === 'foto') {
+        if (dom.pointerType === 'touch' && pennaInUso()) return;
+
+        posaPuntoFoto(e.detail.position);
 
         return;
     }
@@ -3077,6 +3219,26 @@ function zoom(fattore) {
                 @click="prendi('penna')"
             >✏️ Appunti</button>
 
+            <!-- Le fotografie: posare un punto è scrivere sul cantiere, quindi
+                 non con la sola lettura e non su una tavola che non si tiene;
+                 nascondere i segni invece serve a tutti. -->
+            <template v-if="puntiFoto">
+                <button
+                    v-if="auth.canWrite && !disegno.temporaneo"
+                    class="btn btn-sm"
+                    :class="strumento === 'foto' ? 'btn-attivo' : 'btn-light'"
+                    title="Tocca la tavola nel punto a cui attaccare delle foto"
+                    @click="prendi('foto')"
+                >📷 Punto foto</button>
+                <button
+                    v-if="puntiFoto.length"
+                    class="btn btn-sm"
+                    :class="mostraPunti ? 'btn-light' : 'btn-attivo'"
+                    :title="mostraPunti ? 'Nascondi i punti delle foto' : 'Mostra i punti delle foto'"
+                    @click="mostraPunti = !mostraPunti"
+                >{{ mostraPunti ? '🙈' : '👁' }} {{ puntiFoto.length }} {{ puntiFoto.length === 1 ? 'punto' : 'punti' }}</button>
+            </template>
+
             <button
                 v-if="conInchiostro"
                 class="btn btn-sm"
@@ -3209,6 +3371,10 @@ function zoom(fattore) {
                 <template v-else>Qui non c'è niente da spegnere.</template>
             </span>
 
+            <span v-else-if="strumento === 'foto'" class="muted separatore">
+                Tocca il punto della tavola a cui attaccare le foto.
+            </span>
+
             <span v-else-if="strumento === 'spegni'" class="muted separatore">
                 Tocca un elemento: si spegne il livello a cui appartiene.
             </span>
@@ -3307,6 +3473,23 @@ function zoom(fattore) {
                         />
                     </g>
                 </svg>
+
+                <!-- I punti delle fotografie: pulsanti sopra la tavola, grandi
+                     quanto un dito a qualunque ingrandimento. Il contenitore
+                     lascia passare i gesti, i pulsanti no. -->
+                <div v-if="segniPunti.length" class="punti-foto">
+                    <button
+                        v-for="s in segniPunti"
+                        :key="s.punto.id"
+                        type="button"
+                        class="punto-foto"
+                        :class="{ evidenziato: s.punto.id === puntoEvidenziato, vuoto: !s.punto.foto?.length }"
+                        :style="{ left: `${s.x}px`, top: `${s.y}px` }"
+                        :title="`${s.punto.titolo || 'Punto senza titolo'} — ${s.punto.foto?.length ?? 0} foto`"
+                        @pointerdown.stop
+                        @click.stop="emit('apri-punto-foto', s.punto)"
+                    >📷<span v-if="s.punto.foto?.length" class="quante">{{ s.punto.foto.length }}</span></button>
+                </div>
 
                 <!-- Il metro si disegna sopra la tela, non dentro la scena: in
                      WebGL una linea è spessa un pixel e basta, mentre qui il
@@ -3888,6 +4071,39 @@ function zoom(fattore) {
     z-index: 1;
     pointer-events: none;
 }
+
+/* I punti delle fotografie: sopra l'inchiostro e sotto il numero del metro.
+   Il contenitore non prende il puntatore, i segni sì. */
+.punti-foto {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.punto-foto {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px 6px;
+    border: 2px solid #fff;
+    border-radius: 999px;
+    background: #d63333;
+    color: #fff;
+    font-size: 13px;
+    line-height: 1;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .35);
+    cursor: pointer;
+}
+
+.punto-foto .quante { font-size: 11px; font-weight: 700; }
+/* Un punto senza foto ancora: segnato prima del giro, si riempirà passando. */
+.punto-foto.vuoto { background: #8b95a1; }
+.punto-foto.evidenziato { outline: 3px solid #ffbf00; outline-offset: 1px; }
 
 /* Con la penna in mano il dito scrive: niente scorrimento della pagina, o il
    primo tratto su un tablet porterebbe via la pagina invece del segno. */

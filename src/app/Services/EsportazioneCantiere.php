@@ -7,6 +7,7 @@ use App\Models\Disegno;
 use App\Models\Document;
 use App\Models\Gantt;
 use App\Models\Lavorazione;
+use App\Models\PuntoFoto;
 use App\Models\RevisionePiano;
 use App\Models\User;
 use App\Models\Verbale;
@@ -38,6 +39,7 @@ use ZipArchive;
  *   pianificazione/…         un CSV per diagramma, più l'.ics dove ha senso
  *   disegni/…                le tavole come sono state caricate
  *   disegni/miniature/…      le loro miniature, che la scheda mostra
+ *   fotografie/<tavola>/…    le foto dei punti sulle tavole, un punto per cartella
  * ```
  *
  * ## Perché HTML e non PDF per la scheda
@@ -156,6 +158,12 @@ class EsportazioneCantiere
             ? $this->aggiungiDisegni($zip, $radice, $cantiere)
             : collect();
 
+        // I punti delle fotografie stanno sulle tavole: servono tutti e due i
+        // moduli, come per vederli.
+        $puntiFoto = in_array('fotografie', $moduli, true) && in_array('disegni', $moduli, true)
+            ? $this->aggiungiFotografie($zip, $radice, $cantiere)
+            : collect();
+
         $diagrammi = in_array('gantt', $moduli, true)
             ? $this->aggiungiPianificazione($zip, $radice, $cantiere)
             : [];
@@ -180,6 +188,7 @@ class EsportazioneCantiere
             // diagrammi, e sta in cima perché è quello che si cerca per primo.
             'importi' => $this->riepilogoImporti($cantiere, in_array('gantt', $moduli, true)),
             'disegni' => $disegni,
+            'puntiFoto' => $puntiFoto,
             'coseDaFare' => $cantiere->coseDaFare,
             'allegati' => $this->allegati,
             'generato' => now(),
@@ -359,6 +368,58 @@ class EsportazioneCantiere
     }
 
     /** In che cartella va un documento: quella di chi lo porta. */
+    /**
+     * Le foto attaccate ai punti delle tavole, una cartella per tavola e una
+     * per punto, con accanto il ritaglio della tavola che mostra dov'è il
+     * punto: una foto di un pilastro senza sapere quale pilastro non serve a
+     * chi riapre il fascicolo.
+     *
+     * Le etichette finiscono nella descrizione dell'indice e nella scheda: sono
+     * il modo in cui quelle foto si cercavano.
+     */
+    private function aggiungiFotografie(ZipArchive $zip, string $radice, Cantiere $cantiere): Collection
+    {
+        $punti = PuntoFoto::where('cantiere_id', $cantiere->id)
+            ->whereHas('disegno', fn ($q) => $q->where('temporaneo', false))
+            ->with(['disegno:id,nome', 'allegati', 'autore:id,name'])
+            ->orderBy('disegno_id')
+            ->orderBy('id')
+            ->get();
+
+        $disco = Storage::disk('public');
+
+        foreach ($punti->groupBy('disegno_id') as $delDisegno) {
+            foreach ($delDisegno->values() as $i => $punto) {
+                $punto->numero = $i + 1;
+                $cartella = "{$radice}/fotografie/".$this->pulisci($punto->disegno->nome)
+                    .'/punto '.$punto->numero.($punto->titolo ? ' - '.$this->pulisci($punto->titolo) : '');
+
+                $punto->anteprima_in_archivio = null;
+
+                if ($punto->anteprima_path && $disco->exists($punto->anteprima_path)) {
+                    $punto->anteprima_in_archivio = "fotografie/anteprime/punto-{$punto->id}.png";
+                    $zip->addFile($disco->path($punto->anteprima_path), "{$radice}/{$punto->anteprima_in_archivio}");
+                }
+
+                foreach ($punto->allegati as $foto) {
+                    $etichette = $foto->etichette ? ' ['.implode(', ', $foto->etichette).']' : '';
+
+                    $this->aggiungiFile(
+                        $zip,
+                        $cartella,
+                        $foto->nome,
+                        $foto->path,
+                        "Tavola {$punto->disegno->nome}, punto {$punto->numero}".($punto->titolo ? " ({$punto->titolo})" : '')
+                            .($foto->scattata_il ? ', scattata il '.$foto->scattata_il->format('d/m/Y H:i') : '')
+                            .$etichette,
+                    );
+                }
+            }
+        }
+
+        return $punti;
+    }
+
     private function cartellaDi(Document $documento): string
     {
         $entita = $documento->documentable;

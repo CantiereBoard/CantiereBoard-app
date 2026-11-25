@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\MiniatureFoto;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -20,12 +21,24 @@ class Allegato extends Model
 {
     protected $table = 'allegati';
 
-    protected $fillable = ['allegabile_type', 'allegabile_id', 'user_id', 'path', 'nome', 'mime', 'dimensione', 'ordine'];
+    protected $fillable = ['allegabile_type', 'allegabile_id', 'user_id', 'path', 'nome', 'mime', 'dimensione', 'ordine', 'scattata_il', 'etichette'];
 
     protected $casts = [
         'dimensione' => 'integer',
         'ordine' => 'integer',
+        'scattata_il' => 'datetime',
+        'etichette' => 'array',
     ];
+
+    protected static function booted(): void
+    {
+        // La miniatura della cronologia è un derivato: se ne va con la foto,
+        // comunque la si tolga col modello. Chi cancella in blocco (il
+        // cantiere intero) toglie la cartella delle miniature per conto suo.
+        static::deleting(function (self $allegato): void {
+            MiniatureFoto::elimina($allegato->path, $allegato->cantiere()?->id);
+        });
+    }
 
     public function allegabile(): MorphTo
     {
@@ -63,6 +76,7 @@ class Allegato extends Model
         return match (true) {
             $su instanceof NotaCantiere, $su instanceof CosaDaFare => $su->cantiere,
             $su instanceof CommentoCosaDaFare => $su->cosaDaFare?->cantiere,
+            $su instanceof PuntoFoto => $su->cantiere,
             default => null,
         };
     }
@@ -75,6 +89,8 @@ class Allegato extends Model
             'nome' => $this->nome,
             'immagine' => $this->isImmagine(),
             'dimensione' => $this->dimensione,
+            'etichette' => $this->etichette ?? [],
+            'scattata_il' => $this->scattata_il?->toIso8601String(),
         ];
     }
 }

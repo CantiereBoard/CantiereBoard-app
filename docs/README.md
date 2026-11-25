@@ -22,6 +22,7 @@ documentazione da correggere nello stesso commit.
 | [spostare-un-utente.md](spostare-un-utente.md) | Spostare un utente in un'altra organizzazione con i suoi cantieri, e cosa aggiornare quando si aggiunge una funzione |
 | [promemoria-e-notifiche.md](promemoria-e-notifiche.md) | Promemoria, campanella, canali di notifica (ntfy, Telegram) e feed `.ics` |
 | [disegni.md](disegni.md) | Il modulo disegni: da DWG a DXF, le planimetrie PDF, i livelli, i limiti del visualizzatore |
+| [fotografie.md](fotografie.md) | Le foto sui punti delle tavole, le etichette e la cronologia di tutte le foto del cantiere |
 | [verbali.md](verbali.md) | Le due specie di verbale, le foto numerate, i punti dalle note, il testo della mail |
 | [psc.md](psc.md) | Il modulo PSC e fascicolo: catalogo, libreria dello studio e piano del cantiere, revisioni congelate, PDF e Word |
 | [segnalazioni.md](segnalazioni.md) | Le segnalazioni degli utenti e il Redmine che le gestisce: installazione, giro dei ticket, risposte per mail |

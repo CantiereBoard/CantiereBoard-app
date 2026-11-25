@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Cantiere;
+use App\Models\PuntoFoto;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -36,6 +37,10 @@ class EliminazioneCantiere
         $this->fileDelleNote($cantiere);
         $this->fileDeiDisegni($cantiere);
         $this->fileDeiVerbali($cantiere);
+        $this->fileDeiPuntiFoto($cantiere);
+        // Le miniature della cronologia delle foto: derivati di tutto quello
+        // che sta sopra, in una cartella del cantiere che se ne va intera.
+        Storage::disk('public')->deleteDirectory(MiniatureFoto::cartella($cantiere->id));
         // La foto dell'elenco: una miniatura sola, ma un file come gli altri.
         $this->cancella($cantiere->foto_path);
 
@@ -115,6 +120,17 @@ class EliminazioneCantiere
                 }
             }
         }
+    }
+
+    /**
+     * I punti sulle tavole (modulo fotografie): le loro foto, che sono
+     * allegati, e il ritaglio della tavola che fa da anteprima. Le righe dei
+     * punti se ne andrebbero con il cantiere per foreign key, ma senza passare
+     * dal modello nessuno toglierebbe i file: si tolgono qui, col modello.
+     */
+    private function fileDeiPuntiFoto(Cantiere $cantiere): void
+    {
+        PuntoFoto::where('cantiere_id', $cantiere->id)->get()->each->delete();
     }
 
     /**

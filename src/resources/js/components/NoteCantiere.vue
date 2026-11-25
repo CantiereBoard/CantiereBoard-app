@@ -1,5 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
+import { useRoute } from 'vue-router';
+import { richiama } from '../lib/richiamo';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import TestoFormattato from './TestoFormattato.vue';
@@ -60,7 +62,18 @@ async function carica() {
     caricate.value = true;
 }
 
-onMounted(carica);
+const route = useRoute();
+
+// Arrivati da un collegamento a una nota precisa (la cronologia delle foto):
+// la si mostra, senza filtri che la nascondano.
+onMounted(async () => {
+    await carica();
+
+    if (route.query.nota) {
+        filtro.value = null;
+        richiama(`[data-nota="${Number(route.query.nota)}"]`);
+    }
+});
 
 const pronta = computed(() => categoria.value !== null && (testo.value.trim() !== '' || file.value.length > 0));
 
@@ -229,7 +242,7 @@ function quando(iso) {
                     <span class="muted conteggio">{{ p.note.length }}</span>
                 </h4>
                 <ul class="note">
-                    <li v-for="n in p.note" :key="n.id">
+                    <li v-for="n in p.note" :key="n.id" :data-nota="n.id">
                         <TestoFormattato v-if="n.testo" class="nota-testo" :testo="n.testo" />
                         <ElencoAllegati :allegati="n.allegati" />
                         <div class="nota-piede">

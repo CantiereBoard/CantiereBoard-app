@@ -8,6 +8,7 @@ use App\Models\CommentoCosaDaFare;
 use App\Models\CosaDaFare;
 use App\Models\Impresa;
 use App\Models\NotaCantiere;
+use App\Models\PuntoFoto;
 use App\Models\Tecnico;
 use App\Notifiche\Registro;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -51,6 +52,8 @@ class AppServiceProvider extends ServiceProvider
             'nota' => NotaCantiere::class,
             'cosa_da_fare' => CosaDaFare::class,
             'commento_cosa_da_fare' => CommentoCosaDaFare::class,
+            // Le foto attaccate a un punto di una tavola (modulo fotografie).
+            'punto_foto' => PuntoFoto::class,
         ]);
 
         // Il freno per indirizzo sulle porte d'ingresso: login, recupero e

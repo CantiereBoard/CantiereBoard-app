@@ -194,6 +194,12 @@ class Disegno extends Model
     }
 
     /** Chi l'ha caricato. Null se quell'utente è stato eliminato. */
+    /** I punti a cui sono attaccate le foto (modulo fotografie). */
+    public function puntiFoto(): HasMany
+    {
+        return $this->hasMany(PuntoFoto::class);
+    }
+
     public function utente(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
@@ -276,6 +282,10 @@ class Disegno extends Model
      */
     public function eliminaConIFile(): void
     {
+        // I punti delle fotografie se ne andrebbero per foreign key, ma le loro
+        // foto e la loro anteprima sono file: passano dal modello, che li toglie.
+        $this->puntiFoto()->get()->each->delete();
+
         foreach ([$this->file_path, $this->dxf_path, $this->miniatura_path] as $percorso) {
             if ($percorso) {
                 Storage::disk('public')->delete($percorso);

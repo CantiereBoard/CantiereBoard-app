@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\MiniatureFoto;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -32,7 +33,20 @@ class FotoVerbale extends Model
     /** L'inflector inglese direbbe `foto_verbales`. Il nome italiano va dichiarato. */
     protected $table = 'foto_verbale';
 
-    protected $fillable = ['verbale_id', 'user_id', 'ordine', 'didascalia', 'path', 'nome', 'path_stampa'];
+    protected $fillable = ['verbale_id', 'user_id', 'ordine', 'didascalia', 'path', 'nome', 'path_stampa', 'scattata_il', 'etichette'];
+
+    protected $casts = [
+        'scattata_il' => 'datetime',
+        'etichette' => 'array',
+    ];
+
+    protected static function booted(): void
+    {
+        // La miniatura della cronologia delle foto se ne va con la foto.
+        static::deleting(function (self $foto): void {
+            MiniatureFoto::elimina($foto->path, $foto->verbale?->cantiere_id);
+        });
+    }
 
     /**
      * I percorsi sul disco non escono dall'API.

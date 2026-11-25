@@ -9,6 +9,7 @@ use App\Models\NotaCantiere;
 use App\Models\PuntoNotaVerbale;
 use App\Models\Verbale;
 use App\Services\FotoPerStampa;
+use App\Services\MiniatureFoto;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -241,6 +242,9 @@ class VerbaleController extends Controller
             'didascalia' => isset($dati['didascalia']) ? trim($dati['didascalia']) : null,
             'path' => $file->store(self::CARTELLA_FOTO, 'public'),
             'nome' => mb_substr($file->getClientOriginalName(), 0, 255),
+            // Per la cronologia delle foto del cantiere: quando è stata
+            // scattata, non quando è stata messa nel verbale.
+            'scattata_il' => MiniatureFoto::dataDiScatto($file->getRealPath()) ?? now(),
         ]);
 
         // La copia per la stampa si prova a fare e non si pretende: senza, il

@@ -469,3 +469,12 @@ body.gantt-schermo-intero .modal-backdrop { z-index: 53; }
 .menu-citazioni .voce:hover { background: #e7f0fb; }
 .menu-citazioni .voce.spenta strong { color: #6b7785; }
 .menu-citazioni .vuoto { padding: 8px 9px; color: #6b7785; font-size: .86rem; }
+
+/* L'elemento chiesto da un collegamento (vedi `lib/richiamo.js`): un alone
+   che si spegne da solo, abbastanza per trovarlo con l'occhio. */
+.richiamata { animation: richiamo 2.6s ease-out; border-radius: 6px; }
+
+@keyframes richiamo {
+    0%, 35% { box-shadow: 0 0 0 3px #ffbf00; background-color: #fff8e1; }
+    100% { box-shadow: 0 0 0 3px transparent; }
+}

@@ -78,9 +78,10 @@ class Allegati
      * Salva i file e li attacca a `$su`, in coda a quelli che ha già.
      *
      * @param  list<UploadedFile>  $file
+     * @param  list<string>  $etichette  le stesse per tutte: chi carica una serie la carica per una ragione
      * @return list<string>  i percorsi scritti, da cancellare se qualcosa dopo va storto
      */
-    public function salva(Model $su, array $file, User $chi, string $cartella): array
+    public function salva(Model $su, array $file, User $chi, string $cartella, array $etichette = []): array
     {
         $ordine = (int) $su->allegati()->max('ordine');
         $scritti = [];
@@ -89,13 +90,22 @@ class Allegati
             $percorso = $uno->store($cartella, 'public');
             $scritti[] = $percorso;
 
+            $mime = $uno->getMimeType();
+
             $su->allegati()->create([
                 'user_id' => $chi->id,
                 'path' => $percorso,
                 'nome' => mb_substr($uno->getClientOriginalName() ?: basename($percorso), 0, 255),
-                'mime' => $uno->getMimeType(),
+                'mime' => $mime,
                 'dimensione' => $uno->getSize(),
                 'ordine' => ++$ordine,
+                // Quando è stata scattata, non quando è arrivata: la
+                // cronologia delle foto del cantiere ordina su questa. Si
+                // legge dal file temporaneo, prima che qualcuno lo tocchi.
+                'scattata_il' => str_starts_with((string) $mime, 'image/')
+                    ? (MiniatureFoto::dataDiScatto($uno->getRealPath()) ?? now())
+                    : null,
+                'etichette' => $etichette === [] ? null : $etichette,
             ]);
         }
 
