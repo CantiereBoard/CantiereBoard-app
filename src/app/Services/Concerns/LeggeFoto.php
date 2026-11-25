@@ -13,16 +13,36 @@ namespace App\Services\Concerns;
 trait LeggeFoto
 {
     /**
+     * Oltre, non si apre. Un'immagine decodificata pesa quattro byte a pixel,
+     * qualunque sia il peso del file: un PNG da 10 MB in tinta unita può
+     * dichiarare 30.000 × 30.000 pixel, cioè 3,6 GB, e la regola `image` del
+     * caricamento guarda solo i byte. 64 MP sono 256 MB: ci stanno gli scatti
+     * da 50 MP dei telefoni, non una bomba.
+     */
+    protected const PIXEL_MASSIMI = 64_000_000;
+
+    /**
      * L'immagine caricata in memoria, qualunque dei tre formati sia.
      *
      * `imagecreatefromstring` li riconosce da sé dai primi byte, quindi non ci
      * si fida dell'estensione — che su un file arrivato da un telefono dice
      * spesso `.jpg` su qualunque cosa.
      *
+     * Non la raddrizza: girare l'originale ne farebbe una seconda copia a
+     * piena risoluzione. Chi chiama prima la riduce, poi gira la copia con
+     * `raddrizza()`.
+     *
      * @return \GdImage|null
      */
     protected function apri(string $percorso)
     {
+        // Le dimensioni si leggono dall'intestazione, senza decodificare.
+        $misure = @getimagesize($percorso);
+
+        if ($misure === false || $misure[0] * $misure[1] > self::PIXEL_MASSIMI) {
+            return null;
+        }
+
         $dati = @file_get_contents($percorso);
 
         if ($dati === false) {
@@ -31,18 +51,15 @@ trait LeggeFoto
 
         $immagine = @imagecreatefromstring($dati);
 
-        if ($immagine === false) {
-            return null;
-        }
-
-        // Le foto da telefono arrivano diritte nel file e girate nell'EXIF: senza
-        // questo, in cantiere si scatta in verticale e nel verbale si ritrova
-        // coricata.
-        return $this->raddrizza($immagine, $percorso);
+        return $immagine === false ? null : $immagine;
     }
 
     /**
      * Applica l'orientamento EXIF, se c'è e se dice qualcosa.
+     *
+     * Le foto da telefono arrivano diritte nel file e girate nell'EXIF: senza
+     * questo, in cantiere si scatta in verticale e nel verbale si ritrova
+     * coricata. `$percorso` è quello dell'originale, che l'EXIF ce l'ha.
      *
      * @param  \GdImage  $immagine
      * @return \GdImage

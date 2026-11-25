@@ -85,6 +85,7 @@ class FotoPerStampa
                 0, 0, 0, 0,
                 $nuovaLarghezza, $nuovaAltezza, $larghezza, $altezza
             );
+            $ridotta = $this->raddrizza($ridotta, $foto->getRealPath());
 
             $temporaneo = tempnam(sys_get_temp_dir(), 'stampa-');
             $riuscito = imagejpeg($ridotta, $temporaneo, self::QUALITA);

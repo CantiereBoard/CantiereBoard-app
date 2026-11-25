@@ -69,6 +69,7 @@ class MiniaturaCantiere
                 self::LATO, self::LATO,
                 $lato, $lato,
             );
+            $miniatura = $this->raddrizza($miniatura, $foto->getRealPath());
 
             ob_start();
             imagejpeg($miniatura, null, self::QUALITA);

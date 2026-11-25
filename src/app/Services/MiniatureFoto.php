@@ -76,6 +76,7 @@ class MiniatureFoto
             $miniatura = imagecreatetruecolor($l, $a);
             imagefilledrectangle($miniatura, 0, 0, $l, $a, imagecolorallocate($miniatura, 255, 255, 255));
             imagecopyresampled($miniatura, $sorgente, 0, 0, 0, 0, $l, $a, $larghezza, $altezza);
+            $miniatura = $this->raddrizza($miniatura, $disco->path($originale));
 
             ob_start();
             imagejpeg($miniatura, null, self::QUALITA);
