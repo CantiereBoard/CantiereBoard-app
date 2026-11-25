@@ -75,8 +75,10 @@ Poi, nella cartella di CantiereBoard,
 `docker compose exec app php artisan optimize:clear`.
 
 Per usare Redmine dal browser: in Nginx Proxy Manager un *proxy host* sul
-dominio scelto verso `redmine`, porta `3000`. Il primo accesso è `admin` /
-`admin`: va cambiata subito. Chi gestisce i ticket ha un suo utente Redmine,
+dominio scelto verso `redmine`, porta `3000`. Il primo accesso è `admin` con
+la password provvisoria che `configura.sh` stampa (Redmine chiede di cambiarla
+subito). Meglio creare il proxy host **dopo** aver lanciato lo script: prima,
+`admin` ha ancora la password di serie `admin`. Chi gestisce i ticket ha un suo utente Redmine,
 membro del progetto `cantiereboard`.
 
 Le mail di Redmine **a chi gestisce** (nuovo ticket, nuova nota) si attivano con

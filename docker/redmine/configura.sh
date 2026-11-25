@@ -7,8 +7,11 @@
 #  - carica i dati predefiniti in italiano (tracker, stati, ruoli, priorità);
 #  - accende l'API REST, che è spenta di serie;
 #  - crea il progetto «cantiereboard», privato, con tutti i tracker;
-#  - crea l'utente di servizio con cui CantiereBoard scrive i ticket, e ne
-#    stampa la chiave da mettere in src/.env di CantiereBoard.
+#  - crea l'utente di servizio con cui CantiereBoard scrive i ticket, con un
+#    ruolo suo che sa solo aprire e leggere ticket, e ne stampa la chiave da
+#    mettere in src/.env di CantiereBoard;
+#  - toglie ad «admin» la password di serie, se c'è ancora, e chiude la
+#    registrazione libera.
 set -euo pipefail
 
 # Un comando Rails dentro il container.
@@ -29,7 +32,11 @@ echo "==> Attendo che Redmine abbia finito di preparare il database"
 # server: lanciare i comandi prima vuol dire trovarle a metà («undefined method
 # description for IssueStatus»). Il server acceso è il segno che hanno finito.
 for i in $(seq 1 120); do
-    if docker compose logs redmine 2>/dev/null | grep -q "Listening on"; then
+    # grep senza -q, che legge fino in fondo: con -q esce alla prima riga,
+    # `logs` muore di SIGPIPE e con pipefail la pipeline risulta fallita. Al
+    # primo avvio i log sono corti e non si vede; rilanciando lo script su un
+    # Redmine che gira da settimane si aspettavano dieci minuti a vuoto.
+    if docker compose logs redmine 2>/dev/null | grep "Listening on" >/dev/null; then
         break
     fi
     if [ "$i" -eq 120 ]; then
@@ -55,6 +62,23 @@ Setting.rest_api_enabled = "1"
 Setting.default_language = "it"
 Setting.text_formatting = "common_mark"
 Setting.login_required = "1"
+# Di serie chiunque arrivi sul dominio può chiedere un account: qui gli utenti
+# li crea chi amministra.
+Setting.self_registration = "0"
+
+# admin/admin è la password con cui Redmine nasce, ed è pubblicata da quando il
+# proxy punta al dominio: fino al primo accesso chiunque la provi entra da
+# amministratore, legge ogni segnalazione e rigenera la chiave del bot. Se è
+# ancora quella, la si cambia qui con una casuale, da sostituire al primo
+# accesso.
+admin = User.find_by(login: "admin")
+nuova_password_admin = nil
+if admin&.check_password?("admin")
+  nuova_password_admin = SecureRandom.hex(12)
+  admin.password = admin.password_confirmation = nuova_password_admin
+  admin.must_change_passwd = true
+  admin.save!
+end
 
 progetto = Project.find_by(identifier: "cantiereboard") || Project.new(
   name: "CantiereBoard", identifier: "cantiereboard", is_public: false)
@@ -71,10 +95,22 @@ bot.password = SecureRandom.hex(24) if bot.new_record?
 bot.mail_notification = "none"
 bot.save!
 
-ruolo = Role.givable.sorted.first
-unless Member.exists?(project: progetto, user: bot)
-  Member.create!(project: progetto, principal: bot, role_ids: [ruolo.id])
-end
+# Un ruolo solo per il bot: aprire ticket (con gli allegati) e leggerli, note
+# comprese. Non il primo ruolo che c'è, che con i dati predefiniti è Manager e
+# sa anche cancellare ticket e gestire il progetto: se la chiave nel .env
+# uscisse, darebbe solo quello che serve a CantiereBoard. Le note private non
+# arrivano, perché il ruolo non ha view_private_notes.
+ruolo = Role.find_by(name: "Servizio CantiereBoard") || Role.new(name: "Servizio CantiereBoard")
+ruolo.permissions = %i[view_issues add_issues]
+ruolo.issues_visibility = "all"
+ruolo.assignable = false
+ruolo.save!
+
+membro = Member.find_by(project: progetto, user_id: bot.id) ||
+  Member.new(project: progetto, principal: bot)
+# Anche su un'installazione che c'è già: lì il bot aveva il ruolo Manager.
+membro.role_ids = [ruolo.id]
+membro.save!
 
 puts ""
 puts "Tracker (id: nome) — devono corrispondere a config/segnalazioni.php (1, 2, 3):"
@@ -84,6 +120,11 @@ puts "Aggiungi a src/.env di CantiereBoard:"
 puts "  REDMINE_URL=http://redmine:3000"
 puts "  REDMINE_API_KEY=#{bot.api_key}"
 puts "  REDMINE_PROGETTO=cantiereboard"
+if nuova_password_admin
+  puts ""
+  puts "Password provvisoria di admin (va cambiata al primo accesso):"
+  puts "  #{nuova_password_admin}"
+end
 FINE
 
 rails_in_redmine redmine sh -c \
@@ -91,4 +132,4 @@ rails_in_redmine redmine sh -c \
     configura "$RUBY"
 
 echo
-echo "==> Fatto. Accedi a Redmine come admin/admin e cambia subito la password."
+echo "==> Fatto."
