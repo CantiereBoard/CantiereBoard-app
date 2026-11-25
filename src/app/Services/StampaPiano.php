@@ -75,8 +75,13 @@ class StampaPiano
             'marginTop' => Converter::cmToTwip(2),
             'marginBottom' => Converter::cmToTwip(2),
         ]);
+        // addPreserveText legge come codice di campo di Word tutto quello che
+        // sta fra graffe: {PAGE} e {NUMPAGES} sì, ma anche un nome di cantiere
+        // come «Villa {INCLUDEPICTURE "http://…"}», che diventerebbe un campo
+        // attivo in ogni copia del Word. Nel testo scritto da qualcuno le
+        // graffe diventano tonde.
         $sezione->addFooter()->addPreserveText(
-            htmlspecialchars($this->intestazione($documento)).' — pagina {PAGE} di {NUMPAGES}',
+            htmlspecialchars(strtr($this->intestazione($documento), '{}', '()')).' — pagina {PAGE} di {NUMPAGES}',
             ['size' => 7, 'color' => '737F8C'],
         );
 
