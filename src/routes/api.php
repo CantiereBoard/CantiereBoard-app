@@ -602,7 +602,9 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
 
         // Il cronoprogramma in PDF: tabella e diagramma a fogli con il
         // cartiglio. POST perché i fogli li disegna il browser.
-        Route::post('gantt/{gantt}/pdf', [StampaGanttController::class, 'stampa']);
+        // Il limite perché la rendono anche i lettori (è esclusa da 'scrittura') e
+        // ogni richiesta tiene dompdf occupato per secondi.
+        Route::post('gantt/{gantt}/pdf', [StampaGanttController::class, 'stampa'])->middleware('throttle:10,1');
         Route::post('gantt/{gantt}/ripristina', [GanttController::class, 'ripristina']);
 
         // Pubblicazione: genera o revoca il token del feed .ics

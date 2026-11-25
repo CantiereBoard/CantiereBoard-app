@@ -32,6 +32,9 @@ class StampaGanttController extends Controller
     /** Formati di carta e orientamento: sempre orizzontale, il tempo corre in larghezza. */
     private const CARTE = ['a3', 'a4'];
 
+    /** Il peso complessivo dei fogli, in byte. */
+    private const SVG_MASSIMO = 30_000_000;
+
     public function stampa(Request $request, Gantt $gantt): Response
     {
         abort_unless($gantt->isVisibleTo($request->user()), 403, 'Diagramma non accessibile.');
@@ -47,6 +50,14 @@ class StampaGanttController extends Controller
             'fogli.*.etichetta' => ['required', 'string', 'max:160'],
             'fogli.*.larghezza_mm' => ['required', 'numeric', 'min:10', 'max:420'],
         ]);
+
+        // Il tetto di ogni foglio da solo lascia passare duecento fogli da 2 MB:
+        // 400 MB di SVG dati a dompdf. Trenta fogli veri stanno larghi in 30 MB.
+        if (array_sum(array_map(fn ($f) => strlen($f['svg']), $data['fogli'])) > self::SVG_MASSIMO) {
+            throw ValidationException::withMessages([
+                'fogli' => ['Il diagramma è troppo grande per un PDF: prova con meno righe o con il foglio A3.'],
+            ]);
+        }
 
         foreach ($data['fogli'] as $i => $foglio) {
             if (! $this->svgInnocuo($foglio['svg'])) {
