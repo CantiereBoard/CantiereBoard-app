@@ -102,7 +102,7 @@ class LibreriaSicurezzaController extends Controller
     {
         abort_unless($this->chiaveNota($chiave), 404);
 
-        $testo = trim((string) $request->validate(['testo' => ['nullable', 'string', 'max:50000']])['testo']);
+        $testo = trim((string) $request->validate(['testo' => ['present', 'nullable', 'string', 'max:50000']])['testo']);
 
         if ($testo === '') {
             $this->testi($request)->where('chiave', $chiave)->delete();

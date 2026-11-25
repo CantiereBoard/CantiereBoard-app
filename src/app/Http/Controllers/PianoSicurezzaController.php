@@ -295,7 +295,10 @@ class PianoSicurezzaController extends Controller
         $this->assicuraPiano($piano, $request, scrittura: true);
 
         $data = $request->validate([
-            'data' => ['required', 'date'],
+            // Proprio Y-m-d: la data finisce congelata nel contenuto della
+            // revisione, e «25 November 2026» passava `date` per uscirne
+            // tagliata a «25 Novembe».
+            'data' => ['required', 'date_format:Y-m-d'],
             'motivo' => ['nullable', 'string', 'max:255'],
         ]);
 
