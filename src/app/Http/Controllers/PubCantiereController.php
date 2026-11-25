@@ -39,7 +39,9 @@ class PubCantiereController extends Controller
                 'id' => $v->id,
                 'titolo' => $v->titolo,
                 'data_verbale' => $v->data_verbale->format('Y-m-d'),
-                'contenuto' => $v->contenuto,
+                // Le citazioni come «@Nome»: chi ha il link non ha schede da
+                // aprire, e la forma intera porta gli id interni dello studio.
+                'contenuto' => Testo::citazioniInChiaro($v->contenuto),
                 'tags' => $v->tags ?? [],
                 'imprese_presenti' => $v->impresePresenti->pluck('ragione_sociale'),
                 'artigiani_presenti' => $v->artigianiPresenti->map(fn ($a) => trim("{$a->cognome} {$a->nome}")),
