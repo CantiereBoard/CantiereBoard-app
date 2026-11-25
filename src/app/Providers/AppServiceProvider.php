@@ -85,6 +85,11 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('ricerca-pubblica', fn (Request $request) => Limit::perMinute(90)
             ->by($request->ip()));
 
+        // I rapporti della CSP: li manda il browser, anche più d'uno per
+        // pagina. Il limite tiene il log al riparo da chi li fabbrica.
+        RateLimiter::for('csp', fn (Request $request) => Limit::perMinute(60)
+            ->by($request->ip()));
+
         // Due regole in più sul token, a ogni richiesta e non solo al login.
         //
         // - Scade se resta fermo per `sanctum.inattivita_giorni`. Sanctum

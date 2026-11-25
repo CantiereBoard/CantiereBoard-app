@@ -69,11 +69,13 @@ Route::middleware('throttle:30,1')->group(function () {
     // Lo stesso token del feed .ics: pubblicare accende la pagina e il
     // calendario insieme, revocare li spegne insieme.
     Route::get('/pub/gantt/{token}', [PubGanttController::class, 'show']);
-
-    // Quello che la Content Security Policy ha bloccato: lo manda il browser
-    // da solo, senza token (vedi PoliticaContenuti).
-    Route::post('/csp', RapportoCspController::class);
 });
+
+// Quello che la Content Security Policy ha bloccato: lo manda il browser da
+// solo, senza token (vedi PoliticaContenuti). Con un limite suo: nel gruppo
+// qui sopra una pagina che genera molti rapporti, o un ufficio intero dietro
+// lo stesso indirizzo, consumava i 30 al minuto dei download pubblici.
+Route::middleware('throttle:csp')->post('/csp', RapportoCspController::class);
 
 // La ricerca dentro la pagina pubblica: fuori dal gruppo per avere un limite
 // suo, che scrivendo si consuma in fretta (vedi AppServiceProvider).

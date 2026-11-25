@@ -20,17 +20,28 @@ use Illuminate\Support\Facades\Log;
  */
 class RapportoCspController extends Controller
 {
+    /** Un rapporto vero pesa poche centinaia di byte. */
+    private const CORPO_MASSIMO = 8192;
+
     public function __invoke(Request $request): Response
     {
+        // Prima di decodificarlo: nginx lascia passare fino a 55 MB, e senza
+        // login chiunque potrebbe farli leggere al PHP trenta volte al minuto.
+        if ((int) $request->header('Content-Length') > self::CORPO_MASSIMO
+            || strlen($request->getContent()) > self::CORPO_MASSIMO) {
+            return response()->noContent();
+        }
+
         $dati = json_decode($request->getContent(), true);
         $rapporto = is_array($dati['csp-report'] ?? null) ? $dati['csp-report'] : null;
 
         if ($rapporto !== null) {
             Log::warning('[csp] bloccato', [
                 'direttiva' => $this->campo($rapporto, 'effective-directive') ?? $this->campo($rapporto, 'violated-directive'),
-                'risorsa' => $this->campo($rapporto, 'blocked-uri'),
+                'risorsa' => $this->senzaToken($this->campo($rapporto, 'blocked-uri')),
                 'pagina' => $this->pagina($this->campo($rapporto, 'document-uri')),
-                'file' => $this->campo($rapporto, 'source-file'),
+                // Per uno script in linea il file è la pagina stessa, token compreso.
+                'file' => $this->senzaToken($this->campo($rapporto, 'source-file')),
                 'riga' => $this->campo($rapporto, 'line-number'),
                 'modalita' => $this->campo($rapporto, 'disposition'),
             ]);
@@ -44,6 +55,21 @@ class RapportoCspController extends Controller
         $valore = $rapporto[$nome] ?? null;
 
         return is_scalar($valore) ? mb_substr((string) $valore, 0, 200) : null;
+    }
+
+    /**
+     * Un indirizzo con il dominio ma senza query e senza token nel percorso.
+     * Quello che non è un indirizzo («inline», «eval») resta com'è.
+     */
+    private function senzaToken(?string $valore): ?string
+    {
+        $dominio = $valore ? parse_url($valore, PHP_URL_HOST) : null;
+
+        if (! is_string($dominio)) {
+            return $valore;
+        }
+
+        return $dominio.($this->pagina($valore) ?? '');
     }
 
     /** Il percorso senza i token: `/pub/cantieri/abc123` diventa `/pub/cantieri/…`. */
