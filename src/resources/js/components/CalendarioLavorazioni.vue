@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed } from 'vue';
+import { tratti as trattiDi } from '../lib/interruzioni';
 
 /**
  * Calendario mensile delle lavorazioni.
@@ -87,8 +88,10 @@ const settimane = computed(() => {
 function tratti(inizioSettimana) {
     const fineSettimana = inizioSettimana + 6 * GIORNO_MS;
 
+    // Un candidato per ogni pezzo di lavoro: una lavorazione interrotta non
+    // occupa i giorni in cui è ferma, e la corsia resta libera per altro.
     const candidati = props.lavorazioni
-        .map((l) => ({ l, dal: chiave(l.data_inizio), al: chiave(l.data_fine) }))
+        .flatMap((l) => trattiDi(l).map((t, k) => ({ l, k, dal: chiave(t.dal), al: chiave(t.al) })))
         .filter((c) => c.al >= inizioSettimana && c.dal <= fineSettimana)
         .sort((a, b) => (a.dal - b.dal) || (b.al - a.al));
 
@@ -104,7 +107,7 @@ function tratti(inizioSettimana) {
         corsie[corsia] = colonnaA;
 
         risultato.push({
-            chiave: `${c.l.id}-${inizioSettimana}`,
+            chiave: `${c.l.id}-${c.k}-${inizioSettimana}`,
             lavorazione: c.l,
             corsia,
             colonnaDa,

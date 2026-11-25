@@ -112,6 +112,7 @@ class PubGanttController extends Controller
             'tipo' => $lavorazione->tipo,
             'data_inizio' => $lavorazione->data_inizio?->toDateString(),
             'data_fine' => $lavorazione->data_fine?->toDateString(),
+            'interruzioni' => $lavorazione->interruzioniPerApi(),
             'avanzamento' => $lavorazione->avanzamento,
             // Una lavorazione non confermata è ancora un'ipotesi, e chi guarda
             // da fuori deve saperlo tanto quanto chi la scrive: il diagramma la

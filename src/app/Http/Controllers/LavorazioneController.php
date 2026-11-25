@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Gantt;
 use App\Models\Lavorazione;
 use App\Services\SpostamentoLavorazioni;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -273,6 +274,12 @@ class LavorazioneController extends Controller
             'tipo' => ['nullable', Rule::in([Lavorazione::LAVORAZIONE, Lavorazione::MILESTONE])],
             'data_inizio' => ['nullable', 'date'],
             'data_fine' => ['nullable', 'date', 'after_or_equal:data_inizio'],
+            // Assente vuol dire «quelle che ha già»: il trascinamento manda le
+            // sole date, e le pause seguono la barra (vedi più sotto). Una
+            // lista vuota invece le toglie tutte.
+            'interruzioni' => ['sometimes', 'nullable', 'array', 'max:50'],
+            'interruzioni.*.dal' => ['required', 'date'],
+            'interruzioni.*.al' => ['required', 'date', 'after_or_equal:interruzioni.*.dal'],
             'avanzamento' => ['integer', 'between:0,100'],
             // Un importo mancante è "non lo so ancora", non zero: resta null.
             'importo' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
@@ -356,8 +363,80 @@ class LavorazioneController extends Controller
             $data['data_fine'] = $data['data_inizio'];
         }
 
+        $data = $this->interruzioni($data, $esistente);
+
         $this->validaAssegnatario($data, $gantt);
         $this->validaAnnidamento($data, $esistente);
+
+        return $data;
+    }
+
+    /**
+     * Le pause, tradotte negli scostamenti dall'inizio che stanno nel database.
+     *
+     * Tre casi:
+     *
+     * - **arrivano dal dialogo**: si controllano — una pausa che tocca il primo
+     *   o l'ultimo giorno non interrompe niente, sposta una data, e va detto a
+     *   chi l'ha scritta invece di correggerla di nascosto;
+     * - **non arrivano**, e la barra si è solo spostata o allungata a destra:
+     *   gli scostamenti restano quelli e le pause viaggiano con la barra, che è
+     *   quello che si vuole trascinando una lavorazione interrotta;
+     * - **non arrivano**, e si è tirato il bordo sinistro: lì gli scostamenti
+     *   cambierebbero significato, e le pause scivolerebbero insieme
+     *   all'inizio. Si rifanno dalle date di prima, che sono quelle che
+     *   l'utente aveva davanti.
+     *
+     * In ogni caso quello che dopo uno spostamento esce dai margini si taglia:
+     * accorciando una barra fino dentro una pausa, la pausa si accorcia con lei.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function interruzioni(array $data, ?Lavorazione $esistente): array
+    {
+        $inizio = isset($data['data_inizio']) ? CarbonImmutable::parse($data['data_inizio']) : null;
+        $fine = isset($data['data_fine']) ? CarbonImmutable::parse($data['data_fine']) : null;
+
+        // Una milestone non dura, e una lavorazione senza date non ha dove
+        // averne: le pause se ne vanno con le date.
+        if ($inizio === null || $fine === null || ($data['tipo'] ?? null) === Lavorazione::MILESTONE) {
+            $data['interruzioni'] = null;
+
+            return $data;
+        }
+
+        if (array_key_exists('interruzioni', $data)) {
+            foreach ($data['interruzioni'] ?? [] as $i => $pausa) {
+                if (substr($pausa['dal'], 0, 10) <= $inizio->toDateString() || substr($pausa['al'], 0, 10) >= $fine->toDateString()) {
+                    throw ValidationException::withMessages([
+                        "interruzioni.{$i}.dal" => ['Un\'interruzione sta dentro la lavorazione: il primo e l\'ultimo giorno sono di lavoro.'],
+                    ]);
+                }
+            }
+
+            $data['interruzioni'] = Lavorazione::scostamentiDa($data['interruzioni'] ?? [], $inizio, $fine);
+
+            return $data;
+        }
+
+        if ($esistente === null || empty($esistente->interruzioni) || ! $esistente->haDate()) {
+            return $data;
+        }
+
+        $spostamentoInizio = (int) round($esistente->data_inizio->diffInDays($inizio, false));
+        $spostamentoFine = (int) round($esistente->data_fine->diffInDays($fine, false));
+
+        // Traslata: le pause vengono con lei, cioè si ricalcolano a partire
+        // dal nuovo inizio con gli stessi scostamenti.
+        $pause = $spostamentoInizio === $spostamentoFine
+            ? array_map(fn ($p) => [
+                'dal' => $inizio->addDays((int) $p['dal']),
+                'al' => $inizio->addDays((int) $p['dal'] + (int) $p['giorni'] - 1),
+            ], $esistente->interruzioni)
+            : $esistente->interruzioniDate();
+
+        $data['interruzioni'] = Lavorazione::scostamentiDa($pause, $inizio, $fine);
 
         return $data;
     }
@@ -497,6 +576,7 @@ class LavorazioneController extends Controller
             'tipo' => $lavorazione->tipo,
             'data_inizio' => $lavorazione->data_inizio?->toDateString(),
             'data_fine' => $lavorazione->data_fine?->toDateString(),
+            'interruzioni' => $lavorazione->interruzioniPerApi(),
             'avanzamento' => $lavorazione->avanzamento,
             // Il cast decimal restituisce una stringa: al browser serve un
             // numero, o `importo * avanzamento` concatenerebbe invece di

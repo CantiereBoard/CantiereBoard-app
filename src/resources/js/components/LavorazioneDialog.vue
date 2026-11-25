@@ -148,6 +148,89 @@ function aData(tempo) {
 
 const dipendeDa = ref([]);
 
+/**
+ * Le interruzioni: i periodi in cui la lavorazione si ferma e poi riprende,
+ * sulla stessa riga del diagramma.
+ *
+ * Nella scala reale sono due date; in quella relativa un giorno e quanti
+ * giorni, come il resto del modulo. Si scrivono nel modo in cui le si pensa e
+ * si mandano sempre come date, come le date della lavorazione.
+ */
+const pause = ref([]);   // [{ dal, al }] oppure [{ giorno, giorni }]
+
+function aggiungiPausa() {
+    const { inizio, fine } = dateEffettive.value;
+
+    if (relativa.value) {
+        const primo = Number(giorni.value.inizio) || 1;
+        pause.value.push({ giorno: primo + 1, giorni: 1 });
+        return;
+    }
+
+    // La proposta è il giorno dopo l'inizio, o dopo la fine dell'ultima
+    // pausa: un campo vuoto costringerebbe ad aprire il calendario da capo
+    // ogni volta, partendo da oggi.
+    const ultima = pause.value[pause.value.length - 1];
+    const da = ultima?.al ? piuGiorni(ultima.al, 2) : (inizio ? piuGiorni(inizio, 1) : '');
+
+    pause.value.push({ dal: da, al: da && fine && da < fine ? da : '' });
+}
+
+function togliPausa(i) {
+    pause.value.splice(i, 1);
+}
+
+/** Le pause come le vuole il server: date vere, estremi compresi. */
+const pauseInDate = computed(() => {
+    if (relativa.value) {
+        if (!props.dataZero) return [];
+
+        return pause.value
+            .filter((p) => Number(p.giorno) > 0)
+            .map((p) => {
+                const dal = aTempo(props.dataZero) + (Number(p.giorno) - 1) * GIORNO_MS;
+
+                return { dal: aData(dal), al: aData(dal + (Math.max(1, Number(p.giorni) || 1) - 1) * GIORNO_MS) };
+            });
+    }
+
+    return pause.value
+        .filter((p) => p.dal)
+        .map((p) => ({ dal: p.dal, al: p.al && p.al >= p.dal ? p.al : p.dal }));
+});
+
+/**
+ * Le pause che non stanno dentro la lavorazione. Il server le rifiuta comunque;
+ * dirlo qui accanto al campo evita di scoprirlo solo premendo Salva.
+ */
+const pauseFuori = computed(() => {
+    const { inizio, fine } = dateEffettive.value;
+
+    if (!inizio || !fine) return [];
+
+    return pauseInDate.value
+        .map((p, i) => (p.dal <= inizio || p.al >= fine ? i : null))
+        .filter((i) => i !== null);
+});
+
+/** Giorni di lavoro e giorni fermi, per il riassunto sotto l'elenco. */
+const conteggioPause = computed(() => {
+    const { inizio, fine } = dateEffettive.value;
+
+    if (!inizio || !fine) return null;
+
+    const totale = Math.round((aTempo(fine) - aTempo(inizio)) / GIORNO_MS) + 1;
+    const giorniSet = new Set();
+
+    pauseInDate.value.forEach((p) => {
+        for (let t = aTempo(p.dal); t <= aTempo(p.al); t += GIORNO_MS) {
+            if (t > aTempo(inizio) && t < aTempo(fine)) giorniSet.add(t);
+        }
+    });
+
+    return { lavoro: totale - giorniSet.size, fermi: giorniSet.size };
+});
+
 const promemoria = ref({
     attivo: false,
     notifica_il: '',
@@ -173,6 +256,13 @@ onMounted(() => {
             assegnatario: l.assegnatario ? `${l.assegnatario.tipo}:${l.assegnatario.id}` : '',
         };
         dipendeDa.value = [...(l.dipende_da ?? [])];
+
+        pause.value = (l.interruzioni ?? []).map((p) => (relativa.value && props.dataZero
+            ? {
+                giorno: Math.round((aTempo(p.dal) - aTempo(props.dataZero)) / GIORNO_MS) + 1,
+                giorni: Math.round((aTempo(p.al) - aTempo(p.dal)) / GIORNO_MS) + 1,
+            }
+            : { dal: p.dal, al: p.al }));
 
         if (l.preventivo) {
             modoPrezzo.value = 'forfait';
@@ -349,6 +439,9 @@ function payloadLavorazione() {
         tipo: form.value.tipo,
         data_inizio: dateEffettive.value.inizio,
         data_fine: dateEffettive.value.fine,
+        // Sempre presenti, anche vuote: è il dialogo a sapere quali pause ci
+        // sono, e una lista vuota è il modo di toglierle tutte.
+        interruzioni: milestone.value ? [] : pauseInDate.value,
         avanzamento: Number(form.value.avanzamento) || 0,
         // Campo vuoto = «non lo so ancora», che è diverso da zero. A forfait
         // resta null per forza: il valore sta nel preventivo.
@@ -545,6 +638,43 @@ async function elimina() {
                     diagramma.
                 </template>
             </p>
+
+            <!-- Interruzioni: la lavorazione si ferma e riprende, e resta
+                 sulla stessa riga. Solo quando ha delle date e una durata:
+                 una milestone non si interrompe. -->
+            <div v-if="!milestone && dateEffettive.inizio" class="pause">
+                <div v-for="(p, i) in pause" :key="i" class="pausa" :class="{ fuori: pauseFuori.includes(i) }">
+                    <template v-if="relativa">
+                        <span>Ferma dal giorno</span>
+                        <input v-model.number="p.giorno" type="number" min="1" step="1" :disabled="solaLettura" />
+                        <span>per</span>
+                        <input v-model.number="p.giorni" type="number" min="1" step="1" :disabled="solaLettura" />
+                        <span>{{ p.giorni === 1 ? 'giorno' : 'giorni' }}</span>
+                    </template>
+                    <template v-else>
+                        <span>Ferma dal</span>
+                        <input v-model="p.dal" type="date" :disabled="solaLettura" />
+                        <span>al</span>
+                        <input v-model="p.al" type="date" :min="p.dal" :disabled="solaLettura" />
+                    </template>
+                    <button v-if="!solaLettura" type="button" class="btn btn-sm btn-light" title="Togli l'interruzione"
+                            @click="togliPausa(i)">✕</button>
+                </div>
+
+                <p v-if="pauseFuori.length" class="muted pausa-avviso">
+                    Un'interruzione sta dentro la lavorazione: il primo e l'ultimo
+                    giorno sono di lavoro. Allunga le date o sposta la pausa.
+                </p>
+                <p v-else-if="pause.length && conteggioPause" class="muted pausa-avviso">
+                    <strong>{{ conteggioPause.lavoro }}</strong> giorni di lavoro,
+                    <strong>{{ conteggioPause.fermi }}</strong> fermi. Spostando la barra
+                    le interruzioni vengono con lei.
+                </p>
+
+                <button v-if="!solaLettura" type="button" class="btn btn-sm btn-light" @click="aggiungiPausa">
+                    ⏸ {{ pause.length ? 'Un\'altra interruzione' : 'Si interrompe e poi riprende' }}
+                </button>
+            </div>
 
             <div class="griglia-due">
                 <div class="form-field">
@@ -881,6 +1011,15 @@ async function elimina() {
 /* Il contenitore che spegne tutti i campi in sola lettura: senza bordi né
    rientri, il modulo resta disegnato com'era. */
 fieldset.campi { border: 0; padding: 0; margin: 0; min-width: 0; }
+
+/* Le interruzioni: una riga per pausa, i campi in fila come si leggono —
+   «ferma dal … al …» — e a capo quando lo schermo è stretto. */
+.pause { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: -4px 0 14px; }
+.pausa { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+.pausa input[type="date"] { width: 9.5em; padding-left: 8px; padding-right: 6px; }
+.pausa input[type="number"] { width: 4.5em; }
+.pausa.fuori input { border-color: var(--rosso, #c0392b); }
+.pausa-avviso { margin: 0; font-size: 12px; }
 
 .pannello-corpo {
     flex: 1;

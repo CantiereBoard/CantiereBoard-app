@@ -640,7 +640,10 @@ class EsportazioneCantiere
             'periodo' => $this->periodo($gantt, $l),
             'inizio' => $l->data_inizio?->format('d/m/Y'),
             'fine' => $l->isMilestone() ? null : $l->data_fine?->format('d/m/Y'),
-            'durata' => $l->isMilestone() || ! $l->haDate() ? null : (int) $l->durataGiorni() + 1,
+            // I giorni in cui si lavora: una lavorazione ferma due settimane in
+            // mezzo non dura quelle due settimane in più.
+            'durata' => $l->isMilestone() || ! $l->haDate() ? null : $l->giorniLavorati(),
+            'interruzioni' => $this->interruzioni($gantt, $l),
             'avanzamento' => $l->avanzamento,
             'confermata' => $l->confermata ? 'sì' : 'da confermare',
             // Quella che aspetta una decisione: nel fascicolo si legge accanto
@@ -655,6 +658,32 @@ class EsportazioneCantiere
             'importo_valore' => $importo,
             'maturato_valore' => $maturato,
         ];
+    }
+
+    /**
+     * Le pause, scritte come il periodo: date vere o numeri di giorno.
+     * Una stringa vuota quando non ce ne sono, perché la colonna si legge.
+     */
+    private function interruzioni(Gantt $gantt, Lavorazione $l): string
+    {
+        $relativa = $gantt->scala === Gantt::SCALA_RELATIVA;
+
+        return collect($l->interruzioniDate())
+            ->map(function (array $p) use ($gantt, $relativa) {
+                if ($relativa) {
+                    if ($gantt->data_zero === null) {
+                        return '—';
+                    }
+
+                    $dal = (int) $gantt->data_zero->diffInDays($p['dal']) + 1;
+                    $al = (int) $gantt->data_zero->diffInDays($p['al']) + 1;
+
+                    return "ferma dal giorno {$dal} al {$al}";
+                }
+
+                return 'ferma dal '.$p['dal']->format('d/m/Y').' al '.$p['al']->format('d/m/Y');
+            })
+            ->implode('; ');
     }
 
     /** Date vere oppure numeri di giorno, come nell'interfaccia. */
@@ -701,7 +730,7 @@ class EsportazioneCantiere
     {
         $intestazioni = [
             'Lavorazione', 'Livello', 'Tipo', 'Assegnata a', 'Periodo', 'Inizio', 'Fine',
-            'Durata (giorni)', 'Avanzamento %', 'Stato', 'Da programmare', 'Importo', 'Maturato', 'Preventivo a forfait', 'Note',
+            'Giorni di lavoro', 'Interruzioni', 'Avanzamento %', 'Stato', 'Da programmare', 'Importo', 'Maturato', 'Preventivo a forfait', 'Note',
         ];
 
         $flusso = fopen('php://temp', 'r+');
@@ -717,6 +746,7 @@ class EsportazioneCantiere
                 $r['inizio'],
                 $r['fine'],
                 $r['durata'],
+                $r['interruzioni'],
                 $r['avanzamento'],
                 $r['confermata'],
                 $r['da_programmare'],

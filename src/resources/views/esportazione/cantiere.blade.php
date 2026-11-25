@@ -400,7 +400,7 @@
                     <tr>
                         <td>{!! $riga['livello'] > 0 ? '&nbsp;&nbsp;&nbsp;└─ ' : '' !!}{{ $riga['nome'] }}</td>
                         <td data-label="Assegnata a">{{ $riga['assegnatario'] ?? '—' }}</td>
-                        <td data-label="Periodo">{{ $riga['periodo'] }}</td>
+                        <td data-label="Periodo">{{ $riga['periodo'] }}@if ($riga['interruzioni'] !== '')<br><small>{{ $riga['interruzioni'] }}</small>@endif</td>
                         <td class="numero" data-label="Avanzamento">{{ $riga['avanzamento'] }}%</td>
                         @if ($economia)<td class="numero" data-label="Importo">{{ $riga['importo'] }}</td>@endif
                     </tr>

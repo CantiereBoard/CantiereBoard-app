@@ -138,6 +138,44 @@ che la nuova dipendenza non chiuda un anello. Non serve allo scheduling, che
 regge i cicli, ma un diagramma ciclico è impossibile da interpretare per chi lo
 guarda.
 
+## Le interruzioni
+
+Una lavorazione può **fermarsi e riprendere**, anche più volte, restando sulla
+stessa riga: il ponteggio montato mentre il cappotto aspetta la stagione,
+l'intonaco fermo finché il massetto non asciuga, l'impresa che va via due
+settimane e torna. Nel diagramma la barra è fatta a pezzi, con un filo
+tratteggiato nelle pause; nel dialogo si scrivono come «ferma dal … al …» (o
+«dal giorno N per M giorni» nella scala relativa).
+
+Sono buchi dentro una lavorazione, non lavorazioni a sé: le date restano
+quelle del primo e dell'ultimo giorno, e **il primo e l'ultimo giorno sono
+sempre di lavoro** — una pausa che li tocca sposterebbe una data, e il server
+la rifiuta dicendolo. Pause che si toccano o si accavallano si fondono.
+
+**Si salvano come scostamenti dall'inizio** (`lavorazioni.interruzioni`,
+JSON `[{dal, giorni}]`), non come date. Le date di una lavorazione si spostano
+in più posti con un solo `UPDATE … DATE_ADD` — lo slittamento lungo le
+dipendenze, il «fissa inizio», l'annulla, la duplicazione — e con gli
+scostamenti le pause seguono la barra senza che nessuno di quei posti debba
+saperlo. L'API invece parla sempre in date (`[{dal, al}]`), e la traduzione sta
+in `Lavorazione::interruzioniDate()` e `Lavorazione::scostamentiDa()`.
+
+Il gesto decide cosa succede alle pause quando il corpo della `PUT` non le
+porta (il trascinamento manda le sole date):
+
+| Gesto | Le pause |
+|---|---|
+| sposta la barra | vengono con lei |
+| tira il bordo destro | restano dove sono; quello che esce si taglia |
+| tira il bordo sinistro | restano **sul calendario**, cioè si ricalcolano gli scostamenti |
+
+Dove pesano, oltre al diagramma: la **durata** in elenco, nella tabella del PDF
+e nel CSV è in giorni di lavoro; il **calendario** del cantiere e quello dei
+sette giorni nella dashboard saltano i giorni fermi; il feed **.ics** dà un
+evento per ogni pezzo (il primo tiene l'UID di sempre); il **PSC** cerca le
+lavorazioni contemporanee pezzo per pezzo, così due lavorazioni che si danno il
+cambio durante una pausa non risultano interferenti.
+
 ## Invarianti nel database
 
 Alcune regole stanno come `CHECK` sulla tabella e non solo nei validatori, così

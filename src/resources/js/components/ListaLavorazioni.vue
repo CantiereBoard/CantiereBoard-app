@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import { giorniFermi, giorniLavorati, interruzioni } from '../lib/interruzioni';
 import { formatData, formatEuro } from '../lib/format';
 import NomeAnagrafica from './NomeAnagrafica.vue';
 
@@ -65,11 +66,14 @@ function periodo(l) {
     return `Giorno ${dal} → ${al}`;
 }
 
-/** Estremi inclusi: una lavorazione che comincia e finisce lo stesso giorno dura 1. */
+/**
+ * Estremi inclusi: una lavorazione che comincia e finisce lo stesso giorno dura 1.
+ * Le pause non contano: la durata è quanto si lavora, e la colonna lo dice.
+ */
 function durata(l) {
     if (!l.data_inizio || l.tipo === 'milestone') return null;
 
-    return Math.round((giorno(l.data_fine) - giorno(l.data_inizio)) / GIORNO_MS) + 1;
+    return giorniLavorati(l);
 }
 
 function maturato(l) {
@@ -182,6 +186,8 @@ const totali = computed(() => {
 
                     <td class="numero" data-label="Durata">
                         <span v-if="durata(l)">{{ durata(l) }} g</span>
+                        <span v-if="interruzioni(l).length" class="muted interrotta"
+                              :title="`Ferma ${giorniFermi(l)} giorni in ${interruzioni(l).length === 1 ? 'una pausa' : interruzioni(l).length + ' pause'}`">⏸ {{ giorniFermi(l) }}</span>
                         <span v-else class="muted">—</span>
                     </td>
 
@@ -244,6 +250,11 @@ const totali = computed(() => {
 </template>
 
 <style scoped>
+/* Accanto alla durata, i giorni fermi: la durata è quanto si lavora, e senza
+   questo segno una lavorazione da 10 giorni distesa su un mese sembrerebbe un
+   errore di date. */
+.interrotta { display: block; font-size: 11px; white-space: nowrap; }
+
 .lista-lavorazioni { overflow-x: auto; }
 
 table { width: 100%; border-collapse: collapse; font-size: 14px; }

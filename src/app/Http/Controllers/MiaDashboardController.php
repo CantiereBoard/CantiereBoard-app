@@ -776,9 +776,10 @@ class MiaDashboardController extends Controller
         for ($i = 0; $i < self::GIORNI_AVANTI; $i++) {
             $giorno = $dal->copy()->addDays($i);
 
-            $delGiorno = $lavorazioni->filter(fn (Lavorazione $l) => (
-                $l->data_inizio->lte($giorno) && $l->data_fine->gte($giorno)
-            ));
+            // Dentro le date e fuori dalle pause: una lavorazione interrotta
+            // quella settimana non sta succedendo, e chi guarda il calendario
+            // ci andrebbe a cercare un'impresa che non c'è.
+            $delGiorno = $lavorazioni->filter(fn (Lavorazione $l) => $l->lavoraIl($giorno));
 
             $giorni[] = [
                 'data' => $giorno->toDateString(),

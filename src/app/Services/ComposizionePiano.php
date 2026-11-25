@@ -6,6 +6,7 @@ use App\Models\Cantiere;
 use App\Models\PianoSicurezza;
 use App\Models\TestoStudioSicurezza;
 use App\Models\VocePiano;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 
 /**
@@ -383,17 +384,31 @@ class ComposizionePiano
             for ($b = $a + 1; $b < $collegate->count(); $b++) {
                 $la = $collegate[$a]->lavorazione;
                 $lb = $collegate[$b]->lavorazione;
-                $inizio = $la->data_inizio->max($lb->data_inizio);
-                $fine = $la->data_fine->min($lb->data_fine);
 
-                if ($inizio->gt($fine)) {
+                // Si incrociano i pezzi in cui si lavora davvero, non le
+                // barre intere: due lavorazioni che si danno il cambio
+                // durante una pausa non sono contemporanee, e il piano non
+                // deve chiedere misure per un'interferenza che non c'è.
+                $periodi = [];
+                foreach ($la->tratti() as $ta) {
+                    foreach ($lb->tratti() as $tb) {
+                        $inizio = $ta['dal']->max($tb['dal']);
+                        $fine = $ta['al']->min($tb['al']);
+
+                        if ($inizio->lte($fine)) {
+                            $periodi[] = $this->data($inizio).' – '.$this->data($fine);
+                        }
+                    }
+                }
+
+                if ($periodi === []) {
                     continue;
                 }
 
                 $righe[] = [
                     $collegate[$a]->nome,
                     $collegate[$b]->nome,
-                    $this->data($inizio).' – '.$this->data($fine),
+                    implode('; ', $periodi),
                     collect([$la->assegnatario?->etichetta(), $lb->assegnatario?->etichetta()])->filter()->unique()->implode(', '),
                 ];
             }
@@ -635,7 +650,7 @@ class ComposizionePiano
         return collect([$cantiere->indirizzo, $cantiere->comune])->filter()->implode(', ') ?: null;
     }
 
-    private function data(?Carbon $data): ?string
+    private function data(?CarbonInterface $data): ?string
     {
         return $data?->format('d/m/Y');
     }

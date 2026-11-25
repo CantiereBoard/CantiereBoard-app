@@ -15,6 +15,8 @@
  * il canvas venga marcato come "sporco" e diventi illeggibile.
  */
 
+import { tratti } from './interruzioni';
+
 const GIORNO_MS = 86_400_000;
 
 const ALTEZZA_RIGA = 30;
@@ -236,16 +238,66 @@ export function costruisciSvg({
             return;
         }
 
-        parti.push(
-            `<rect x="${bx}" y="${by}" width="${bw}" height="${altezzaBarra}" rx="3"`
-            + ` fill="${l.confermata ? colore : 'none'}" stroke="${colore}" stroke-width="1.5"`
-            + (l.confermata ? '' : ' stroke-dasharray="4 3"')
-            + '/>'
-        );
+        // La barra a pezzi: uno per ogni tratto di lavoro, con un filo
+        // tratteggiato nelle pause, come a schermo. Senza interruzioni è un
+        // pezzo solo e il disegno è quello di sempre.
+        const segmenti = tratti(l).map((t) => ({ inizio: aGiorno(t.dal), fine: aGiorno(t.al) }));
+        const giorniDi = (sg) => (sg.fine - sg.inizio) / GIORNO_MS + 1;
+        let fatti = (segmenti.reduce((somma, sg) => somma + giorniDi(sg), 0) * (l.avanzamento ?? 0)) / 100;
+        let primoPezzo = null;
 
-        if (l.avanzamento > 0 && l.confermata) {
-            parti.push(`<rect x="${bx}" y="${by}" width="${bw * l.avanzamento / 100}" height="${altezzaBarra}" rx="3" fill="rgba(0,0,0,.22)"/>`);
-        }
+        segmenti.forEach((sg, k) => {
+            // L'avanzamento si consuma sui giorni di lavoro, anche su quelli
+            // che cadono fuori da questo foglio.
+            const fattiQui = Math.max(0, Math.min(giorniDi(sg), fatti));
+            fatti -= fattiQui;
+
+            const successivo = segmenti[k + 1];
+
+            if (successivo) {
+                const daPausa = Math.max(sg.fine + GIORNO_MS, dal);
+                const aPausa = Math.min(successivo.inizio, al);
+
+                if (aPausa > daPausa) {
+                    const px = x0 + ((daPausa - dal) / GIORNO_MS) * pixelPerGiorno;
+                    const pw = ((aPausa - daPausa) / GIORNO_MS) * pixelPerGiorno;
+                    const py = by + altezzaBarra / 2;
+
+                    parti.push(`<line x1="${px}" y1="${py}" x2="${px + pw}" y2="${py}" stroke="${colore}" stroke-width="1.5" stroke-dasharray="3 2" opacity=".7"/>`);
+                }
+            }
+
+            if (sg.fine < dal || sg.inizio > al - GIORNO_MS) return;
+
+            const da = Math.max(sg.inizio, dal);
+            const a = Math.min(sg.fine, al - GIORNO_MS);
+            const px = x0 + ((da - dal) / GIORNO_MS) * pixelPerGiorno;
+            const pw = Math.max(((a - da) / GIORNO_MS + 1) * pixelPerGiorno, 4);
+
+            if (primoPezzo === null) primoPezzo = pw;
+
+            parti.push(
+                `<rect x="${px}" y="${by}" width="${pw}" height="${altezzaBarra}" rx="3"`
+                + ` fill="${l.confermata ? colore : 'none'}" stroke="${colore}" stroke-width="1.5"`
+                + (l.confermata ? '' : ' stroke-dasharray="4 3"')
+                + '/>'
+            );
+
+            // La parte fatta, ritagliata a questo foglio: comincia dove
+            // comincia il pezzo e si ferma dopo i giorni che gli spettano.
+            if (fattiQui > 0 && l.confermata) {
+                const fineFatto = Math.min(sg.inizio + fattiQui * GIORNO_MS, al);
+                const fw = ((fineFatto - da) / GIORNO_MS) * pixelPerGiorno;
+
+                if (fw > 0) {
+                    parti.push(`<rect x="${px}" y="${by}" width="${Math.min(fw, pw)}" height="${altezzaBarra}" rx="3" fill="rgba(0,0,0,.22)"/>`);
+                }
+            }
+        });
+
+        // Il nome dentro la barra deve stare nel primo pezzo: scritto sopra una
+        // pausa sarebbe bianco sul bianco del foglio.
+        const spazioDentro = segmenti.length > 1 ? (primoPezzo ?? 0) : bw;
 
         // Il nome: dentro la barra se ci sta, altrimenti **a destra**, come
         // sullo schermo. Fuori si scrive col colore della lavorazione: il bianco
@@ -253,7 +305,7 @@ export function costruisciSvg({
         const dimensione = riga.livello > 0 ? 9 : 10.5;
         const servono = larghezzaStimata(l.nome, dimensione);
 
-        if (servono <= bw - 10) {
+        if (servono <= spazioDentro - 10) {
             parti.push(testo(bx + 5, by + altezzaBarra / 2 + 3.5, esc(l.nome),
                 { dimensione, peso: 600, colore: l.confermata ? '#ffffff' : colore }));
         } else if (bx + bw + 6 + servono <= x0 + larghezzaTempo) {
@@ -261,9 +313,9 @@ export function costruisciSvg({
             // tagliata dal margine è peggio di una troncata con criterio.
             parti.push(testo(bx + bw + 6, by + altezzaBarra / 2 + 3.5, esc(l.nome),
                 { dimensione, peso: 600, colore }));
-        } else if (bw > 46) {
+        } else if (spazioDentro > 46) {
             parti.push(testo(bx + 5, by + altezzaBarra / 2 + 3.5,
-                esc(tronca(l.nome, bw - 10, dimensione)),
+                esc(tronca(l.nome, spazioDentro - 10, dimensione)),
                 { dimensione, peso: 600, colore: l.confermata ? '#ffffff' : colore }));
         }
     });

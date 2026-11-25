@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -43,6 +45,9 @@ class Lavorazione extends Model
         'tipo',
         'data_inizio',
         'data_fine',
+        // Le pause dentro la barra, come scostamenti dall'inizio: vedi
+        // `interruzioniDate()` e la migrazione che le ha introdotte.
+        'interruzioni',
         'avanzamento',
         'importo',
         'preventivo_id',
@@ -57,6 +62,7 @@ class Lavorazione extends Model
     protected $casts = [
         'data_inizio' => 'date',
         'data_fine' => 'date',
+        'interruzioni' => 'array',
         'avanzamento' => 'integer',
         // I soldi non passano mai per un float: la somma di qualche centinaio
         // di righe accumulerebbe un errore visibile proprio dove non deve.
@@ -200,5 +206,147 @@ class Lavorazione extends Model
         return $this->haDate()
             ? $this->data_inizio->diffInDays($this->data_fine)
             : null;
+    }
+
+    // --- Interruzioni ------------------------------------------------------
+
+    /**
+     * Le pause, con le date vere.
+     *
+     * Nel database stanno come scostamenti dal giorno di inizio (`dal`, il
+     * primo giorno fermo, e `giorni`, quanti): qui si riportano sul
+     * calendario. Una pausa comincia sempre dopo il primo giorno e finisce
+     * prima dell'ultimo — una lavorazione che comincia o finisce ferma non è
+     * interrotta, ha solo le date sbagliate — e lo garantisce chi le scrive.
+     *
+     * @return list<array{dal: CarbonImmutable, al: CarbonImmutable}>
+     */
+    public function interruzioniDate(): array
+    {
+        if (! $this->haDate() || $this->isMilestone() || empty($this->interruzioni)) {
+            return [];
+        }
+
+        $inizio = CarbonImmutable::parse($this->data_inizio->toDateString());
+
+        return array_map(fn (array $p) => [
+            'dal' => $inizio->addDays((int) $p['dal']),
+            'al' => $inizio->addDays((int) $p['dal'] + (int) $p['giorni'] - 1),
+        ], $this->interruzioni);
+    }
+
+    /** Le pause come le vuole chi le legge: date `Y-m-d`. @return list<array{dal: string, al: string}> */
+    public function interruzioniPerApi(): array
+    {
+        return array_map(fn (array $p) => [
+            'dal' => $p['dal']->toDateString(),
+            'al' => $p['al']->toDateString(),
+        ], $this->interruzioniDate());
+    }
+
+    /**
+     * I pezzi in cui si lavora davvero: la barra meno le pause.
+     *
+     * Senza interruzioni è un pezzo solo, da inizio a fine.
+     *
+     * @return list<array{dal: CarbonImmutable, al: CarbonImmutable}>
+     */
+    public function tratti(): array
+    {
+        if (! $this->haDate()) {
+            return [];
+        }
+
+        $cursore = CarbonImmutable::parse($this->data_inizio->toDateString());
+        $fine = CarbonImmutable::parse($this->data_fine->toDateString());
+        $tratti = [];
+
+        foreach ($this->interruzioniDate() as $pausa) {
+            $tratti[] = ['dal' => $cursore, 'al' => $pausa['dal']->subDay()];
+            $cursore = $pausa['al']->addDay();
+        }
+
+        $tratti[] = ['dal' => $cursore, 'al' => $fine];
+
+        return $tratti;
+    }
+
+    /** Se quel giorno si lavora: dentro le date e fuori dalle pause. */
+    public function lavoraIl(CarbonInterface $giorno): bool
+    {
+        $data = $giorno->toDateString();
+
+        foreach ($this->tratti() as $tratto) {
+            if ($data >= $tratto['dal']->toDateString() && $data <= $tratto['al']->toDateString()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** I giorni di lavoro, estremi inclusi, pause escluse. */
+    public function giorniLavorati(): ?int
+    {
+        if (! $this->haDate()) {
+            return null;
+        }
+
+        return array_sum(array_map(
+            fn (array $t) => (int) $t['dal']->diffInDays($t['al']) + 1,
+            $this->tratti(),
+        ));
+    }
+
+    /**
+     * Le pause date sul calendario, tradotte in scostamenti da `$inizio`.
+     *
+     * Ordina, fonde quelle che si toccano o si accavallano — due pause
+     * attaccate sono una pausa sola, e tenerle separate disegnerebbe un
+     * pezzo di barra largo zero — e **taglia** quello che esce dai margini: il
+     * primo e l'ultimo giorno sono sempre di lavoro. Una pausa che dopo il
+     * taglio non contiene più niente sparisce.
+     *
+     * È il punto in cui passano tutte le pause scritte, dal dialogo e dal
+     * ridimensionamento di una barra: i controlli stanno qui una volta sola.
+     *
+     * @param  iterable<array{dal: string|CarbonInterface, al: string|CarbonInterface}>  $pause
+     * @return list<array{dal: int, giorni: int}>|null
+     */
+    public static function scostamentiDa(iterable $pause, CarbonInterface $inizio, CarbonInterface $fine): ?array
+    {
+        $inizio = CarbonImmutable::parse($inizio->toDateString());
+        $fine = CarbonImmutable::parse($fine->toDateString());
+
+        $intervalli = [];
+
+        foreach ($pause as $p) {
+            $dal = CarbonImmutable::parse(is_string($p['dal']) ? $p['dal'] : $p['dal']->toDateString())->max($inizio->addDay());
+            $al = CarbonImmutable::parse(is_string($p['al']) ? $p['al'] : $p['al']->toDateString())->min($fine->subDay());
+
+            if ($al->lt($dal)) {
+                continue;
+            }
+
+            $intervalli[] = [(int) $inizio->diffInDays($dal), (int) $inizio->diffInDays($al)];
+        }
+
+        usort($intervalli, fn ($a, $b) => $a[0] <=> $b[0]);
+
+        $fuse = [];
+
+        foreach ($intervalli as [$da, $a]) {
+            $ultimo = count($fuse) - 1;
+
+            if ($ultimo >= 0 && $da <= $fuse[$ultimo][1] + 1) {
+                $fuse[$ultimo][1] = max($fuse[$ultimo][1], $a);
+            } else {
+                $fuse[] = [$da, $a];
+            }
+        }
+
+        return $fuse === []
+            ? null
+            : array_map(fn ($i) => ['dal' => $i[0], 'giorni' => $i[1] - $i[0] + 1], $fuse);
     }
 }

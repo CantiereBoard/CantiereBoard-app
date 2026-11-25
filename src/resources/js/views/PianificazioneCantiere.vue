@@ -707,6 +707,10 @@ function corpoLavorazione(l, modifiche = {}) {
         parent_id: l.parent_id,
         assegnatario_type: l.assegnatario?.tipo ?? null,
         assegnatario_id: l.assegnatario?.id ?? null,
+        // Le interruzioni no, di proposito: assenti vogliono dire «quelle che
+        // ha», e il server le fa seguire la barra — spostata, le pause vengono
+        // con lei; tirata per il bordo sinistro, restano sul calendario.
+        // Rimandarle come date le inchioderebbe dov'erano prima del gesto.
         ...modifiche,
     };
 }

@@ -55,25 +55,33 @@ class GeneratoreIcs
                 continue;
             }
 
-            $righe = array_merge($righe, [
-                'BEGIN:VEVENT',
-                // Il dominio dell'UID resta quello del vecchio nome, e non è
-                // una dimenticanza: l'UID è l'identità dell'evento per il
-                // calendario che lo ha già sottoscritto. Cambiarlo farebbe
-                // sparire ogni evento e ricomparire un suo gemello, con notifiche
-                // e doppioni in tutte le agende già sincronizzate. Un nome
-                // commerciale cambia, un identificatore no.
-                'UID:lavorazione-'.$lavorazione->id.'@erpbunt',
-                'DTSTAMP:'.$this->timestampUtc($adesso),
-                'DTSTART;VALUE=DATE:'.$lavorazione->data_inizio->format('Ymd'),
-                // Negli eventi di giornata intera DTEND è **esclusivo**: senza
-                // il giorno in più l'ultimo giorno della lavorazione sparirebbe
-                // dal calendario.
-                'DTEND;VALUE=DATE:'.$lavorazione->data_fine->copy()->addDay()->format('Ymd'),
-                'SUMMARY:'.$this->esc($this->titoloEvento($lavorazione)),
-                'DESCRIPTION:'.$this->esc($this->descrizioneEvento($gantt, $cantiere?->nome, $lavorazione)),
-                'END:VEVENT',
-            ]);
+            // Una lavorazione interrotta diventa un evento per ogni pezzo: un
+            // calendario non sa disegnare un buco dentro un evento, e un
+            // evento unico direbbe che l'impresa c'è anche quando non c'è.
+            // Il primo pezzo tiene l'UID di sempre, così chi aveva già
+            // sottoscritto non si ritrova l'evento cancellato e ricreato
+            // quando la lavorazione viene interrotta per la prima volta.
+            foreach ($lavorazione->tratti() as $n => $tratto) {
+                $righe = array_merge($righe, [
+                    'BEGIN:VEVENT',
+                    // Il dominio dell'UID resta quello del vecchio nome, e non è
+                    // una dimenticanza: l'UID è l'identità dell'evento per il
+                    // calendario che lo ha già sottoscritto. Cambiarlo farebbe
+                    // sparire ogni evento e ricomparire un suo gemello, con notifiche
+                    // e doppioni in tutte le agende già sincronizzate. Un nome
+                    // commerciale cambia, un identificatore no.
+                    'UID:lavorazione-'.$lavorazione->id.($n > 0 ? '-'.($n + 1) : '').'@erpbunt',
+                    'DTSTAMP:'.$this->timestampUtc($adesso),
+                    'DTSTART;VALUE=DATE:'.$tratto['dal']->format('Ymd'),
+                    // Negli eventi di giornata intera DTEND è **esclusivo**: senza
+                    // il giorno in più l'ultimo giorno della lavorazione sparirebbe
+                    // dal calendario.
+                    'DTEND;VALUE=DATE:'.$tratto['al']->addDay()->format('Ymd'),
+                    'SUMMARY:'.$this->esc($this->titoloEvento($lavorazione)),
+                    'DESCRIPTION:'.$this->esc($this->descrizioneEvento($gantt, $cantiere?->nome, $lavorazione)),
+                    'END:VEVENT',
+                ]);
+            }
         }
 
         $righe[] = 'END:VCALENDAR';

@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { formatData } from '../lib/format';
 import { famigliaDi, larghezzaTesto, stileEtichetta } from '../lib/testo';
+import { avanzamentoPerPezzo, geometriaTratti, interruzioni } from '../lib/interruzioni';
 
 /**
  * Diagramma di Gantt disegnato a mano, senza librerie esterne.
@@ -495,11 +496,60 @@ function coloreMilestone(lavorazione) {
 function nomeFuori(riga) {
     if (! intervallo.value) return false;
 
-    const { larghezza } = geometria(riga.lavorazione);
+    // Su una barra interrotta il nome sta nel primo pezzo, o fuori: scritto
+    // sopra una pausa sarebbe bianco su bianco.
+    const larghezza = interrotta(riga.lavorazione)
+        ? pezziBarra(riga).pezzi[0]?.w ?? 0
+        : geometria(riga.lavorazione).larghezza;
     const corpo = riga.livello > 0 ? 10.5 : 11.5;
 
     // 16px: i due padding della barra più un margine di sicurezza.
     return larghezzaTesto(riga.lavorazione.nome, corpo, famigliaNomi.value, 600) > larghezza - 16;
+}
+
+/** Ha delle pause: la barra si disegna a pezzi. */
+function interrotta(lavorazione) {
+    return interruzioni(lavorazione).length > 0;
+}
+
+/**
+ * I pezzi e i buchi di una barra interrotta, in pixel dal suo bordo sinistro.
+ *
+ * Seguono l'anteprima del trascinamento: spostando la barra le pause vengono
+ * con lei, tirando il bordo sinistro restano ferme sul calendario — che è
+ * quello che farà il server salvando.
+ */
+function pezziBarra(riga) {
+    const { larghezza } = geometria(riga.lavorazione);
+    const scarto = anteprima(riga.lavorazione);
+    const t = trascinamento.value;
+    const scartoInizio = t?.id === riga.lavorazione.id && t.tipo === 'inizio' ? scarto.sinistra : 0;
+
+    return geometriaTratti(
+        riga.lavorazione,
+        props.pixelPerGiorno,
+        Math.max(larghezza + scarto.larghezza, 6),
+        scartoInizio,
+    );
+}
+
+/** Lo stile di un pezzo: quello che la barra intera avrebbe avuto. */
+function stilePezzo(riga, pezzo) {
+    const colore = coloreDi(riga.lavorazione);
+
+    return {
+        // Il mezzo pixel e poco più del bordo della barra: i figli si
+        // posizionano dentro il bordo, i pezzi devono combaciare con il fuori.
+        left: `${pezzo.x - 1.5}px`,
+        width: `${pezzo.w}px`,
+        background: riga.lavorazione.confermata ? colore : 'transparent',
+        borderColor: colore,
+    };
+}
+
+/** L'avanzamento, pezzo per pezzo, steso sui soli giorni di lavoro. */
+function avanzamentoPezzi(riga) {
+    return avanzamentoPerPezzo(pezziBarra(riga).pezzi, riga.lavorazione.avanzamento);
 }
 
 function stileBarra(riga) {
@@ -514,8 +564,10 @@ function stileBarra(riga) {
         width: `${Math.max(w + scarto.larghezza, 6)}px`,
         // Le non confermate sono trasparenti con il bordo tratteggiato: si
         // vedono, ma si vede anche che sono ancora un'ipotesi.
-        background: riga.lavorazione.confermata ? colore : 'transparent',
-        borderColor: colore,
+        // Interrotta: la barra resta — è lei che si afferra e che porta il
+        // nome — ma il colore lo mettono i pezzi.
+        background: interrotta(riga.lavorazione) || !riga.lavorazione.confermata ? 'transparent' : colore,
+        borderColor: interrotta(riga.lavorazione) ? 'transparent' : colore,
         color: riga.lavorazione.confermata ? '#fff' : colore,
     };
 }
@@ -607,6 +659,15 @@ function etichettaPeriodo(lavorazione) {
     const durata = al - dal + 1;
 
     return `Giorno ${dal} → ${al} (${durata} ${durata === 1 ? 'giorno' : 'giorni'})`;
+}
+
+/** Le pause, una per riga, da mettere in coda al suggerimento della barra. */
+function etichettaPause(lavorazione) {
+    return interruzioni(lavorazione)
+        .map((p) => (relativa.value
+            ? `\nFerma dal giorno ${numeroGiorno(giorno(p.dal))} al ${numeroGiorno(giorno(p.al))}`
+            : `\nFerma dal ${formatData(p.dal)} al ${formatData(p.al)}`))
+        .join('');
 }
 
 // --- Riordino verticale --------------------------------------------------
@@ -1097,18 +1158,43 @@ function anteprima(lavorazione) {
                             class="gantt-barra"
                             :class="{
                                 figlia: riga.livello > 0,
+                                interrotta: interrotta(riga.lavorazione),
                                 provvisoria: !riga.lavorazione.confermata,
                                 'da-programmare': riga.lavorazione.da_programmare,
                                 trascinabile: modificabile,
                                 'in-movimento': trascinamento?.id === riga.lavorazione.id,
                             }"
                             :style="stileBarra(riga)"
-                            :title="`${riga.lavorazione.nome}\n${etichettaPeriodo(riga.lavorazione)}${riga.lavorazione.assegnatario ? '\n' + riga.lavorazione.assegnatario.nome : ''}${statoLeggibile(riga.lavorazione)}`"
+                            :title="`${riga.lavorazione.nome}\n${etichettaPeriodo(riga.lavorazione)}${etichettaPause(riga.lavorazione)}${riga.lavorazione.assegnatario ? '\n' + riga.lavorazione.assegnatario.nome : ''}${statoLeggibile(riga.lavorazione)}`"
                             @pointerdown="avviaTrascinamento($event, riga, 'sposta')"
                             @click="clicSenzaTrascinamento(riga)"
                         >
+                            <!-- Interrotta: un pezzo per ogni tratto di lavoro,
+                                 e nei buchi un filo che li tiene insieme — è la
+                                 stessa lavorazione che si ferma e riprende, non
+                                 due lavorazioni che si somigliano. -->
+                            <template v-if="interrotta(riga.lavorazione)">
+                                <span
+                                    v-for="(buco, b) in pezziBarra(riga).buchi"
+                                    :key="`buco-${b}`"
+                                    class="gantt-ponte"
+                                    :style="{ left: `${buco.x - 1.5}px`, width: `${buco.w}px`, borderColor: coloreDi(riga.lavorazione) }"
+                                ></span>
+                                <span
+                                    v-for="(pezzo, k) in pezziBarra(riga).pezzi"
+                                    :key="`pezzo-${k}`"
+                                    class="gantt-pezzo"
+                                    :style="stilePezzo(riga, pezzo)"
+                                >
+                                    <span
+                                        v-if="riga.lavorazione.avanzamento > 0 && avanzamentoPezzi(riga)[k] > 0"
+                                        class="gantt-avanzamento"
+                                        :style="{ width: `${avanzamentoPezzi(riga)[k]}px` }"
+                                    ></span>
+                                </span>
+                            </template>
                             <span
-                                v-if="riga.lavorazione.avanzamento > 0"
+                                v-else-if="riga.lavorazione.avanzamento > 0"
                                 class="gantt-avanzamento"
                                 :style="{ width: `${riga.lavorazione.avanzamento}%` }"
                             ></span>
@@ -1119,7 +1205,9 @@ function anteprima(lavorazione) {
                             <span
                                 class="gantt-testo"
                                 :class="{ fuori: nomeFuori(riga) }"
-                                :style="nomeFuori(riga) ? { color: coloreDi(riga.lavorazione) } : null"
+                                :style="nomeFuori(riga)
+                                    ? { color: coloreDi(riga.lavorazione) }
+                                    : (interrotta(riga.lavorazione) ? { maxWidth: `${pezziBarra(riga).pezzi[0].w - 12}px` } : null)"
                             >{{ riga.lavorazione.nome }}</span>
 
                             <!-- Maniglie: trascinando un estremo si cambia solo
@@ -1640,6 +1728,35 @@ function anteprima(lavorazione) {
 
 .gantt-barra:hover .gantt-maniglia { background: rgba(255, 255, 255, .45); }
 .gantt-barra.provvisoria:hover .gantt-maniglia { background: rgba(0, 0, 0, .08); }
+
+/* Una barra interrotta: il contenitore resta trasparente e senza bordo, e il
+   disegno lo fanno i pezzi, con lo stesso bordo e gli stessi angoli della
+   barra intera. Il tratteggio del «da confermare» lo ereditano da lei. */
+.gantt-barra.interrotta { border-color: transparent; }
+
+.gantt-pezzo {
+    position: absolute;
+    top: -1.5px;
+    bottom: -1.5px;
+    border: 1.5px solid;
+    border-radius: 5px;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.gantt-barra.provvisoria .gantt-pezzo { border-style: dashed; }
+.gantt-barra.figlia .gantt-pezzo { border-radius: 4px; }
+
+/* Il filo nella pausa: sottile e tratteggiato, a metà altezza. Dice «qui è
+   ferma» senza farsi leggere come un altro pezzo di lavoro. */
+.gantt-ponte {
+    position: absolute;
+    top: 50%;
+    height: 0;
+    border-top: 1.5px dashed;
+    opacity: .7;
+    pointer-events: none;
+}
 
 .gantt-avanzamento {
     position: absolute;
