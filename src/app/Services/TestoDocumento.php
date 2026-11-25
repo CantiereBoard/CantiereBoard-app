@@ -31,6 +31,18 @@ class TestoDocumento
     private const MASSIMO = 3_000_000;
 
     /**
+     * Quanto si legge dall'uscita di pdftotext prima di fermarlo, in byte.
+     * Il quadruplo del tetto: il testo grezzo ha a capo e spazi in fila che
+     * `pulisci()` poi stringe. Senza un tetto qui, un PDF piccolo con flussi
+     * che si espandono in centinaia di MB di testo riempiva la memoria del PHP
+     * prima ancora di arrivare al taglio.
+     */
+    private const GREZZO_MASSIMO = 12_000_000;
+
+    /** Oltre, il testo supererebbe comunque MASSIMO: non vale leggerle. */
+    private const PAGINE_MASSIME = 3000;
+
+    /**
      * Legge il testo del documento e lo salva.
      *
      * Non lancia mai: chi la chiama sta caricando un documento, e un PDF che
@@ -62,11 +74,28 @@ class TestoDocumento
         // `-` scrive sul flusso d'uscita invece che in un file accanto al PDF;
         // `-nopgbrk` toglie il carattere di salto pagina, che altrimenti
         // spezzerebbe a metà una frase che va a cavallo di due pagine.
-        $processo = new Process([$binario, '-q', '-enc', 'UTF-8', '-nopgbrk', $percorso, '-']);
+        $processo = new Process([
+            $binario, '-q', '-enc', 'UTF-8', '-nopgbrk', '-l', (string) self::PAGINE_MASSIME, $percorso, '-',
+        ]);
         $processo->setTimeout((float) ($timeout ?? config('documenti.timeout', 20)));
 
+        // A pezzi, e non con run(): run() tiene tutta l'uscita in memoria.
+        $grezzo = '';
+        $troncato = false;
+
         try {
-            $processo->run();
+            $processo->start();
+
+            foreach ($processo->getIterator(Process::ITER_SKIP_ERR) as $pezzo) {
+                $grezzo .= $pezzo;
+
+                if (strlen($grezzo) > self::GREZZO_MASSIMO) {
+                    $troncato = true;
+                    break;
+                }
+            }
+
+            $troncato ? $processo->stop(0) : $processo->wait();
         } catch (ProcessTimedOutException) {
             // Al caricamento si riprova dopo, con più tempo; dal comando
             // pianificato, che il tempo l'ha già avuto, ci si arrende.
@@ -82,7 +111,8 @@ class TestoDocumento
 
         // Un PDF cifrato o rovinato fa uscire pdftotext con un errore: non
         // c'è niente da cercare, e riprovarlo darebbe lo stesso risultato.
-        $this->salva($documento, $processo->isSuccessful() ? $this->pulisci($processo->getOutput()) : '');
+        // Fermato perché troppo lungo non è un errore: si tiene l'inizio.
+        $this->salva($documento, $troncato || $processo->isSuccessful() ? $this->pulisci($grezzo) : '');
 
         return true;
     }
