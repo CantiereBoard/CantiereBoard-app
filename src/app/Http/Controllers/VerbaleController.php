@@ -105,9 +105,12 @@ class VerbaleController extends Controller
         $this->assicuraScrittura($verbale->cantiere, $request, $verbale->tipo);
 
         // I file non restano orfani sul disco: le righe se ne vanno da sole con
-        // la foreign key, i loro file no — quelli li conosce solo PHP.
+        // la foreign key, i loro file no — quelli li conosce solo PHP. Nemmeno
+        // la miniatura della cronologia: la foreign key non passa dal modello,
+        // e il suo `deleting` non scatterebbe.
         foreach ($verbale->foto as $foto) {
             Storage::disk('public')->delete($foto->file());
+            MiniatureFoto::elimina($foto->path, $verbale->cantiere_id);
         }
 
         $verbale->delete();
