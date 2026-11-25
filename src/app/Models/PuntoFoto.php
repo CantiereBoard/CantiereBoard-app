@@ -65,6 +65,22 @@ class PuntoFoto extends Model
         return $this->disegno !== null && $this->disegno->isVisibleTo($user);
     }
 
+    /**
+     * Se la persona può guardare il punto e le sue foto: la tavola visibile,
+     * e i moduli dei disegni e delle fotografie accesi per lei e per il
+     * cantiere. La stessa regola per la cronologia, l'anteprima e gli
+     * allegati, che altrimenti dicevano tre cose diverse.
+     */
+    public static function accessibileA(self $punto, User $user): bool
+    {
+        $moduli = $user->moduliAttivi();
+
+        return $punto->isVisibleTo($user)
+            && in_array('disegni', $moduli, true)
+            && in_array('fotografie', $moduli, true)
+            && (bool) $punto->cantiere?->usaModulo('fotografie');
+    }
+
     /** Un'impronta dell'anteprima, per l'indirizzo: rifatta, non resta in cache. */
     public function versioneAnteprima(): ?string
     {

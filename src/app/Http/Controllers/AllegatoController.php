@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Allegato;
 use App\Models\CosaDaFare;
+use App\Models\PuntoFoto;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -69,6 +70,14 @@ class AllegatoController extends Controller
         // mostra a nessuno, come se non ci fosse.
         abort_if($cantiere === null, 404);
         abort_unless($cantiere->isVisibleTo($request->user()), 403, 'Cantiere non accessibile.');
+
+        // Le foto dei punti sono allegati anche loro, ma stanno su una tavola:
+        // valgono le regole della tavola (una temporanea è solo di chi l'ha
+        // aperta) e quelle della cronologia, che i punti li mostra solo a chi
+        // ha i disegni. Senza, con gli id in fila si scaricavano da qui.
+        if ($allegato->allegabile instanceof PuntoFoto) {
+            abort_unless(PuntoFoto::accessibileA($allegato->allegabile, $request->user()), 403, 'Tavola non accessibile.');
+        }
 
         return $cantiere;
     }

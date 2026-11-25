@@ -73,8 +73,11 @@ class FotografieController extends Controller
         abort_unless($disegno->userCanWrite($request->user()), 403, 'Non puoi scrivere su questo cantiere.');
 
         $dati = $request->validate([
-            'x' => ['required', 'numeric'],
-            'y' => ['required', 'numeric'],
+            // Coordinate del disegno, anche grandi (un DWG in millimetri), ma
+            // finite: «1e999» passa `numeric` e diventa INF, che né il
+            // database né il JSON accettano.
+            'x' => ['required', 'numeric', 'between:-1e12,1e12'],
+            'y' => ['required', 'numeric', 'between:-1e12,1e12'],
             'titolo' => ['nullable', 'string', 'max:160'],
             'anteprima' => ['nullable', 'file', 'image', 'max:2048'],
             ...Allegati::regole(true, 'foto'),
@@ -123,8 +126,8 @@ class FotografieController extends Controller
 
         $dati = $request->validate([
             'titolo' => ['nullable', 'string', 'max:160'],
-            'x' => ['sometimes', 'numeric'],
-            'y' => ['sometimes', 'numeric'],
+            'x' => ['sometimes', 'numeric', 'between:-1e12,1e12'],
+            'y' => ['sometimes', 'numeric', 'between:-1e12,1e12'],
             'anteprima' => ['nullable', 'file', 'image', 'max:2048'],
         ]);
 
@@ -192,7 +195,7 @@ class FotografieController extends Controller
     /** Il ritaglio della tavola attorno al punto. */
     public function anteprima(Request $request, PuntoFoto $punto): StreamedResponse
     {
-        abort_unless($punto->isVisibleTo($request->user()) && $punto->cantiere?->usaModulo('fotografie'), 403, 'Punto non accessibile.');
+        abort_unless(PuntoFoto::accessibileA($punto, $request->user()), 403, 'Punto non accessibile.');
         abort_unless($punto->anteprima_path && Storage::disk('public')->exists($punto->anteprima_path), 404);
 
         return Storage::disk('public')->response($punto->anteprima_path, 'punto.png', [
@@ -214,6 +217,18 @@ class FotografieController extends Controller
 
         abort_unless($request->user()->puoScrivere(), 403, 'Il tuo utente ha accesso in sola lettura.');
 
+        // Le foto di un sopralluogo sono della sicurezza: le etichetta chi può
+        // scrivere i verbali di sopralluogo, come per la didascalia. Anche su un
+        // verbale inviato, però: l'etichetta serve a ritrovare la foto nella
+        // cronologia, non cambia quello che il verbale ha detto.
+        if ($foto instanceof FotoVerbale && $foto->verbale->modulo() === 'sicurezza') {
+            abort_unless(
+                $cantiere->puoModificare($request->user(), Cantiere::SICUREZZA),
+                403,
+                'Non puoi modificare la sicurezza di questo cantiere: chiedi al proprietario il permesso.'
+            );
+        }
+
         $dati = $request->validate(self::REGOLE_ETICHETTE);
         $etichette = $this->pulisciEtichette($dati['etichette'] ?? []);
 
@@ -227,6 +242,10 @@ class FotografieController extends Controller
     public function miniatura(Request $request, string $tipo, int $id): StreamedResponse
     {
         [$foto, $cantiere] = $this->foto($tipo, $id, $request->user());
+
+        // Un PDF o uno ZIP allegato a una nota si leggerebbe intero a ogni
+        // richiesta, per poi non diventare una miniatura.
+        abort_unless($foto instanceof FotoVerbale || $foto->isImmagine(), 404);
 
         $percorso = $this->miniature->per($foto->path, $cantiere->id);
 
@@ -485,7 +504,7 @@ class FotografieController extends Controller
             abort_if($cantiere === null, 404);
 
             if ($foto->allegabile instanceof PuntoFoto) {
-                abort_unless($foto->allegabile->isVisibleTo($utente), 403, 'Tavola non accessibile.');
+                abort_unless(PuntoFoto::accessibileA($foto->allegabile, $utente), 403, 'Tavola non accessibile.');
             }
         } else {
             abort(404);
