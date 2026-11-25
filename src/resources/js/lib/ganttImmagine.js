@@ -104,10 +104,13 @@ export function costruisciSvg({
     const larghezzaTempo = totaleGiorni * pixelPerGiorno;
     const larghezza = LARGHEZZA_NOMI + larghezzaTempo + MARGINE * 2;
     const altezzaCorpo = righe.length * ALTEZZA_RIGA;
-    const altezza = ALTEZZA_TITOLO + altezzaTestata + altezzaCorpo + MARGINE * 2;
+    // Senza titolo il suo spazio non si tiene: nel PDF lo dice il cartiglio,
+    // e una fascia bianca in cima a ogni foglio ruberebbe righe.
+    const altezzaTitolo = titolo ? ALTEZZA_TITOLO : 0;
+    const altezza = altezzaTitolo + altezzaTestata + altezzaCorpo + MARGINE * 2;
 
     const x0 = MARGINE + LARGHEZZA_NOMI;
-    const y0 = MARGINE + ALTEZZA_TITOLO + altezzaTestata;
+    const y0 = MARGINE + altezzaTitolo + altezzaTestata;
 
     const numeroGiorno = (tempo) => (dataZero
         ? Math.round((tempo - aGiorno(dataZero)) / GIORNO_MS) + 1
@@ -130,13 +133,15 @@ export function costruisciSvg({
 
     parti.push(`<rect width="${larghezza}" height="${altezza}" fill="#ffffff"/>`);
 
-    parti.push(testo(MARGINE, MARGINE + 17, esc(titolo), {
-        dimensione: 15, peso: 700, colore: COLORE_TESTO,
-    }));
+    if (titolo) {
+        parti.push(testo(MARGINE, MARGINE + 17, esc(titolo), {
+            dimensione: 15, peso: 700, colore: COLORE_TESTO,
+        }));
+    }
 
     // Su un'esportazione spezzata dice quale foglio è e che periodo copre:
     // senza, tre fogli identici nell'aspetto sono indistinguibili.
-    if (sottotitolo) {
+    if (titolo && sottotitolo) {
         parti.push(testo(MARGINE, MARGINE + 31, esc(sottotitolo), {
             dimensione: 11, peso: 400, colore: COLORE_TENUE,
         }));
@@ -144,7 +149,7 @@ export function costruisciSvg({
 
     // --- Intestazione ----------------------------------------------------
 
-    const yTestata = MARGINE + ALTEZZA_TITOLO;
+    const yTestata = MARGINE + altezzaTitolo;
     parti.push(...intestazione({
         giorni, relativa, x0, y: yTestata, pixelPerGiorno, mostraGiorni,
     }));
@@ -321,7 +326,7 @@ export function costruisciSvg({
     });
 
     parti.push(`<line x1="${MARGINE}" y1="${y0 + altezzaCorpo}" x2="${x0 + larghezzaTempo}" y2="${y0 + altezzaCorpo}" stroke="${COLORE_BORDO}" stroke-width="1"/>`);
-    parti.push(`<line x1="${x0}" y1="${MARGINE + ALTEZZA_TITOLO}" x2="${x0}" y2="${y0 + altezzaCorpo}" stroke="${COLORE_BORDO}" stroke-width="1"/>`);
+    parti.push(`<line x1="${x0}" y1="${MARGINE + altezzaTitolo}" x2="${x0}" y2="${y0 + altezzaCorpo}" stroke="${COLORE_BORDO}" stroke-width="1"/>`);
 
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${larghezza}" height="${altezza}"`
         + ` viewBox="0 0 ${larghezza} ${altezza}" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">`
@@ -363,14 +368,23 @@ function estremiDa(righe, relativa, dataZero) {
  * @returns {Array<{dal:number, al:number, etichetta:string}>}
  */
 export function finestreTrimestrali({ righe, scala, dataZero }) {
+    return finestre({ righe, scala, dataZero, mesi: 3 });
+}
+
+/**
+ * Come `finestreTrimestrali`, ma di `mesi` mesi l'una: il PDF su A4 ne mette
+ * due per foglio, perché tre in larghezza su un A4 rimpicciolirebbero i nomi
+ * fino a non leggerli.
+ */
+export function finestre({ righe, scala, dataZero, mesi = 3 }) {
     const relativa = scala === 'relativa';
     const estremi = estremiDa(righe, relativa, dataZero);
 
     if (!estremi) return [];
 
     const tagli = relativa
-        ? tagliRelativi(estremi, dataZero)
-        : tagliDiCalendario(estremi);
+        ? tagliRelativi(estremi, dataZero, mesi)
+        : tagliDiCalendario(estremi, mesi);
 
     return tagli
         .map(({ dal, al }) => ({
@@ -401,9 +415,9 @@ function contieneLavorazioni(righe, { dal, al }) {
 }
 
 /** Tagli ogni dodici settimane a partire dal Giorno 1. */
-function tagliRelativi({ dal, al }, dataZero) {
+function tagliRelativi({ dal, al }, dataZero, mesi = 3) {
     const zero = dataZero ? aGiorno(dataZero) : dal;
-    const PASSO = 3 * 28 * GIORNO_MS;
+    const PASSO = mesi * 28 * GIORNO_MS;
     const tagli = [];
 
     let inizio = zero + Math.floor((dal - zero) / PASSO) * PASSO;
@@ -417,16 +431,16 @@ function tagliRelativi({ dal, al }, dataZero) {
 }
 
 /** Tagli sui trimestri di calendario: gennaio, aprile, luglio, ottobre. */
-function tagliDiCalendario({ dal, al }) {
+function tagliDiCalendario({ dal, al }, mesi = 3) {
     const primo = new Date(dal);
     let anno = primo.getUTCFullYear();
-    let mese = Math.floor(primo.getUTCMonth() / 3) * 3;
+    let mese = Math.floor(primo.getUTCMonth() / mesi) * mesi;
     const tagli = [];
 
     while (Date.UTC(anno, mese, 1) < al) {
-        tagli.push({ dal: Date.UTC(anno, mese, 1), al: Date.UTC(anno, mese + 3, 1) });
+        tagli.push({ dal: Date.UTC(anno, mese, 1), al: Date.UTC(anno, mese + mesi, 1) });
 
-        mese += 3;
+        mese += mesi;
         if (mese > 11) { mese -= 12; anno += 1; }
     }
 
@@ -483,6 +497,99 @@ export function costruisciSvgSpezzato(opzioni) {
             totale: finestre.length,
         }))
         .filter((f) => f.svg !== null);
+}
+
+/**
+ * Le carte del PDF: quanto spazio c'è per il diagramma, in millimetri, e
+ * quanti mesi ci stanno in larghezza restando leggibili.
+ *
+ * Le misure sono quelle della pagina meno margini, cartiglio e piede di
+ * `pdf/gantt.blade.php`, con un po' di respiro: se il disegno risultasse più
+ * alto dello spazio, dompdf lo porterebbe alla pagina dopo lasciando un foglio
+ * con il solo titolo.
+ */
+const CARTE = {
+    a3: { larghezza: 400, altezza: 238, mesi: 3 },
+    a4: { larghezza: 277, altezza: 150, mesi: 2 },
+};
+
+/** I giorni bastano a leggere la data di ogni barra: sotto i 14 px non ci stanno. */
+const PIXEL_PER_GIORNO_PDF = 14;
+
+/**
+ * I fogli del diagramma per il PDF.
+ *
+ * Due tagli, come si fa con un cronoprogramma da appendere:
+ *
+ * - **nel tempo**, a confini di mese (tre per foglio su A3, due su A4);
+ * - **nelle righe**, quando non ci stanno tutte in altezza: il foglio dopo
+ *   riprende dalla riga successiva, con la stessa testata dei mesi.
+ *
+ * La **scala è la stessa per tutti i fogli**: un millimetro vale lo stesso
+ * numero di giorni su ognuno, e i fogli si affiancano. Un trimestre corto in
+ * coda al programma esce più stretto, non stirato.
+ *
+ * Un pezzo di righe che in quel periodo non ha nemmeno una barra non si stampa:
+ * l'etichetta di ogni foglio dice quali righe e quale periodo contiene, quindi
+ * il buco non si confonde con una pagina persa.
+ *
+ * @returns {Array<{svg:string, etichetta:string, larghezza_mm:number}>}
+ */
+export function costruisciFogliPdf({ righe, scala, dataZero, carta = 'a3' }) {
+    const formato = CARTE[carta] ?? CARTE.a3;
+    const relativa = scala === 'relativa';
+    const periodi = finestre({ righe, scala, dataZero, mesi: formato.mesi });
+
+    if (!periodi.length) return [];
+
+    // La larghezza di un periodo pieno decide la scala di tutti.
+    const giorniMassimi = relativa ? formato.mesi * 28 : formato.mesi * 31;
+    const larghezzaPiena = LARGHEZZA_NOMI + MARGINE * 2 + giorniMassimi * PIXEL_PER_GIORNO_PDF;
+    const mmPerPx = formato.larghezza / larghezzaPiena;
+
+    const testata = ALTEZZA_MESI + (relativa ? ALTEZZA_SETTIMANE : 0) + ALTEZZA_GIORNI;
+    const righePerFoglio = Math.max(
+        1,
+        Math.floor((formato.altezza / mmPerPx - testata - MARGINE * 2) / ALTEZZA_RIGA),
+    );
+
+    const pezzi = [];
+    for (let da = 0; da < righe.length; da += righePerFoglio) {
+        pezzi.push({ da, a: Math.min(da + righePerFoglio, righe.length) });
+    }
+
+    const fogli = [];
+
+    periodi.forEach((periodo) => {
+        pezzi.forEach(({ da, a }) => {
+            const blocco = righe.slice(da, a);
+
+            if (!contieneLavorazioni(blocco, periodo)) return;
+
+            const svg = costruisciSvg({
+                righe: blocco,
+                pixelPerGiorno: PIXEL_PER_GIORNO_PDF,
+                scala,
+                dataZero,
+                titolo: null,
+                finestra: periodo,
+            });
+
+            if (!svg) return;
+
+            const larghezzaPx = Number(svg.match(/width="([\d.]+)"/)[1]);
+
+            fogli.push({
+                svg,
+                etichetta: pezzi.length > 1
+                    ? `${periodo.etichetta} · righe ${da + 1}–${a} di ${righe.length}`
+                    : periodo.etichetta,
+                larghezza_mm: Math.round(larghezzaPx * mmPerPx * 10) / 10,
+            });
+        });
+    });
+
+    return fogli;
 }
 
 function testo(x, y, contenuto, { dimensione, peso, colore, ancora = 'start' }) {

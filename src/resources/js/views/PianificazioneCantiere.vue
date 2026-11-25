@@ -9,7 +9,7 @@ import ImportaComputo from '../components/ImportaComputo.vue';
 import NomeAnagrafica from '../components/NomeAnagrafica.vue';
 import { formatEuro } from '../lib/format';
 import LavorazioneDialog from '../components/LavorazioneDialog.vue';
-import { costruisciSvg, costruisciSvgSpezzato, finestreTrimestrali, scaricaPng, scaricaSvg } from '../lib/ganttImmagine';
+import { costruisciFogliPdf, costruisciSvg, costruisciSvgSpezzato, finestreTrimestrali, scaricaPng, scaricaSvg } from '../lib/ganttImmagine';
 
 /**
  * La pianificazione di un cantiere.
@@ -913,6 +913,64 @@ async function esegui() {
 }
 
 /**
+ * Il cronoprogramma in PDF.
+ *
+ * Il diagramma lo disegna il browser — lo stesso SVG dell'immagine, a fogli di
+ * due o tre mesi e con le righe spezzate quando non ci stanno — e il server
+ * lo impagina con il cartiglio, la tabella delle lavorazioni e la legenda.
+ * Vedi `costruisciFogliPdf` e `StampaGanttController`.
+ */
+const stampa = ref(null);   // { carta, tabella }
+const stampando = ref(false);
+
+function apriStampa() {
+    stampa.value = { carta: 'a3', tabella: true };
+}
+
+/** Quanti fogli di diagramma verranno, per dirlo prima di premere. */
+const fogliStampa = computed(() => (stampa.value && attivo.value
+    ? costruisciFogliPdf({
+        righe: righeConPratiche.value,
+        scala: attivo.value.scala,
+        dataZero: attivo.value.data_zero,
+        carta: stampa.value.carta,
+    })
+    : []));
+
+async function eseguiStampa() {
+    stampando.value = true;
+    avviso.value = '';
+
+    try {
+        const risposta = await api.post(`/gantt/${attivo.value.id}/pdf`, {
+            carta: stampa.value.carta,
+            tabella: stampa.value.tabella,
+            fogli: fogliStampa.value,
+        }, { responseType: 'blob' });
+
+        const url = URL.createObjectURL(risposta.data);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${nomeFile()}.pdf`;
+        a.click();
+        URL.revokeObjectURL(url);
+
+        stampa.value = null;
+    } catch (e) {
+        // Con `responseType: 'blob'` anche l'errore arriva come blob: il
+        // messaggio va letto da lì, o resterebbe un «[object Blob]».
+        let messaggio = 'PDF non riuscito.';
+        try {
+            messaggio = JSON.parse(await e.response.data.text()).message || messaggio;
+        } catch { /* resta il messaggio generico */ }
+        avviso.value = messaggio;
+        stampa.value = null;
+    } finally {
+        stampando.value = false;
+    }
+}
+
+/**
  * Il dialogo di una lavorazione nuova.
  *
  * Senza argomenti la lavorazione va in coda. Il «+» fra due righe passa invece
@@ -1224,6 +1282,9 @@ async function apriDalCalendario(evento) {
                         <button v-if="vista === 'diagramma'" class="btn btn-light btn-sm"
                                 title="Esporta il diagramma come immagine"
                                 @click="apriEsportazione">🖼 Immagine</button>
+                        <button class="btn btn-light btn-sm"
+                                title="Cronoprogramma da stampare: tabella e diagramma a fogli, con il cartiglio"
+                                @click="apriStampa">🖨 PDF</button>
                         <button class="btn btn-light btn-sm"
                                 title="Scarica le lavorazioni come computo CSV, reimportabile"
                                 @click="esportaComputo">📄 Computo</button>
@@ -1588,6 +1649,67 @@ async function apriDalCalendario(evento) {
                     <button type="button" class="btn btn-light" @click="esportazione = null">Annulla</button>
                     <button class="btn" :disabled="esportando">
                         {{ esportando ? 'Esportazione…' : 'Esporta' }}
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Cronoprogramma in PDF -->
+        <div v-if="stampa" class="modal-backdrop" @click.self="stampa = null">
+            <form class="modal" @submit.prevent="eseguiStampa">
+                <h3>Cronoprogramma in PDF</h3>
+
+                <p class="muted" style="margin-top:-6px;">
+                    In testa la tabella delle lavorazioni, poi il diagramma a fogli.
+                    Ogni pagina porta il cartiglio con cantiere, programma e data di
+                    stampa, e in fondo la legenda delle imprese.
+                </p>
+
+                <div class="form-field">
+                    <label>Carta</label>
+
+                    <label class="scelta" :class="{ attiva: stampa.carta === 'a3' }">
+                        <input type="radio" value="a3" v-model="stampa.carta" />
+                        <span>
+                            <strong>A3 orizzontale</strong>
+                            <small class="muted">
+                                Tre mesi per foglio. È il formato da appendere in baracca o
+                                da portare in riunione.
+                            </small>
+                        </span>
+                    </label>
+
+                    <label class="scelta" :class="{ attiva: stampa.carta === 'a4' }">
+                        <input type="radio" value="a4" v-model="stampa.carta" />
+                        <span>
+                            <strong>A4 orizzontale</strong>
+                            <small class="muted">
+                                Due mesi per foglio, alla stessa grandezza di scrittura: più
+                                fogli, ma si stampa con qualunque stampante.
+                            </small>
+                        </span>
+                    </label>
+                </div>
+
+                <label style="display:flex; gap:8px; align-items:center; margin:4px 0 10px;">
+                    <input v-model="stampa.tabella" type="checkbox" style="width:auto;" />
+                    <span>Comincia con la tabella delle lavorazioni</span>
+                </label>
+
+                <p class="muted" style="font-size:.85rem;">
+                    <template v-if="fogliStampa.length">
+                        Il diagramma occuperà {{ fogliStampa.length }}
+                        {{ fogliStampa.length === 1 ? 'foglio' : 'fogli' }}.
+                    </template>
+                    <template v-else>
+                        Nessuna lavorazione ha ancora delle date: ci sarà solo la tabella.
+                    </template>
+                </p>
+
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-light" @click="stampa = null">Annulla</button>
+                    <button class="btn" :disabled="stampando || (!fogliStampa.length && !stampa.tabella)">
+                        {{ stampando ? 'Preparazione…' : 'Scarica il PDF' }}
                     </button>
                 </div>
             </form>

@@ -47,6 +47,7 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\ImpostazioniVerbaleController;
 use App\Http\Controllers\OrganizzazioneProfiloController;
 use App\Http\Controllers\SollecitoDocumentiController;
+use App\Http\Controllers\StampaGanttController;
 use App\Http\Controllers\VerbaleController;
 use App\Http\Controllers\LibreriaSicurezzaController;
 use App\Http\Controllers\PianoSicurezzaController;
@@ -595,6 +596,10 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         // Annulla e rifai: lo stato del programma prima e dopo ogni modifica,
         // e il ripristino di uno di quegli stati. Vedi `IstantaneaGantt`.
         Route::get('gantt/{gantt}/istantanea', [GanttController::class, 'istantanea']);
+
+        // Il cronoprogramma in PDF: tabella e diagramma a fogli con il
+        // cartiglio. POST perché i fogli li disegna il browser.
+        Route::post('gantt/{gantt}/pdf', [StampaGanttController::class, 'stampa']);
         Route::post('gantt/{gantt}/ripristina', [GanttController::class, 'ripristina']);
 
         // Pubblicazione: genera o revoca il token del feed .ics

@@ -1,0 +1,166 @@
+{{--
+    Il cronoprogramma da stampare o da mandare: prima la tabella delle
+    lavorazioni, poi il diagramma a fogli.
+
+    La tabella viene prima perché è quella che si legge sempre: un diagramma di
+    un anno con sessanta righe, anche spezzato bene, si consulta, mentre una
+    riga «Intonaci — Edil Rossi — dal 12/03 al 28/03» si legge al telefono.
+
+    Il cartiglio sta su ogni pagina (posizione fissa: dompdf la ripete), perché
+    i fogli si staccano, si appendono in baracca e si fotocopiano uno alla
+    volta: ognuno deve dire da solo di che cantiere è, di quale programma e di
+    quando.
+--}}
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <style>
+        @page { margin: 30mm 10mm 13mm 10mm; }
+        * { font-family: DejaVu Sans, sans-serif; }
+        body { color: #1c2733; font-size: 9px; }
+
+        .cartiglio {
+            position: fixed;
+            top: -23mm;
+            left: 0;
+            right: 0;
+            height: 19mm;
+            border: 1px solid #0F2231;
+        }
+        .cartiglio table { width: 100%; height: 19mm; border-collapse: collapse; }
+        .cartiglio td { vertical-align: middle; padding: 2mm 3mm; border-left: 1px solid #c9d0d8; }
+        .cartiglio td:first-child { border-left: none; }
+        .cartiglio .studio { width: 22%; font-weight: bold; font-size: 11px; color: #0F2231; }
+        .cartiglio .studio img { max-height: 12mm; max-width: 50mm; }
+        .cartiglio .cantiere { font-size: 9px; }
+        .cartiglio .cantiere strong { font-size: 12px; color: #0F2231; }
+        .cartiglio .documento { width: 26%; text-align: right; font-size: 9px; }
+        .cartiglio .documento strong { font-size: 11px; color: #0F2231; }
+        .tenue { color: #6b7785; }
+
+        .piede {
+            position: fixed;
+            bottom: -9mm;
+            left: 0;
+            right: 0;
+            height: 6mm;
+            font-size: 8px;
+            color: #6b7785;
+        }
+        .legenda span.voce { margin-right: 10px; white-space: nowrap; }
+        .legenda span.colore { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 3px; }
+
+        h2 { font-size: 12px; color: #0F2231; margin: 0 0 3mm; }
+
+        table.lavorazioni { width: 100%; border-collapse: collapse; }
+        table.lavorazioni th {
+            text-align: left; font-size: 8px; text-transform: uppercase; letter-spacing: .03em;
+            color: #6b7785; border-bottom: 1.5px solid #0F2231; padding: 1.5mm 2mm;
+        }
+        table.lavorazioni td { border-bottom: 1px solid #e2e6ec; padding: 1.3mm 2mm; vertical-align: top; }
+        table.lavorazioni tr.figlia td.nome { padding-left: 7mm; }
+        table.lavorazioni tr.radice td { font-weight: bold; }
+        table.lavorazioni tr.radice td.secondario { font-weight: normal; }
+        table.lavorazioni td.numero { text-align: right; white-space: nowrap; }
+        table.lavorazioni td.data { white-space: nowrap; }
+        .provvisoria { color: #8a6d1f; font-size: 7.5px; font-weight: normal; }
+        .pausa { display: block; font-size: 8px; color: #6b7785; font-weight: normal; }
+
+        .foglio { page-break-before: always; }
+        .foglio .periodo { font-size: 10px; color: #0F2231; font-weight: bold; margin: 0 0 2mm; }
+        .foglio img { display: block; }
+    </style>
+</head>
+<body>
+    <div class="cartiglio">
+        <table>
+            <tr>
+                <td class="studio">
+                    @if ($logo)
+                        <img src="{{ $logo }}" alt="{{ $studio?->nome }}">
+                    @else
+                        {{ $studio?->nome }}
+                    @endif
+                </td>
+                <td class="cantiere">
+                    <strong>{{ $cantiere->nome }}</strong>@if ($cantiere->codice) <span class="tenue">· {{ $cantiere->codice }}</span>@endif
+                    <br>
+                    {{ collect([$cantiere->indirizzo, $cantiere->comune])->filter()->implode(', ') }}
+                    @if ($cantiere->committente)
+                        <br><span class="tenue">Committente:</span> {{ $cantiere->committente }}
+                    @endif
+                    @if ($cantiere->direttore_lavori_nome)
+                        <span class="tenue">· DL:</span> {{ $cantiere->direttore_lavori_nome }}
+                    @endif
+                </td>
+                <td class="documento">
+                    <span class="tenue">Cronoprogramma dei lavori</span><br>
+                    <strong>{{ $gantt->nome }}</strong><br>
+                    <span class="tenue">
+                        @if ($relativa)
+                            a giorni dall'inizio lavori ·
+                        @endif
+                        stampato il {{ $quando->format('d/m/Y') }} da {{ $utente->name }}
+                    </span>
+                </td>
+            </tr>
+        </table>
+    </div>
+
+    <div class="piede">
+        @if (count($legenda))
+            <div class="legenda">
+                @foreach ($legenda as $voce)
+                    <span class="voce"><span class="colore" style="background: {{ $voce['colore'] }};"></span>{{ $voce['nome'] }}</span>
+                @endforeach
+            </div>
+        @endif
+    </div>
+
+    @if (count($righe))
+        <h2>Lavorazioni</h2>
+        <table class="lavorazioni">
+            <thead>
+                <tr>
+                    <th style="width: 6%;">N.</th>
+                    <th>Lavorazione</th>
+                    <th style="width: 20%;">Esegue</th>
+                    <th style="width: 9%;">{{ $relativa ? 'Dal giorno' : 'Inizio' }}</th>
+                    <th style="width: 9%;">{{ $relativa ? 'Al giorno' : 'Fine' }}</th>
+                    <th style="width: 7%;">Giorni di lavoro</th>
+                    <th style="width: 6%;">Fatto</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($righe as $r)
+                    <tr class="{{ $r['livello'] > 0 ? 'figlia' : 'radice' }}">
+                        <td class="numero secondario">{{ $r['numero'] }}</td>
+                        <td class="nome">
+                            {{ $r['milestone'] ? '◆ ' : '' }}{{ $r['nome'] }}
+                            @unless ($r['confermata'])<span class="provvisoria">da confermare</span>@endunless
+                            @foreach ($r['interruzioni'] as $pausa)
+                                <span class="pausa">ferma {{ $pausa }}</span>
+                            @endforeach
+                        </td>
+                        <td class="secondario">{{ $r['assegnatario'] ?? '—' }}</td>
+                        <td class="data secondario">{{ $r['inizio'] ?? 'da collocare' }}</td>
+                        <td class="data secondario">{{ $r['fine'] ?? ($r['milestone'] ? '' : '—') }}</td>
+                        <td class="numero secondario">{{ $r['giorni'] ?? '' }}</td>
+                        <td class="numero secondario">{{ $r['avanzamento'] }}%</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
+
+    @foreach ($fogli as $i => $foglio)
+        {{-- Il primo foglio del diagramma va a pagina nuova solo se prima c'è
+             la tabella: senza, comincerebbe con una pagina bianca. --}}
+        <div class="{{ $i > 0 || count($righe) ? 'foglio' : '' }}">
+            <div class="periodo">{{ $foglio['etichetta'] }}</div>
+            <img src="{{ $foglio['immagine'] }}" style="width: {{ round($foglio['larghezza'], 1) }}mm;" alt="">
+        </div>
+    @endforeach
+</body>
+</html>

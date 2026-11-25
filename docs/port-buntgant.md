@@ -87,6 +87,7 @@ modulo attivo.
 | `POST` | `/api/gantt/{gantt}/fissa-inizio` | Colloca nel tempo un diagramma a giorni relativi |
 | `POST` | `/api/gantt/{gantt}/rendi-relativo` | Toglie le date e torna a contare i giorni |
 | `PUT` | `/api/gantt/{gantt}/ordine` | Riordina le lavorazioni |
+| `POST` | `/api/gantt/{gantt}/pdf` | Il cronoprogramma in PDF, dai fogli SVG disegnati dal browser |
 | `POST` | `/api/gantt/{gantt}/pubblica` | Genera il token del feed |
 | `DELETE` | `/api/gantt/{gantt}/pubblica` | Revoca la pubblicazione |
 | `GET` | `/api/gantt/{gantt}/lavorazioni` | Elenco ad albero |
@@ -406,6 +407,37 @@ barra vengono scartati** (capitano in coda, dove il margine di cortesia sconfina
 di qualche giorno nel trimestre successivo), e l'etichetta di ogni foglio
 descrive il periodo **effettivamente disegnato**, non il trimestre nominale —
 un foglio che comincia a febbraio non deve intitolarsi "gennaio".
+
+### Il cronoprogramma in PDF
+
+*🖨 PDF* produce il documento da stampare o da mandare: in testa la **tabella
+delle lavorazioni** (numero, chi esegue, inizio, fine, giorni di lavoro, pause,
+avanzamento), poi il **diagramma a fogli**. Ogni pagina porta il cartiglio —
+studio, cantiere, committente e DL, nome del programma, data e autore della
+stampa — la legenda dei colori delle imprese e il numero di pagina.
+
+Un Gantt di un anno con sessanta righe su un foglio solo è illeggibile, e
+rimpicciolirlo non lo salva. Quindi si taglia due volte, come si fa con un
+cronoprogramma da appendere:
+
+- **nel tempo**, a confini di mese: tre mesi per foglio su A3, due su A4;
+- **nelle righe**, quando non ci stanno: il foglio successivo riprende dalla
+  riga dopo, con la stessa testata.
+
+La scala è **la stessa su tutti i fogli** — 14 px al giorno, coi numeri dei
+giorni leggibili — e su A4 si scende a due mesi invece di rimpicciolire: i fogli
+si affiancano, e la scrittura ha la stessa grandezza su entrambi i formati. Ogni
+foglio dice quale periodo e quali righe contiene; i pezzi senza nemmeno una barra
+non si stampano.
+
+**Il diagramma lo disegna il browser, il resto il server**: l'SVG è lo stesso
+dell'esportazione in immagine (`costruisciFogliPdf` in `ganttImmagine.js`), e
+`StampaGanttController` lo impagina con dompdf **come vettore** — si stampa
+nitido a qualunque ingrandimento. Un terzo disegno degli stessi dati in PHP
+sarebbe stato un'altra cosa da tenere allineata. L'SVG arriva dal browser e una
+libreria lo interpreta, quindi il server accetta solo forme e testo: niente
+`DOCTYPE`, immagini, collegamenti o script. Come il PDF degli appunti sulle
+tavole, lo può scaricare anche chi ha la sola lettura.
 
 ### Il calendario
 

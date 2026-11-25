@@ -43,6 +43,10 @@ class EnsureUserCanWrite
         'segnalazioni',
         'disegni/*/appunti/pdf',
         'disegni/*/appunti/dxf',
+        // Lo stesso per il cronoprogramma in PDF: i fogli del diagramma li
+        // disegna il browser e arrivano nel corpo, e chi lo stampa per la
+        // baracca è spesso proprio chi il programma non lo scrive.
+        'gantt/*/pdf',
     ];
 
     public function handle(Request $request, Closure $next): Response
