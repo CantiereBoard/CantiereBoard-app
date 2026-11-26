@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\Allegato;
+use App\Models\Cantiere;
+use App\Models\CommentoCosaDaFare;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
@@ -15,11 +17,19 @@ use Illuminate\Http\UploadedFile;
  * rilievo è anche lo schizzo in PDF, il foglio delle misure, il DXF del
  * tecnico. In tutt'e due i casi se ne caricano più d'uno insieme.
  *
- * Le foto si tengono **intere**, come quelle dei verbali: sono una prova, e una
- * copia ridotta nel browser perderebbe proprio il dettaglio che serve.
+ * Le foto troppo grandi le riduce il server prima di salvarle, tenendo data di
+ * scatto e orientamento (vedi `AlleggerimentoFoto`); poi si controlla che ci sia
+ * posto, per lo studio e per chi carica (vedi `SpazioOccupato`). Il controllo
+ * viene prima di scrivere qualunque cosa: un caricamento rifiutato non lascia
+ * file a metà.
  */
 class Allegati
 {
+    public function __construct(
+        protected AlleggerimentoFoto $alleggerimento,
+        protected SpazioOccupato $spazio,
+    ) {}
+
     /** Quanti file in un colpo solo: una serie di scatti, non un archivio. */
     public const MASSIMO = 20;
 
@@ -79,10 +89,13 @@ class Allegati
      *
      * @param  list<UploadedFile>  $file
      * @param  list<string>  $etichette  le stesse per tutte: chi carica una serie la carica per una ragione
+     * @param  string  $campo  dove mostrare l'errore se lo spazio non basta
      * @return list<string>  i percorsi scritti, da cancellare se qualcosa dopo va storto
      */
-    public function salva(Model $su, array $file, User $chi, string $cartella, array $etichette = []): array
+    public function salva(Model $su, array $file, User $chi, string $cartella, array $etichette = [], string $campo = 'allegati'): array
     {
+        $file = $this->prepara($file, $chi, $this->organizzazioneDi($su), $campo);
+
         $ordine = (int) $su->allegati()->max('ordine');
         $scritti = [];
 
@@ -110,6 +123,36 @@ class Allegati
         }
 
         return $scritti;
+    }
+
+    /**
+     * Le foto alleggerite, dopo aver controllato che ci sia posto.
+     *
+     * `salva()` lo fa da sé; lo chiama prima chi deve scrivere la riga che
+     * porterà gli allegati fuori da una transazione, perché un rifiuto per lo
+     * spazio non lasci una voce senza le sue foto.
+     *
+     * @param  list<UploadedFile>  $file
+     * @return list<UploadedFile>
+     */
+    public function prepara(array $file, User $chi, ?int $organizzazione, string $campo = 'allegati'): array
+    {
+        $file = $this->alleggerimento->alleggerisciTutte($file);
+        $this->spazio->assicuraPosto($chi, $file, $organizzazione, $campo);
+
+        return $file;
+    }
+
+    /** Lo studio a cui va lo spazio: quello del cantiere che porta gli allegati. */
+    protected function organizzazioneDi(Model $su): ?int
+    {
+        $cantiere = match (true) {
+            $su instanceof Cantiere => $su,
+            $su instanceof CommentoCosaDaFare => $su->cosaDaFare?->cantiere,
+            default => $su->getAttribute('cantiere_id') !== null ? $su->cantiere : null,
+        };
+
+        return $cantiere?->organization_id;
     }
 
     /** Come li vede l'interfaccia. @return list<array<string, mixed>> */

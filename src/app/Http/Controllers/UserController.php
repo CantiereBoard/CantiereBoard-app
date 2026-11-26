@@ -6,6 +6,7 @@ use App\Enums\Ruolo;
 use App\Models\Organization;
 use App\Models\User;
 use App\Regole\PasswordSicura;
+use App\Services\SpazioOccupato;
 use App\Support\Moduli;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,9 +31,20 @@ class UserController extends Controller
             // senza eager load sarebbe una query per utente.
             ->with('organization')
             ->orderBy('name')
-            ->get(['id', 'organization_id', 'name', 'email', 'role']);
+            ->get(['id', 'organization_id', 'name', 'email', 'role', 'quota_spazio']);
 
-        return response()->json($utenti->map(fn (User $u) => $this->riga($u, $request->user())));
+        // Lo spazio lo vede solo chi amministra: per gli altri questo elenco
+        // serve a scegliere con chi condividere, e i contatori dei colleghi non
+        // li riguardano. Una somma per studio, non una per persona.
+        $usati = [];
+
+        if ($request->user()->ruolo()->gestisceUtenti()) {
+            foreach ($utenti->pluck('organization_id')->unique()->filter() as $studio) {
+                $usati += app(SpazioOccupato::class)->perUtenti($studio);
+            }
+        }
+
+        return response()->json($utenti->map(fn (User $u) => $this->riga($u, $request->user(), $usati)));
     }
 
     /**
@@ -81,7 +93,8 @@ class UserController extends Controller
             // Solo il superadmin può creare utenti fuori dalla propria
             // organizzazione: per gli altri il campo viene ignorato.
             'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
-        ]);
+            'quota_spazio' => SpazioController::REGOLA_QUOTA,
+        ], SpazioController::messaggiQuota());
 
         $organizzazione = $richiedente->isSuperadmin()
             ? ($data['organization_id'] ?? $richiedente->organization_id)
@@ -99,6 +112,12 @@ class UserController extends Controller
             'password' => Hash::make($invito ? Str::random(48) : $data['password']),
             'role' => $data['role'],
         ]);
+
+        // Fuori dal fillable: è un limite che si dà a qualcuno, non un suo dato.
+        if (isset($data['quota_spazio'])) {
+            $user->quota_spazio = $data['quota_spazio'];
+            $user->save();
+        }
 
         $user->sincronizzaModuli($data['moduli'] ?? []);
 
@@ -129,9 +148,14 @@ class UserController extends Controller
             'role' => ['sometimes', Rule::in($this->ruoliAssegnabili($richiedente))],
             'moduli' => ['sometimes', 'array'],
             'moduli.*' => ['string', Rule::in($this->moduliConcedibili($richiedente))],
-        ]);
+            'quota_spazio' => ['sometimes', ...SpazioController::REGOLA_QUOTA],
+        ], SpazioController::messaggiQuota());
 
         $user->name = $data['name'];
+
+        if (array_key_exists('quota_spazio', $data)) {
+            $user->quota_spazio = $data['quota_spazio'];
+        }
         $user->email = $data['email'];
 
         if (array_key_exists('role', $data)) {
@@ -265,8 +289,13 @@ class UserController extends Controller
     }
 
     /** Rappresentazione di un utente per l'elenco e le risposte di scrittura. */
-    private function riga(User $user, User $richiedente): array
+    /** @param  array<int, int>  $usati  lo spazio di ognuno, se chi guarda lo può vedere */
+    private function riga(User $user, User $richiedente, ?array $usati = null): array
     {
+        $usati ??= $richiedente->ruolo()->gestisceUtenti() && $user->organization_id !== null
+            ? app(SpazioOccupato::class)->perUtenti($user->organization_id)
+            : [];
+
         return [
             'id' => $user->id,
             'name' => $user->name,
@@ -281,6 +310,10 @@ class UserController extends Controller
             // Dice al frontend se mostrare i pulsanti di modifica ed
             // eliminazione su questa riga.
             'gestibile' => $richiedente->puoGestire($user),
+            'spazio' => $richiedente->ruolo()->gestisceUtenti() ? [
+                'usato' => $usati[$user->id] ?? 0,
+                'quota' => $user->quota_spazio,
+            ] : null,
         ];
     }
 }

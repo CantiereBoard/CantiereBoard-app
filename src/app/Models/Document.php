@@ -63,6 +63,9 @@ class Document extends Model
         'documentable_type',
         'documentable_id',
         'cantiere_id',
+        // Chi l'ha caricato: conta per il suo spazio (vedi `SpazioOccupato`).
+        // Nullo per i documenti di prima, e per chi è stato eliminato.
+        'user_id',
         'file_path',
         'nome_file',
         'mime_type',

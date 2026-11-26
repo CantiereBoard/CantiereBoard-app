@@ -40,6 +40,8 @@ class User extends Authenticatable
         'role' => Ruolo::class,
         'preferenze' => 'array',
         'deve_cambiare_password' => 'boolean',
+        // In byte; null vuol dire nessun limite oltre a quello dello studio.
+        'quota_spazio' => 'integer',
         // L'ultima volta che si è fatto vivo, non l'ultimo accesso: lo aggiorna
         // il middleware RegistraAttivita a ogni richiesta, letture comprese.
         'ultima_attivita_il' => 'datetime',

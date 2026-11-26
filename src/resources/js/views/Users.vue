@@ -5,7 +5,10 @@ import { useAuthStore } from '../stores/auth';
 import NotaSpostamentoUtente from '../components/NotaSpostamentoUtente.vue';
 import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
 import Recapito from '../components/Recapito.vue';
+import BarraSpazio from '../components/BarraSpazio.vue';
+import CampoQuota from '../components/CampoQuota.vue';
 import { filtraPerOrganizzazione } from '../lib/filtroSuperadmin';
+import { formatDimensione } from '../lib/format';
 
 const auth = useAuthStore();
 const users = ref([]);
@@ -22,7 +25,7 @@ const errore = ref('');
 const form = ref(blank());
 
 function blank() {
-    return { id: null, name: '', email: '', password: '', role: 'editor', moduli: [], organization_id: null };
+    return { id: null, name: '', email: '', password: '', role: 'editor', moduli: [], organization_id: null, quota_spazio: null };
 }
 
 const ruoloScelto = computed(
@@ -35,6 +38,13 @@ const organizzazioneScelta = ref(null);
 
 const visibili = computed(() => filtraPerOrganizzazione(users.value, organizzazioneScelta.value));
 
+// Lo spazio arriva solo a chi amministra: senza, la colonna non c'è.
+const conSpazio = computed(() => users.value.some((u) => u.spazio));
+
+// Lo spazio dello studio, per dire accanto alla quota di una persona quanto
+// può valere al massimo. Il superadmin vede più studi: lì non lo si mostra.
+const studio = ref(null);
+
 async function load() {
     const [elenco, opzioni] = await Promise.all([
         api.get('/users'),
@@ -44,6 +54,12 @@ async function load() {
     ruoliDisponibili.value = opzioni.data.ruoli;
     moduliDisponibili.value = opzioni.data.moduli;
     organizzazioniDisponibili.value = opzioni.data.organizzazioni ?? [];
+
+    try {
+        studio.value = (await api.get('/profilo/spazio')).data.studio;
+    } catch (e) {
+        studio.value = null;
+    }
 }
 onMounted(load);
 
@@ -67,6 +83,7 @@ function modifica(u) {
     form.value = {
         ...u,
         password: '',
+        quota_spazio: u.spazio?.quota ?? null,
         // Solo i moduli che l'amministratore può effettivamente gestire: quelli
         // core, impliciti, non vanno rimandati indietro.
         moduli: (u.moduli ?? []).filter(
@@ -85,6 +102,7 @@ async function salva() {
             email: form.value.email,
             role: form.value.role,
             moduli: form.value.moduli,
+            quota_spazio: form.value.quota_spazio,
         };
         if (form.value.password) {
             payload.password = form.value.password;
@@ -153,6 +171,11 @@ async function elimina(u) {
 
         <FiltroOrganizzazione v-model="organizzazioneScelta" :voci="users" />
 
+        <div v-if="studio && !auth.isSuperadmin" class="card spazio-studio">
+            <span>Spazio dello studio</span>
+            <BarraSpazio :usato="studio.usato" :quota="studio.quota" />
+        </div>
+
         <p v-if="avviso" class="avviso">{{ avviso }}</p>
 
         <!-- Solo per il super amministratore: vedi il componente. -->
@@ -164,7 +187,7 @@ async function elimina(u) {
                     <tr>
                         <th>Nome</th><th>Email</th>
                         <th v-if="auth.isSuperadmin">Organizzazione</th>
-                        <th>Ruolo</th><th>Moduli</th><th aria-label="Azioni"></th>
+                        <th>Ruolo</th><th>Moduli</th><th v-if="conSpazio">Spazio</th><th aria-label="Azioni"></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -185,6 +208,9 @@ async function elimina(u) {
                             </span>
                             <span v-if="!(u.moduli ?? []).filter((k) => k !== 'core').length" class="muted">nessuno</span>
                         </td>
+                        <td v-if="conSpazio" data-label="Spazio">
+                            <BarraSpazio v-if="u.spazio" :usato="u.spazio.usato" :quota="u.spazio.quota" compatta />
+                        </td>
                         <td style="text-align:right; white-space:nowrap;">
                             <!-- gestibile: il backend dice se questo amministratore
                                  può agire sulla riga (mai su pari grado o superiori). -->
@@ -198,7 +224,7 @@ async function elimina(u) {
                             <span v-else class="muted">—</span>
                         </td>
                     </tr>
-                    <tr v-if="!visibili.length"><td :colspan="auth.isSuperadmin ? 6 : 5" class="empty">Nessun utente.</td></tr>
+                    <tr v-if="!visibili.length"><td :colspan="(auth.isSuperadmin ? 6 : 5) + (conSpazio ? 1 : 0)" class="empty">Nessun utente.</td></tr>
                 </tbody>
             </table>
         </div>
@@ -255,6 +281,15 @@ async function elimina(u) {
                         Nessun modulo disponibile per questa organizzazione.
                     </small>
                 </div>
+                <div class="form-field">
+                    <label for="quota-utente">Spazio per i suoi file</label>
+                    <CampoQuota id="quota-utente" v-model="form.quota_spazio" />
+                    <small class="muted">
+                        Quanto può caricare fra foto, documenti e disegni. Vuoto, nessun
+                        limite oltre a quello dello studio<template v-if="studio?.quota && !auth.isSuperadmin">
+                        ({{ formatDimensione(studio.quota) }})</template>.
+                    </small>
+                </div>
                 <p v-if="errore" class="error">{{ errore }}</p>
                 <div class="modal-actions">
                     <button type="button" class="btn btn-light" @click="showModal = false">Annulla</button>
@@ -284,6 +319,17 @@ async function elimina(u) {
     display: block;
     font-size: 12px;
 }
+
+.spazio-studio {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    max-width: 480px;
+    padding: 10px 14px;
+}
+
+.spazio-studio > span { font-weight: 600; white-space: nowrap; }
+.spazio-studio > div { flex: 1; }
 
 .avviso {
     padding: 10px 14px;

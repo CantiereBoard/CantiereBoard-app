@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\CorsoAggiornamento;
+use App\Services\AlleggerimentoFoto;
 use App\Services\CreditiAggiornamento;
+use App\Services\SpazioOccupato;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -127,7 +129,7 @@ class AggiornamentoController extends Controller
             Storage::disk('public')->delete($corso->attestato_path);
         }
 
-        $corso->update(['attestato_path' => null, 'attestato_nome' => null]);
+        $corso->update(['attestato_path' => null, 'attestato_nome' => null, 'attestato_dimensione' => null]);
 
         return response()->json($this->stato($request));
     }
@@ -227,11 +229,21 @@ class AggiornamentoController extends Controller
             return;
         }
 
+        // Un attestato fotografato si riduce come ogni foto. Lo spazio si conta
+        // al netto di quello che sostituisce, che se ne va.
+        $file = app(AlleggerimentoFoto::class)->alleggerisci($file);
+        app(SpazioOccupato::class)->assicuraPosto(
+            request()->user(),
+            (int) $file->getSize() - (int) ($corso->attestato_path ? $corso->attestato_dimensione : 0),
+            campo: 'attestato',
+        );
+
         // Il vecchio se ne va solo dopo che il nuovo è al suo posto.
         $vecchio = $corso->attestato_path;
 
         $corso->attestato_path = $file->store('attestati', 'public');
         $corso->attestato_nome = $file->getClientOriginalName();
+        $corso->attestato_dimensione = $file->getSize();
 
         if ($vecchio) {
             Storage::disk('public')->delete($vecchio);

@@ -30,6 +30,7 @@ documentazione da correggere nello stesso commit.
 | [aggiornamento.md](aggiornamento.md) | I crediti di aggiornamento del CSP/CSE: la finestra di cinque anni, la linea del tempo, gli avvisi |
 | [email-in-ingresso.md](email-in-ingresso.md) | *In sospeso:* le possibilità per ricevere la posta e collegarla a note e cose da fare, con la raccomandazione |
 | [port-buntgant.md](port-buntgant.md) | Il port di BuntGant nel modulo pianificazione: mappatura, stato, cosa manca |
+| [spazio.md](spazio.md) | Le foto ridotte al caricamento, i contatori dello spazio e le quote di studio e persone |
 | [operazioni.md](operazioni.md) | Comandi quotidiani: avvio, migrazioni, build, amministratori |
 | [decisioni.md](decisioni.md) | Log delle decisioni architetturali e il perché di ognuna |
 | [../LICENSING.md](../LICENSING.md) | Doppia licenza AGPL-3.0 + commerciale, e come è predisposto il SaaS |

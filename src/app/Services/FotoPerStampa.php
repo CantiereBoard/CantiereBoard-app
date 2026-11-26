@@ -20,9 +20,9 @@ use Illuminate\Support\Facades\Storage;
  *
  * ## Perché non si butta l'originale
  *
- * È quello che si è visto in cantiere, ed è la prova. L'archivio del cantiere
- * deve restituire i file come sono stati caricati, e una foto rimpicciolita di
- * un difetto è una foto in cui quel difetto forse non si vede più.
+ * È quello che si è visto in cantiere, ed è la prova. Al caricamento lo si
+ * riduce solo fino a 2560 pixel (vedi `AlleggerimentoFoto`), dove il difetto si
+ * vede ancora ingrandendo; a 1500 pixel, compresso per la posta, forse no.
  *
  * ## Quando non si riesce
  *

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Organization;
+use App\Services\SpazioOccupato;
 use App\Support\Moduli;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,8 +28,9 @@ class OrganizationController extends Controller
     public function index(): JsonResponse
     {
         $organizzazioni = Organization::withCount('utenti')->orderBy('nome')->get();
+        $usati = app(SpazioOccupato::class)->perOrganizzazioni();
 
-        return response()->json($organizzazioni->map(fn (Organization $o) => $this->riga($o)));
+        return response()->json($organizzazioni->map(fn (Organization $o) => $this->riga($o, $usati[$o->id] ?? 0)));
     }
 
     public function store(Request $request): JsonResponse
@@ -40,6 +42,10 @@ class OrganizationController extends Controller
             'slug' => $data['slug'] ?? $this->slugLibero($data['nome']),
             'piano' => $data['piano'] ?? null,
             'attiva' => $data['attiva'] ?? true,
+            // Senza una quota scritta, quella di partenza della configurazione.
+            'quota_spazio' => array_key_exists('quota_spazio', $data)
+                ? $data['quota_spazio']
+                : self::quotaDiPartenza(),
         ]);
 
         $this->sincronizzaModuli($organizzazione, $data['moduli'] ?? array_keys(Moduli::assegnabili()));
@@ -49,7 +55,7 @@ class OrganizationController extends Controller
         // sembrerebbe rotto. Il seeder tocca solo chi non ne ha.
         $this->seminaElenchiIniziali($organizzazione);
 
-        return response()->json($this->riga($organizzazione->loadCount('utenti')), 201);
+        return response()->json($this->riga($organizzazione->loadCount('utenti'), 0), 201);
     }
 
     public function update(Request $request, Organization $organization): JsonResponse
@@ -66,13 +72,20 @@ class OrganizationController extends Controller
             $organization->slug = $data['slug'];
         }
 
+        if (array_key_exists('quota_spazio', $data)) {
+            $organization->quota_spazio = $data['quota_spazio'];
+        }
+
         $organization->save();
 
         if (array_key_exists('moduli', $data)) {
             $this->sincronizzaModuli($organization, $data['moduli']);
         }
 
-        return response()->json($this->riga($organization->loadCount('utenti')));
+        return response()->json($this->riga(
+            $organization->loadCount('utenti'),
+            app(SpazioOccupato::class)->diOrganizzazione($organization->id),
+        ));
     }
 
     public function destroy(Request $request, Organization $organization): JsonResponse
@@ -115,7 +128,16 @@ class OrganizationController extends Controller
             'attiva' => ['boolean'],
             'moduli' => ['sometimes', 'array'],
             'moduli.*' => ['string', Rule::in(array_keys(Moduli::assegnabili()))],
-        ]);
+            'quota_spazio' => ['sometimes', ...SpazioController::REGOLA_QUOTA],
+        ], SpazioController::messaggiQuota());
+    }
+
+    /** La quota di un'organizzazione nuova, dalla configurazione: in byte, o nessuna. */
+    private static function quotaDiPartenza(): ?int
+    {
+        $mb = config('spazio.quota_nuove_organizzazioni_mb');
+
+        return is_numeric($mb) && (int) $mb > 0 ? (int) $mb * 1024 * 1024 : null;
     }
 
     /** Slug derivato dal nome, con un suffisso se è già preso. */
@@ -189,7 +211,7 @@ class OrganizationController extends Controller
         }
     }
 
-    private function riga(Organization $organizzazione): array
+    private function riga(Organization $organizzazione, int $usato): array
     {
         return [
             'id' => $organizzazione->id,
@@ -198,6 +220,7 @@ class OrganizationController extends Controller
             'piano' => $organizzazione->piano,
             'attiva' => $organizzazione->attiva,
             'utenti_count' => $organizzazione->utenti_count ?? null,
+            'spazio' => ['usato' => $usato, 'quota' => $organizzazione->quota_spazio],
             // Solo quelli concedibili: i core sono impliciti e non si toccano.
             'moduli' => array_values(array_intersect(
                 $organizzazione->moduliAttivi(),

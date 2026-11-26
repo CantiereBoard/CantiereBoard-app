@@ -2116,3 +2116,32 @@ comanda sul cantiere; se ne va con la nota.
 una riga di seguito. Se serviranno, `HaAllegati` si aggiunge come per i commenti
 delle cose da fare, insieme a export, eliminazione e cronologia delle foto.
 
+
+---
+
+## D64 — Lo spazio si somma dalle righe dei file, e le foto si riducono al caricamento
+
+**2026-11-26 · accettata**
+
+Le quote di spazio (dello studio, di ogni persona) si controllano su una somma
+calcolata ogni volta dalle tabelle che portano file, non su contatori salvati.
+Le foto più grandi di 2560 pixel o di 2 MB le ricomprime il server prima di
+salvarle.
+
+**Perché la somma.** Un contatore va aggiornato in ogni punto in cui un file
+nasce e in ogni punto in cui se ne va: la cancellazione del cantiere, lo
+spostamento di un utente, la fusione di due anagrafiche, le decine di pulsanti
+«elimina». Basta dimenticarne uno perché il contatore sbagli per sempre, e una
+persona si vede rifiutare un caricamento con lo spazio libero. La somma invece è
+giusta per costruzione. Costa una query con qualche join per ogni caricamento,
+su colonne indicizzate.
+
+**Perché ridurre l'originale.** Finora le foto si tenevano intere perché sono la
+prova (vedi `FotoPerStampa`). Con le quote, però, chi documenta bene esaurirebbe
+lo spazio per primo. A 2560 pixel una foto è il doppio di quello che mostra uno
+schermo grande, e il difetto che si vedeva si vede ancora. I dati EXIF si copiano
+dall'originale, quindi data di scatto, posizione e orientamento restano.
+
+**Conseguenze.** L'archivio del cantiere restituisce la foto ridotta, non
+l'originale del telefono. Chi aggiunge un posto dove si caricano file deve
+aggiungerlo anche a `SpazioOccupato::file()` (vedi [spazio.md](spazio.md)).

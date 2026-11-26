@@ -81,8 +81,11 @@ class CosaDaFareController extends Controller
             'descrizione' => $this->descrizione($dati['descrizione'] ?? null),
         ]);
 
+        // Lo spazio si controlla prima di scrivere la voce: vedi `Allegati::prepara()`.
+        $foto = $allegati->prepara($request->file('foto', []), $request->user(), $cantiere->organization_id, 'foto');
+
         $cosa->save();
-        $allegati->salva($cosa, $request->file('foto', []), $request->user(), self::CARTELLA);
+        $allegati->salva($cosa, $foto, $request->user(), self::CARTELLA, campo: 'foto');
         $cosa->setRelation('autore', $request->user());
         $cosa->etichette()->sync($etichette);
         $cosa->load('incaricato:id,name', 'etichette');
@@ -219,7 +222,7 @@ class CosaDaFareController extends Controller
         $regole['foto'] = ['required', ...array_diff($regole['foto'], ['nullable'])];
         $request->validate($regole, Allegati::messaggi('foto'));
 
-        $allegati->salva($cosa, $request->file('foto', []), $request->user(), self::CARTELLA);
+        $allegati->salva($cosa, $request->file('foto', []), $request->user(), self::CARTELLA, campo: 'foto');
         $cosa->load(['autore:id,name', 'esecutore:id,name', 'incaricato:id,name', 'etichette', 'allegati']);
 
         return response()->json($this->mostra($cosa, $request->user(), $cantiere));
@@ -249,8 +252,10 @@ class CosaDaFareController extends Controller
             'testo' => trim($dati['testo']),
         ]);
 
+        $foto = $allegati->prepara($request->file('foto', []), $request->user(), $cantiere->organization_id, 'foto');
+
         $commento->save();
-        $allegati->salva($commento, $request->file('foto', []), $request->user(), self::CARTELLA);
+        $allegati->salva($commento, $foto, $request->user(), self::CARTELLA, campo: 'foto');
         $commento->setRelation('autore', $request->user());
         $commento->load('allegati');
 

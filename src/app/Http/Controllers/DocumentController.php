@@ -6,6 +6,8 @@ use App\Models\Cantiere;
 use App\Models\Document;
 use App\Models\DocumentType;
 use App\Models\User;
+use App\Services\AlleggerimentoFoto;
+use App\Services\SpazioOccupato;
 use App\Services\TestoDocumento;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\JsonResponse;
@@ -61,7 +63,11 @@ class DocumentController extends Controller
             );
         }
 
-        $file = $request->file('file');
+        // Una scansione fotografata è una foto come le altre: si riduce se è
+        // troppo grande. Poi, solo se c'è posto.
+        $file = app(AlleggerimentoFoto::class)->alleggerisci($request->file('file'));
+        app(SpazioOccupato::class)->assicuraPosto($user, $file, $entita->organization_id);
+
         $path = $file->store('documenti', 'public');
 
         $document = Document::create([
@@ -71,6 +77,7 @@ class DocumentController extends Controller
             'documentable_type' => $data['documentable_type'],
             'documentable_id' => $data['documentable_id'],
             'cantiere_id' => $cantiereId,
+            'user_id' => $user->id,
             'file_path' => $path,
             'nome_file' => $file->getClientOriginalName(),
             'mime_type' => $file->getClientMimeType(),

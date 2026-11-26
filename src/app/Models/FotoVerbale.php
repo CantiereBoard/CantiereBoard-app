@@ -18,7 +18,8 @@ use Illuminate\Support\Facades\Storage;
  *
  * ## Due file per foto
  *
- * L'originale è quello che si è caricato, e va restituito tale e quale a chi
+ * L'originale è quello che si è caricato — ridotto, se era più grande di
+ * quanto serve (vedi `AlleggerimentoFoto`) — e va restituito così a chi
  * scarica l'archivio del cantiere. `path_stampa` è la copia rimpicciolita che
  * finisce nel PDF: uno scatto da telefono pesa cinque megabyte, e dodici scatti
  * dentro un PDF spedito per mail sono sessanta megabyte che nessun server di
@@ -33,7 +34,7 @@ class FotoVerbale extends Model
     /** L'inflector inglese direbbe `foto_verbales`. Il nome italiano va dichiarato. */
     protected $table = 'foto_verbale';
 
-    protected $fillable = ['verbale_id', 'user_id', 'ordine', 'didascalia', 'path', 'nome', 'path_stampa', 'scattata_il', 'etichette', 'appunti'];
+    protected $fillable = ['verbale_id', 'user_id', 'ordine', 'didascalia', 'path', 'nome', 'dimensione', 'path_stampa', 'scattata_il', 'etichette', 'appunti'];
 
     protected $casts = [
         'scattata_il' => 'datetime',

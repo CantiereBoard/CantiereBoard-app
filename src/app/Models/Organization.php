@@ -27,11 +27,14 @@ class Organization extends Model
         'piano',
         'attiva',
         'impostazioni',
+        'quota_spazio',
     ];
 
     protected $casts = [
         'attiva' => 'boolean',
         'impostazioni' => 'array',
+        // In byte; null vuol dire senza limite. Vedi `SpazioOccupato`.
+        'quota_spazio' => 'integer',
     ];
 
     /**

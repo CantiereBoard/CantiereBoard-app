@@ -9,6 +9,7 @@ use App\Models\Inquadratura;
 use App\Models\Lucido;
 use App\Services\AppuntiNelDxf;
 use App\Services\ConversioneDwg;
+use App\Services\SpazioOccupato;
 use App\Services\TabellaLayerDxf;
 use App\Services\TratteggiDxf;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -119,6 +120,10 @@ class DisegnoController extends Controller
         if ($formato === Disegno::FORMATO_PDF) {
             $this->assicuraPdf($file);
         }
+
+        // Anche la tavola aperta solo per guardarla occupa il disco finché non
+        // scade: conta come le altre.
+        app(SpazioOccupato::class)->assicuraPosto($request->user(), $file, $cantiere->organization_id);
 
         // L'originale si salva comunque: è il documento, e va restituito tale e
         // quale a chi lo scarica. Il derivato per il browser è un'altra cosa.

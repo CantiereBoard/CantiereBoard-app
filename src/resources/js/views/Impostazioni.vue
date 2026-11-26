@@ -5,6 +5,8 @@ import { useAuthStore } from '../stores/auth';
 import CanaleNotificaForm from '../components/CanaleNotificaForm.vue';
 import Avviso from '../components/Avviso.vue';
 import Recapito from '../components/Recapito.vue';
+import BarraSpazio from '../components/BarraSpazio.vue';
+import CampoQuota from '../components/CampoQuota.vue';
 import { disdici } from '../lib/push';
 
 const auth = useAuthStore();
@@ -92,6 +94,43 @@ async function togliLogo() {
         erroreLogo.value = e.response?.data?.message || 'Non riesco a togliere il logo.';
     } finally {
         caricandoLogo.value = false;
+    }
+}
+
+// --- Lo spazio occupato --------------------------------------------------
+
+/**
+ * Il proprio spazio lo vede chiunque; quello dello studio chi lo amministra, e
+ * la quota dello studio la cambia il super amministratore — qui per il proprio,
+ * dall'elenco delle organizzazioni per gli altri.
+ */
+const spazio = ref(null);
+const quotaStudio = ref(null);
+const salvandoQuota = ref(false);
+const erroreQuota = ref('');
+
+async function caricaSpazio() {
+    try {
+        const { data } = await api.get('/profilo/spazio');
+        spazio.value = data;
+        quotaStudio.value = data.studio?.quota ?? null;
+    } catch (e) {
+        spazio.value = null;
+    }
+}
+
+async function salvaQuotaStudio() {
+    salvandoQuota.value = true;
+    erroreQuota.value = '';
+
+    try {
+        const { data } = await api.put(`/organizzazioni/${spazio.value.studio.id}/quota`, { quota_spazio: quotaStudio.value });
+        spazio.value = { ...spazio.value, studio: data };
+        avviso.value = { testo: data.quota ? 'Quota dello studio salvata.' : 'Lo studio non ha più un limite di spazio.', tipo: 'ok' };
+    } catch (e) {
+        erroreQuota.value = e.response?.data?.errors?.quota_spazio?.[0] || e.response?.data?.message || 'Non riesco a salvare la quota.';
+    } finally {
+        salvandoQuota.value = false;
     }
 }
 
@@ -202,6 +241,7 @@ async function scegliPaginaIniziale(pagina) {
 onMounted(() => {
     carica();
     caricaStudio();
+    caricaSpazio();
     caricaTestiVerbale();
 });
 
@@ -365,6 +405,43 @@ function quando(iso) {
                     </template>
                 </template>
             </dl>
+        </div>
+
+        <!-- ============ Lo spazio occupato dai file ============ -->
+        <div v-if="spazio" class="card" style="max-width:680px;">
+            <h2 style="margin-top:0;">Spazio</h2>
+            <p class="muted" style="margin-top:0;">
+                Quanto occupano i file caricati: foto, documenti, disegni, attestati. Le
+                foto troppo grandi le riduce il sistema prima di salvarle.
+            </p>
+
+            <div class="form-field">
+                <label>I tuoi file</label>
+                <BarraSpazio :usato="spazio.mio.usato" :quota="spazio.mio.quota" />
+                <small v-if="spazio.mio.quota" class="muted">La quota personale la decide un amministratore dello studio.</small>
+            </div>
+
+            <div v-if="spazio.studio" class="form-field">
+                <label>Tutto lo studio</label>
+                <BarraSpazio :usato="spazio.studio.usato" :quota="spazio.studio.quota" />
+            </div>
+
+            <form v-if="spazio.studio?.modificabile" @submit.prevent="salvaQuotaStudio">
+                <div class="form-field">
+                    <label for="quota-studio">Quota dello studio</label>
+                    <CampoQuota id="quota-studio" v-model="quotaStudio" />
+                    <small class="muted">
+                        Vuoto, nessun limite. Le quote delle singole persone si danno
+                        dall'elenco utenti.
+                    </small>
+                    <small v-if="erroreQuota" class="errore-campo">{{ erroreQuota }}</small>
+                </div>
+                <div class="modal-actions" style="justify-content:flex-start;">
+                    <button class="btn" type="submit" :disabled="salvandoQuota">
+                        {{ salvandoQuota ? 'Salvataggio…' : 'Salva quota' }}
+                    </button>
+                </div>
+            </form>
         </div>
 
         <!-- Una scelta sola fra due pagine: compare solo a chi ha il kanban,

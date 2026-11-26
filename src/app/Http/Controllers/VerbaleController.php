@@ -10,8 +10,10 @@ use App\Models\NotaCantiere;
 use App\Models\PuntoNotaVerbale;
 use App\Models\Verbale;
 use App\Models\VerificaCantiere;
+use App\Services\AlleggerimentoFoto;
 use App\Services\FotoPerStampa;
 use App\Services\MiniatureFoto;
+use App\Services\SpazioOccupato;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -239,7 +241,9 @@ class VerbaleController extends Controller
             'didascalia' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $file = $request->file('foto');
+        // Ridotta se è troppo grande, e solo se c'è posto: vedi `AlleggerimentoFoto`.
+        $file = app(AlleggerimentoFoto::class)->alleggerisci($request->file('foto'));
+        app(SpazioOccupato::class)->assicuraPosto($request->user(), $file, $verbale->cantiere->organization_id, 'foto');
 
         $foto = new FotoVerbale([
             'verbale_id' => $verbale->id,
@@ -248,6 +252,7 @@ class VerbaleController extends Controller
             'didascalia' => isset($dati['didascalia']) ? trim($dati['didascalia']) : null,
             'path' => $file->store(self::CARTELLA_FOTO, 'public'),
             'nome' => mb_substr($file->getClientOriginalName(), 0, 255),
+            'dimensione' => $file->getSize(),
             // Per la cronologia delle foto del cantiere: quando è stata
             // scattata, non quando è stata messa nel verbale.
             'scattata_il' => MiniatureFoto::dataDiScatto($file->getRealPath()) ?? now(),

@@ -36,6 +36,7 @@ class CorsoAggiornamento extends Model
         'crediti',
         'attestato_path',
         'attestato_nome',
+        'attestato_dimensione',
         'note',
     ];
 

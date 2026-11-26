@@ -3,6 +3,8 @@ import { ref, onMounted } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import NotaSpostamentoUtente from '../components/NotaSpostamentoUtente.vue';
+import BarraSpazio from '../components/BarraSpazio.vue';
+import CampoQuota from '../components/CampoQuota.vue';
 
 const auth = useAuthStore();
 
@@ -14,7 +16,9 @@ const salvando = ref(false);
 const errore = ref('');
 
 function vuota() {
-    return { id: null, nome: '', slug: '', piano: '', attiva: true, moduli: [] };
+    // La quota di partenza la decide il server (QUOTA_NUOVE_ORGANIZZAZIONI_MB):
+    // `undefined` vuol dire «non l'ho toccata», e non si manda.
+    return { id: null, nome: '', slug: '', piano: '', attiva: true, moduli: [], quota_spazio: undefined };
 }
 
 async function carica() {
@@ -35,7 +39,7 @@ function nuova() {
 
 function modifica(o) {
     errore.value = '';
-    form.value = { ...o, piano: o.piano ?? '', moduli: [...o.moduli] };
+    form.value = { ...o, piano: o.piano ?? '', moduli: [...o.moduli], quota_spazio: o.spazio?.quota ?? null };
 }
 
 async function salva() {
@@ -49,6 +53,7 @@ async function salva() {
             attiva: form.value.attiva,
             moduli: form.value.moduli,
         };
+        if (form.value.quota_spazio !== undefined) payload.quota_spazio = form.value.quota_spazio;
         // Lo slug si manda solo se scritto: vuoto, lo deriva il backend dal nome.
         if (form.value.slug) payload.slug = form.value.slug;
 
@@ -110,7 +115,7 @@ function nomeModulo(chiave) {
                 <thead>
                     <tr>
                         <th>Nome</th><th>Identificativo</th><th>Piano</th>
-                        <th>Moduli</th><th>Utenti</th><th>Stato</th><th aria-label="Azioni"></th>
+                        <th>Moduli</th><th>Utenti</th><th>Spazio</th><th>Stato</th><th aria-label="Azioni"></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -128,6 +133,9 @@ function nomeModulo(chiave) {
                             <span v-if="!o.moduli.length" class="muted">nessuno</span>
                         </td>
                         <td data-label="Utenti">{{ o.utenti_count }}</td>
+                        <td data-label="Spazio">
+                            <BarraSpazio :usato="o.spazio?.usato ?? 0" :quota="o.spazio?.quota ?? null" compatta />
+                        </td>
                         <td data-label="Stato">
                             <span class="badge" :class="o.attiva ? 'badge-verde' : 'badge-rosso'">
                                 {{ o.attiva ? 'Attiva' : 'Sospesa' }}
@@ -143,7 +151,7 @@ function nomeModulo(chiave) {
                             >Elimina</button>
                         </td>
                     </tr>
-                    <tr v-if="!organizzazioni.length"><td colspan="7" class="empty">Nessuna organizzazione.</td></tr>
+                    <tr v-if="!organizzazioni.length"><td colspan="8" class="empty">Nessuna organizzazione.</td></tr>
                 </tbody>
             </table>
         </div>
@@ -181,6 +189,17 @@ function nomeModulo(chiave) {
                             <small class="muted">{{ m.descrizione }}</small>
                         </span>
                     </label>
+                </div>
+
+                <div class="form-field">
+                    <label for="quota-organizzazione">Spazio per i file</label>
+                    <CampoQuota id="quota-organizzazione" :model-value="form.quota_spazio ?? null" @update:model-value="form.quota_spazio = $event" />
+                    <small class="muted">
+                        Il massimo che lo studio può occupare fra foto, documenti e disegni.
+                        Vuoto, nessun limite<template v-if="!form.id">; lasciandolo com'è vale
+                        la quota di partenza dell'installazione, se ce n'è una</template>.
+                        Dentro, l'amministratore dello studio può dare un limite a ogni persona.
+                    </small>
                 </div>
 
                 <label class="modulo-check">

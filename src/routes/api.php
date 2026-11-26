@@ -42,6 +42,7 @@ use App\Http\Controllers\RapportoCspController;
 use App\Http\Controllers\RicercaController;
 use App\Http\Controllers\MaestranzeController;
 use App\Http\Controllers\SchedaAnagraficaController;
+use App\Http\Controllers\SpazioController;
 use App\Http\Controllers\TecnicoController;
 use App\Http\Controllers\TimelineCantieriController;
 use App\Http\Controllers\UserController;
@@ -140,6 +141,9 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
     // è l'unica cosa che gli resta da fare.
     Route::put('profilo/password', PasswordPropriaController::class);
 
+    // Lo spazio occupato: il proprio e, per chi lo amministra, quello dello studio.
+    Route::get('profilo/spazio', [SpazioController::class, 'mio']);
+
     Route::get('profilo/preferenze', [PreferenzeController::class, 'index']);
     Route::put('profilo/preferenze', [PreferenzeController::class, 'update']);
 
@@ -210,6 +214,7 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         Route::post('organizzazioni', [OrganizationController::class, 'store']);
         Route::put('organizzazioni/{organization}', [OrganizationController::class, 'update']);
         Route::delete('organizzazioni/{organization}', [OrganizationController::class, 'destroy']);
+        Route::put('organizzazioni/{organization}/quota', [SpazioController::class, 'quotaOrganizzazione']);
     });
 
     // --- Anagrafiche condivise fra i moduli -------------------------------

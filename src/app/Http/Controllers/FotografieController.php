@@ -113,7 +113,7 @@ class FotografieController extends Controller
 
                 $scritti = array_merge($scritti, $allegati->salva(
                     $punto, $request->file('foto', []), $request->user(), 'punti-foto',
-                    $this->pulisciEtichette($dati['etichette'] ?? []),
+                    $this->pulisciEtichette($dati['etichette'] ?? []), 'foto',
                 ));
 
                 return $punto;
@@ -184,7 +184,7 @@ class FotografieController extends Controller
             ...self::REGOLE_ETICHETTE,
         ], Allegati::messaggi('foto'));
 
-        $allegati->salva($punto, $request->file('foto', []), $request->user(), 'punti-foto', $this->pulisciEtichette($dati['etichette'] ?? []));
+        $allegati->salva($punto, $request->file('foto', []), $request->user(), 'punti-foto', $this->pulisciEtichette($dati['etichette'] ?? []), 'foto');
 
         return response()->json($this->punto($punto->fresh(['allegati', 'autore:id,name']), $request->user()), 201);
     }
@@ -227,7 +227,7 @@ class FotografieController extends Controller
         ], [...Allegati::messaggi('foto'), 'foto.required' => 'Scegli almeno una foto.']);
 
         $prima = (int) $cantiere->allegati()->max('id');
-        $allegati->salva($cantiere, $request->file('foto', []), $utente, 'fotografie', $this->pulisciEtichette($dati['etichette'] ?? []));
+        $allegati->salva($cantiere, $request->file('foto', []), $utente, 'fotografie', $this->pulisciEtichette($dati['etichette'] ?? []), 'foto');
 
         $nuove = $cantiere->allegati()->where('id', '>', $prima)->with('autore:id,name')->get()
             ->map(fn (Allegato $a) => $this->voceDelCantiere($a, $cantiere, $utente))
