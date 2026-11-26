@@ -4,10 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Mail\VerbaleInviato;
 use App\Models\Cantiere;
+use App\Models\EsitoVerifica;
 use App\Models\FotoVerbale;
 use App\Models\NotaCantiere;
 use App\Models\PuntoNotaVerbale;
 use App\Models\Verbale;
+use App\Models\VerificaCantiere;
 use App\Services\FotoPerStampa;
 use App\Services\MiniatureFoto;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -60,7 +62,7 @@ class VerbaleController extends Controller
 
         $verbali = $cantiere->verbali()
             ->where('tipo', $tipo)
-            ->with(['impresePresenti', 'artigianiPresenti', 'creatore:id,name', 'foto', 'puntiNota'])
+            ->with(['impresePresenti', 'artigianiPresenti', 'creatore:id,name', 'foto', 'puntiNota', 'esitiVerifiche'])
             ->orderByDesc('data_verbale')
             ->orderByDesc('id')
             ->get();
@@ -142,6 +144,7 @@ class VerbaleController extends Controller
             'creatore',
             'foto',
             'puntiNota',
+            'esitiVerifiche',
         ]);
 
         $destinatari = $this->destinatari($verbale);
@@ -186,7 +189,7 @@ class VerbaleController extends Controller
     {
         $this->assicuraAccesso($verbale->cantiere, $request, $verbale->tipo);
 
-        $verbale->load(['cantiere', 'impresePresenti', 'artigianiPresenti', 'creatore', 'foto', 'puntiNota']);
+        $verbale->load(['cantiere', 'impresePresenti', 'artigianiPresenti', 'creatore', 'foto', 'puntiNota', 'esitiVerifiche']);
 
         // Niente `destinatari` esplicito: qui vale quello fissato all'invio,
         // che per una bozza non c'è ancora.
@@ -415,6 +418,69 @@ class VerbaleController extends Controller
         if (array_key_exists('punti_nota', $data)) {
             $this->sincronizzaPunti($verbale, $data['punti_nota'] ?? []);
         }
+
+        if (array_key_exists('verifiche', $data)) {
+            $this->sincronizzaVerifiche($verbale, $data['verifiche'] ?? []);
+        }
+    }
+
+    /**
+     * Rifà gli esiti delle verifiche ricorrenti, nell'ordine in cui arrivano.
+     *
+     * Si salvano solo le righe su cui si è detto qualcosa — un esito, un
+     * commento, o tutti e due: nessuno dei due è obbligatorio, e una verifica
+     * lasciata vuota non deve comparire nel verbale come se fosse stata fatta.
+     *
+     * Il testo si **ricopia** dall'elenco del cantiere finché il verbale è una
+     * bozza, come per i punti dalle note. Una riga la cui verifica è stata
+     * tolta dall'elenco nel frattempo arriva con `esito_id` e tiene il testo
+     * che aveva: chi l'aveva già compilata non la perde.
+     *
+     * @param  list<array{verifica_id?: ?int, esito_id?: ?int, esito?: ?string, commento?: ?string}>  $righe
+     */
+    protected function sincronizzaVerifiche(Verbale $verbale, array $righe): void
+    {
+        $prima = $verbale->esitiVerifiche()->get()->keyBy('id');
+        $elenco = VerificaCantiere::where('cantiere_id', $verbale->cantiere_id)->get()->keyBy('id');
+
+        $verbale->esitiVerifiche()->delete();
+
+        $ordine = 0;
+        $viste = [];
+
+        foreach ($righe as $riga) {
+            $esito = in_array($riga['esito'] ?? null, EsitoVerifica::ESITI, true) ? $riga['esito'] : null;
+            $commento = trim((string) ($riga['commento'] ?? '')) ?: null;
+
+            if ($esito === null && $commento === null) {
+                continue;
+            }
+
+            $verifica = isset($riga['verifica_id']) ? $elenco->get($riga['verifica_id']) : null;
+            $vecchia = isset($riga['esito_id']) ? $prima->get($riga['esito_id']) : null;
+
+            if ($verifica !== null) {
+                // Due righe per la stessa verifica sarebbero due esiti diversi
+                // per lo stesso controllo: vale la prima.
+                if (isset($viste[$verifica->id])) {
+                    continue;
+                }
+                $viste[$verifica->id] = true;
+            } elseif ($vecchia === null) {
+                // Né nell'elenco del cantiere né già in questo verbale: un id
+                // di un altro cantiere, o inventato.
+                continue;
+            }
+
+            EsitoVerifica::create([
+                'verbale_id' => $verbale->id,
+                'verifica_id' => $verifica?->id,
+                'ordine' => ++$ordine,
+                'descrizione' => $verifica?->descrizione ?? $vecchia->descrizione,
+                'esito' => $esito,
+                'commento' => $commento,
+            ]);
+        }
     }
 
     /**
@@ -506,7 +572,7 @@ class VerbaleController extends Controller
 
     protected function conRelazioni(Verbale $verbale): Verbale
     {
-        return $verbale->fresh(['impresePresenti', 'artigianiPresenti', 'creatore:id,name', 'foto', 'puntiNota']);
+        return $verbale->fresh(['impresePresenti', 'artigianiPresenti', 'creatore:id,name', 'foto', 'puntiNota', 'esitiVerifiche']);
     }
 
     protected function validateData(Request $request, Cantiere $cantiere, string $tipo): array
@@ -537,6 +603,17 @@ class VerbaleController extends Controller
         if ($tipo === Verbale::CANTIERE) {
             $regole['punti_nota'] = ['sometimes', 'array'];
             $regole['punti_nota.*'] = ['integer'];
+        }
+
+        // Le verifiche ricorrenti solo sui sopralluoghi, per la stessa ragione:
+        // sono della sicurezza, e un verbale di riunione non le mostra.
+        if ($tipo === Verbale::SICUREZZA) {
+            $regole['verifiche'] = ['sometimes', 'array'];
+            $regole['verifiche.*'] = ['array'];
+            $regole['verifiche.*.verifica_id'] = ['nullable', 'integer'];
+            $regole['verifiche.*.esito_id'] = ['nullable', 'integer'];
+            $regole['verifiche.*.esito'] = ['nullable', Rule::in(EsitoVerifica::ESITI)];
+            $regole['verifiche.*.commento'] = ['nullable', 'string', 'max:2000'];
         }
 
         return $request->validate($regole, [

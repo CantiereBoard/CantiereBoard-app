@@ -55,6 +55,9 @@ const SPECIE = {
         vuoto: 'Nessun verbale. Creane uno per registrare un sopralluogo.',
         esempioTitolo: 'Es. Sopralluogo settimanale',
         conNote: false,
+        // Le verifiche ricorrenti del cantiere: il sopralluogo è l'unico
+        // posto in cui se ne dà l'esito.
+        conVerifiche: true,
     },
     cantiere: {
         // Lo stesso nome della linguetta che li apre.
@@ -67,6 +70,7 @@ const SPECIE = {
         vuoto: 'Nessun verbale. Creane uno per registrare una riunione o una visita.',
         esempioTitolo: 'Es. Riunione di coordinamento',
         conNote: true,
+        conVerifiche: false,
     },
 };
 
@@ -150,6 +154,71 @@ async function caricaNote() {
     }
 }
 
+// --- Le verifiche ricorrenti --------------------------------------------
+
+/** L'elenco del cantiere, ripreso ogni volta che si apre un verbale. */
+const verificheCantiere = ref([]);
+
+async function caricaVerifiche() {
+    try {
+        verificheCantiere.value = (await api.get(`/cantieri/${props.cantiereId}/verifiche`)).data.verifiche;
+    } catch (e) {
+        verificheCantiere.value = [];
+    }
+}
+
+/**
+ * Le righe delle verifiche nel modulo del verbale.
+ *
+ * Su una bozza sono quelle dell'elenco del cantiere di adesso, con l'esito
+ * già dato se c'è, più quelle già compilate la cui verifica è stata tolta
+ * dall'elenco nel frattempo: chi le aveva scritte non le perde. Su un verbale
+ * inviato restano solo quelle registrate, con il testo di allora.
+ */
+async function preparaVerifiche(v) {
+    if (!specie.value.conVerifiche) return;
+
+    const salvati = v.esiti_salvati ?? [];
+    const riga = (e, extra = {}) => ({
+        chiave: `e${e.id}`, verifica_id: e.verifica_id, esito_id: e.id,
+        descrizione: e.descrizione, esito: e.esito, commento: e.commento ?? '', ...extra,
+    });
+
+    if (v.readonly) {
+        v.verifiche = salvati.map((e) => riga(e));
+        return;
+    }
+
+    await caricaVerifiche();
+
+    // Il verbale potrebbe essere stato chiuso, o un altro aperto, mentre
+    // l'elenco arrivava.
+    if (verbale.value?.chiaveApertura !== v.chiaveApertura) return;
+
+    const perVerifica = new Map(salvati.filter((e) => e.verifica_id !== null).map((e) => [e.verifica_id, e]));
+    const inElenco = new Set(verificheCantiere.value.map((x) => x.id));
+
+    verbale.value.verifiche = [
+        ...verificheCantiere.value.map((x) => {
+            const e = perVerifica.get(x.id);
+            return {
+                chiave: `v${x.id}`, verifica_id: x.id, esito_id: e?.id ?? null,
+                descrizione: x.descrizione, esito: e?.esito ?? null, commento: e?.commento ?? '',
+                ultimo: x.ultimo_esito,
+            };
+        }),
+        ...salvati.filter((e) => e.verifica_id === null || !inElenco.has(e.verifica_id))
+            .map((e) => riga(e, { verifica_id: null, tolta: true })),
+    ];
+}
+
+/** Un secondo tocco sullo stesso esito lo toglie: nessuno dei due è obbligatorio. */
+function scegliEsito(r, esito) {
+    r.esito = r.esito === esito ? null : esito;
+}
+
+let aperture = 0;
+
 onMounted(async () => {
     caricaNote();
     await carica();
@@ -197,6 +266,11 @@ function vuoto() {
         readonly: false,
         destinatari: [],
         inviato_at: null,
+        // null finché l'elenco del cantiere non è arrivato: un salvataggio in
+        // quel momento non deve cancellare gli esiti già scritti.
+        verifiche: null,
+        esiti_salvati: [],
+        chiaveApertura: ++aperture,
     };
 }
 
@@ -205,6 +279,7 @@ function nuovo() {
     emailInput.value = '';
     errore.value = '';
     verbale.value = vuoto();
+    preparaVerifiche(verbale.value);
     // Le note possono essere cambiate da quando si è aperta la scheda: chi apre
     // un verbale per riprenderle vuole quelle di adesso.
     caricaNote();
@@ -236,8 +311,12 @@ function apri(v, soloLettura) {
         // dell'invio, e da lì in poi è un fatto, non una previsione.
         destinatari: [...(v.destinatari || [])],
         inviato_at: v.inviato_at,
+        verifiche: null,
+        esiti_salvati: [...(v.esiti_verifiche || [])],
+        chiaveApertura: ++aperture,
     };
 
+    preparaVerifiche(verbale.value);
     mostraAnteprime(v.id, v.foto || []);
     caricaNote();
 }
@@ -516,6 +595,17 @@ function payload() {
     // mandarli vuoti eviterebbe il rifiuto ma non l'equivoco.
     if (specie.value.conNote) corpo.punti_nota = v.punti_nota;
 
+    // Solo quando l'elenco è arrivato: senza la chiave il server lascia gli
+    // esiti come sono, con una lista vuota li cancellerebbe.
+    if (specie.value.conVerifiche && Array.isArray(v.verifiche)) {
+        corpo.verifiche = v.verifiche.map((r) => ({
+            verifica_id: r.verifica_id,
+            esito_id: r.esito_id,
+            esito: r.esito,
+            commento: r.commento?.trim() || null,
+        }));
+    }
+
     return corpo;
 }
 
@@ -748,6 +838,13 @@ function messaggioDi(e) {
                         <span v-for="t in (v.tags || [])" :key="t" class="pill">{{ t }}</span>
                         <span v-if="v.foto?.length" class="pill">📷 {{ v.foto.length }}</span>
                         <span v-if="v.punti_nota?.length" class="pill">📝 {{ v.punti_nota.length }} dalle note</span>
+                        <span v-if="v.esiti_verifiche?.some((e) => e.esito === 'negativo')" class="pill pill-negativa"
+                              title="Verifiche ricorrenti con esito negativo">
+                            ✗ {{ v.esiti_verifiche.filter((e) => e.esito === 'negativo').length }} verifiche negative
+                        </span>
+                        <span v-else-if="v.esiti_verifiche?.length" class="pill" title="Verifiche ricorrenti registrate">
+                            ✓ {{ v.esiti_verifiche.length }} verifiche
+                        </span>
                     </div>
                 </div>
 
@@ -895,6 +992,52 @@ function messaggioDi(e) {
                 <p v-if="verbale.foto.length && !verbale.readonly" class="muted piccolo" style="margin:4px 0 0;">
                     Con «↳ [foto n]», più sotto, infili il richiamo a una foto dove sta il cursore.
                 </p>
+            </div>
+
+            <!-- ---------- Le verifiche ricorrenti ---------- -->
+            <!-- Il sopralluogo è l'unico posto in cui se ne dà l'esito. Nel
+                 verbale finiscono solo quelle su cui si è scritto qualcosa. -->
+            <div v-if="specie.conVerifiche" class="form-field">
+                <label>Verifiche ricorrenti</label>
+
+                <p v-if="verbale.verifiche === null" class="muted piccolo">Carico le verifiche…</p>
+
+                <template v-else-if="verbale.readonly">
+                    <p v-if="!verbale.verifiche.length" class="muted piccolo">Nessuna verifica registrata in questo verbale.</p>
+                    <div v-for="r in verbale.verifiche" :key="r.chiave" class="verifica">
+                        <div class="verifica-testo">{{ r.descrizione }}</div>
+                        <span v-if="r.esito" class="esito" :class="r.esito">{{ r.esito === 'positivo' ? '✓ Esito positivo' : '✗ Esito negativo' }}</span>
+                        <div v-if="r.commento" class="muted piccolo verifica-commento">{{ r.commento }}</div>
+                    </div>
+                </template>
+
+                <template v-else>
+                    <p v-if="!verbale.verifiche.length" class="muted piccolo">
+                        Questo cantiere non ha verifiche ricorrenti: si aggiungono nella linguetta Sicurezza,
+                        sopra i verbali.
+                    </p>
+                    <p v-else class="muted piccolo" style="margin:0 0 6px;">
+                        Esito e commento sono facoltativi. Nel verbale compaiono solo le verifiche su cui
+                        scrivi qualcosa; un secondo tocco sull'esito lo toglie.
+                    </p>
+
+                    <div v-for="r in verbale.verifiche" :key="r.chiave" class="verifica">
+                        <div class="verifica-testo">
+                            {{ r.descrizione }}
+                            <small v-if="r.tolta" class="muted"> · tolta dall'elenco del cantiere</small>
+                            <small v-else-if="r.ultimo" class="muted">
+                                · l'ultima volta {{ r.ultimo.esito === 'positivo' ? 'positivo' : 'negativo' }}<template v-if="r.ultimo.data">, {{ formatData(r.ultimo.data) }}</template>
+                            </small>
+                        </div>
+                        <div class="esiti">
+                            <button type="button" class="btn btn-sm esito-btn positivo" :class="{ scelto: r.esito === 'positivo' }"
+                                    :aria-pressed="r.esito === 'positivo'" @click="scegliEsito(r, 'positivo')">✓ Esito positivo</button>
+                            <button type="button" class="btn btn-sm esito-btn negativo" :class="{ scelto: r.esito === 'negativo' }"
+                                    :aria-pressed="r.esito === 'negativo'" @click="scegliEsito(r, 'negativo')">✗ Esito negativo</button>
+                        </div>
+                        <input v-model="r.commento" maxlength="2000" class="verifica-commento" placeholder="Commenti (facoltativi)" />
+                    </div>
+                </template>
             </div>
 
             <!-- ---------- I punti presi dalle note ---------- -->
@@ -1117,6 +1260,17 @@ function messaggioDi(e) {
 .colonnina { font-size: .8rem; margin-bottom: 4px; }
 .due-colonne { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
+.verifica { border-left: 3px solid var(--border); padding: 4px 0 6px 10px; margin-bottom: 8px; }
+.verifica-testo { font-size: .9rem; margin-bottom: 4px; }
+.esiti { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+.esito-btn { background: #fff; color: #44505d; border: 1px solid var(--border); }
+.esito-btn.positivo.scelto { background: #eaf6ee; color: #1d6b3a; border-color: #1d6b3a; font-weight: 600; }
+.esito-btn.negativo.scelto { background: #fdecea; color: #b42318; border-color: #b42318; font-weight: 600; }
+.verifica-commento { margin-top: 2px; }
+.esito { font-size: .8rem; font-weight: 600; }
+.esito.positivo { color: #1d6b3a; }
+.esito.negativo { color: #b42318; }
+.pill-negativa { background: #fdecea; color: #b42318; }
 .spunta { font-weight: 400; display: flex; align-items: flex-start; gap: 6px; margin: 2px 0; }
 .spunta input { width: auto; margin-top: 3px; flex: 0 0 auto; }
 

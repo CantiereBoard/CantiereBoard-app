@@ -123,4 +123,14 @@ class Verbale extends Model
     {
         return $this->hasMany(PuntoNotaVerbale::class)->orderBy('ordine')->orderBy('id');
     }
+
+    /**
+     * Gli esiti delle verifiche ricorrenti del cantiere, nell'ordine
+     * dell'elenco. Solo sui verbali di sopralluogo: è l'unico posto in cui si
+     * dà l'esito di una verifica, perché è lì che si dice cosa si è visto.
+     */
+    public function esitiVerifiche(): HasMany
+    {
+        return $this->hasMany(EsitoVerifica::class)->orderBy('ordine')->orderBy('id');
+    }
 }

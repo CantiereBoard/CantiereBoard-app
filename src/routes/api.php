@@ -50,6 +50,7 @@ use App\Http\Controllers\OrganizzazioneProfiloController;
 use App\Http\Controllers\SollecitoDocumentiController;
 use App\Http\Controllers\StampaGanttController;
 use App\Http\Controllers\VerbaleController;
+use App\Http\Controllers\VerificaCantiereController;
 use App\Http\Controllers\LibreriaSicurezzaController;
 use App\Http\Controllers\PianoSicurezzaController;
 use App\Http\Controllers\SegnalazioneController;
@@ -489,6 +490,14 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
 
         // Stato di completezza documentale di un cantiere
         Route::get('cantieri/{cantiere}/checklist', [CantiereController::class, 'checklist']);
+
+        // Le verifiche ricorrenti da fare a ogni sopralluogo. Qui solo
+        // l'elenco: l'esito si dà nel verbale di sopralluogo.
+        Route::get('cantieri/{cantiere}/verifiche', [VerificaCantiereController::class, 'index']);
+        Route::post('cantieri/{cantiere}/verifiche', [VerificaCantiereController::class, 'store']);
+        Route::put('cantieri/{cantiere}/verifiche/ordine', [VerificaCantiereController::class, 'ordina']);
+        Route::put('verifiche/{verifica}', [VerificaCantiereController::class, 'update']);
+        Route::delete('verifiche/{verifica}', [VerificaCantiereController::class, 'destroy']);
 
         // La mail che chiede a un'impresa o a un artigiano i documenti scaduti
         // o in scadenza: prima l'anteprima, da rileggere e ritoccare, poi l'invio.

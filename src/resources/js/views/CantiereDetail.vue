@@ -23,6 +23,7 @@ import StellinaPreferito from '../components/StellinaPreferito.vue';
 import CoseDaFare from '../components/CoseDaFare.vue';
 import Verbali from '../components/Verbali.vue';
 import PianoSicurezza from '../components/PianoSicurezza.vue';
+import VerificheRicorrenti from '../components/VerificheRicorrenti.vue';
 import NoteCantiere from '../components/NoteCantiere.vue';
 
 const auth = useAuthStore();
@@ -1894,6 +1895,10 @@ async function salvaCantiere() {
                 <button class="btn btn-light btn-sm" @click="scaricaQr">Scarica QR (PNG)</button>
             </div>
         </div>
+
+        <!-- Le verifiche ricorrenti: cosa controllare a ogni sopralluogo.
+             Sopra i verbali perché è lì che se ne dà l'esito. -->
+        <VerificheRicorrenti :cantiere-id="props.id" :modificabile="puoSicurezza" />
 
         <!-- I verbali di sopralluogo. Stessa scheda della sicurezza, perché
              è di quella che parlano; il componente è lo stesso dei verbali di

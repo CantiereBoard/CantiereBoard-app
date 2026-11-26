@@ -635,6 +635,15 @@ class Cantiere extends Model
     }
 
     /**
+     * Le verifiche ricorrenti della sicurezza, nell'ordine in cui il CSE le
+     * ritrova nel verbale di sopralluogo.
+     */
+    public function verificheRicorrenti(): HasMany
+    {
+        return $this->hasMany(VerificaCantiere::class)->orderBy('ordine')->orderBy('id');
+    }
+
+    /**
      * Diagrammi di Gantt del cantiere (modulo pianificazione).
      *
      * La relazione vive qui, sull'anagrafica condivisa, perché il cantiere è lo

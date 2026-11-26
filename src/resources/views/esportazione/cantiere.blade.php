@@ -259,6 +259,31 @@
         </div>
     @endif
 
+    {{-- Le verifiche ricorrenti della sicurezza: l'elenco, con l'esito dato
+         nei verbali di sopralluogo inviati. Gli esiti di ciascun sopralluogo
+         stanno nel PDF del suo verbale, nella cartella verbali. --}}
+    @if ($verifiche->isNotEmpty())
+        <div class="scheda">
+            <h2>Verifiche ricorrenti</h2>
+            <table>
+                <thead><tr><th>Verifica</th><th>Sopralluoghi con esito</th><th>Ultimo esito</th></tr></thead>
+                <tbody>
+                @foreach ($verifiche as $verifica)
+                    @php
+                        $ultimo = $verifica->esitiInviati->first();
+                        $negativi = $verifica->esitiInviati->where('esito', 'negativo')->count();
+                    @endphp
+                    <tr>
+                        <td>{{ $verifica->descrizione }}</td>
+                        <td data-label="Sopralluoghi con esito">{{ $verifica->esitiInviati->count() }}@if ($negativi) <span class="muted">({{ $negativi }} {{ $negativi === 1 ? 'negativo' : 'negativi' }})</span>@endif</td>
+                        <td data-label="Ultimo esito">@if ($ultimo){{ $ultimo->esito === 'positivo' ? 'Positivo' : 'Negativo' }} <span class="muted">· {{ optional($ultimo->verbale?->data_verbale)->format('d/m/Y') }}</span>@else<span class="muted">—</span>@endif</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
     @if ($importi['valorizzato'])
     <div class="scheda">
         <h2>Importo dei lavori</h2>

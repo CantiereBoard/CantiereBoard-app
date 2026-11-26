@@ -13,6 +13,7 @@ use App\Models\PuntoFoto;
 use App\Models\RevisionePiano;
 use App\Models\User;
 use App\Models\Verbale;
+use App\Models\VerificaCantiere;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Log;
@@ -188,6 +189,9 @@ class EsportazioneCantiere
                 ->sortBy(fn ($n) => [$n->categoria?->ordine ?? PHP_INT_MAX, $n->categoria?->nome ?? ''])
                 ->groupBy(fn ($n) => $n->categoria?->nome ?? 'Senza categoria'),
             'pratiche' => $cantiere->praticheEdilizie,
+            // Le verifiche ricorrenti sono della sicurezza: senza il modulo
+            // la scheda non le elenca, come i verbali di sopralluogo.
+            'verifiche' => in_array('sicurezza', $moduli, true) ? $this->verificheRicorrenti($cantiere) : collect(),
             'contatti' => $cantiere->contattiUtili,
             // Vuoti dove la gestione economica è spenta: la scheda non deve
             // nemmeno poterli elencare.
@@ -210,6 +214,23 @@ class EsportazioneCantiere
         $zip->close();
 
         return $percorso;
+    }
+
+    /**
+     * Le verifiche ricorrenti, ciascuna con gli esiti dati nei verbali di
+     * sopralluogo inviati, dal più recente: le bozze non sono ancora un fatto.
+     */
+    private function verificheRicorrenti(Cantiere $cantiere): Collection
+    {
+        return $cantiere->verificheRicorrenti()->get()->each(function (VerificaCantiere $verifica) {
+            $verifica->setRelation('esitiInviati', $verifica->esiti()
+                ->whereNotNull('esito')
+                ->whereHas('verbale', fn ($q) => $q->where('stato', 'inviato'))
+                ->with('verbale:id,data_verbale')
+                ->get()
+                ->sortByDesc(fn ($e) => [$e->verbale?->data_verbale?->toDateString(), $e->verbale_id])
+                ->values());
+        });
     }
 
     /** Il nome con cui il browser salverà l'archivio. */
@@ -487,7 +508,7 @@ class EsportazioneCantiere
         // due query per verbale, e senza del tutto il PDF uscirebbe monco.
         $verbali = $cantiere->verbali()
             ->whereIn('tipo', $specie)
-            ->with(['impresePresenti', 'artigianiPresenti', 'creatore', 'foto', 'puntiNota'])
+            ->with(['impresePresenti', 'artigianiPresenti', 'creatore', 'foto', 'puntiNota', 'esitiVerifiche'])
             ->orderBy('data_verbale')
             ->get();
 

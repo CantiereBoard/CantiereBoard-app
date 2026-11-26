@@ -47,6 +47,30 @@ Per la stessa ragione i verbali di cantiere **non** compaiono nella pagina
 pubblica del cantiere: quell'indirizzo si gira a chiunque e nasce per mostrare
 lo stato documentale della sicurezza.
 
+## Le verifiche ricorrenti del sopralluogo
+
+Ogni cantiere ha cose che il CSE controlla a ogni sopralluogo: quasi sempre il
+differenziale del quadro elettrico di cantiere, poi quello che è proprio di quel
+cantiere. L'elenco si scrive nella linguetta **Sicurezza**, sopra i verbali, con
+qualche proposta da aggiungere con un tocco (`VerificaCantiereController::PROPOSTE`).
+
+**L'esito si dà solo nel verbale di sopralluogo**: è lì che ha una data e un
+documento che lo prova. Per ogni verifica si può indicare esito positivo, esito
+negativo e un commento, **nessuno dei tre obbligatorio**. Nel PDF finisce una
+tabella con le sole verifiche su cui si è scritto qualcosa: una lasciata vuota
+non deve sembrare fatta. Accanto a ogni voce dell'elenco si legge l'ultimo esito
+dato in un verbale **inviato** — una bozza non è ancora un fatto.
+
+Come per i punti dalle note, `esiti_verifiche_verbale` tiene una **copia** del
+testo: correggere o togliere una verifica dall'elenco non cambia un verbale già
+inviato. Finché il verbale è una bozza il testo si ricopia a ogni salvataggio, e
+una riga già compilata la cui verifica è stata tolta nel frattempo resta, con il
+suo testo. I verbali di cantiere non hanno verifiche.
+
+Niente file: le righe se ne vanno con il cantiere per foreign key e si spostano
+con lui. L'archivio ZIP ha gli esiti nei PDF dei sopralluoghi e l'elenco, con
+l'ultimo esito, nella scheda del cantiere.
+
 ## Il PDF si scarica dall'elenco
 
 Accanto a ogni verbale c'è **⬇ PDF**: è lo stesso documento che parte allegato

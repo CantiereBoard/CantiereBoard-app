@@ -32,6 +32,15 @@
         .punto-testo h6.titolo { font-size: 1em; }
         .punto-fonte { color: #6b7785; font-size: 9px; margin-top: 2px; }
 
+        /* Le verifiche ricorrenti: una tabella, perche' a ogni sopralluogo
+           si rileggono nello stesso ordine e si confrontano con la volta prima. */
+        .verifiche { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
+        .verifiche th { text-align: left; font-size: 9px; text-transform: uppercase; letter-spacing: .04em; color: #6b7785; border-bottom: 1px solid #e2e6ec; padding: 3px 4px; }
+        .verifiche td { border-bottom: 1px solid #eef1f5; padding: 4px; vertical-align: top; }
+        .esito-positivo { color: #1d6b3a; font-weight: 700; }
+        .esito-negativo { color: #b42318; font-weight: 700; }
+        .esito-nessuno { color: #9aa3ad; }
+
         /* Le foto: due per riga, con il numero con cui il testo le richiama.
            La larghezza la decide `FotoVerbale::larghezzaInPagina()` foto per
            foto, perche' una verticale da telefono larga mezza pagina sarebbe
@@ -140,6 +149,29 @@
                 </div>
             </div>
         @endforeach
+    @endif
+
+    {{-- Le verifiche ricorrenti del cantiere: solo quelle su cui chi ha fatto
+         il sopralluogo ha detto qualcosa. Esito e commento sono facoltativi, e
+         una verifica lasciata vuota non deve sembrare fatta. Il testo e' la
+         copia presa quando il verbale e' stato scritto. --}}
+    @if(! $verbale->isDiCantiere() && $verbale->esitiVerifiche->isNotEmpty())
+        <h2>Verifiche ricorrenti</h2>
+
+        <table class="verifiche">
+            <tr><th style="width:48%;">Verifica</th><th style="width:14%;">Esito</th><th>Commenti</th></tr>
+            @foreach($verbale->esitiVerifiche as $v)
+                <tr>
+                    <td>{{ $v->descrizione }}</td>
+                    <td>
+                        @if($v->esito === 'positivo')<span class="esito-positivo">Positivo</span>
+                        @elseif($v->esito === 'negativo')<span class="esito-negativo">Negativo</span>
+                        @else<span class="esito-nessuno">—</span>@endif
+                    </td>
+                    <td class="contenuto">{{ $v->commento }}</td>
+                </tr>
+            @endforeach
+        </table>
     @endif
 
     {{-- Le foto, numerate come sono richiamate nel testo — «[foto 2]».
