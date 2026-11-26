@@ -279,6 +279,220 @@ class PianoSicurezzaController extends Controller
     }
 
     // ------------------------------------------------------------------
+    // Copiare un piano da un altro cantiere dello studio
+    // ------------------------------------------------------------------
+
+    /**
+     * Le parti di un piano che si copiano da un altro cantiere, ciascuna da
+     * sola. Le revisioni no: sono documenti emessi per quel cantiere.
+     *
+     * Si chiede quali, invece di copiare tutto, perché un piano è fatto di
+     * pezzi che viaggiano in modo diverso. Le lavorazioni, le misure dei
+     * rischi e i testi riscritti di due cantieri simili si assomigliano; i
+     * dati dell'opera (importo, durata, uomini-giorno), i testi specifici
+     * (l'area, il terreno) e la documentazione del fascicolo sono di quel
+     * cantiere, e copiati in silenzio finirebbero in un documento firmato con
+     * i numeri di un altro.
+     */
+    public const PARTI_COPIA = ['voci', 'testi', 'contesto', 'specifici', 'rischi', 'dati', 'schede'];
+
+    /** Quale specie di sezione porta ciascuna delle tre parti di testo. */
+    private const SEZIONI_PER_PARTE = ['testi' => 'standard', 'contesto' => 'domanda', 'specifici' => 'specifico'];
+
+    /** I dati dell'opera, fuori dalle tabelle del fascicolo. */
+    private const DATI_OPERA = ['natura_opera', 'descrizione', 'responsabile_lavori', 'durata_giorni', 'importo', 'max_lavoratori', 'uomini_giorno'];
+
+    /**
+     * I piani della stessa specie che si possono copiare in questo cantiere:
+     * quelli degli altri cantieri **dello stesso studio** che chi guarda vede,
+     * con quanto c'è in ciascuna parte, per scegliere sapendo cosa arriva.
+     *
+     * Lo stesso studio e non ogni cantiere visibile: la libreria e i testi
+     * dello studio sono quelli su cui il piano si appoggia, e le voci ricordano
+     * la voce di libreria da cui vengono. Il superadmin, che vede tutti gli
+     * studi, altrimenti si vedrebbe offrire il PSC di un altro studio.
+     */
+    public function copiabili(Request $request, Cantiere $cantiere, string $tipo): JsonResponse
+    {
+        $this->assicuraTipo($tipo);
+        $this->assicuraAccesso($cantiere, $request);
+
+        $piani = PianoSicurezza::query()
+            ->where('tipo', $tipo)
+            ->where('cantiere_id', '!=', $cantiere->id)
+            ->whereIn('cantiere_id', $this->cantieriDelloStudio($cantiere, $request)->select('id'))
+            ->with(['cantiere'])
+            ->withCount('voci')
+            ->withMax('revisioni', 'numero')
+            ->latest('updated_at')
+            ->get()
+            ->filter(fn (PianoSicurezza $p) => $p->cantiere?->usaModulo('psc'))
+            ->map(fn (PianoSicurezza $p) => [
+                'id' => $p->id,
+                'cantiere' => ['id' => $p->cantiere->id, 'nome' => $p->cantiere->nome, 'codice' => $p->cantiere->codice],
+                'aggiornato' => $p->updated_at?->toDateString(),
+                'ultima_revisione' => $p->revisioni_max_numero,
+                'quanti' => $this->quantiPerParte($p),
+            ])
+            ->values();
+
+        return response()->json(['piani' => $piani]);
+    }
+
+    /**
+     * Copia in questo cantiere le parti scelte del piano di un altro.
+     *
+     * Ogni parte copiata **sostituisce** la stessa parte di qui: «copia i
+     * testi da Villa Rossi» vuol dire averli come lì, non un misto. Fanno
+     * eccezione le voci, che si possono anche aggiungere in coda a quelle che
+     * ci sono già — due cantieri a metà simili danno una lavorazione ciascuno.
+     *
+     * Le voci arrivano come copie, come una alla volta: senza il collegamento
+     * al Gantt, che è dell'altro cantiere, e senza l'impresa esecutrice, che
+     * qui sarà un'altra. Il piano nasce se non c'era.
+     */
+    public function copia(Request $request, Cantiere $cantiere, string $tipo): JsonResponse
+    {
+        $this->assicuraTipo($tipo);
+        $this->assicuraAccesso($cantiere, $request);
+        $this->assicuraScrittura($cantiere, $request);
+
+        $data = $request->validate([
+            'da_piano' => ['required', 'integer'],
+            'parti' => ['required', 'array', 'min:1'],
+            'parti.*' => [Rule::in(self::PARTI_COPIA)],
+            'voci_esistenti' => ['nullable', Rule::in(['aggiungi', 'sostituisci'])],
+        ], [
+            'parti.required' => 'Scegli almeno una parte da copiare.',
+            'parti.min' => 'Scegli almeno una parte da copiare.',
+        ]);
+
+        $origine = PianoSicurezza::with(['cantiere', 'voci'])->find($data['da_piano']);
+
+        abort_unless(
+            $origine !== null
+                && $origine->tipo === $tipo
+                && $origine->cantiere_id !== $cantiere->id
+                && $this->cantieriDelloStudio($cantiere, $request)->whereKey($origine->cantiere_id)->exists()
+                && $origine->cantiere?->usaModulo('psc'),
+            404,
+        );
+
+        // Le parti che la specie non ha si ignorano invece di rifiutarle: il
+        // fascicolo non ha misure per rischio, il PSC non ha le schede.
+        $parti = array_values(array_diff(
+            array_unique($data['parti']),
+            $tipo === PianoSicurezza::PSC ? ['schede'] : ['rischi'],
+        ));
+        abort_if($parti === [], 422, 'Scegli almeno una parte da copiare.');
+
+        $piano = DB::transaction(function () use ($cantiere, $tipo, $origine, $parti, $data, $request) {
+            $piano = $cantiere->pianiSicurezza()->firstOrCreate(
+                ['tipo' => $tipo],
+                ['created_by' => $request->user()->id, 'dati' => $this->datiIniziali($cantiere)],
+            );
+
+            $specie = $this->specieSezioni($tipo);
+            $sezioni = $piano->sezioni ?? [];
+            foreach (self::SEZIONI_PER_PARTE as $parte => $tipoSezione) {
+                if (! in_array($parte, $parti, true)) {
+                    continue;
+                }
+                $sezioni = array_filter($sezioni, fn ($chiave) => ($specie[$chiave] ?? null) !== $tipoSezione, ARRAY_FILTER_USE_KEY);
+                foreach ($origine->sezioni ?? [] as $chiave => $valore) {
+                    if (($specie[$chiave] ?? null) === $tipoSezione) {
+                        $sezioni[$chiave] = $valore;
+                    }
+                }
+            }
+            $piano->sezioni = $sezioni ?: null;
+
+            if (in_array('rischi', $parti, true)) {
+                $piano->testi_rischi = $origine->testi_rischi ?: null;
+            }
+
+            $dati = $piano->dati ?? [];
+            if (in_array('dati', $parti, true)) {
+                $dati = array_diff_key($dati, array_flip(self::DATI_OPERA))
+                    + array_intersect_key($origine->dati ?? [], array_flip(self::DATI_OPERA));
+            }
+            if (in_array('schede', $parti, true)) {
+                foreach (['dotazioni', 'documentazione'] as $tabella) {
+                    $dati[$tabella] = $origine->dati[$tabella] ?? [];
+                }
+            }
+            $piano->dati = $dati;
+            $piano->save();
+
+            if (in_array('voci', $parti, true)) {
+                if (($data['voci_esistenti'] ?? 'aggiungi') === 'sostituisci') {
+                    $piano->voci()->delete();
+                }
+
+                $ordine = (int) $piano->voci()->max('ordine');
+                foreach ($origine->voci as $voce) {
+                    $contenuto = $voce->contenuto();
+                    // L'impresa esecutrice è quella dell'altro cantiere: qui la
+                    // si scrive, o la dà il Gantt una volta collegata.
+                    $campi = array_diff_key($contenuto['campi'] ?? [], ['impresa' => 1]);
+                    $piano->voci()->create(['campi' => $campi ?: null] + $contenuto + [
+                        'ordine' => ++$ordine,
+                        'stima' => $voce->stima,
+                        'voce_libreria_id' => $voce->voce_libreria_id,
+                    ]);
+                }
+            }
+
+            return $piano;
+        });
+
+        return response()->json(['piano' => $this->descrizione($piano->fresh())]);
+    }
+
+    /** Quanto c'è in ciascuna parte di un piano, per la scelta della copia. */
+    private function quantiPerParte(PianoSicurezza $piano): array
+    {
+        $specie = $this->specieSezioni($piano->tipo);
+        $quanti = ['voci' => (int) $piano->voci_count];
+
+        foreach (self::SEZIONI_PER_PARTE as $parte => $tipoSezione) {
+            $quanti[$parte] = collect($piano->sezioni ?? [])
+                ->filter(fn ($v, $chiave) => ($specie[$chiave] ?? null) === $tipoSezione
+                    && (($v['testo'] ?? null) !== null || ($v['presente'] ?? null) !== null))
+                ->count();
+        }
+
+        $quanti['rischi'] = count($piano->testi_rischi ?? []);
+        $quanti['dati'] = count(array_intersect_key($piano->dati ?? [], array_flip(self::DATI_OPERA)));
+        $quanti['schede'] = count($piano->dati['dotazioni'] ?? []) + count($piano->dati['documentazione'] ?? []);
+
+        return $quanti;
+    }
+
+    /** chiave della sezione => la sua specie (standard, specifico, domanda). */
+    private function specieSezioni(string $tipo): array
+    {
+        $specie = [];
+        foreach (config("psc.documenti.{$tipo}.capitoli", []) as $capitolo) {
+            foreach ($capitolo['sezioni'] ?? [] as $chiave => $sezione) {
+                $specie[$chiave] = $sezione['tipo'];
+            }
+        }
+
+        return $specie;
+    }
+
+    /**
+     * I cantieri dello studio di questo cantiere che chi guarda vede. Lo
+     * studio è esplicito e non affidato allo scope, che il superadmin
+     * attraversa.
+     */
+    private function cantieriDelloStudio(Cantiere $cantiere, Request $request)
+    {
+        return Cantiere::visibiliA($request->user())->where('cantieri.organization_id', $cantiere->organization_id);
+    }
+
+    // ------------------------------------------------------------------
     // Documento e revisioni
     // ------------------------------------------------------------------
 

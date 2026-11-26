@@ -330,6 +330,94 @@ const GRUPPI_DOCUMENTAZIONE = {
     impianti: 'III-3 Impianti',
 };
 
+// --- Copiare da un altro cantiere dello studio ---------------------------
+
+/**
+ * Le parti che si possono copiare, con quelle proposte già spuntate.
+ *
+ * Proposte le parti che due cantieri simili hanno davvero in comune; spente
+ * quelle che sono dell'altro cantiere — i numeri dell'opera, l'area e il
+ * terreno, gli elaborati del fascicolo — che chi copia può comunque scegliere.
+ */
+const PARTI_COPIA = computed(() => [
+    { chiave: 'voci', etichetta: catalogo.value ? cap(catalogo.value.voci) : '', proposta: true,
+      nota: 'Senza il collegamento al Gantt e senza l\'impresa esecutrice, che qui saranno altri.' },
+    { chiave: 'testi', etichetta: 'Testi ricorrenti riscritti', proposta: true },
+    { chiave: 'contesto', etichetta: 'Risposte alle domande del contesto', proposta: true },
+    { chiave: 'specifici', etichetta: 'Testi specifici del cantiere', proposta: false,
+      nota: 'Area, terreno e simili: di solito sono di quel cantiere.' },
+    ...(props.tipo === 'psc' ? [{ chiave: 'rischi', etichetta: 'Misure per rischio riscritte', proposta: true }] : []),
+    { chiave: 'dati', etichetta: "Dati dell'opera", proposta: false,
+      nota: 'Natura, descrizione, durata, importo, lavoratori: di solito sono di quel cantiere.' },
+    ...(props.tipo === 'fascicolo' ? [{ chiave: 'schede', etichetta: 'Schede II-3 e III (dotazioni e documentazione)', proposta: false }] : []),
+]);
+
+const copia = ref(null); // { piani, caricamento, da, parti, voci_esistenti, copiando }
+
+async function apriCopia() {
+    copia.value = { piani: [], caricamento: true, da: null, parti: [], voci_esistenti: 'aggiungi', copiando: false };
+    try {
+        const { data } = await api.get(`/cantieri/${props.cantiereId}/piani/${props.tipo}/copiabili`);
+        copia.value.piani = data.piani;
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+        copia.value = null;
+    } finally {
+        if (copia.value) copia.value.caricamento = false;
+    }
+}
+
+const origineCopia = computed(() => copia.value?.piani.find((p) => p.id === copia.value.da) ?? null);
+
+function scegliOrigine(p) {
+    copia.value.da = p.id;
+    // Si propongono le parti suggerite che lì hanno qualcosa: una parte vuota
+    // copiata svuoterebbe quella di qui senza portare niente.
+    copia.value.parti = PARTI_COPIA.value.filter((x) => x.proposta && p.quanti[x.chiave] > 0).map((x) => x.chiave);
+}
+
+/** Cosa si perde qui copiando: le parti scelte che in questo piano hanno già qualcosa. */
+const sostituite = computed(() => {
+    if (!piano.value || !copia.value) return [];
+    const sezioniQui = (specie) => piano.value.sezioni.filter((s) => s.tipo === specie
+        && (s.testo_cantiere !== null || (s.tipo === 'domanda' && s.presente !== null))).length;
+    const d = piano.value.dati ?? {};
+    const quanti = {
+        testi: sezioniQui('standard'),
+        contesto: sezioniQui('domanda'),
+        specifici: sezioniQui('specifico'),
+        rischi: Object.values(piano.value.testi_rischi ?? {}).filter((r) => r.testo_cantiere).length,
+        dati: ['natura_opera', 'descrizione', 'responsabile_lavori', 'durata_giorni', 'importo', 'max_lavoratori', 'uomini_giorno'].filter((k) => d[k] !== undefined && d[k] !== null && d[k] !== '').length,
+        schede: (d.dotazioni?.length ?? 0) + (d.documentazione?.length ?? 0),
+        voci: copia.value.voci_esistenti === 'sostituisci' ? piano.value.voci.length : 0,
+    };
+    return PARTI_COPIA.value.filter((x) => copia.value.parti.includes(x.chiave) && quanti[x.chiave] > 0).map((x) => x.etichetta.toLowerCase());
+});
+
+async function eseguiCopia() {
+    const c = copia.value;
+    if (!c.da || !c.parti.length) return;
+    if (sostituite.value.length && !confirm(`Copiando si sostituisce quello che questo cantiere ha già in: ${sostituite.value.join(', ')}. Continuare?`)) return;
+
+    c.copiando = true;
+    errore.value = '';
+    try {
+        const { data } = await api.post(`/cantieri/${props.cantiereId}/piani/${props.tipo}/copia`, {
+            da_piano: c.da,
+            parti: c.parti,
+            voci_esistenti: c.voci_esistenti,
+        });
+        piano.value = data.piano;
+        preparaDati();
+        avviso.value = `Copiato da «${origineCopia.value?.cantiere.nome}».`;
+        setTimeout(() => { avviso.value = ''; }, 3500);
+        copia.value = null;
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+        c.copiando = false;
+    }
+}
+
 // --- Revisioni -----------------------------------------------------------
 
 const emissione = ref(null);
@@ -375,6 +463,7 @@ async function eliminaRevisione(r) {
                     <button class="btn btn-light btn-sm" :disabled="!!scaricando" title="Per gli ultimi ritocchi: le modifiche fatte in Word non tornano qui." @click="scarica('docx')">
                         {{ scaricando === 'bozza-docx' ? '…' : '⬇ Word' }}
                     </button>
+                    <button v-if="modificabile" class="btn btn-light btn-sm" title="Copia lavorazioni, testi e altre parti dal piano di un altro cantiere dello studio" @click="apriCopia">⧉ Copia da un altro cantiere</button>
                     <button v-if="modificabile" class="btn btn-sm" @click="apriEmissione">Emetti revisione</button>
                 </div>
             </div>
@@ -387,7 +476,10 @@ async function eliminaRevisione(r) {
                     Questo cantiere non ha ancora un {{ catalogo.sigla }}. Si parte dai testi dello studio
                     e si aggiungono le {{ catalogo.voci }}, prendendole dalla libreria o da altri cantieri.
                 </p>
-                <button v-if="modificabile" class="btn" @click="inizia">Inizia il {{ catalogo.sigla }}</button>
+                <div v-if="modificabile" style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button class="btn" @click="inizia">Inizia il {{ catalogo.sigla }}</button>
+                    <button class="btn btn-light" @click="apriCopia">⧉ Copialo da un altro cantiere</button>
+                </div>
             </div>
 
             <template v-else>
@@ -667,6 +759,63 @@ async function eliminaRevisione(r) {
         </div>
     </div>
 
+    <!-- Copia da un altro cantiere dello studio -->
+    <div v-if="copia" class="modal-backdrop" @click.self="copia = null">
+        <form class="modal" style="max-width:720px;" @submit.prevent="eseguiCopia">
+            <h3>Copia il {{ catalogo.sigla }} da un altro cantiere</h3>
+            <p class="muted" style="font-size:.88rem; margin-top:0;">
+                Fra i cantieri dello studio che vedi. Ogni parte copiata prende il posto della stessa parte di
+                questo cantiere; le revisioni emesse non si copiano.
+            </p>
+
+            <div v-if="copia.caricamento" class="muted">Cerco…</div>
+            <div v-else-if="!copia.piani.length" class="muted">Nessun altro cantiere dello studio ha un {{ catalogo.sigla }} da copiare.</div>
+
+            <template v-else>
+                <div class="form-field">
+                    <label>Da quale cantiere</label>
+                    <div class="origini" style="max-height:30vh;">
+                        <button v-for="p in copia.piani" :key="p.id" type="button" class="origine-voce"
+                                :class="{ scelta: copia.da === p.id }" @click="scegliOrigine(p)">
+                            <strong>{{ p.cantiere.nome }}</strong>
+                            <span v-if="p.cantiere.codice" class="pill" style="margin-left:6px;">{{ p.cantiere.codice }}</span>
+                            <span class="muted">
+                                {{ p.quanti.voci }} {{ catalogo.voci }}
+                                · {{ p.ultima_revisione !== null ? `rev. ${p.ultima_revisione}` : 'nessuna revisione' }}
+                                · aggiornato il {{ formatData(p.aggiornato) }}
+                            </span>
+                        </button>
+                    </div>
+                </div>
+
+                <div v-if="origineCopia" class="form-field">
+                    <label>Cosa copiare</label>
+                    <div v-for="x in PARTI_COPIA" :key="x.chiave" class="parte-copia">
+                        <label class="spunta" :class="{ muted: !origineCopia.quanti[x.chiave] }">
+                            <input type="checkbox" :value="x.chiave" v-model="copia.parti" />
+                            {{ x.etichetta }} <span class="conta">{{ origineCopia.quanti[x.chiave] }}</span>
+                        </label>
+                        <small v-if="x.nota" class="muted">{{ x.nota }}</small>
+                        <div v-if="x.chiave === 'voci' && copia.parti.includes('voci') && piano?.voci.length" class="risposte" style="margin-left:22px;">
+                            <label><input type="radio" value="aggiungi" v-model="copia.voci_esistenti" /> Aggiungile in coda alle {{ piano.voci.length }} di qui</label>
+                            <label><input type="radio" value="sostituisci" v-model="copia.voci_esistenti" /> Sostituisci quelle di qui</label>
+                        </div>
+                    </div>
+                    <p v-if="sostituite.length" class="da-fare" style="font-size:.85rem; margin:6px 0 0;">
+                        Questo cantiere ha già qualcosa in: {{ sostituite.join(', ') }}. Copiando viene sostituito.
+                    </p>
+                </div>
+            </template>
+
+            <div class="modal-actions">
+                <button type="button" class="btn btn-light" @click="copia = null">Annulla</button>
+                <button class="btn" :disabled="!copia.da || !copia.parti.length || copia.copiando">
+                    {{ copia.copiando ? 'Copio…' : 'Copia' }}
+                </button>
+            </div>
+        </form>
+    </div>
+
     <!-- Emissione di una revisione -->
     <div v-if="emissione" class="modal-backdrop" @click.self="emissione = null">
         <form class="modal" @submit.prevent="emetti">
@@ -726,6 +875,11 @@ async function eliminaRevisione(r) {
 .categoria { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: #6b7785; margin: 10px 0 4px; }
 .origine-voce { display: block; width: 100%; text-align: left; background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; margin-bottom: 4px; cursor: pointer; }
 .origine-voce:hover { background: #f6f8fb; }
+.origine-voce.scelta { border-color: var(--primary); background: #eef4fb; }
+.parte-copia { margin-bottom: 6px; }
+.parte-copia small { display: block; margin-left: 22px; font-size: .78rem; }
+.parte-copia .spunta { font-weight: normal; display: flex; gap: 6px; align-items: center; }
+.parte-copia input { width: auto; flex: 0 0 auto; }
 .origine-voce .muted { display: block; font-size: .78rem; margin-top: 2px; }
 label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: 4px; }
 .form-row input, .form-row textarea { width: 100%; box-sizing: border-box; }

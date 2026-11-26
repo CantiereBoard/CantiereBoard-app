@@ -58,6 +58,35 @@ I capitoli composti dai dati (anagrafica, lavorazioni, rischi particolari,
 interferenze, firme; per il fascicolo scheda I, schede II-1, II-3, III) hanno
 `automatico` al posto delle sezioni.
 
+### Un piano intero si copia da un altro cantiere
+
+Due cantieri simili hanno PSC e fascicoli simili. Oltre alla voce singola, il
+pulsante **⧉ Copia da un altro cantiere** prende il piano della stessa specie di
+un altro cantiere **dello stesso studio** fra quelli che si vedono — anche prima
+di averlo iniziato, e allora il piano nasce dalla copia. Lo stesso studio, e non
+ogni cantiere visibile, perché il piano si appoggia ai testi e alla libreria
+dello studio: il superadmin non si vede offrire il PSC di un altro studio.
+
+**Si chiede quali parti copiare**, perché non viaggiano tutte allo stesso modo:
+
+| Parte | Proposta | Perché |
+|-------|----------|--------|
+| Lavorazioni / interventi | sì | sono la parte che due cantieri simili hanno in comune |
+| Testi ricorrenti riscritti | sì | |
+| Risposte alle domande del contesto | sì | |
+| Misure per rischio riscritte (PSC) | sì | |
+| Testi specifici (area, terreno) | no | di solito sono di quel cantiere |
+| Dati dell'opera (importo, durata, uomini-giorno…) | no | sono di quel cantiere, e finirebbero in un documento firmato |
+| Schede II-3 e III (fascicolo) | no | elaborati, autori e collocazioni sono di quell'opera |
+
+Ogni parte copiata **prende il posto** della stessa parte di qui: «copia i testi
+da Villa Rossi» vuol dire averli come lì, non un misto. L'interfaccia avvisa
+prima quando qui c'era già qualcosa. Le voci fanno eccezione: si possono anche
+aggiungere in coda a quelle che ci sono. Arrivano come copie, senza il
+collegamento al Gantt e senza l'impresa esecutrice, che sono dell'altro
+cantiere; `voce_libreria_id` resta, perché la libreria è la stessa. Le revisioni
+non si copiano mai.
+
 ## Lavori pubblici e RUP
 
 Un cantiere segnato come **lavoro pubblico** (finestra «Modifica cantiere») ha

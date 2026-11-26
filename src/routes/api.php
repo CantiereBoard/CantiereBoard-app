@@ -553,6 +553,10 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         Route::post('cantieri/{cantiere}/piani/{tipo}', [PianoSicurezzaController::class, 'store']);
         // Da dove prendere una voce: libreria e piani degli altri cantieri.
         Route::get('cantieri/{cantiere}/piani/{tipo}/origini', [PianoSicurezzaController::class, 'origini']);
+        // Copiare un piano intero, o le parti scelte, da un altro cantiere
+        // dello stesso studio.
+        Route::get('cantieri/{cantiere}/piani/{tipo}/copiabili', [PianoSicurezzaController::class, 'copiabili']);
+        Route::post('cantieri/{cantiere}/piani/{tipo}/copia', [PianoSicurezzaController::class, 'copia']);
 
         Route::put('piani/{piano}', [PianoSicurezzaController::class, 'update']);
         Route::delete('piani/{piano}', [PianoSicurezzaController::class, 'destroy']);
