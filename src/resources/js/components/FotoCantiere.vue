@@ -18,6 +18,11 @@ import EtichetteFoto from './EtichetteFoto.vue';
  * pezzo di tavola con il segno: una foto di un pilastro senza sapere quale
  * pilastro non serve a molto.
  *
+ * Se ne caricano anche qui, con **📷 Aggiungi foto**: si attaccano al cantiere
+ * e basta, per le foto che non hanno una nota o un punto dove stare — lo
+ * stato dei luoghi, il giro della settimana. Chi le ha caricate, il
+ * proprietario e chi amministra le possono togliere da qui.
+ *
  * Si filtra qui e non sul server: le foto di un cantiere sono al massimo
  * qualche migliaio di righe corte, e un filtro che risponde subito si usa;
  * uno che aspetta la rete, in cantiere, no. Le immagini invece si scaricano
@@ -41,6 +46,14 @@ const recentiPrima = ref(true);
 const aperta = ref(null);   // indice in `visibili` della foto a tutto schermo
 const annotando = ref(null);   // la foto su cui si scrivono appunti e quote
 
+// Il caricamento dalla linguetta: le foto scelte e le etichette della serie.
+const aggiungendo = ref(false);
+const scelte = ref([]);
+const etichetteNuove = ref([]);
+const inCaricamento = ref(false);
+const erroreCaricamento = ref('');
+const sceltaFile = ref(null);
+
 /** Da dove può venire una foto: per il filtro e per l'icona accanto. */
 const FONTI = {
     punto: { icona: '📐', nome: 'Punti sulle tavole' },
@@ -48,6 +61,7 @@ const FONTI = {
     cosa_da_fare: { icona: '✅', nome: 'Da fare' },
     commento: { icona: '💬', nome: 'Commenti alle cose da fare' },
     verbale: { icona: '📋', nome: 'Verbali' },
+    cantiere: { icona: '📷', nome: 'Caricate qui' },
 };
 
 onMounted(async () => {
@@ -121,22 +135,98 @@ function anteprimaPunto(f) {
 
 /** Il collegamento alla cosa da cui viene: la linguetta giusta, sull'oggetto giusto. */
 function collegamento(f) {
+    if (!f.fonte.collegamento) return null;
+
     return { name: 'cantiere', params: { id: props.cantiereId }, query: f.fonte.collegamento };
+}
+
+/**
+ * Il conteggio dei filtri si rifà qui: ricaricare tutto per due parole
+ * vorrebbe dire riscaricare l'elenco intero.
+ */
+function ricontaEtichette() {
+    const conteggi = {};
+    foto.value.forEach((x) => x.etichette.forEach((e) => { conteggi[e] = (conteggi[e] ?? 0) + 1; }));
+    etichetteCantiere.value = Object.keys(conteggi).sort().map((nome) => ({ nome, quante: conteggi[nome] }));
+    filtroEtichette.value = filtroEtichette.value.filter((e) => conteggi[e]);
 }
 
 async function etichetteCambiate(f, nuove) {
     try {
         const { data } = await api.put(`/fotografie/${f.tipo}/${f.id}/etichette`, { etichette: nuove });
         f.etichette = data.etichette;
-
-        // Il conteggio dei filtri si rifà qui: ricaricare tutto per due parole
-        // vorrebbe dire riscaricare l'elenco intero.
-        const conteggi = {};
-        foto.value.forEach((x) => x.etichette.forEach((e) => { conteggi[e] = (conteggi[e] ?? 0) + 1; }));
-        etichetteCantiere.value = Object.keys(conteggi).sort().map((nome) => ({ nome, quante: conteggi[nome] }));
-        filtroEtichette.value = filtroEtichette.value.filter((e) => conteggi[e]);
+        ricontaEtichette();
     } catch (e) {
         errore.value = e.response?.data?.message || 'Non riesco a salvare le etichette.';
+    }
+}
+
+// --- Caricare foto da qui ---------------------------------------------
+
+function messaggio(e, ripiego) {
+    const errori = e.response?.data?.errors;
+
+    return (errori && Object.values(errori)[0]?.[0]) || e.response?.data?.message || ripiego;
+}
+
+function apriCaricamento() {
+    aggiungendo.value = true;
+    erroreCaricamento.value = '';
+}
+
+function chiudiCaricamento() {
+    aggiungendo.value = false;
+    scelte.value = [];
+    etichetteNuove.value = [];
+    erroreCaricamento.value = '';
+    if (sceltaFile.value) sceltaFile.value.value = '';
+}
+
+function scegli(evento) {
+    scelte.value = [...evento.target.files];
+}
+
+/** Dove va una foto nell'elenco, che il server manda dalla più recente. */
+function chiaveOrdine(f) {
+    return `${f.quando ?? ''}${String(f.id).padStart(12, '0')}`;
+}
+
+async function caricaFoto() {
+    if (!scelte.value.length) return;
+
+    inCaricamento.value = true;
+    erroreCaricamento.value = '';
+
+    try {
+        const modulo = new FormData();
+        scelte.value.forEach((f) => modulo.append('foto[]', f));
+        etichetteNuove.value.forEach((e) => modulo.append('etichette[]', e));
+
+        const { data } = await api.post(`/cantieri/${props.cantiereId}/fotografie`, modulo);
+
+        // Al loro posto nella cronologia, che è di scatto: una foto di ieri
+        // caricata oggi va fra quelle di ieri.
+        foto.value = [...foto.value, ...data.foto].sort((a, b) => chiaveOrdine(b).localeCompare(chiaveOrdine(a)));
+        ricontaEtichette();
+        chiudiCaricamento();
+    } catch (e) {
+        erroreCaricamento.value = messaggio(e, 'Non riesco a caricare le foto.');
+    } finally {
+        inCaricamento.value = false;
+    }
+}
+
+async function eliminaFoto(f) {
+    if (!confirm(`Togliere «${f.nome}»? La foto si cancella.`)) return;
+
+    try {
+        await api.delete(`/cantieri/${props.cantiereId}/fotografie/${f.id}`);
+
+        aperta.value = null;
+        foto.value = foto.value.filter((x) => x.chiave !== f.chiave);
+        ricontaEtichette();
+    } catch (e) {
+        errore.value = messaggio(e, 'Non riesco a togliere la foto.');
     }
 }
 
@@ -185,13 +275,38 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
         <p v-else-if="errore" class="errore">{{ errore }}</p>
 
         <template v-else>
+            <!-- Caricare foto da qui: si attaccano al cantiere e basta. -->
+            <div v-if="puoScrivere && aggiungendo" class="card caricamento-foto">
+                <label class="etichetta">Aggiungi foto al cantiere</label>
+                <input ref="sceltaFile" type="file" accept="image/*" multiple @change="scegli" />
+                <div v-if="scelte.length" class="serie">
+                    <span class="muted">{{ scelte.length }} {{ scelte.length === 1 ? 'foto scelta' : 'foto scelte' }}, con le etichette:</span>
+                    <EtichetteFoto
+                        :etichette="etichetteNuove"
+                        modificabili
+                        aperte
+                        :suggerimenti="suggerimenti"
+                        @cambiate="etichetteNuove = $event"
+                    />
+                </div>
+                <p v-if="erroreCaricamento" class="errore">{{ erroreCaricamento }}</p>
+                <div class="riga azioni">
+                    <button type="button" class="btn btn-light btn-sm" :disabled="inCaricamento" @click="chiudiCaricamento">Annulla</button>
+                    <button type="button" class="btn btn-sm" :disabled="inCaricamento || !scelte.length" @click="caricaFoto">
+                        {{ inCaricamento ? 'Caricamento…' : 'Carica le foto' }}
+                    </button>
+                </div>
+            </div>
+
             <div v-if="!foto.length" class="card vuoto">
                 <p>Su questo cantiere non c'è ancora nessuna foto.</p>
                 <p class="muted">
                     Qui compaiono tutte quelle caricate nel cantiere: nelle note, nelle cose
                     da fare, nei verbali e sui punti delle tavole — per metterne una su una
                     tavola, apri i <strong>Disegni</strong> e usa <strong>📷 Punto foto</strong>.
+                    <template v-if="puoScrivere">Oppure caricale qui, con <strong>📷 Aggiungi foto</strong>.</template>
                 </p>
+                <button v-if="puoScrivere && !aggiungendo" type="button" class="btn btn-sm" @click="apriCaricamento">📷 Aggiungi foto</button>
             </div>
 
             <template v-else>
@@ -209,6 +324,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
                         <span class="muted conteggio">
                             {{ visibili.length }} foto
                         </span>
+                        <button v-if="puoScrivere && !aggiungendo" type="button" class="btn btn-sm" @click="apriCaricamento">
+                            📷 Aggiungi foto
+                        </button>
                     </div>
 
                     <div v-if="etichetteCantiere.length" class="riga etichette">
@@ -247,7 +365,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
                                     {{ ora(f.quando) }}<template v-if="f.autore"> · {{ f.autore }}</template>
                                 </div>
 
-                                <RouterLink :to="collegamento(f)" class="fonte" :title="`Apri: ${f.fonte.etichetta}`">
+                                <RouterLink v-if="collegamento(f)" :to="collegamento(f)" class="fonte" :title="`Apri: ${f.fonte.etichetta}`">
                                     <span>{{ FONTI[f.fonte.tipo]?.icona }}</span>
                                     <span>
                                         <strong>{{ f.fonte.etichetta }}</strong>
@@ -255,6 +373,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
                                     </span>
                                     <span class="vai">›</span>
                                 </RouterLink>
+                                <div v-else class="fonte">
+                                    <span>{{ FONTI[f.fonte.tipo]?.icona }}</span>
+                                    <span><strong>{{ f.fonte.etichetta }}</strong></span>
+                                    <button v-if="f.eliminabile" type="button" class="togli" title="Togli questa foto" @click="eliminaFoto(f)">🗑</button>
+                                </div>
 
                                 <!-- Dove sta sulla tavola: il ritaglio fatto quando il
                                      punto è stato posato, con il segno sopra. -->
@@ -292,7 +415,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
                 <figcaption>
                     {{ nomeGiorno((fotoAperta.quando ?? '').slice(0, 10)) }}, {{ ora(fotoAperta.quando) }}
                     · {{ fotoAperta.fonte.etichetta }}
-                    <RouterLink :to="collegamento(fotoAperta)" @click="aperta = null">apri ›</RouterLink>
+                    <RouterLink v-if="collegamento(fotoAperta)" :to="collegamento(fotoAperta)" @click="aperta = null">apri ›</RouterLink>
                     <button type="button" class="annota" @click="apriAppunti(fotoAperta)">
                         ✏️ {{ fotoAperta.con_appunti ? 'Vedi gli appunti' : 'Appunti e quote' }}
                     </button>
@@ -362,6 +485,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
 .didascalia { margin: 0; font-size: 13px; }
 
 .vuoto p { margin: 0 0 6px; }
+.caricamento-foto { display: flex; flex-direction: column; gap: 8px; }
+.caricamento-foto .etichetta { font-weight: 600; font-size: 13px; }
+.caricamento-foto .serie { display: flex; flex-direction: column; gap: 6px; }
+.caricamento-foto .azioni { justify-content: flex-end; }
+.togli {
+    margin-left: auto; background: none; border: 0; cursor: pointer; font-size: 14px;
+    padding: 0 2px; opacity: .65;
+}
+.togli:hover { opacity: 1; }
 .errore { color: var(--rosso, #c0392b); }
 
 .grande {

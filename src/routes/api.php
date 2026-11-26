@@ -715,6 +715,9 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
     // punti anche i disegni — lo controlla `FotografieController`.
     Route::middleware('module:fotografie')->group(function () {
         Route::get('cantieri/{cantiere}/fotografie', [FotografieController::class, 'cronologia']);
+        // Foto caricate dalla linguetta stessa, attaccate al cantiere e basta.
+        Route::post('cantieri/{cantiere}/fotografie', [FotografieController::class, 'caricaFoto']);
+        Route::delete('cantieri/{cantiere}/fotografie/{allegato}', [FotografieController::class, 'eliminaFotoCantiere']);
 
         Route::get('disegni/{disegno}/punti-foto', [FotografieController::class, 'punti']);
         Route::post('disegni/{disegno}/punti-foto', [FotografieController::class, 'creaPunto']);
@@ -727,7 +730,7 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         Route::delete('punti-foto/{punto}/foto/{allegato}', [FotografieController::class, 'eliminaFoto']);
 
         // Una foto qualsiasi del cantiere — `allegato` (note, cose da fare,
-        // punti) o `verbale` — per la cronologia.
+        // punti, cantiere) o `verbale` — per la cronologia.
         Route::put('fotografie/{tipo}/{id}/etichette', [FotografieController::class, 'etichette'])
             ->whereIn('tipo', ['allegato', 'verbale'])->whereNumber('id');
         Route::get('fotografie/{tipo}/{id}/miniatura', [FotografieController::class, 'miniatura'])

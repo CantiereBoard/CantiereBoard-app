@@ -38,6 +38,7 @@ class EliminazioneCantiere
         $this->fileDeiDisegni($cantiere);
         $this->fileDeiVerbali($cantiere);
         $this->fileDeiPuntiFoto($cantiere);
+        $this->fileDelleFotoDelCantiere($cantiere);
         // Le miniature della cronologia delle foto: derivati di tutto quello
         // che sta sopra, in una cartella del cantiere che se ne va intera.
         Storage::disk('public')->deleteDirectory(MiniatureFoto::cartella($cantiere->id));
@@ -131,6 +132,16 @@ class EliminazioneCantiere
     private function fileDeiPuntiFoto(Cantiere $cantiere): void
     {
         PuntoFoto::where('cantiere_id', $cantiere->id)->get()->each->delete();
+    }
+
+    /**
+     * Le foto caricate dalla linguetta Foto, attaccate al cantiere e basta.
+     * Il modello le toglierebbe anche da sé nel `deleting` (`HaAllegati`), ma
+     * qui l'elenco dei file di un cantiere dev'essere completo da leggere.
+     */
+    private function fileDelleFotoDelCantiere(Cantiere $cantiere): void
+    {
+        $cantiere->eliminaAllegati();
     }
 
     /**

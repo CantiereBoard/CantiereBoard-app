@@ -26,8 +26,8 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Il modulo fotografie: i punti sulle tavole, le loro foto, le etichette e la
- * cronologia di tutte le foto del cantiere.
+ * Il modulo fotografie: i punti sulle tavole, le loro foto, le etichette, la
+ * cronologia di tutte le foto del cantiere e le foto caricate direttamente lì.
  *
  * Tre controlli, come ovunque: il middleware `module:fotografie` dice che la
  * persona ha il modulo, qui si guarda che il cantiere lo usi e che la persona
@@ -199,6 +199,56 @@ class FotografieController extends Controller
         $allegato->delete();
 
         return response()->json($this->punto($punto->fresh(['allegati', 'autore:id,name']), $request->user()));
+    }
+
+    // --- Foto caricate dalla linguetta Foto ---------------------------------
+
+    /**
+     * Foto attaccate al cantiere e basta: non a una nota, non a un punto.
+     *
+     * Servono quando la foto non ha un posto migliore — lo stato dei luoghi
+     * alla consegna, il giro della settimana — e chi l'ha scattata non deve
+     * inventarsi una nota per caricarla. Chi poi le vuole su una tavola mette
+     * un punto: queste restano dove sono.
+     *
+     * Scriverle è di chi sul cantiere può scrivere, come i punti. Risponde con
+     * le voci della cronologia, così la pagina le aggiunge senza ricaricare.
+     */
+    public function caricaFoto(Request $request, Cantiere $cantiere, Allegati $allegati): JsonResponse
+    {
+        $utente = $request->user();
+        $this->assicuraCantiere($cantiere, $utente);
+        abort_unless($utente->puoScrivere(), 403, 'Il tuo utente ha accesso in sola lettura.');
+
+        $dati = $request->validate([
+            ...Allegati::regole(true, 'foto'),
+            'foto' => ['required', 'array', 'min:1', 'max:'.Allegati::MASSIMO],
+            ...self::REGOLE_ETICHETTE,
+        ], [...Allegati::messaggi('foto'), 'foto.required' => 'Scegli almeno una foto.']);
+
+        $prima = (int) $cantiere->allegati()->max('id');
+        $allegati->salva($cantiere, $request->file('foto', []), $utente, 'fotografie', $this->pulisciEtichette($dati['etichette'] ?? []));
+
+        $nuove = $cantiere->allegati()->where('id', '>', $prima)->with('autore:id,name')->get()
+            ->map(fn (Allegato $a) => $this->voceDelCantiere($a, $cantiere, $utente))
+            ->values();
+
+        return response()->json(['foto' => $nuove], 201);
+    }
+
+    /** Una foto caricata dalla linguetta: di chi l'ha messa, del proprietario e di chi amministra. */
+    public function eliminaFotoCantiere(Request $request, Cantiere $cantiere, Allegato $allegato): JsonResponse
+    {
+        $utente = $request->user();
+        $this->assicuraCantiere($cantiere, $utente);
+        abort_unless($allegato->allegabile_type === 'cantiere' && (int) $allegato->allegabile_id === (int) $cantiere->id, 404);
+        abort_unless($utente->puoScrivere(), 403, 'Il tuo utente ha accesso in sola lettura.');
+        $this->assicuraAutoreOResponsabile($allegato->user_id, $cantiere, $utente, 'Puoi togliere solo le foto che hai caricato tu.');
+
+        Storage::disk('public')->delete($allegato->path);
+        $allegato->delete();
+
+        return response()->json(null, 204);
     }
 
     /** Il ritaglio della tavola attorno al punto. */
@@ -544,6 +594,7 @@ class FotografieController extends Controller
         $su = $foto->allegabile;
 
         return match (true) {
+            $su instanceof Cantiere => 'Foto del cantiere',
             $su instanceof PuntoFoto => 'Tavola '.($su->disegno?->nome ?? '?').($su->titolo ? ' — '.$su->titolo : ''),
             $su instanceof NotaCantiere => 'Nota del '.$su->created_at?->format('d/m/Y')
                 .(($e = $this->estratto($su->testo)) ? ' — '.$e : ''),
@@ -587,6 +638,7 @@ class FotografieController extends Controller
             ->merge($this->dalleCoseDaFare($cantiere))
             ->merge($this->daiVerbali($cantiere, $utente))
             ->merge($this->daiPunti($cantiere, $utente))
+            ->merge($this->dalCantiere($cantiere, $utente))
             ->sortByDesc(fn (array $v) => $v['quando'].sprintf('%012d', $v['id']))
             ->values();
 
@@ -712,6 +764,32 @@ class FotografieController extends Controller
                     'collegamento' => ['scheda' => 'disegni', 'disegno' => $punto->disegno_id, 'punto' => $punto->id],
                 ], $this->riassuntoPunto($punto));
             });
+    }
+
+    /** Le foto caricate dalla linguetta stessa. @return Collection<int, array<string, mixed>> */
+    private function dalCantiere(Cantiere $cantiere, User $utente): Collection
+    {
+        return $this->allegatiDi('cantiere', [$cantiere->id])
+            ->map(fn (Allegato $a) => $this->voceDelCantiere($a, $cantiere, $utente));
+    }
+
+    /**
+     * Una foto caricata qui: non ha un altro posto dove portare, e chi l'ha
+     * messa — o chi comanda sul cantiere — la può togliere da qui.
+     *
+     * @return array<string, mixed>
+     */
+    private function voceDelCantiere(Allegato $a, Cantiere $cantiere, User $utente): array
+    {
+        return $this->voceAllegato($a, [
+            'tipo' => 'cantiere',
+            'etichetta' => 'Caricata nelle foto',
+            'dettaglio' => null,
+            'collegamento' => null,
+        ]) + [
+            'eliminabile' => $utente->puoScrivere()
+                && ((int) $a->user_id === (int) $utente->id || $cantiere->isOwner($utente) || $utente->amministra()),
+        ];
     }
 
     /** @return Collection<int, Allegato> le sole immagini */

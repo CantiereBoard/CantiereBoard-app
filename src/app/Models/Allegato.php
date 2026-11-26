@@ -8,7 +8,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 /**
- * Un file attaccato a una nota, a una cosa da fare o a un suo commento.
+ * Un file attaccato a una nota, a una cosa da fare o a un suo commento, a un
+ * punto su una tavola, o direttamente al cantiere (le foto caricate dalla
+ * linguetta Foto).
  *
  * Sta sul disco `public` come i documenti, e si scarica solo dopo il controllo
  * di accesso al cantiere (vedi `AllegatoController`): una foto di cantiere
@@ -85,6 +87,7 @@ class Allegato extends Model
             $su instanceof NotaCantiere, $su instanceof CosaDaFare => $su->cantiere,
             $su instanceof CommentoCosaDaFare => $su->cosaDaFare?->cantiere,
             $su instanceof PuntoFoto => $su->cantiere,
+            $su instanceof Cantiere => $su,
             default => null,
         };
     }

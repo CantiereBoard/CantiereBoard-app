@@ -170,6 +170,12 @@ class EsportazioneCantiere
             ? $this->aggiungiFotografie($zip, $radice, $cantiere)
             : collect();
 
+        // Le foto caricate dalla linguetta Foto: non stanno su una tavola, e
+        // basta il modulo fotografie.
+        $fotoCantiere = in_array('fotografie', $moduli, true)
+            ? $this->aggiungiFotoDelCantiere($zip, $radice, $cantiere)
+            : collect();
+
         $diagrammi = in_array('gantt', $moduli, true)
             ? $this->aggiungiPianificazione($zip, $radice, $cantiere)
             : [];
@@ -195,6 +201,7 @@ class EsportazioneCantiere
             'importi' => $this->riepilogoImporti($cantiere, in_array('gantt', $moduli, true)),
             'disegni' => $disegni,
             'puntiFoto' => $puntiFoto,
+            'fotoCantiere' => $fotoCantiere,
             'coseDaFare' => $cantiere->coseDaFare,
             'allegati' => $this->allegati,
             'generato' => now(),
@@ -424,6 +431,32 @@ class EsportazioneCantiere
         }
 
         return $punti;
+    }
+
+    /**
+     * Le foto caricate direttamente nella linguetta Foto, in una cartella sola
+     * accanto a quelle delle tavole, con data di scatto ed etichette
+     * nell'indice come per i punti.
+     *
+     * @return Collection<int, Allegato>
+     */
+    private function aggiungiFotoDelCantiere(ZipArchive $zip, string $radice, Cantiere $cantiere): Collection
+    {
+        $foto = $cantiere->allegati()->get()->filter(fn (Allegato $a) => $a->isImmagine())->values();
+
+        foreach ($foto as $una) {
+            $this->aggiungiFoto(
+                $zip,
+                "{$radice}/fotografie/senza tavola",
+                $una->nome,
+                $una,
+                'Foto del cantiere'
+                    .($una->scattata_il ? ', scattata il '.$una->scattata_il->format('d/m/Y H:i') : '')
+                    .($una->etichette ? ' ['.implode(', ', $una->etichette).']' : ''),
+            );
+        }
+
+        return $foto;
     }
 
     private function cartellaDi(Document $documento): string

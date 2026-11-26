@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Allegato;
+use App\Models\Cantiere;
 use App\Models\CosaDaFare;
 use App\Models\PuntoFoto;
 use Illuminate\Http\JsonResponse;
@@ -77,6 +78,16 @@ class AllegatoController extends Controller
         // ha i disegni. Senza, con gli id in fila si scaricavano da qui.
         if ($allegato->allegabile instanceof PuntoFoto) {
             abort_unless(PuntoFoto::accessibileA($allegato->allegabile, $request->user()), 403, 'Tavola non accessibile.');
+        }
+
+        // Le foto caricate dalla linguetta Foto stanno solo lì: le vede chi
+        // vedrebbe la linguetta, cioè chi ha il modulo su un cantiere che lo usa.
+        if ($allegato->allegabile instanceof Cantiere) {
+            abort_unless(
+                $cantiere->usaModulo('fotografie') && in_array('fotografie', $request->user()->moduliAttivi(), true),
+                403,
+                'Le fotografie non sono accessibili.'
+            );
         }
 
         return $cantiere;

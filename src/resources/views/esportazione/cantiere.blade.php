@@ -396,6 +396,13 @@
         </div>
     @endif
 
+    @if ($fotoCantiere->isNotEmpty())
+        <div class="scheda">
+            <h2>Altre fotografie del cantiere</h2>
+            <p class="muted">{{ $fotoCantiere->count() }} {{ $fotoCantiere->count() === 1 ? 'foto caricata' : 'foto caricate' }} direttamente fra le foto del cantiere, senza una tavola: sono nella cartella <code>fotografie/senza tavola/</code>, e l'indice dei file in fondo dice di ognuna quando è stata scattata e con quali etichette.</p>
+        </div>
+    @endif
+
     @foreach ($diagrammi as $piano)
         <div class="scheda">
             <h2>{{ $piano['gantt']->nome }}</h2>

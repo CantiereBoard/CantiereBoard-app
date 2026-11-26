@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\Archiviabile;
 use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\HaAllegati;
 use App\Support\Moduli;
 use App\Models\Concerns\BelongsToUsers;
 use Illuminate\Database\Eloquent\Builder;
@@ -16,7 +17,12 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Cantiere extends Model
 {
-    use HasFactory, Archiviabile, BelongsToOrganization, BelongsToUsers;
+    /*
+     * `HaAllegati` porta le foto caricate dalla linguetta Foto senza passare da
+     * una nota o da un punto (modulo fotografie): sono del cantiere e basta.
+     * Non c'entrano con `foto_path`, che è la miniatura dell'elenco.
+     */
+    use HasFactory, Archiviabile, BelongsToOrganization, BelongsToUsers, HaAllegati;
 
     /**
      * Capacità assegnabili agli utenti con cui il cantiere è condiviso.

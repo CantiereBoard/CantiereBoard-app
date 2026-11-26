@@ -8,7 +8,8 @@ cose da fare, nei verbali, nel telefono di chi le ha scattate. Il modulo
   attacca quante foto servono, ognuna con le sue **etichette**;
 - nella linguetta **📷 Foto** del cantiere raccoglie in una **cronologia tutte
   le foto della commessa**, da dovunque vengano, ognuna con il collegamento a
-  dove sta e, se viene da un punto, il pezzo di tavola che mostra dov'è;
+  dove sta e, se viene da un punto, il pezzo di tavola che mostra dov'è; e lì
+  se ne caricano anche **direttamente**, attaccate al cantiere e basta;
 - sopra ogni foto si scrivono **appunti e quote** — tratti a mano, testi,
   linee di quotatura con la misura — che si salvano sulla foto e si esportano
   in immagine, in PDF e nell'archivio del cantiere.
@@ -52,6 +53,27 @@ Scelte che contano:
   del proprietario del cantiere e di chi amministra.
 - Il pannello vive **fuori dal visualizzatore**: a schermo intero non si
   vedrebbe, quindi aprendolo si esce dallo schermo intero.
+
+## Le foto caricate dalla linguetta
+
+Con **📷 Aggiungi foto**, nella linguetta Foto, si caricano foto che non hanno
+una nota o un punto dove stare: lo stato dei luoghi alla consegna, il giro della
+settimana. Prima bisognava inventarsi una nota per caricarle.
+
+| Tabella | Cosa tiene |
+|---|---|
+| `allegati` | le foto, con `allegabile_type = 'cantiere'` e `allegabile_id` il cantiere |
+
+- **Sono allegati del cantiere** (`Cantiere` usa `HaAllegati`): stesso
+  caricamento, stesse miniature, stessi appunti ed etichette delle altre. Non
+  c'entrano con `cantieri.foto_path`, che è la miniatura dell'elenco.
+- **Si vedono solo nella linguetta**: scaricarle da `/api/allegati/{id}` chiede
+  il modulo `fotografie` a chi guarda e al cantiere, come la cronologia.
+- Caricarle è di chi **scrive sul cantiere**, come i punti; toglierle (🗑 nella
+  scheda della foto) è di chi le ha caricate, del proprietario e di chi
+  amministra. Nella cronologia la fonte è `cantiere` e non c'è collegamento: non
+  c'è un altro posto dove portare.
+- Una foto caricata qui resta qui: per metterla su una tavola si posa un punto.
 
 ## Le etichette
 
@@ -156,6 +178,7 @@ cantiere, dalla più recente, con la provenienza:
 | una nota | `?scheda=note&nota=…` — la nota si porta in vista e lampeggia |
 | una cosa da fare o un suo commento | `?scheda=da-fare&voce=…` — idem, aprendo la sezione chiusa se sta fra le fatte |
 | un verbale di cantiere o di sopralluogo | `?scheda=verbali&verbale=…` / `?scheda=sicurezza&verbale=…` |
+| caricata dalla linguetta stessa | nessuno (`collegamento: null`) |
 
 **L'ordine è di scatto, non di caricamento**: una foto caricata la sera
 racconta la mattina. `scattata_il` si legge dall'EXIF (`DateTimeOriginal`) al
@@ -187,7 +210,8 @@ fatta per riconoscere il cantiere, non una foto del suo stato.
 ## Quando il cantiere se ne va, e quando si esporta
 
 - **Eliminazione del cantiere**: i punti passano dal modello, che toglie foto e
-  anteprima; la cartella delle miniature se ne va intera.
+  anteprima; le foto caricate dalla linguetta le toglie
+  `fileDelleFotoDelCantiere()`; la cartella delle miniature se ne va intera.
 - **Eliminazione di una tavola**: i suoi punti, con foto e anteprime.
 - **Eliminazione di una foto**: anche la sua miniatura (`Allegato` e
   `FotoVerbale` lo fanno nel `deleting`). Gli appunti sono sulla sua riga, e
@@ -197,9 +221,12 @@ fatta per riconoscere il cantiere, non una foto del suo stato.
   con anteprima, numero di foto (e quante con appunti) ed etichette. Solo per
   chi ha sia `fotografie` sia `disegni`. Per ogni foto annotata, da qualunque
   cartella — punti, note, cose da fare, verbali — c'è accanto
-  `<foto> - appunti.svg`.
-- **Spostamento di un utente**: niente da fare. I punti sono figli del cantiere
-  e lo seguono; `user_id` dice solo chi l'ha messo. Gli appunti sulle foto
+  `<foto> - appunti.svg`. Le foto caricate dalla linguetta vanno in
+  `fotografie/senza tavola/`, con un riquadro nella scheda; basta il modulo
+  `fotografie`.
+- **Spostamento di un utente**: niente da fare. I punti e le foto caricate
+  dalla linguetta sono figli del cantiere e lo seguono; `user_id` dice solo chi
+  li ha messi. Gli appunti sulle foto
   non nominano nessuno: sono sulla riga della foto, e la seguono.
 
 ## API
@@ -210,6 +237,8 @@ anche i disegni) lo controlla `FotografieController`.
 | Metodo | Rotta | Cosa fa |
 |---|---|---|
 | `GET` | `/api/cantieri/{cantiere}/fotografie` | La cronologia, con le etichette usate e i loro conteggi |
+| `POST` | `/api/cantieri/{cantiere}/fotografie` | Foto attaccate al cantiere: `foto[]`, `etichette[]`; risponde con le voci della cronologia |
+| `DELETE` | `/api/cantieri/{cantiere}/fotografie/{allegato}` | Una foto caricata dalla linguetta |
 | `GET` | `/api/disegni/{disegno}/punti-foto` | I punti di una tavola, con le foto |
 | `POST` | `/api/disegni/{disegno}/punti-foto` | Un punto nuovo: `x`, `y`, `titolo`, `anteprima`, `foto[]`, `etichette[]` |
 | `POST` | `/api/punti-foto/{punto}` | Titolo, posizione, anteprima rifatta (POST perché può portare un file) |
