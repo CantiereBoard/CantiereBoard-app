@@ -28,6 +28,7 @@ documentazione da correggere nello stesso commit.
 | [segnalazioni.md](segnalazioni.md) | Le segnalazioni degli utenti e il Redmine che le gestisce: installazione, giro dei ticket, risposte per mail |
 | [citazioni.md](citazioni.md) | Le citazioni con @ in note, cose da fare e verbali: chi si cita, come sta scritta, dove si legge |
 | [aggiornamento.md](aggiornamento.md) | I crediti di aggiornamento del CSP/CSE: la finestra di cinque anni, la linea del tempo, gli avvisi |
+| [email-in-ingresso.md](email-in-ingresso.md) | *In sospeso:* le possibilità per ricevere la posta e collegarla a note e cose da fare, con la raccomandazione |
 | [port-buntgant.md](port-buntgant.md) | Il port di BuntGant nel modulo pianificazione: mappatura, stato, cosa manca |
 | [operazioni.md](operazioni.md) | Comandi quotidiani: avvio, migrazioni, build, amministratori |
 | [decisioni.md](decisioni.md) | Log delle decisioni architetturali e il perché di ognuna |
