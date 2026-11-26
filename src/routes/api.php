@@ -119,6 +119,8 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
     // per i testi delle mail dei verbali).
     Route::get('impostazioni/organizzazione', [OrganizzazioneProfiloController::class, 'index']);
     Route::put('impostazioni/organizzazione', [OrganizzazioneProfiloController::class, 'update']);
+    Route::post('impostazioni/organizzazione/logo', [OrganizzazioneProfiloController::class, 'caricaLogo']);
+    Route::delete('impostazioni/organizzazione/logo', [OrganizzazioneProfiloController::class, 'eliminaLogo']);
 
     // «Cosa devo fare adesso»: il riepilogo di una persona attraverso tutti i
     // cantieri che vede. Fuori dai moduli — ogni riquadro dentro sa se il suo

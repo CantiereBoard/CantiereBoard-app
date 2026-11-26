@@ -76,7 +76,7 @@ class StampaGanttController extends Controller
             'gantt' => $gantt,
             'cantiere' => $cantiere,
             'studio' => $request->user()->organization,
-            'logo' => $request->user()->organization?->logoPath(),
+            'logo' => $request->user()->organization?->logoDataUri(),
             'righe' => ($data['tabella'] ?? true) ? $this->righe($gantt, $lavorazioni) : [],
             'legenda' => $this->legenda($lavorazioni, $colori),
             'fogli' => array_map(fn (array $f) => [

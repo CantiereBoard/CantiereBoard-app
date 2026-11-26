@@ -17,11 +17,11 @@
     Il PNG è a doppia risoluzione (420 px per 210 di spazio) o sugli schermi
     densi il marchio si vede sgranato.
 
-    ## Il logo dello studio
+    ## Il logo e il sottotitolo dello studio
 
-    Oggi nessuno lo ha ancora caricato e la parte a sinistra è il solo nome. Il
-    giorno in cui si potranno caricare, basta che `Organization::logoPath()`
-    restituisca un file: qui dentro non cambia niente.
+    Si caricano dalle impostazioni dello studio e arrivano qui da
+    `Organization::logoPath()` e `Organization::sottotitolo()`. Accompagnano il
+    nome: il sottotitolo sta sotto, in tono più tenue.
 
     ## I link
 
@@ -40,6 +40,7 @@
     // volte.
     $nomeStudio = $organizzazione?->nome === config('app.name') ? null : $organizzazione?->nome;
     $sitoStudio = $organizzazione?->sitoWeb();
+    $sottotitoloStudio = $organizzazione?->sottotitolo();
 @endphp
 
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
@@ -60,6 +61,9 @@
                         {{ $nomeStudio }}
                     @endif
                 </div>
+            @endif
+            @if($sottotitoloStudio)
+                <div style="color:#b8c4cf; font-size:12px; margin-top:2px;">{{ $sottotitoloStudio }}</div>
             @endif
         </td>
         <td style="padding:14px 22px; vertical-align:middle; text-align:right;">

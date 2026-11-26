@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Throwable;
@@ -92,6 +93,10 @@ class OrganizationController extends Controller
         }
 
         $organization->delete();
+
+        // Il logo e ogni altro file dello studio: le righe se ne vanno in
+        // cascata, i file sul disco no.
+        Storage::disk('public')->deleteDirectory("organizzazioni/{$organization->id}");
 
         return response()->json(null, 204);
     }

@@ -39,6 +39,7 @@ const salvandoStudio = ref(false);
 const erroriStudio = ref({});
 
 const campiStudio = [
+    { chiave: 'sottotitolo', etichetta: 'Sottotitolo', tipo: 'text', segnaposto: 'Ingegneria e coordinamento della sicurezza' },
     { chiave: 'sito_web', etichetta: 'Sito web', tipo: 'url', segnaposto: 'https://www.studio.it' },
     { chiave: 'email', etichetta: 'Email', tipo: 'email', segnaposto: 'info@studio.it' },
     { chiave: 'telefono', etichetta: 'Telefono', tipo: 'tel', segnaposto: '' },
@@ -46,7 +47,53 @@ const campiStudio = [
     { chiave: 'partita_iva', etichetta: 'Partita IVA', tipo: 'text', segnaposto: '' },
 ];
 
-const studioCompilato = computed(() => campiStudio.some((c) => studio.value?.[c.chiave]));
+const studioCompilato = computed(() => !!studio.value?.logo || campiStudio.some((c) => studio.value?.[c.chiave]));
+
+// Il logo viaggia a parte dal resto: è un file, e cambiarlo non deve
+// costringere a salvare il modulo (né perdere quello che vi si sta scrivendo).
+const inputLogo = ref(null);
+const caricandoLogo = ref(false);
+const erroreLogo = ref('');
+
+async function caricaLogo(evento) {
+    const file = evento.target.files?.[0];
+    evento.target.value = '';
+    if (!file) return;
+
+    caricandoLogo.value = true;
+    erroreLogo.value = '';
+
+    try {
+        const corpo = new FormData();
+        corpo.append('logo', file);
+        const { data } = await api.post('/impostazioni/organizzazione/logo', corpo, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+        });
+        studio.value = { ...studio.value, logo: data.logo };
+        avviso.value = { testo: 'Logo dello studio aggiornato.', tipo: 'ok' };
+    } catch (e) {
+        erroreLogo.value = e.response?.data?.errors?.logo?.[0] || e.response?.data?.message || 'Non riesco a caricare il logo.';
+    } finally {
+        caricandoLogo.value = false;
+    }
+}
+
+async function togliLogo() {
+    if (!confirm('Togliere il logo dello studio?')) return;
+
+    caricandoLogo.value = true;
+    erroreLogo.value = '';
+
+    try {
+        const { data } = await api.delete('/impostazioni/organizzazione/logo');
+        studio.value = { ...studio.value, logo: data.logo };
+        avviso.value = { testo: 'Logo dello studio tolto.', tipo: 'ok' };
+    } catch (e) {
+        erroreLogo.value = e.response?.data?.message || 'Non riesco a togliere il logo.';
+    } finally {
+        caricandoLogo.value = false;
+    }
+}
 
 async function caricaStudio() {
     try {
@@ -261,9 +308,29 @@ function quando(iso) {
         <div v-if="studio && (studio.modificabile || studioCompilato)" class="card" style="max-width:680px;">
             <h2 style="margin-top:0;">Studio</h2>
             <p class="muted" style="margin-top:0;">
-                Come si presenta lo studio. Nelle mail il suo nome porta al sito web,
-                se è indicato.
+                Come si presenta lo studio. Logo, nome e sottotitolo compaiono insieme
+                in testa alle mail e nel cartiglio del cronoprogramma stampato; nelle
+                mail il nome porta al sito web, se è indicato.
             </p>
+
+            <div class="form-field">
+                <label>Logo</label>
+                <div class="logo-studio">
+                    <img v-if="studio.logo" :src="studio.logo" alt="Logo dello studio" />
+                    <span v-else class="muted">Nessun logo</span>
+                    <template v-if="studio.modificabile">
+                        <input ref="inputLogo" type="file" accept="image/png,image/jpeg" hidden @change="caricaLogo" />
+                        <button class="btn btn-light" type="button" :disabled="caricandoLogo" @click="inputLogo.click()">
+                            {{ caricandoLogo ? 'Caricamento…' : (studio.logo ? 'Cambia' : 'Carica') }}
+                        </button>
+                        <button v-if="studio.logo" class="btn btn-light" type="button" :disabled="caricandoLogo" @click="togliLogo">
+                            Togli
+                        </button>
+                    </template>
+                </div>
+                <small v-if="studio.modificabile" class="muted">PNG o JPEG, al massimo 2 MB. Meglio su fondo trasparente.</small>
+                <small v-if="erroreLogo" class="errore-campo">{{ erroreLogo }}</small>
+            </div>
 
             <form v-if="studio.modificabile" @submit.prevent="salvaStudio">
                 <div class="form-field">
@@ -542,6 +609,12 @@ function quando(iso) {
 .dati-studio dt { font-weight: 600; color: #6b7683; }
 .dati-studio dd { margin: 0; overflow-wrap: anywhere; }
 .errore-campo { color: #b42318; }
+
+.logo-studio { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.logo-studio img {
+    max-height: 56px; max-width: 200px; padding: 6px;
+    border: 1px solid #e2e6ec; border-radius: 6px; background: #fff;
+}
 
 .scelte-iniziale { display: flex; flex-direction: column; gap: 8px; }
 .scelte-iniziale label { display: flex; gap: 8px; align-items: baseline; cursor: pointer; font-weight: normal; }

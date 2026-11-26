@@ -31,8 +31,13 @@
         .cartiglio table { width: 100%; height: 19mm; border-collapse: collapse; }
         .cartiglio td { vertical-align: middle; padding: 2mm 3mm; border-left: 1px solid #c9d0d8; }
         .cartiglio td:first-child { border-left: none; }
-        .cartiglio .studio { width: 22%; font-weight: bold; font-size: 11px; color: #0F2231; }
-        .cartiglio .studio img { max-height: 12mm; max-width: 50mm; }
+        .cartiglio .studio { width: 26%; color: #0F2231; }
+        .cartiglio .studio table { width: auto; height: auto; }
+        .cartiglio .studio table td { border: none; padding: 0; vertical-align: middle; }
+        .cartiglio .studio td.logo { padding-right: 2.5mm; }
+        .cartiglio .studio img { max-height: 13mm; max-width: 30mm; }
+        .cartiglio .studio .nome { font-weight: bold; font-size: 11px; }
+        .cartiglio .studio .sottotitolo { font-size: 7.5px; color: #6b7785; margin-top: .5mm; }
         .cartiglio .cantiere { font-size: 9px; }
         .cartiglio .cantiere strong { font-size: 12px; color: #0F2231; }
         .cartiglio .documento { width: 26%; text-align: right; font-size: 9px; }
@@ -76,12 +81,23 @@
     <div class="cartiglio">
         <table>
             <tr>
+                {{-- Logo, nome e sottotitolo vanno sempre insieme: il logo da
+                     solo non dice il nome a chi non lo conosce, il nome da solo
+                     non è come lo studio si presenta. --}}
                 <td class="studio">
-                    @if ($logo)
-                        <img src="{{ $logo }}" alt="{{ $studio?->nome }}">
-                    @else
-                        {{ $studio?->nome }}
-                    @endif
+                    <table>
+                        <tr>
+                            @if ($logo)
+                                <td class="logo"><img src="{{ $logo }}" alt="{{ $studio?->nome }}"></td>
+                            @endif
+                            <td>
+                                <div class="nome">{{ $studio?->nome }}</div>
+                                @if ($studio?->sottotitolo())
+                                    <div class="sottotitolo">{{ $studio->sottotitolo() }}</div>
+                                @endif
+                            </td>
+                        </tr>
+                    </table>
                 </td>
                 <td class="cantiere">
                     <strong>{{ $cantiere->nome }}</strong>@if ($cantiere->codice) <span class="tenue">· {{ $cantiere->codice }}</span>@endif
