@@ -538,7 +538,7 @@ class VerbaleController extends Controller
             return;
         }
 
-        $note = NotaCantiere::with(['autore:id,name', 'allegati'])
+        $note = NotaCantiere::with(['autore:id,name', 'allegati', 'aggiornamenti.autore:id,name'])
             ->where('cantiere_id', $verbale->cantiere_id)
             ->whereIn('id', $idNote)
             ->get()
@@ -561,11 +561,18 @@ class VerbaleController extends Controller
                 'ordine' => ++$ordine,
                 // Una nota fatta solo di foto non ha testo: nel verbale resta
                 // almeno scritto che cosa portava, invece di un punto vuoto.
-                'testo' => $nota->testo !== ''
+                'testo' => ($nota->testo !== ''
                     ? $nota->testo
-                    : 'Allegati: '.$nota->allegati->pluck('nome')->join(', '),
+                    : 'Allegati: '.$nota->allegati->pluck('nome')->join(', '))
+                    // Il seguito viaggia con la nota: un punto che dice «manca
+                    // il POS» quando il POS è arrivato racconterebbe il falso.
+                    .$nota->aggiornamenti->map(fn ($a) => "\n\n*Aggiornamento del "
+                        .$a->data->format('d/m/Y')
+                        .($a->autore ? ' ('.$a->autore->name.')' : '')
+                        .'*: '.$a->testo)->join(''),
                 'autore' => $nota->autore?->name,
-                'scritta_il' => $nota->created_at,
+                // La data del fatto, non quella in cui è stata ricopiata.
+                'scritta_il' => $nota->data,
             ]);
         }
     }

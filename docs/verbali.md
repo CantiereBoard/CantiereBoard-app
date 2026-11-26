@@ -94,6 +94,11 @@ quindi **riprendere** una o più note, che arrivano nel verbale con il loro
 testo, chi le aveva scritte e quando — e con scritto che vengono da lì, perché
 non sono state decise in riunione e chi legge ha diritto di saperlo.
 
+Gli **aggiornamenti** della nota arrivano con lei, in coda al testo, ciascuno con
+la sua data e chi l'ha scritto: un punto che dice «manca il POS» quando il POS è
+arrivato racconterebbe il falso. La data del punto è quella della nota, cioè del
+fatto, non il giorno in cui la si è ricopiata.
+
 L'ordine è quello in cui si scelgono, non quello della lista: chi prepara una
 riunione mette i punti nell'ordine in cui vuole trattarli.
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AggiornamentoNota;
 use App\Models\Cantiere;
 use App\Models\CategoriaNota;
 use App\Models\NotaCantiere;
@@ -38,6 +39,13 @@ use Throwable;
  *
  * Può portare foto, PDF e altri file, scelti insieme al testo. Con almeno un
  * file il testo può mancare: un rilievo è a volte solo una serie di scatti.
+ *
+ * ## Data e aggiornamenti
+ *
+ * La data della nota la sceglie chi scrive — il rilievo di venerdì si ricopia
+ * il lunedì — e non può stare nel futuro: una nota racconta cose successe. Il
+ * seguito si scrive negli aggiornamenti, ciascuno con la sua data, che come la
+ * nota si aggiungono e si eliminano ma non si riscrivono.
  */
 class NotaCantiereController extends Controller
 {
@@ -46,7 +54,7 @@ class NotaCantiereController extends Controller
         $this->visibile($cantiere, $request);
 
         return response()->json(
-            $cantiere->note()->with(['autore:id,name', 'categoria', 'allegati'])->get()
+            $cantiere->note()->with(['autore:id,name', 'categoria', 'allegati', 'aggiornamenti.autore:id,name'])->get()
                 ->map(fn (NotaCantiere $nota) => $this->mostra($nota, $request->user(), $cantiere))
                 ->all()
         );
@@ -70,6 +78,7 @@ class NotaCantiereController extends Controller
         $dati = $request->validate([
             // Il testo può mancare solo se c'è almeno un file.
             'testo' => ['nullable', 'required_without:allegati', 'string', 'max:5000'],
+            'data' => ['nullable', 'date', 'before_or_equal:today'],
             'categoria_nota_id' => [
                 'required',
                 'integer',
@@ -80,6 +89,7 @@ class NotaCantiereController extends Controller
             'testo.required_without' => 'Scrivi qualcosa, o allega almeno un file.',
             'categoria_nota_id.required' => 'Scegli di che nota si tratta.',
             'categoria_nota_id.in' => 'Questa categoria non esiste più: ricarica la pagina.',
+            'data.before_or_equal' => 'La data di una nota non può essere nel futuro.',
             ...Allegati::messaggi(),
         ]);
 
@@ -93,6 +103,8 @@ class NotaCantiereController extends Controller
                     'user_id' => $request->user()->id,
                     'categoria_nota_id' => $dati['categoria_nota_id'],
                     'testo' => trim((string) ($dati['testo'] ?? '')),
+                    // Senza data, oggi: è il caso di chi scrive sul momento.
+                    'data' => $dati['data'] ?? today(),
                 ]);
 
                 $scritti = $allegati->salva($nota, $request->file('allegati', []), $request->user(), 'note');
@@ -108,7 +120,7 @@ class NotaCantiereController extends Controller
         }
 
         $nota->setRelation('autore', $request->user());
-        $nota->load(['categoria', 'allegati']);
+        $nota->load(['categoria', 'allegati', 'aggiornamenti']);
 
         return response()->json($this->mostra($nota, $request->user(), $cantiere), 201);
     }
@@ -133,6 +145,54 @@ class NotaCantiereController extends Controller
         return response()->json(['eliminata' => true]);
     }
 
+    /** Aggiunge un aggiornamento in fondo alla nota. */
+    public function aggiorna(Request $request, Cantiere $cantiere, NotaCantiere $nota): JsonResponse
+    {
+        $this->visibile($cantiere, $request);
+        abort_unless($nota->cantiere_id === $cantiere->id, 404);
+
+        $dati = $request->validate([
+            'testo' => ['required', 'string', 'max:5000'],
+            // Un seguito non viene prima di quello che segue.
+            'data' => ['nullable', 'date', 'before_or_equal:today', 'after_or_equal:'.$nota->data->toDateString()],
+        ], [
+            'testo.required' => 'Scrivi che cosa è cambiato.',
+            'data.before_or_equal' => 'La data di un aggiornamento non può essere nel futuro.',
+            'data.after_or_equal' => 'Un aggiornamento non può venire prima della nota, che è del '.$nota->data->format('d/m/Y').'.',
+        ]);
+
+        $aggiornamento = $nota->aggiornamenti()->create([
+            'user_id' => $request->user()->id,
+            'testo' => trim($dati['testo']),
+            'data' => $dati['data'] ?? today(),
+        ]);
+
+        $aggiornamento->setRelation('autore', $request->user());
+
+        return response()->json($this->mostraAggiornamento($aggiornamento, $request->user(), $cantiere), 201);
+    }
+
+    public function eliminaAggiornamento(
+        Request $request,
+        Cantiere $cantiere,
+        NotaCantiere $nota,
+        AggiornamentoNota $aggiornamento,
+    ): JsonResponse {
+        $this->visibile($cantiere, $request);
+        abort_unless($nota->cantiere_id === $cantiere->id, 404);
+        abort_unless($aggiornamento->nota_cantiere_id === $nota->id, 404);
+
+        abort_unless(
+            $this->puoEliminare($aggiornamento, $request->user(), $cantiere),
+            403,
+            'Puoi eliminare solo gli aggiornamenti che hai scritto tu.'
+        );
+
+        $aggiornamento->delete();
+
+        return response()->json(['eliminato' => true]);
+    }
+
     /** Le categorie dello studio del cantiere. */
     private function categorieDi(Cantiere $cantiere)
     {
@@ -155,7 +215,7 @@ class NotaCantiereController extends Controller
      * quelle di chi è stato eliminato dal sistema, che resterebbero lì senza
      * firma e senza nessuno che possa toglierle.
      */
-    private function puoEliminare(NotaCantiere $nota, User $utente, Cantiere $cantiere): bool
+    private function puoEliminare(NotaCantiere|AggiornamentoNota $nota, User $utente, Cantiere $cantiere): bool
     {
         return $nota->user_id === $utente->id
             || $cantiere->isOwner($utente)
@@ -172,8 +232,25 @@ class NotaCantiereController extends Controller
             'allegati' => Allegati::perElenco($nota),
             'autore' => $nota->autore?->name,
             'mia' => $nota->user_id === $utente->id,
+            'data' => $nota->data?->toDateString(),
             'creata_il' => $nota->created_at?->toIso8601String(),
             'eliminabile' => $this->puoEliminare($nota, $utente, $cantiere),
+            'aggiornamenti' => $nota->aggiornamenti
+                ->map(fn (AggiornamentoNota $a) => $this->mostraAggiornamento($a, $utente, $cantiere))
+                ->all(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function mostraAggiornamento(AggiornamentoNota $aggiornamento, User $utente, Cantiere $cantiere): array
+    {
+        return [
+            'id' => $aggiornamento->id,
+            'testo' => $aggiornamento->testo,
+            'data' => $aggiornamento->data?->toDateString(),
+            'autore' => $aggiornamento->autore?->name,
+            'scritto_il' => $aggiornamento->created_at?->toIso8601String(),
+            'eliminabile' => $this->puoEliminare($aggiornamento, $utente, $cantiere),
         ];
     }
 }

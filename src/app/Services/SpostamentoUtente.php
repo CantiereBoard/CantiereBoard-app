@@ -816,9 +816,11 @@ class SpostamentoUtente
 
         $verbali = DB::table('verbali')->whereIn('cantiere_id', $cantieri)->select('id');
         $cose = DB::table('cose_da_fare')->whereIn('cantiere_id', $cantieri)->select('id');
+        $note = DB::table('note_cantiere')->whereIn('cantiere_id', $cantieri)->select('id');
 
         foreach ([
             ['note_cantiere', ['testo'], fn ($q) => $q->whereIn('cantiere_id', $cantieri)],
+            ['aggiornamenti_nota', ['testo'], fn ($q) => $q->whereIn('nota_cantiere_id', $note)],
             ['cose_da_fare', ['testo', 'descrizione'], fn ($q) => $q->whereIn('cantiere_id', $cantieri)],
             ['commenti_cosa_da_fare', ['testo'], fn ($q) => $q->whereIn('cosa_da_fare_id', $cose)],
             ['verbali', ['contenuto'], fn ($q) => $q->whereIn('cantiere_id', $cantieri)],

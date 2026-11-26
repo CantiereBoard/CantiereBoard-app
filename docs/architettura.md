@@ -78,7 +78,10 @@ falla, quindi la barriera è nel middleware o nello scope, non in un `if`.
   quando si riordina l'anagrafica serve averli sotto gli occhi, perché è lì che
   finisce la scheda che qualcuno non ha trovato. La pagina Archivio resta.
 - **Note del cantiere** (`note_cantiere`): il taccuino della commessa, leggibile
-  a chi ha un modulo solo come a chi li ha tutti.
+  a chi ha un modulo solo come a chi li ha tutti. Ogni nota ha la `data` del
+  fatto, scelta da chi scrive, e i suoi **aggiornamenti** (`aggiornamenti_nota`),
+  ciascuno con la sua data: il seguito sta sotto la nota invece che in una nota
+  nuova (vedi D63).
 - **Cose da fare** (`cose_da_fare`): due liste con la spunta — in cantiere e in
   studio — con i loro commenti (`commenti_cosa_da_fare`) e una foto facoltativa
   per voce e per commento. Ogni voce ha un **titolo** (`testo`, una riga: è

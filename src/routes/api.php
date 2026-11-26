@@ -372,6 +372,8 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
     Route::get('cantieri/{cantiere}/note', [NotaCantiereController::class, 'index']);
     Route::post('cantieri/{cantiere}/note', [NotaCantiereController::class, 'store']);
     Route::delete('cantieri/{cantiere}/note/{nota}', [NotaCantiereController::class, 'destroy']);
+    Route::post('cantieri/{cantiere}/note/{nota}/aggiornamenti', [NotaCantiereController::class, 'aggiorna']);
+    Route::delete('cantieri/{cantiere}/note/{nota}/aggiornamenti/{aggiornamento}', [NotaCantiereController::class, 'eliminaAggiornamento']);
     // Le categorie fra cui scegliere scrivendo una nota: quelle dello studio
     // del cantiere, che per il superadmin non è il suo.
     Route::get('cantieri/{cantiere}/categorie-nota', [NotaCantiereController::class, 'categorie']);

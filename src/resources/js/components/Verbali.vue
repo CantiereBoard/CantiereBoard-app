@@ -1076,7 +1076,7 @@ function messaggioDi(e) {
                                     <small class="muted">
                                         <template v-if="n.categoria">{{ n.categoria.icona }} {{ n.categoria.nome }} · </template>
                                         {{ n.autore ?? 'utente eliminato' }}
-                                        <template v-if="n.creata_il"> · {{ formatData(n.creata_il) }}</template>
+                                        <template v-if="n.data"> · {{ formatData(n.data) }}</template>
                                     </small>
                                 </span>
                             </label>

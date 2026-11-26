@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, reactive, computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { richiama } from '../lib/richiamo';
 import api from '../lib/api';
@@ -31,6 +31,14 @@ import { haFormattazione } from '../lib/formattazione';
  * Foto scattate sul momento o dalla galleria, PDF e gli altri formati di un
  * cantiere, più d'uno per volta. Con almeno un file il testo può mancare: un
  * rilievo a volte è solo una serie di scatti.
+ *
+ * ## Data e aggiornamenti
+ *
+ * La data è quella del fatto, già messa a oggi ma da cambiare quando si
+ * ricopia un rilievo di qualche giorno prima; le note si ordinano su quella. Il
+ * seguito di una nota — «il POS è arrivato» — non è una nota nuova ma un
+ * aggiornamento sotto di lei, con la sua data: così chi rilegge trova la
+ * storia intera in un posto solo.
  */
 const props = defineProps({
     cantiereId: { type: [String, Number], required: true },
@@ -44,6 +52,7 @@ const caricate = ref(false);
 
 const categoria = ref(null);
 const testo = ref('');
+const data = ref(oggi());
 const file = ref([]);
 const salvando = ref(false);
 const avanzamento = ref(null); // percentuale dell'invio, quando ci sono file
@@ -104,9 +113,10 @@ async function aggiungi() {
         const modulo = new FormData();
         modulo.append('categoria_nota_id', categoria.value);
         modulo.append('testo', testo.value.trim());
+        if (data.value) modulo.append('data', data.value);
         for (const f of file.value) modulo.append('allegati[]', f);
 
-        const { data } = await api.post(`/cantieri/${props.cantiereId}/note`, modulo, {
+        const { data: data_nota } = await api.post(`/cantieri/${props.cantiereId}/note`, modulo, {
             // Da un telefono in cantiere dieci foto ci mettono: un numero che
             // sale dice che sta andando, e trattiene dal premere di nuovo.
             onUploadProgress: (e) => {
@@ -114,13 +124,15 @@ async function aggiungi() {
             },
         });
 
-        // In cima: l'elenco è dalla più recente, come lo manda il server.
-        note.value.unshift(data);
+        // Al suo posto per data: chi ricopia un rilievo vecchio non lo deve
+        // trovare in cima, sopra le note dei giorni dopo.
+        note.value = ordina([data_nota, ...note.value]);
         testo.value = '';
         file.value = [];
+        // La data resta: chi ricopia i rilievi di venerdì ne scrive dieci di fila.
         // Si mostra la pila dove è finita, se se ne guardava un'altra: la nota
         // appena scritta che non si vede sembra non salvata.
-        if (filtro.value !== null && filtro.value !== data.categoria?.id) filtro.value = null;
+        if (filtro.value !== null && filtro.value !== data_nota.categoria?.id) filtro.value = null;
     } catch (e) {
         const errs = e.response?.data?.errors;
         errore.value = errs
@@ -137,7 +149,11 @@ async function elimina(nota) {
         ? ` Se ne andranno anche ${nota.allegati.length === 1 ? 'il file allegato' : `i ${nota.allegati.length} file allegati`}.`
         : '';
 
-    if (!confirm(`Eliminare questa nota?${conFile}`)) return;
+    const conSeguito = nota.aggiornamenti?.length
+        ? ` Se ne andranno anche ${nota.aggiornamenti.length === 1 ? 'il suo aggiornamento' : `i suoi ${nota.aggiornamenti.length} aggiornamenti`}.`
+        : '';
+
+    if (!confirm(`Eliminare questa nota?${conFile}${conSeguito}`)) return;
 
     try {
         await api.delete(`/cantieri/${props.cantiereId}/note/${nota.id}`);
@@ -147,8 +163,83 @@ async function elimina(nota) {
     }
 }
 
-function quando(iso) {
-    return iso ? new Date(iso).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : '';
+/** Dalla più recente per data del fatto; a parità di giorno, l'ultima scritta. */
+function ordina(elenco) {
+    return [...elenco].sort((a, b) => (b.data || '').localeCompare(a.data || '')
+        || (b.creata_il || '').localeCompare(a.creata_il || '')
+        || b.id - a.id);
+}
+
+/** Oggi come lo vuole un `<input type="date">`, nel fuso di chi scrive. */
+function oggi() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** «2026-11-26» → «26/11/2026», senza passare da Date e dai fusi orari. */
+function giorno(iso) {
+    if (!iso) return '';
+    const [a, m, g] = iso.split('-');
+    return `${g}/${m}/${a}`;
+}
+
+/**
+ * Quando è stata scritta, se non è lo stesso giorno della data: il rilievo
+ * ricopiato tre giorni dopo lo dice, sottovoce.
+ */
+function scrittaIl(iso, data) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    const stesso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` === data;
+    return stesso ? '' : `scritta il ${d.toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}`;
+}
+
+// --- Aggiornamenti --------------------------------------------------------
+
+/**
+ * Il modulo dell'aggiornamento, uno per nota e aperto a richiesta: sempre
+ * aperto sotto ogni nota, l'elenco diventerebbe una pila di caselle vuote.
+ */
+const bozze = reactive({});
+
+function apriAggiornamento(nota) {
+    bozze[nota.id] = { testo: '', data: oggi(), salvando: false, errore: '' };
+}
+
+async function aggiungiAggiornamento(nota) {
+    const b = bozze[nota.id];
+    if (!b || !b.testo.trim() || b.salvando) return;
+
+    b.salvando = true;
+    b.errore = '';
+
+    try {
+        const { data: nuovo } = await api.post(`/cantieri/${props.cantiereId}/note/${nota.id}/aggiornamenti`, {
+            testo: b.testo.trim(),
+            data: b.data || null,
+        });
+        nota.aggiornamenti = [...(nota.aggiornamenti || []), nuovo]
+            .sort((x, y) => x.data.localeCompare(y.data) || x.id - y.id);
+        delete bozze[nota.id];
+    } catch (e) {
+        const errs = e.response?.data?.errors;
+        b.errore = errs
+            ? Object.values(errs).flat().join(' ')
+            : (e.response?.data?.message || 'Aggiornamento non salvato.');
+    } finally {
+        if (bozze[nota.id]) b.salvando = false;
+    }
+}
+
+async function eliminaAggiornamento(nota, aggiornamento) {
+    if (!confirm('Eliminare questo aggiornamento?')) return;
+
+    try {
+        await api.delete(`/cantieri/${props.cantiereId}/note/${nota.id}/aggiornamenti/${aggiornamento.id}`);
+        nota.aggiornamenti = nota.aggiornamenti.filter((a) => a.id !== aggiornamento.id);
+    } catch (e) {
+        alert(e.response?.data?.message || 'Aggiornamento non eliminato.');
+    }
 }
 </script>
 
@@ -157,9 +248,9 @@ function quando(iso) {
         <h3 style="margin-top:0;">Note</h3>
         <p class="muted" style="margin-top:0;">
             Il taccuino del cantiere: quello che succede e va ricordato. Le vede
-            chiunque abbia accesso al cantiere. Una nota non si modifica — si
-            elimina e se ne scrive un'altra, così la data racconta le cose come
-            sono andate.
+            chiunque abbia accesso al cantiere. Una nota non si modifica: quando
+            le cose vanno avanti le si aggiunge un aggiornamento, e se è
+            sbagliata si elimina e se ne scrive un'altra.
         </p>
 
         <form class="nuova-nota" @submit.prevent="aggiungi">
@@ -205,6 +296,11 @@ function quando(iso) {
                 <TestoFormattato class="nota-testo" :testo="testo" />
             </div>
 
+            <div class="form-field data-nota">
+                <label for="data-nuova-nota">Data</label>
+                <input id="data-nuova-nota" v-model="data" type="date" :max="oggi()" required />
+            </div>
+
             <SceltaFile v-model="file" :disabled="salvando">
                 <button class="btn btn-sm aggiungi" :disabled="!pronta || salvando"
                         :title="categoria === null ? 'Scegli prima di che nota si tratta' : ''">
@@ -247,12 +343,58 @@ function quando(iso) {
                         <ElencoAllegati :allegati="n.allegati" />
                         <div class="nota-piede">
                             <small class="muted">
-                                {{ n.autore ?? 'utente eliminato' }} · {{ quando(n.creata_il) }}
+                                <strong>{{ giorno(n.data) }}</strong> · {{ n.autore ?? 'utente eliminato' }}
+                                <template v-if="scrittaIl(n.creata_il, n.data)"> · {{ scrittaIl(n.creata_il, n.data) }}</template>
                             </small>
-                            <button v-if="n.eliminabile" class="btn btn-danger btn-sm" @click="elimina(n)">
-                                Elimina
-                            </button>
+                            <span class="azioni">
+                                <button v-if="!bozze[n.id]" type="button" class="btn btn-light btn-sm" @click="apriAggiornamento(n)">
+                                    Aggiorna
+                                </button>
+                                <button v-if="n.eliminabile" type="button" class="btn btn-danger btn-sm" @click="elimina(n)">
+                                    Elimina
+                                </button>
+                            </span>
                         </div>
+
+                        <ul v-if="n.aggiornamenti?.length" class="aggiornamenti">
+                            <li v-for="a in n.aggiornamenti" :key="a.id">
+                                <TestoFormattato class="nota-testo" :testo="a.testo" />
+                                <div class="nota-piede">
+                                    <small class="muted">
+                                        Aggiornamento del <strong>{{ giorno(a.data) }}</strong> · {{ a.autore ?? 'utente eliminato' }}
+                                    </small>
+                                    <button v-if="a.eliminabile" type="button" class="btn btn-danger btn-sm"
+                                            @click="eliminaAggiornamento(n, a)">
+                                        Elimina
+                                    </button>
+                                </div>
+                            </li>
+                        </ul>
+
+                        <form v-if="bozze[n.id]" class="nuovo-aggiornamento" @submit.prevent="aggiungiAggiornamento(n)">
+                            <textarea
+                                v-model="bozze[n.id].testo"
+                                v-cresce
+                                v-citazioni="cantiereId"
+                                rows="2"
+                                maxlength="5000"
+                                placeholder="Che cosa è cambiato?"
+                            ></textarea>
+                            <div class="riga-aggiornamento">
+                                <label>
+                                    Data
+                                    <input v-model="bozze[n.id].data" type="date" :min="n.data" :max="oggi()" required />
+                                </label>
+                                <span class="azioni">
+                                    <button type="button" class="btn btn-light btn-sm" @click="delete bozze[n.id]">Annulla</button>
+                                    <button class="btn btn-sm"
+                                            :disabled="!bozze[n.id].testo.trim() || bozze[n.id].salvando">
+                                        {{ bozze[n.id].salvando ? 'Salvataggio…' : 'Aggiungi aggiornamento' }}
+                                    </button>
+                                </span>
+                            </div>
+                            <p v-if="bozze[n.id].errore" class="error">{{ bozze[n.id].errore }}</p>
+                        </form>
                     </li>
                 </ul>
             </section>
@@ -343,6 +485,34 @@ function quando(iso) {
 /* Gli a capo di chi ha scritto la nota li tiene `TestoFormattato`, insieme a
    grassetti ed elenchi. */
 .nota-testo { font-size: 14px; line-height: 1.5; }
+
+.data-nota { margin-bottom: 8px; }
+.data-nota input { width: auto; }
+
+.azioni { display: inline-flex; gap: 6px; flex-shrink: 0; }
+
+/* Il seguito rientra sotto la nota, con un filo a sinistra: si legge come
+   parte di lei, non come una nota a sé. */
+.aggiornamenti {
+    list-style: none;
+    margin: 8px 0 0 14px;
+    padding: 0 0 0 12px;
+    border-left: 3px solid var(--border);
+}
+.note .aggiornamenti li { padding: 6px 0; border: 0; }
+.note .aggiornamenti li + li { border-top: 1px dashed var(--border); }
+
+.nuovo-aggiornamento { margin: 8px 0 0 14px; }
+.nuovo-aggiornamento textarea { width: 100%; resize: vertical; margin-bottom: 4px; }
+.riga-aggiornamento {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.riga-aggiornamento label { display: inline-flex; align-items: center; gap: 6px; font-size: .88rem; }
+.riga-aggiornamento input { width: auto; }
 
 .nota-piede {
     display: flex;

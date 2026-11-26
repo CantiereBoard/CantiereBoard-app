@@ -6,6 +6,7 @@ use App\Models\Concerns\HaAllegati;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Una nota libera su un cantiere.
@@ -16,6 +17,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *
  * Ha una categoria — appunto, rilievo… — e può portare foto, PDF e altri file:
  * anche quelli si scelgono scrivendola e non si cambiano dopo.
+ *
+ * La `data` è quella del fatto, scelta da chi scrive; `created_at` dice quando
+ * la nota è stata salvata. Il seguito si scrive negli aggiornamenti, sotto.
  */
 class NotaCantiere extends Model
 {
@@ -27,7 +31,9 @@ class NotaCantiere extends Model
      */
     protected $table = 'note_cantiere';
 
-    protected $fillable = ['cantiere_id', 'user_id', 'categoria_nota_id', 'testo'];
+    protected $fillable = ['cantiere_id', 'user_id', 'categoria_nota_id', 'testo', 'data'];
+
+    protected $casts = ['data' => 'date'];
 
     public function cantiere(): BelongsTo
     {
@@ -37,6 +43,12 @@ class NotaCantiere extends Model
     public function categoria(): BelongsTo
     {
         return $this->belongsTo(CategoriaNota::class, 'categoria_nota_id')->withoutGlobalScopes();
+    }
+
+    /** Il seguito della nota, dal più vecchio: si legge come un racconto. */
+    public function aggiornamenti(): HasMany
+    {
+        return $this->hasMany(AggiornamentoNota::class, 'nota_cantiere_id')->orderBy('data')->orderBy('id');
     }
 
     /** Chi l'ha scritta. Null se quell'utente è stato eliminato. */

@@ -2086,3 +2086,33 @@ la differenza fra «Rossi srl» e «Rossi snc». Per lo stesso motivo il confron
 parole **non può dichiarare l'identità**: ha un tetto sotto 1, e due società
 diverse con lo stesso cognome si segnalano come sospetto, non come fatto.
 L'unica certezza senza sfumature è la partita IVA: o è quella, o non lo è.
+
+
+## D63 — Le note portano la data del fatto, e il seguito sta sotto di loro
+
+**2026-11-26 · accettata** · completa D31
+
+**La data la sceglie chi scrive.** Finché la data di una nota era quella del
+salvataggio, il rilievo fatto venerdì e ricopiato lunedì risultava di lunedì, e
+la telefonata annotata la sera dopo finiva nel giorno sbagliato. Ora la nota ha
+una `data` — già messa a oggi, da cambiare quando serve, mai nel futuro — e
+l'elenco si ordina su quella. `created_at` resta e la scheda lo mostra quando è
+un altro giorno («scritta il…»): la firma di D31 non perde niente, dice solo una
+cosa in più. Le note già scritte hanno preso come data il giorno del salvataggio,
+l'unico che si conosca.
+
+**Gli aggiornamenti invece della nota nuova.** Le cose che una nota racconta
+vanno avanti: «manca il POS della ditta X» diventa «il POS è arrivato», poi «è
+firmato». Scritte come note separate, il seguito si perde fra le altre e chi
+rilegge deve rimettere insieme la storia. Stanno quindi in `aggiornamenti_nota`,
+sotto la nota, dal più vecchio, ciascuno con la sua data (non prima di quella
+della nota né nel futuro) e la sua firma.
+
+**Valgono le regole di D31.** Un aggiornamento si aggiunge e si elimina ma non
+si riscrive, per la stessa ragione della nota; lo elimina chi l'ha scritto o chi
+comanda sul cantiere; se ne va con la nota.
+
+**Senza allegati, per ora.** Foto e file restano sulla nota: un aggiornamento è
+una riga di seguito. Se serviranno, `HaAllegati` si aggiunge come per i commenti
+delle cose da fare, insieme a export, eliminazione e cronologia delle foto.
+

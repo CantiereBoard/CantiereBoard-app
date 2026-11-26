@@ -98,6 +98,7 @@ class EsportazioneCantiere
             'note.autore',
             'note.categoria',
             'note.allegati',
+            'note.aggiornamenti.autore',
             'coseDaFare.autore',
             'coseDaFare.esecutore',
             'coseDaFare.incaricato',
@@ -319,7 +320,7 @@ class EsportazioneCantiere
                     "{$radice}/note/{$cartella}",
                     $allegato->nome,
                     $allegato,
-                    'Nota del '.$nota->created_at?->format('d/m/Y').($nota->testo !== '' ? ' — '.mb_substr($nota->testo, 0, 60) : ''),
+                    'Nota del '.$nota->data?->format('d/m/Y').($nota->testo !== '' ? ' — '.mb_substr($nota->testo, 0, 60) : ''),
                 );
             }
         }

@@ -596,7 +596,7 @@ class FotografieController extends Controller
         return match (true) {
             $su instanceof Cantiere => 'Foto del cantiere',
             $su instanceof PuntoFoto => 'Tavola '.($su->disegno?->nome ?? '?').($su->titolo ? ' — '.$su->titolo : ''),
-            $su instanceof NotaCantiere => 'Nota del '.$su->created_at?->format('d/m/Y')
+            $su instanceof NotaCantiere => 'Nota del '.$su->data?->format('d/m/Y')
                 .(($e = $this->estratto($su->testo)) ? ' — '.$e : ''),
             $su instanceof CosaDaFare => 'Da fare — '.$this->estratto($su->testo),
             $su instanceof CommentoCosaDaFare => 'Commento a una cosa da fare — '.$this->estratto($su->cosaDaFare?->testo),
@@ -656,12 +656,12 @@ class FotografieController extends Controller
     /** @return Collection<int, array<string, mixed>> */
     private function dalleNote(Cantiere $cantiere): Collection
     {
-        $note = NotaCantiere::where('cantiere_id', $cantiere->id)->get(['id', 'testo', 'created_at'])->keyBy('id');
+        $note = NotaCantiere::where('cantiere_id', $cantiere->id)->get(['id', 'testo', 'data', 'created_at'])->keyBy('id');
 
         return $this->allegatiDi('nota', $note->keys()->all())
             ->map(fn (Allegato $a) => $this->voceAllegato($a, [
                 'tipo' => 'nota',
-                'etichetta' => 'Nota del '.$note[$a->allegabile_id]->created_at?->format('d/m/Y'),
+                'etichetta' => 'Nota del '.$note[$a->allegabile_id]->data?->format('d/m/Y'),
                 'dettaglio' => $this->estratto($note[$a->allegabile_id]->testo),
                 'collegamento' => ['scheda' => 'note', 'nota' => $a->allegabile_id],
             ]));

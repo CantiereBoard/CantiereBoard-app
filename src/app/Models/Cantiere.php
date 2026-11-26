@@ -515,11 +515,12 @@ class Cantiere extends Model
     /**
      * Le note libere: il taccuino della commessa, fuori da ogni modulo.
      *
-     * Dalla più recente, perché è quella che si vuole leggere per prima.
+     * Dalla più recente, perché è quella che si vuole leggere per prima: per
+     * data del fatto, e a parità di giorno per ordine di scrittura.
      */
     public function note(): HasMany
     {
-        return $this->hasMany(NotaCantiere::class)->latest();
+        return $this->hasMany(NotaCantiere::class)->orderByDesc('data')->latest()->orderByDesc('id');
     }
 
     /**

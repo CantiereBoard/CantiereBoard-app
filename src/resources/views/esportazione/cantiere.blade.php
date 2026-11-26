@@ -50,6 +50,7 @@
         .nota { border-top: 1px solid #f1f4f7; padding: 10px 0; }
         /* La nota arriva già formattata — paragrafi, elenchi, grassetti — e
            stretta: è un appunto, non un documento. */
+        .aggiornamento { margin: 8px 0 0 14px; padding-left: 10px; border-left: 3px solid #dde3ea; }
         .nota-testo p, .nota-testo ul, .nota-testo ol { margin: 0 0 6px; }
         .nota-testo ul, .nota-testo ol { padding-left: 22px; }
         .nota-testo .titolo { margin: 10px 0 4px; line-height: 1.3; font-weight: 700; }
@@ -500,7 +501,8 @@
             <h2>Note</h2>
             @foreach ($note as $categoria => $diQuesta)
                 <h3>{{ $diQuesta->first()->categoria?->icona }} {{ $categoria }} <span class="muted">({{ $diQuesta->count() }})</span></h3>
-                @foreach ($diQuesta->sortByDesc('created_at') as $nota)
+                {{-- Già nell'ordine della relazione: per data, dalla più recente. --}}
+                @foreach ($diQuesta as $nota)
                     <div class="nota">
                         @if ($nota->testo !== '')
                             <div class="nota-testo">{!! \App\Support\Testo::formattato($nota->testo) !!}</div>
@@ -512,8 +514,17 @@
                         @endif
                         <small class="muted">
                             {{ $nota->autore?->name ?? 'utente eliminato' }}
-                            · {{ $nota->created_at?->format('d/m/Y H:i') }}
+                            · {{ $nota->data?->format('d/m/Y') }}
                         </small>
+                        @foreach ($nota->aggiornamenti as $aggiornamento)
+                            <div class="aggiornamento">
+                                <div class="nota-testo">{!! \App\Support\Testo::formattato($aggiornamento->testo) !!}</div>
+                                <small class="muted">
+                                    Aggiornamento · {{ $aggiornamento->autore?->name ?? 'utente eliminato' }}
+                                    · {{ $aggiornamento->data?->format('d/m/Y') }}
+                                </small>
+                            </div>
+                        @endforeach
                     </div>
                 @endforeach
             @endforeach
