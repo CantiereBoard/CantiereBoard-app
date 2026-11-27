@@ -280,12 +280,15 @@ const giorni = computed(() => {
             // un cronoprogramma senza date ha comunque una settimana lavorativa,
             // e vederla aiuta a stimare le durate.
             festivo: settimana === 0 || settimana === 6,
-            // Segna il confine che va disegnato più marcato nella griglia:
-            // il primo del mese nella scala reale, l'inizio di una settimana in
-            // quella relativa.
-            primoDelMese: relativa.value
-                ? (relativo - 1) % 7 === 0
-                : data.getUTCDate() === 1,
+            // L'ultimo giorno prima del confine da marcare nella griglia: la
+            // fine del mese nella scala reale, la fine di una settimana in
+            // quella relativa. L'ultimo e non il primo perché la riga è il
+            // bordo destro della colonna, come nell'intestazione: marcando il
+            // primo giorno cadeva un giorno più in là del confine disegnato
+            // sopra.
+            fineBlocco: relativa.value
+                ? relativo % 7 === 0
+                : new Date(tempo + GIORNO_MS).getUTCDate() === 1,
         };
     });
 });
@@ -1079,7 +1082,7 @@ function anteprima(lavorazione) {
                             v-for="g in giorni"
                             :key="g.indice"
                             class="gantt-colonna"
-                            :class="{ festivo: g.festivo, mese: g.primoDelMese }"
+                            :class="{ festivo: g.festivo, mese: g.fineBlocco }"
                             :style="{ width: `${pixelPerGiorno}px` }"
                         ></div>
                     </div>
