@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../lib/api';
 import FiguraCantiere from '../components/FiguraCantiere.vue';
+import CampoPosizione from '../components/CampoPosizione.vue';
 import { useAuthStore } from '../stores/auth';
 import FiltriElenco from '../components/FiltriElenco.vue';
 import NomeAnagrafica from '../components/NomeAnagrafica.vue';
@@ -23,11 +24,13 @@ const tecnici = ref([]);
 const ricerca = ref('');
 const showModal = ref(false);
 const saving = ref(false);
+const erroreSalvataggio = ref('');
 const form = ref(blank());
 
 function blank() {
     return {
         nome: '', codice: '', indirizzo: '', comune: '',
+        latitudine: null, longitudine: null,
         committente: '', committente_email: '',
         // Le tre figure sono persone dell'anagrafica dei tecnici: qui
         // viaggia il loro id, e sceglierle le porta dentro al cantiere.
@@ -127,14 +130,17 @@ onMounted(async () => {
     tecnici.value = await api.get('/tecnici').then((r) => r.data).catch(() => []);
 });
 
-function apri() { form.value = blank(); showModal.value = true; }
+function apri() { form.value = blank(); erroreSalvataggio.value = ''; showModal.value = true; }
 
 async function salva() {
     saving.value = true;
+    erroreSalvataggio.value = '';
     try {
         const { data } = await api.post('/cantieri', form.value);
         showModal.value = false;
         router.push({ name: 'cantiere', params: { id: data.id } });
+    } catch (e) {
+        erroreSalvataggio.value = e.response?.data?.message || 'Il cantiere non è stato salvato.';
     } finally {
         saving.value = false;
     }
@@ -271,6 +277,7 @@ async function salva() {
                     <div><label>Indirizzo</label><input v-model="form.indirizzo" /></div>
                     <div><label>Comune</label><input v-model="form.comune" /></div>
                 </div>
+                <CampoPosizione v-model:latitudine="form.latitudine" v-model:longitudine="form.longitudine" />
                 <div class="form-row">
                     <div><label>Committente</label><input v-model="form.committente" /></div>
                     <div><label>Email committente</label><input v-model="form.committente_email" type="email" /></div>
@@ -308,8 +315,9 @@ async function salva() {
                     <div><label>Data inizio</label><input v-model="form.data_inizio" type="date" /></div>
                     <div></div>
                 </div>
+                <p v-if="erroreSalvataggio" class="error">{{ erroreSalvataggio }}</p>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-light" @click="showModal = false">Annulla</button>
+                    <button type="button" class="btn btn-light" @click="showModal = false; erroreSalvataggio = ''">Annulla</button>
                     <button class="btn" :disabled="saving">{{ saving ? 'Salvataggio…' : 'Crea cantiere' }}</button>
                 </div>
             </form>

@@ -115,6 +115,13 @@ import PaginaInformativa from '../components/PaginaInformativa.vue';
                 <strong>Registri del server</strong>: gli errori del programma e le richieste
                 ricevute dal server web, che servono a correggere i guasti.
             </li>
+            <li>
+                <strong>La posizione del dispositivo</strong>, solo se dai il permesso al browser.
+                La pagina «Sono in cantiere» la usa per mettere in cima il cantiere più vicino: il
+                conto si fa nel browser, e la posizione non arriva al server né viene conservata.
+                Il pulsante «Usa la mia posizione» nella scheda di un cantiere la salva invece come
+                posizione <em>del cantiere</em>, senza legarla a te.
+            </li>
         </ul>
 
         <h3>Se apri una pagina pubblica</h3>
@@ -179,6 +186,11 @@ import PaginaInformativa from '../components/PaginaInformativa.vue';
                 di posta che recapita le email.
             </li>
             <li>
+                <strong>All'OpenStreetMap Foundation</strong>, solo se apri la mappa per indicare
+                dove sta un cantiere: il browser scarica da lei le immagini della mappa, e così le
+                fa conoscere il tuo indirizzo IP e la zona che stai guardando.
+            </li>
+            <li>
                 <strong>Ai servizi di notifica che attivi tu</strong>: Telegram, il server ntfy che
                 indichi, o il servizio push del tuo browser (Google per Chrome ed Edge su Android,
                 Mozilla per Firefox, Apple per Safari, Microsoft per Edge su Windows). Il testo delle
@@ -191,7 +203,10 @@ import PaginaInformativa from '../components/PaginaInformativa.vue';
         <p>
             I dati stanno sui server del gestore<template v-if="info.luogo_server">
             ({{ info.luogo_server }})</template>. {{ info.applicazione }} non carica caratteri, script
-            o immagini da altri siti, e il tuo browser non contatta servizi di terzi mentre lo usi.
+            o immagini da altri siti, e il tuo browser non contatta servizi di terzi mentre lo usi,
+            con una sola eccezione che scegli tu: la mappa per indicare dove sta un cantiere, le cui
+            immagini arrivano da OpenStreetMap (OpenStreetMap Foundation, Regno Unito, paese che la
+            Commissione europea riconosce come adeguato alla protezione dei dati).
         </p>
         <p>
             I dati possono uscire dall'Unione europea solo se attivi un canale di notifica che li

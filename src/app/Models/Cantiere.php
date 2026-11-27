@@ -49,6 +49,9 @@ class Cantiere extends Model
         'codice',
         'indirizzo',
         'comune',
+        // Il punto sulla mappa: vedi la migrazione `posizione_dei_cantieri`.
+        'latitudine',
+        'longitudine',
         'committente',
         'committente_email',
         // Un'opera pubblica: porta con sé il RUP. Vedi `rup()`.
@@ -108,6 +111,10 @@ class Cantiere extends Model
         'moduli' => 'array',
         'gestione_economica' => 'boolean',
         'lavoro_pubblico' => 'boolean',
+        // Numeri, non le stringhe che il tipo decimal darebbe: chi le legge
+        // ci fa dei conti.
+        'latitudine' => 'float',
+        'longitudine' => 'float',
     ];
 
     /**

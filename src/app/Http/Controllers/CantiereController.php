@@ -688,6 +688,10 @@ class CantiereController extends Controller
             'codice' => ['nullable', 'string', 'max:255'],
             'indirizzo' => ['nullable', 'string', 'max:255'],
             'comune' => ['nullable', 'string', 'max:255'],
+            // Il punto si dà intero o non si dà: mezza coordinata sulla mappa
+            // non indica niente.
+            'latitudine' => ['nullable', 'numeric', 'between:-90,90', 'required_with:longitudine'],
+            'longitudine' => ['nullable', 'numeric', 'between:-180,180', 'required_with:latitudine'],
             'committente' => ['nullable', 'string', 'max:255'],
             'committente_email' => ['nullable', 'email', 'max:255'],
             // Le tre figure del cantiere: si scelgono dall'anagrafica dei
@@ -717,6 +721,12 @@ class CantiereController extends Controller
             'csp_tecnico_id.exists' => "Il CSP scelto non è nell'anagrafica dei tecnici.",
             'cse_tecnico_id.exists' => "Il CSE scelto non è nell'anagrafica dei tecnici.",
             'rup_tecnico_id.exists' => "Il RUP scelto non è nell'anagrafica dei tecnici.",
+            'latitudine.between' => 'La latitudine va da -90 a 90 gradi.',
+            'longitudine.between' => 'La longitudine va da -180 a 180 gradi.',
+            'latitudine.required_with' => 'Manca la latitudine: la posizione va data con entrambe le coordinate.',
+            'longitudine.required_with' => 'Manca la longitudine: la posizione va data con entrambe le coordinate.',
+            'latitudine.numeric' => 'La latitudine deve essere un numero in gradi decimali.',
+            'longitudine.numeric' => 'La longitudine deve essere un numero in gradi decimali.',
         ]);
 
         // Un cantiere privato non ha RUP: togliere la spunta lo toglie, invece

@@ -96,6 +96,14 @@
                     <dd>{{ trim(($cantiere->indirizzo ?? '').' '.($cantiere->comune ?? '')) }}</dd>
                 </div>
             @endif
+            @if ($cantiere->latitudine !== null && $cantiere->longitudine !== null)
+                <div>
+                    <dt>Posizione</dt>
+                    <dd>
+                        <a href="https://www.openstreetmap.org/?mlat={{ $cantiere->latitudine }}&amp;mlon={{ $cantiere->longitudine }}#map=18/{{ $cantiere->latitudine }}/{{ $cantiere->longitudine }}">{{ $cantiere->latitudine }}, {{ $cantiere->longitudine }}</a>
+                    </dd>
+                </div>
+            @endif
             @if ($cantiere->committente)
                 <div>
                     <dt>Committente</dt>

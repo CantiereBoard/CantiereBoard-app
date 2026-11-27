@@ -14,6 +14,7 @@ import PianificazioneCantiere from './PianificazioneCantiere.vue';
 import DisegniCantiere from './DisegniCantiere.vue';
 import FotoCantiere from '../components/FotoCantiere.vue';
 import FiguraCantiere from '../components/FiguraCantiere.vue';
+import CampoPosizione from '../components/CampoPosizione.vue';
 import NomeAnagrafica from '../components/NomeAnagrafica.vue';
 import ContattiUtili from '../components/ContattiUtili.vue';
 import Recapito from '../components/Recapito.vue';
@@ -1095,12 +1096,14 @@ const ruoloLabels = { affidataria: 'Affidataria', esecutrice: 'Esecutrice', suba
 // ---- Modifica dati del cantiere (inclusi contatti committente / DL) ----
 const modificaCantiere = ref(null); // form di modifica, null = chiuso
 const salvandoCantiere = ref(false);
+const erroreModificaCantiere = ref('');
 
 async function apriModificaCantiere() {
     // Carica il cantiere completo (i campi email non sono nel payload pubblico).
     const { data: c } = await api.get(`/cantieri/${props.id}`);
     modificaCantiere.value = {
         nome: c.nome, codice: c.codice, indirizzo: c.indirizzo, comune: c.comune,
+        latitudine: c.latitudine, longitudine: c.longitudine,
         committente: c.committente, committente_email: c.committente_email,
         // Le tre figure sono persone dell'anagrafica: quello che viaggia è
         // il loro id. Nome ed email arrivano ancora dalla risposta, ma di
@@ -1164,6 +1167,7 @@ async function togliFotoCantiere() {
 
 async function salvaCantiere() {
     salvandoCantiere.value = true;
+    erroreModificaCantiere.value = '';
     try {
         await api.put(`/cantieri/${props.id}`, modificaCantiere.value);
         modificaCantiere.value = null;
@@ -1171,6 +1175,8 @@ async function salvaCantiere() {
         // associa al cantiere, e quell'associazione dev'essere già lì quando si
         // torna a guardare chi ci lavora.
         await ricarica();
+    } catch (e) {
+        erroreModificaCantiere.value = e.response?.data?.message || 'Le modifiche non sono state salvate.';
     } finally {
         salvandoCantiere.value = false;
     }
@@ -1259,6 +1265,13 @@ async function salvaCantiere() {
                     <div v-if="cantiere.indirizzo || cantiere.comune">
                         <dt>Indirizzo</dt>
                         <dd>{{ [cantiere.indirizzo, cantiere.comune].filter(Boolean).join(' — ') }}</dd>
+                    </div>
+                    <div v-if="cantiere.latitudine !== null && cantiere.longitudine !== null">
+                        <dt>Posizione</dt>
+                        <dd>
+                            <a :href="`https://www.openstreetmap.org/?mlat=${cantiere.latitudine}&mlon=${cantiere.longitudine}#map=18/${cantiere.latitudine}/${cantiere.longitudine}`"
+                               target="_blank" rel="noopener">{{ cantiere.latitudine }}, {{ cantiere.longitudine }}</a>
+                        </dd>
                     </div>
                     <div v-if="cantiere.committente">
                         <dt>Committente</dt>
@@ -2212,6 +2225,7 @@ async function salvaCantiere() {
                     <div><label>Indirizzo</label><input v-model="modificaCantiere.indirizzo" /></div>
                     <div><label>Comune</label><input v-model="modificaCantiere.comune" /></div>
                 </div>
+                <CampoPosizione v-model:latitudine="modificaCantiere.latitudine" v-model:longitudine="modificaCantiere.longitudine" />
                 <div class="form-row">
                     <div><label>Committente</label><input v-model="modificaCantiere.committente" /></div>
                     <div><label>Email committente</label><input v-model="modificaCantiere.committente_email" type="email" /></div>
@@ -2249,8 +2263,9 @@ async function salvaCantiere() {
                     <div><label>Fine prevista</label><input type="date" v-model="modificaCantiere.data_fine_presunta" /></div>
                 </div>
                 <div class="form-field"><label>Descrizione</label><textarea v-model="modificaCantiere.descrizione" rows="2"></textarea></div>
+                <p v-if="erroreModificaCantiere" class="error">{{ erroreModificaCantiere }}</p>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-light" @click="modificaCantiere = null">Annulla</button>
+                    <button type="button" class="btn btn-light" @click="modificaCantiere = null; erroreModificaCantiere = ''">Annulla</button>
                     <button class="btn" :disabled="salvandoCantiere">{{ salvandoCantiere ? 'Salvataggio…' : 'Salva' }}</button>
                 </div>
             </form>

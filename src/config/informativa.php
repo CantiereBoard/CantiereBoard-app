@@ -34,5 +34,5 @@ return [
     // La data che la pagina mostra come «ultimo aggiornamento». Si cambia a
     // mano quando si cambia il testo: è un impegno verso chi legge, non la
     // data dell'ultimo rilascio.
-    'aggiornata_il' => env('INFORMATIVA_AGGIORNATA_IL', '2026-11-14'),
+    'aggiornata_il' => env('INFORMATIVA_AGGIORNATA_IL', '2026-11-27'),
 ];

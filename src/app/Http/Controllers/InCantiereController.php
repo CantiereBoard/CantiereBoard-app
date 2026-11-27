@@ -18,6 +18,10 @@ use Illuminate\Http\Request;
  * niente da esportare né da cancellare insieme al cantiere.
  *
  * Mostra solo i cantieri in esecuzione: è lì che si va di persona.
+ *
+ * Le coordinate del cantiere, se ci sono, escono con il resto: la pagina le
+ * confronta con la posizione del telefono e mette davanti il più vicino. Il
+ * server la posizione non la vede: non gli serve e non deve tenerla.
  */
 class InCantiereController extends Controller
 {
@@ -46,6 +50,10 @@ class InCantiereController extends Controller
                 'nome' => $c->nome,
                 'comune' => $c->comune,
                 'indirizzo' => $c->indirizzo,
+                // Per metterli in ordine di distanza: il conto lo fa il
+                // telefono, così la sua posizione non lascia mai il browser.
+                'latitudine' => $c->latitudine,
+                'longitudine' => $c->longitudine,
                 'foto_versione' => $c->foto_versione,
                 'diretto' => $c->direttoDa($utente),
                 'coordinato' => $c->coordinatoDa($utente),

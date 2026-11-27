@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../lib/api';
 import MiniaturaCantiere from '../components/MiniaturaCantiere.vue';
+import { chiediPosizione, distanza, formattaDistanza, posizioneNegata } from '../lib/posizione';
 
 /**
  * «Sono in cantiere»: in che cantiere sei?
@@ -14,6 +15,14 @@ import MiniaturaCantiere from '../components/MiniaturaCantiere.vue';
  *
  * L'ultimo cantiere scelto va in cima: chi ci torna domani ci torna nello
  * stesso, ed è il riquadro che il pollice trova senza cercare.
+ *
+ * **Con la posizione del telefono** l'ordine diventa quello della distanza,
+ * se i cantieri hanno le coordinate: il cantiere entro `VICINO` metri va primo
+ * (ci sei davanti), gli altri accesi dal più vicino al più lontano, quelli
+ * senza coordinate dopo di loro nell'ordine di sempre, gli spenti in fondo.
+ * Se la posizione non c'è — GPS spento, permesso negato, nessuna risposta in
+ * tempo — non cambia niente e vale l'ordine con l'ultimo in cima. La posizione
+ * resta nel telefono: il conto si fa qui, e il server non la vede.
  */
 const router = useRouter();
 
@@ -34,15 +43,76 @@ function leggiUltimo() {
 
 const ultimo = leggiUltimo();
 
+// Entro questa distanza si è al cantiere, non dalle parti: è la misura di un
+// cantiere grande più l'errore del GPS in mezzo alle case.
+const VICINO = 300;
+
+// Oltre questa incertezza la posizione viene dalla rete e non dal GPS: per
+// mettere in fila i cantieri va ancora bene, per dire «sei qui» no.
+const PRECISIONE_PER_QUI = 1000;
+
+const posizione = ref(null);
+const cercandoPosizione = ref(false);
+
+/** Quanto dista ogni cantiere che ha le coordinate, per id. */
+const distanze = computed(() => {
+    const mappa = new Map();
+
+    if (!posizione.value) return mappa;
+
+    for (const c of cantieri.value ?? []) {
+        if (c.latitudine !== null && c.latitudine !== undefined && c.longitudine !== null && c.longitudine !== undefined) {
+            mappa.set(c.id, distanza(posizione.value, { lat: Number(c.latitudine), lng: Number(c.longitudine) }));
+        }
+    }
+
+    return mappa;
+});
+
+const perDistanza = computed(() => distanze.value.size > 0);
+
+/** Il cantiere davanti a cui si è, se ce n'è uno. */
+const qui = computed(() => {
+    if (!perDistanza.value || posizione.value.precisione > PRECISIONE_PER_QUI) return null;
+
+    let migliore = null;
+
+    for (const [id, metri] of distanze.value) {
+        if (metri <= VICINO && (migliore === null || metri < migliore.metri)) {
+            migliore = { id, metri };
+        }
+    }
+
+    return migliore?.id ?? null;
+});
+
 /**
- * Prima l'ultimo scelto, poi gli altri nell'ordine del server: accesi prima
- * degli spenti, preferiti prima degli altri, per nome.
+ * Senza posizione: prima l'ultimo scelto, poi gli altri nell'ordine del
+ * server — accesi prima degli spenti, preferiti prima degli altri, per nome.
+ *
+ * Con la posizione: prima quello in cui si è, poi gli accesi per distanza e
+ * gli spenti per distanza. Chi non ha coordinate sta dopo quelli che le hanno,
+ * nell'ordine del server: `sort` in JavaScript è stabile.
  */
 const ordinati = computed(() => {
     const tutti = cantieri.value ?? [];
-    const primo = tutti.find((c) => c.id === ultimo);
 
-    return primo ? [primo, ...tutti.filter((c) => c !== primo)] : tutti;
+    if (!perDistanza.value) {
+        const primo = tutti.find((c) => c.id === ultimo);
+
+        return primo ? [primo, ...tutti.filter((c) => c !== primo)] : tutti;
+    }
+
+    const lontano = (c) => distanze.value.get(c.id) ?? Infinity;
+    const ordina = (elenco) => [...elenco].sort((a, b) => lontano(a) - lontano(b));
+    const primo = tutti.find((c) => c.id === qui.value);
+    const resto = tutti.filter((c) => c !== primo);
+
+    return [
+        ...(primo ? [primo] : []),
+        ...ordina(resto.filter((c) => c.acceso)),
+        ...ordina(resto.filter((c) => !c.acceso)),
+    ];
 });
 
 const termine = computed(() => cerca.value.trim().toLowerCase());
@@ -59,12 +129,13 @@ const mostrati = computed(() => {
             .some((t) => (t ?? '').toLowerCase().includes(termine.value)));
     }
 
-    return ordinati.value.filter((c) => c.acceso || conSpenti.value || c.id === ultimo);
+    // Uno spento in cui si è adesso si mostra lo stesso: è quello che si cerca.
+    return ordinati.value.filter((c) => c.acceso || conSpenti.value || c.id === ultimo || c.id === qui.value);
 });
 
 const spentiNascosti = computed(() => (
     !termine.value && !conSpenti.value
-        ? ordinati.value.filter((c) => !c.acceso && c.id !== ultimo).length
+        ? ordinati.value.filter((c) => !c.acceso && c.id !== ultimo && c.id !== qui.value).length
         : 0
 ));
 
@@ -78,7 +149,37 @@ onMounted(async () => {
         errore.value = e.response?.data?.message || 'Non riesco a leggere i cantieri.';
         cantieri.value = [];
     }
+
+    cercaPosizione();
 });
+
+/**
+ * La posizione si chiede solo se serve — almeno un cantiere con le
+ * coordinate — e non a chi l'ha già negata. Se non arriva si resta
+ * nell'ordine di sempre, senza messaggi: la pagina funziona anche così.
+ */
+async function cercaPosizione() {
+    const conCoordinate = (cantieri.value ?? []).some((c) => c.latitudine !== null && c.latitudine !== undefined);
+
+    if (!conCoordinate || await posizioneNegata()) return;
+
+    cercandoPosizione.value = true;
+
+    try {
+        // Una posizione di un minuto fa va bene: in un minuto non si cambia
+        // cantiere, e arriva subito invece di far aspettare il GPS.
+        posizione.value = await chiediPosizione({ precisa: true, attesa: 10000, vecchiaAl: 60000 });
+    } catch {
+        posizione.value = null;
+    } finally {
+        cercandoPosizione.value = false;
+    }
+}
+
+function distanzaDi(c) {
+    const metri = distanze.value.get(c.id);
+    return metri === undefined ? '' : formattaDistanza(metri);
+}
 
 function scegli(cantiere) {
     try {
@@ -99,6 +200,10 @@ function figure(c) {
 <template>
     <div class="sono-in-cantiere">
         <h1>📍 In che cantiere sei?</h1>
+        <p v-if="cercandoPosizione" class="muted stato-posizione">Cerco dove sei…</p>
+        <p v-else-if="perDistanza" class="muted stato-posizione">
+            In ordine di distanza da dove sei (±{{ formattaDistanza(posizione.precisione) }}).
+        </p>
 
         <input v-if="conRicerca" v-model="cerca" type="search" class="cerca"
                placeholder="Cerca per nome o comune…" aria-label="Cerca un cantiere" />
@@ -122,8 +227,11 @@ function figure(c) {
                     :class="{ spento: !c.acceso }" @click="scegli(c)">
                 <MiniaturaCantiere :cantiere-id="c.id" :versione="c.foto_versione" :nome="c.nome" :dimensione="160" />
                 <span class="nome">{{ c.nome }}</span>
-                <span v-if="c.comune" class="luogo">{{ c.comune }}</span>
-                <span v-if="figure(c).length || c.id === ultimo" class="bollini">
+                <span v-if="c.comune || distanzaDi(c)" class="luogo">
+                    {{ [c.comune, distanzaDi(c)].filter(Boolean).join(' · ') }}
+                </span>
+                <span v-if="figure(c).length || c.id === ultimo || c.id === qui" class="bollini">
+                    <span v-if="c.id === qui" class="bollino qui">sei qui</span>
                     <span v-if="c.id === ultimo" class="bollino ultimo">ultimo</span>
                     <span v-for="f in figure(c)" :key="f" class="bollino">{{ f }}</span>
                 </span>
@@ -197,6 +305,10 @@ function figure(c) {
 }
 
 .bollino.ultimo { background: #e8edf3; color: #44505d; }
+
+.bollino.qui { background: #1f8f4e; }
+
+.stato-posizione { margin: -6px 0 12px; font-size: .9rem; }
 
 .riquadro.spento { opacity: .7; }
 

@@ -72,7 +72,10 @@ class PoliticaContenuti
             // data: per le miniature e le icone disegnate in CSS, blob: per le
             // foto, i PDF e le anteprime dei file appena scelti, che arrivano
             // dall'API con il token e si mostrano da un URL creato nel browser.
-            'img-src' => ["'self'", 'data:', 'blob:', $vite],
+            // Le tessere di OpenStreetMap per la mappa su cui si indica dove
+            // sta il cantiere (CampoPosizione): sono immagini e nient'altro,
+            // e il browser le chiede solo quando quella mappa si apre.
+            'img-src' => ["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org', $vite],
 
             // data: per i caratteri che pdf.js estrae dai PDF.
             'font-src' => ["'self'", 'data:', $vite],
