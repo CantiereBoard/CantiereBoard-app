@@ -170,6 +170,15 @@ porta (il trascinamento manda le sole date):
 | tira il bordo destro | restano dove sono; quello che esce si taglia |
 | tira il bordo sinistro | restano **sul calendario**, cioè si ricalcolano gli scostamenti |
 
+Sulla barra di una lavorazione interrotta però **ogni pezzo si afferra da
+sé**: trascinato sposta solo quel tratto, tirato per un bordo ne cambia la
+durata, e le pause attorno si allungano o si accorciano. La lavorazione intera
+si sposta afferrando una pausa, o un pezzo tenendo premuto Maiuscole. Il pezzo
+si ferma ai vicini: spinto fino a toccarne uno si fonde con lui e la pausa
+sparisce, ma non lo scavalca. Qui il diagramma calcola inizio, fine e pause
+(`modificaTratto()` in `lib/interruzioni.js`) e la `PUT` le porta tutte e tre:
+sono le pause a cambiare, e lasciate al server seguirebbero la barra.
+
 Dove pesano, oltre al diagramma: la **durata** in elenco, nella tabella del PDF
 e nel CSV è in giorni di lavoro; il **calendario** del cantiere e quello dei
 sette giorni nella dashboard saltano i giorni fermi; il feed **.ics** dà un

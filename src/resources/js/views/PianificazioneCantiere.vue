@@ -763,11 +763,14 @@ async function segnaTerminata({ lavorazione, terminata }) {
  * tutto, perché il backend può aver spostato anche altre lavorazioni lungo le
  * dipendenze — quante, lo dice `lavorazioni_spostate`.
  */
-async function spostaDaDiagramma({ lavorazione, giorniInizio, giorniFine }) {
+async function spostaDaDiagramma({ lavorazione, giorniInizio, giorniFine, date = null }) {
     avviso.value = '';
 
     try {
-        const { data } = await api.put(`/lavorazioni/${lavorazione.id}`, corpoLavorazione(lavorazione, {
+        // `date` arriva quando si è mosso un solo pezzo di una lavorazione
+        // interrotta: inizio, fine e pause già ricalcolati dal diagramma. Qui
+        // le pause si mandano, perché sono proprio loro a essere cambiate.
+        const { data } = await api.put(`/lavorazioni/${lavorazione.id}`, corpoLavorazione(lavorazione, date ?? {
             data_inizio: sposta(lavorazione.data_inizio, giorniInizio),
             data_fine: sposta(lavorazione.data_fine, giorniFine),
         }));

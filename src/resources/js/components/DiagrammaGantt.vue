@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { formatData } from '../lib/format';
 import { famigliaDi, larghezzaTesto, stileEtichetta } from '../lib/testo';
-import { avanzamentoPerPezzo, geometriaTratti, interruzioni } from '../lib/interruzioni';
+import { avanzamentoPerPezzo, geometriaTratti, interruzioni, modificaTratto } from '../lib/interruzioni';
 
 /**
  * Diagramma di Gantt disegnato a mano, senza librerie esterne.
@@ -12,10 +12,6 @@ import { avanzamentoPerPezzo, geometriaTratti, interruzioni } from '../lib/inter
  * costa meno da scrivere che da domare: le librerie del settore vanno quasi
  * sempre piegate a forza per assegnare colori per impresa e per distinguere le
  * lavorazioni non confermate.
- *
- * Lo spostamento delle barre non si fa trascinando ma dal dialogo: l'API lo
- * supporterebbe già, ma il trascinamento ben fatto (griglia, vincoli, annulla)
- * è un lavoro a sé che merita il suo turno.
  */
 const props = defineProps({
     // Righe già appiattite: { lavorazione, livello } — livello 0 o 1.
@@ -523,13 +519,14 @@ function interrotta(lavorazione) {
  * quello che farà il server salvando.
  */
 function pezziBarra(riga) {
-    const { larghezza } = geometria(riga.lavorazione);
+    const lavorazione = vista(riga.lavorazione);
+    const { larghezza } = geometria(lavorazione);
     const scarto = anteprima(riga.lavorazione);
     const t = trascinamento.value;
     const scartoInizio = t?.id === riga.lavorazione.id && t.tipo === 'inizio' ? scarto.sinistra : 0;
 
     return geometriaTratti(
-        riga.lavorazione,
+        lavorazione,
         props.pixelPerGiorno,
         Math.max(larghezza + scarto.larghezza, 6),
         scartoInizio,
@@ -556,7 +553,7 @@ function avanzamentoPezzi(riga) {
 }
 
 function stileBarra(riga) {
-    const { sinistra, larghezza: w } = geometria(riga.lavorazione);
+    const { sinistra, larghezza: w } = geometria(vista(riga.lavorazione));
     const colore = riga.lavorazione.assegnatario?.colore ?? '#7a8794';
     // Anteprima del trascinamento: la barra segue il puntatore prima che il
     // salvataggio sia partito, così il gesto ha un riscontro immediato.
@@ -825,21 +822,30 @@ function ultimaFiglia(indiceRadice) {
  * durata, 'inizio' e 'fine' ne muovono uno solo. La distinzione non è estetica:
  * il backend propaga lungo le dipendenze solo quando cambia la fine, e trascina
  * le sotto-lavorazioni solo quando entrambe le date si sono mosse insieme.
+ *
+ * `pezzo` è l'indice del pezzo afferrato su una barra interrotta, o null
+ * quando il gesto riguarda la lavorazione intera: con un pezzo, `tipo` dice
+ * cosa si muove di quel pezzo e le pause attorno cambiano di conseguenza.
  */
 const trascinamento = ref(null);
 
 /** Il trascinamento si conferma solo oltre questa soglia: sotto, è un click. */
 const SOGLIA_PX = 3;
 
-function avviaTrascinamento(evento, riga, tipo) {
+function avviaTrascinamento(evento, riga, tipo, pezzo = null) {
     if (!props.modificabile || !riga.lavorazione.data_inizio) return;
 
     evento.preventDefault();
     evento.stopPropagation();
 
+    // Con il tasto Maiuscole un pezzo afferrato sposta la lavorazione intera:
+    // la scorciatoia per chi non vuole mirare la pausa fra due pezzi.
+    if (pezzo !== null && tipo === 'sposta' && evento.shiftKey) pezzo = null;
+
     trascinamento.value = {
         id: riga.lavorazione.id,
         tipo,
+        pezzo,
         xIniziale: evento.clientX,
         giorni: 0,
         superataSoglia: false,
@@ -882,6 +888,18 @@ function concludi() {
     const riga = props.righe.find((r) => r.lavorazione.id === t.id);
     if (!riga) return;
 
+    // Un pezzo solo: le date si mandano già fatte, pause comprese, perché
+    // sono le pause a cambiare e il server da solo le farebbe seguire la barra.
+    if (t.pezzo !== null) {
+        const date = modificaTratto(riga.lavorazione, t.pezzo, t.tipo, t.giorni);
+        const prima = modificaTratto(riga.lavorazione, t.pezzo, t.tipo, 0);
+
+        if (JSON.stringify(date) === JSON.stringify(prima)) return;
+
+        emit('sposta', { lavorazione: riga.lavorazione, giorniInizio: 0, giorniFine: 0, date });
+        return;
+    }
+
     const giorniInizio = t.tipo === 'fine' ? 0 : t.giorni;
     const giorniFine = t.tipo === 'inizio' ? 0 : t.giorni;
 
@@ -904,11 +922,24 @@ function clicSenzaTrascinamento(riga) {
     if (!props.modificabile) emit('apri', riga.lavorazione);
 }
 
+/**
+ * La lavorazione come sarà a gesto concluso, quando si sta tirando un pezzo
+ * solo: la barra e i pezzi si ridisegnano da lei invece che dagli scarti in
+ * pixel, che non sanno dire come cambiano le pause.
+ */
+function vista(lavorazione) {
+    const t = trascinamento.value;
+
+    if (!t || t.id !== lavorazione.id || t.pezzo === null) return lavorazione;
+
+    return { ...lavorazione, ...modificaTratto(lavorazione, t.pezzo, t.tipo, t.giorni) };
+}
+
 /** Scostamento in pixel da applicare alla barra mentre la si trascina. */
 function anteprima(lavorazione) {
     const t = trascinamento.value;
 
-    if (!t || t.id !== lavorazione.id) return { sinistra: 0, larghezza: 0 };
+    if (!t || t.id !== lavorazione.id || t.pezzo !== null) return { sinistra: 0, larghezza: 0 };
 
     const passo = t.giorni * props.pixelPerGiorno;
 
@@ -1168,7 +1199,7 @@ function anteprima(lavorazione) {
                                 'in-movimento': trascinamento?.id === riga.lavorazione.id,
                             }"
                             :style="stileBarra(riga)"
-                            :title="`${riga.lavorazione.nome}\n${etichettaPeriodo(riga.lavorazione)}${etichettaPause(riga.lavorazione)}${riga.lavorazione.assegnatario ? '\n' + riga.lavorazione.assegnatario.nome : ''}${statoLeggibile(riga.lavorazione)}`"
+                            :title="`${riga.lavorazione.nome}\n${etichettaPeriodo(riga.lavorazione)}${etichettaPause(riga.lavorazione)}${riga.lavorazione.assegnatario ? '\n' + riga.lavorazione.assegnatario.nome : ''}${statoLeggibile(riga.lavorazione)}${modificabile && interrotta(riga.lavorazione) ? '\nTrascina un tratto per spostarlo da solo; una pausa, o un tratto con Maiuscole, per spostare tutto' : ''}`"
                             @pointerdown="avviaTrascinamento($event, riga, 'sposta')"
                             @click="clicSenzaTrascinamento(riga)"
                         >
@@ -1183,17 +1214,32 @@ function anteprima(lavorazione) {
                                     class="gantt-ponte"
                                     :style="{ left: `${buco.x - 1.5}px`, width: `${buco.w}px`, borderColor: coloreDi(riga.lavorazione) }"
                                 ></span>
+                                <!-- Ogni pezzo si afferra da sé: trascinato
+                                     sposta solo quel tratto, tirato per un
+                                     bordo ne cambia la durata, e le pause
+                                     attorno si adattano. La lavorazione intera
+                                     si sposta afferrando una pausa, o un pezzo
+                                     tenendo premuto Maiuscole. -->
                                 <span
                                     v-for="(pezzo, k) in pezziBarra(riga).pezzi"
                                     :key="`pezzo-${k}`"
                                     class="gantt-pezzo"
                                     :style="stilePezzo(riga, pezzo)"
+                                    @pointerdown="avviaTrascinamento($event, riga, 'sposta', k)"
                                 >
                                     <span
                                         v-if="riga.lavorazione.avanzamento > 0 && avanzamentoPezzi(riga)[k] > 0"
                                         class="gantt-avanzamento"
                                         :style="{ width: `${avanzamentoPezzi(riga)[k]}px` }"
                                     ></span>
+                                    <template v-if="modificabile">
+                                        <span class="gantt-maniglia sinistra"
+                                              title="Trascina per cambiare l'inizio di questo tratto"
+                                              @pointerdown="avviaTrascinamento($event, riga, 'inizio', k)"></span>
+                                        <span class="gantt-maniglia destra"
+                                              title="Trascina per cambiare la fine di questo tratto"
+                                              @pointerdown="avviaTrascinamento($event, riga, 'fine', k)"></span>
+                                    </template>
                                 </span>
                             </template>
                             <span
@@ -1215,7 +1261,7 @@ function anteprima(lavorazione) {
 
                             <!-- Maniglie: trascinando un estremo si cambia solo
                                  quella data, trascinando la barra si trasla. -->
-                            <template v-if="modificabile">
+                            <template v-if="modificabile && !interrotta(riga.lavorazione)">
                                 <span class="gantt-maniglia sinistra"
                                       title="Trascina per cambiare l'inizio"
                                       @pointerdown="avviaTrascinamento($event, riga, 'inizio')"></span>
@@ -1744,8 +1790,11 @@ function anteprima(lavorazione) {
     border: 1.5px solid;
     border-radius: 5px;
     overflow: hidden;
-    pointer-events: none;
 }
+
+/* Il nome scritto sul primo pezzo non deve rubargli la presa: afferrandolo si
+   vuole il pezzo, come altrove si vuole la barra. */
+.gantt-barra.interrotta .gantt-testo { pointer-events: none; }
 
 .gantt-barra.provvisoria .gantt-pezzo { border-style: dashed; }
 .gantt-barra.figlia .gantt-pezzo { border-radius: 4px; }

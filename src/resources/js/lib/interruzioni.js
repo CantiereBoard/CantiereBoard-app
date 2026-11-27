@@ -137,3 +137,61 @@ export function avanzamentoPerPezzo(pezzi, avanzamento) {
         return fatto;
     });
 }
+
+/**
+ * La lavorazione dopo aver mosso o tirato **un solo pezzo**.
+ *
+ * `tipo` dice cosa si muove del pezzo `indice`: 'sposta' tutto il pezzo,
+ * 'inizio' o 'fine' un suo estremo. Le pause attorno si allungano o si
+ * accorciano di conseguenza; il primo e l'ultimo pezzo, spostandosi, portano
+ * con sé l'inizio o la fine della lavorazione.
+ *
+ * Il gesto si ferma ai vicini invece di scavalcarli: un pezzo spinto fino a
+ * toccare il successivo si fonde con lui e la pausa sparisce — è il modo di
+ * toglierla trascinando — ma non gli passa sopra, che vorrebbe dire due
+ * tratti di lavoro accavallati. E non si rovescia: tirato oltre l'altro suo
+ * estremo resta di un giorno.
+ *
+ * @returns {{data_inizio: string, data_fine: string, interruzioni: Array<{dal: string, al: string}>}}
+ */
+export function modificaTratto(lavorazione, indice, tipo, giorni) {
+    const pezzi = tratti(lavorazione).map((t) => ({
+        dal: aGiorno(t.dal) / GIORNO_MS,
+        al: aGiorno(t.al) / GIORNO_MS,
+    }));
+    const pezzo = pezzi[indice];
+
+    if (pezzo) {
+        const prima = pezzi[indice - 1];
+        const dopo = pezzi[indice + 1];
+        const minimo = prima ? prima.al + 1 : -Infinity;
+        const massimo = dopo ? dopo.dal - 1 : Infinity;
+
+        if (tipo === 'sposta') {
+            const d = Math.min(Math.max(giorni, minimo - pezzo.dal), massimo - pezzo.al);
+            pezzo.dal += d;
+            pezzo.al += d;
+        } else if (tipo === 'inizio') {
+            pezzo.dal = Math.min(Math.max(pezzo.dal + giorni, minimo), pezzo.al);
+        } else if (tipo === 'fine') {
+            pezzo.al = Math.max(Math.min(pezzo.al + giorni, massimo), pezzo.dal);
+        }
+    }
+
+    const interruzioni = [];
+
+    for (let i = 1; i < pezzi.length; i++) {
+        if (pezzi[i].dal - pezzi[i - 1].al > 1) {
+            interruzioni.push({
+                dal: aData((pezzi[i - 1].al + 1) * GIORNO_MS),
+                al: aData((pezzi[i].dal - 1) * GIORNO_MS),
+            });
+        }
+    }
+
+    return {
+        data_inizio: aData(pezzi[0].dal * GIORNO_MS),
+        data_fine: aData(pezzi[pezzi.length - 1].al * GIORNO_MS),
+        interruzioni,
+    };
+}
