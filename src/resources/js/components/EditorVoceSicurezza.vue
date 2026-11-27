@@ -88,9 +88,25 @@ function salva() {
     emit('salva', dati);
 }
 
+/**
+ * Le lavorazioni divise per diagramma, nell'ordine in cui arrivano (il server
+ * le manda già raggruppate). Con un solo diagramma il gruppo non serve.
+ */
+const programmi = computed(() => {
+    const gruppi = [];
+    for (const l of props.lavorazioniGantt) {
+        let g = gruppi[gruppi.length - 1];
+        if (!g || g.id !== l.gantt_id) {
+            g = { id: l.gantt_id, nome: l.gantt ?? 'Gantt', lavorazioni: [] };
+            gruppi.push(g);
+        }
+        g.lavorazioni.push(l);
+    }
+    return gruppi;
+});
+
 function etichettaGantt(l) {
-    const periodo = l.data_inizio ? ` (${l.data_inizio.split('-').reverse().join('/')} – ${(l.data_fine ?? '').split('-').reverse().join('/')})` : '';
-    return `${l.nome}${periodo}${l.assegnatario ? ' · ' + l.assegnatario : ''}`;
+    return [l.nome, l.periodo, l.assegnatario].filter(Boolean).join(' · ');
 }
 </script>
 
@@ -110,7 +126,14 @@ function etichettaGantt(l) {
                     <label>Lavorazione del Gantt</label>
                     <select v-model="bozza.lavorazione_id">
                         <option :value="null">— nessuna —</option>
-                        <option v-for="l in lavorazioniGantt" :key="l.id" :value="l.id">{{ etichettaGantt(l) }}</option>
+                        <template v-if="programmi.length > 1">
+                            <optgroup v-for="g in programmi" :key="g.id" :label="g.nome">
+                                <option v-for="l in g.lavorazioni" :key="l.id" :value="l.id">{{ etichettaGantt(l) }}</option>
+                            </optgroup>
+                        </template>
+                        <template v-else>
+                            <option v-for="l in lavorazioniGantt" :key="l.id" :value="l.id">{{ etichettaGantt(l) }}</option>
+                        </template>
                     </select>
                 </div>
             </div>

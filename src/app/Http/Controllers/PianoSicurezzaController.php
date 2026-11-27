@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Cantiere;
+use App\Models\Gantt;
 use App\Models\Lavorazione;
 use App\Models\PianoSicurezza;
 use App\Models\RevisionePiano;
@@ -12,6 +13,7 @@ use App\Services\ComposizionePiano;
 use App\Services\StampaPiano;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -155,7 +157,7 @@ class PianoSicurezzaController extends Controller
             'voce_libreria_id' => $origine,
         ]);
 
-        return response()->json($this->rigaVoce($voce->fresh('lavorazione.assegnatario')), 201);
+        return response()->json($this->rigaVoce($voce->fresh(['lavorazione.assegnatario', 'lavorazione.gantt'])), 201);
     }
 
     public function aggiornaVoce(Request $request, VocePiano $voce): JsonResponse
@@ -174,7 +176,7 @@ class PianoSicurezzaController extends Controller
 
         $voce->update($data);
 
-        return response()->json($this->rigaVoce($voce->fresh('lavorazione.assegnatario')));
+        return response()->json($this->rigaVoce($voce->fresh(['lavorazione.assegnatario', 'lavorazione.gantt'])));
     }
 
     public function eliminaVoce(Request $request, VocePiano $voce): JsonResponse
@@ -198,7 +200,7 @@ class PianoSicurezzaController extends Controller
             }
         });
 
-        return response()->json($piano->voci()->with('lavorazione.assegnatario')->get()->map(fn ($v) => $this->rigaVoce($v)));
+        return response()->json($piano->voci()->with(['lavorazione.assegnatario', 'lavorazione.gantt'])->get()->map(fn ($v) => $this->rigaVoce($v)));
     }
 
     /**
@@ -235,7 +237,7 @@ class PianoSicurezzaController extends Controller
             $voce->update(['voce_libreria_id' => $libreria->id]);
         }
 
-        return response()->json(['voce' => $this->rigaVoce($voce->fresh('lavorazione.assegnatario')), 'libreria' => $libreria]);
+        return response()->json(['voce' => $this->rigaVoce($voce->fresh(['lavorazione.assegnatario', 'lavorazione.gantt'])), 'libreria' => $libreria]);
     }
 
     /**
@@ -567,7 +569,7 @@ class PianoSicurezzaController extends Controller
 
     private function descrizione(PianoSicurezza $piano): array
     {
-        $piano->loadMissing(['voci.lavorazione.assegnatario', 'revisioni.autore:id,name']);
+        $piano->loadMissing(['voci.lavorazione.assegnatario', 'voci.lavorazione.gantt', 'revisioni.autore:id,name']);
 
         return [
             'id' => $piano->id,
@@ -596,13 +598,7 @@ class PianoSicurezzaController extends Controller
             'stima' => $voce->stima,
             'stima_effettiva' => $voce->stimaEffettiva(),
             'lavorazione_id' => $voce->lavorazione_id,
-            'lavorazione' => $l ? [
-                'id' => $l->id,
-                'nome' => $l->nome,
-                'data_inizio' => $l->data_inizio?->toDateString(),
-                'data_fine' => $l->data_fine?->toDateString(),
-                'assegnatario' => $l->assegnatario?->etichetta(),
-            ] : null,
+            'lavorazione' => $l ? $this->rigaLavorazione($l) : null,
             'voce_libreria_id' => $voce->voce_libreria_id,
         ];
     }
@@ -628,18 +624,52 @@ class PianoSicurezzaController extends Controller
             return [];
         }
 
+        // Raggruppate per diagramma, i diagrammi in ordine di nome come
+        // nell'elenco del Gantt: un cantiere con più programmi (lotti,
+        // scenari) altrimenti mescola lavorazioni omonime di tutti.
         return Lavorazione::query()
-            ->whereIn('gantt_id', $cantiere->gantt()->select('id'))
-            ->with('assegnatario')
-            ->orderBy('data_inizio')->orderBy('ordine')
+            ->join('gantt', 'gantt.id', '=', 'lavorazioni.gantt_id')
+            ->where('gantt.cantiere_id', $cantiere->id)
+            ->select('lavorazioni.*')
+            ->with(['assegnatario', 'gantt'])
+            ->orderBy('gantt.nome')->orderBy('gantt.id')
+            ->orderBy('lavorazioni.data_inizio')->orderBy('lavorazioni.ordine')
             ->get()
-            ->map(fn (Lavorazione $l) => [
-                'id' => $l->id,
-                'nome' => $l->nome,
-                'data_inizio' => $l->data_inizio?->toDateString(),
-                'data_fine' => $l->data_fine?->toDateString(),
-                'assegnatario' => $l->assegnatario?->etichetta(),
-            ])->all();
+            ->map(fn (Lavorazione $l) => $this->rigaLavorazione($l))
+            ->all();
+    }
+
+    /**
+     * Una lavorazione del Gantt come la vede il piano. Il periodo è già
+     * scritto nella scala del suo diagramma: in uno a giorni relativi le date
+     * sono un'ancora convenzionale e mostrarle tradirebbe il «Giorno 1».
+     */
+    private function rigaLavorazione(Lavorazione $l): array
+    {
+        $g = $l->gantt;
+        $periodo = null;
+
+        if ($l->data_inizio && $l->data_fine) {
+            if ($g?->isRelativa()) {
+                $zero = $g->data_zero ?? Carbon::parse(Gantt::ANCORA_PREDEFINITA);
+                [$dal, $al] = [(int) $zero->diffInDays($l->data_inizio) + 1, (int) $zero->diffInDays($l->data_fine) + 1];
+                $periodo = 'Giorno '.$dal.($al !== $dal ? ' – '.$al : '');
+            } else {
+                [$dal, $al] = [$l->data_inizio->format('d/m/Y'), $l->data_fine->format('d/m/Y')];
+                $periodo = $dal.($al !== $dal ? ' – '.$al : '');
+            }
+        }
+
+        return [
+            'id' => $l->id,
+            'nome' => $l->nome,
+            'gantt_id' => $l->gantt_id,
+            'gantt' => $g?->nome,
+            'data_inizio' => $l->data_inizio?->toDateString(),
+            'data_fine' => $l->data_fine?->toDateString(),
+            'periodo' => $periodo,
+            'assegnatario' => $l->assegnatario?->etichetta(),
+        ];
     }
 
     // ------------------------------------------------------------------

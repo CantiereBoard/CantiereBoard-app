@@ -118,6 +118,12 @@ async function salvaVoce(voce, dati) {
     }
 }
 
+/** Il dettaglio del collegamento, che nell'etichetta non ci sta. */
+function titoloCollegamento(l) {
+    return [`Collegata alla lavorazione «${l.nome}»`, l.gantt && `del Gantt «${l.gantt}»`, l.periodo, l.assegnatario]
+        .filter(Boolean).join(' · ') + '. Si cambia aprendo la voce.';
+}
+
 function sostituisciVoce(nuova) {
     const i = piano.value.voci.findIndex((v) => v.id === nuova.id);
     if (i >= 0) piano.value.voci.splice(i, 1, nuova);
@@ -509,7 +515,7 @@ async function eliminaRevisione(r) {
                                 <span v-if="tipo === 'psc'" :class="classeStima(v.stima_effettiva)">
                                     {{ v.stima_effettiva ? `${v.stima_effettiva} ${catalogo.stime[v.stima_effettiva]}` : 'senza stima' }}
                                 </span>
-                                <span v-if="v.lavorazione" class="pill" title="Collegata al Gantt">📅 {{ v.lavorazione.data_inizio ? formatData(v.lavorazione.data_inizio) : 'Gantt' }}</span>
+                                <span v-if="v.lavorazione" class="pill gantt" :title="titoloCollegamento(v.lavorazione)">📅 Gantt: {{ v.lavorazione.nome }}</span>
                             </button>
                             <div v-if="modificabile" class="comandi">
                                 <button class="btn btn-light btn-sm" :disabled="i === 0" title="Sposta su" @click="sposta(v, -1)">↑</button>
@@ -850,6 +856,7 @@ async function eliminaRevisione(r) {
 .titolo-voce { flex: 1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: none; border: 0; text-align: left; cursor: pointer; padding: 2px 0; font-size: .95rem; color: inherit; }
 .numero { background: var(--primary); color: #fff; border-radius: 50%; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: .75rem; flex: none; }
 .nome { font-weight: 600; }
+.pill.gantt { background: #e8f1fb; color: #1f4f82; max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .comandi { display: flex; gap: 4px; flex: none; }
 .riassunto { font-size: .8rem; margin: 3px 0 0 30px; }
 
