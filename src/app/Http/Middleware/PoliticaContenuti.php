@@ -61,7 +61,7 @@ class PoliticaContenuti
 
             // I worker del visualizzatore DWG e di pdf.js sono file serviti da
             // qui; blob: perche' pdf.js, se non riesce a caricare il suo,
-            // ne crea uno al volo.
+            // ne crea uno al volo, e MapLibre crea cosi' i suoi sempre.
             'worker-src' => ["'self'", 'blob:'],
 
             // 'unsafe-inline' sugli stili e non sugli script: i componenti Vue
@@ -72,17 +72,18 @@ class PoliticaContenuti
             // data: per le miniature e le icone disegnate in CSS, blob: per le
             // foto, i PDF e le anteprime dei file appena scelti, che arrivano
             // dall'API con il token e si mostrano da un URL creato nel browser.
-            // Le tessere di OpenStreetMap per la mappa su cui si indica dove
-            // sta il cantiere (CampoPosizione): sono immagini e nient'altro,
-            // e il browser le chiede solo quando quella mappa si apre.
-            'img-src' => ["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org', $vite],
+            'img-src' => ["'self'", 'data:', 'blob:', $vite],
 
             // data: per i caratteri che pdf.js estrae dai PDF.
             'font-src' => ["'self'", 'data:', $vite],
 
             // blob: e data: perche' pdf.js e il visualizzatore DWG leggono il
             // file gia' scaricato con fetch() da un URL del browser.
-            'connect-src' => ["'self'", 'blob:', 'data:', $vite, $viteWs],
+            // Le tessere di OpenStreetMap per la mappa su cui si indica dove
+            // sta il cantiere (CampoPosizione): MapLibre le scarica con fetch()
+            // dai suoi worker, e il browser le chiede solo quando quella mappa
+            // si apre.
+            'connect-src' => ["'self'", 'blob:', 'data:', 'https://tile.openstreetmap.org', $vite, $viteWs],
 
             'media-src' => ["'self'", 'blob:'],
             'manifest-src' => ["'self'"],

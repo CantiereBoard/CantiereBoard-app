@@ -12,7 +12,9 @@ import { chiediPosizione, coordinateValide, formattaDistanza, leggiCoordinate, l
  *   vedi `leggiCoordinate()`.
  * - **Sulla mappa**: un tocco sulla mappa di OpenStreetMap mette il
  *   segnaposto, che poi si trascina dove serve. È il modo di chi lo fa
- *   dall'ufficio.
+ *   dall'ufficio. La disegna MapLibre, con le tessere raster di
+ *   OpenStreetMap come unica sorgente: niente stile vettoriale da un
+ *   fornitore esterno, niente chiave, niente caratteri da scaricare.
  *
  * La mappa si carica solo quando la si apre: è l'unico momento in cui il
  * browser chiede qualcosa a un sito che non è il nostro (le tessere di
@@ -31,7 +33,20 @@ const props = defineProps({
 
 const emit = defineEmits(['update:latitudine', 'update:longitudine']);
 
-const TESSERE = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+// Lo stile della mappa: una sola sorgente, le tessere di OpenStreetMap.
+const STILE = {
+    version: 8,
+    sources: {
+        osm: {
+            type: 'raster',
+            tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+            tileSize: 256,
+            maxzoom: 19,
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+        },
+    },
+    layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
+};
 
 // Il centro d'Italia, per la mappa aperta su un cantiere che un punto non ce
 // l'ha ancora.
@@ -48,7 +63,7 @@ const mappaAperta = ref(false);
 const caricandoMappa = ref(false);
 const contenitore = ref(null);
 
-let L = null;
+let maplibregl = null;
 let mappa = null;
 let segnaposto = null;
 
@@ -184,10 +199,21 @@ async function apriMappa() {
     errore.value = '';
 
     try {
-        // Leaflet si scarica solo qui: chi non apre la mappa non lo paga.
-        if (!L) {
-            const [modulo] = await Promise.all([import('leaflet'), import('leaflet/dist/leaflet.css')]);
-            L = modulo.default ?? modulo;
+        // MapLibre si scarica solo qui: chi non apre la mappa non lo paga.
+        if (!maplibregl) {
+            const [modulo, lavoratore] = await Promise.all([
+                import('maplibre-gl'),
+                // MapLibre cerca il suo lavoratore accanto a sé, col nome che
+                // ha nel pacchetto: dentro la build quel file non c'è, e senza
+                // dirgli dove sta i lavoratori non partono. `?worker&url` e non
+                // `?url` per la stessa ragione di MotorePdf: il file esce come
+                // `.js` e non `.mjs`, che nginx servirebbe con un tipo che il
+                // browser rifiuta per un lavoratore.
+                import('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'),
+                import('maplibre-gl/dist/maplibre-gl.css'),
+            ]);
+            maplibregl = modulo.default ?? modulo;
+            maplibregl.setWorkerUrl(lavoratore.default);
         }
     } catch {
         errore.value = 'Non riesco a caricare la mappa: riprova fra poco.';
@@ -203,40 +229,51 @@ async function apriMappa() {
 
     const inizio = punto.value;
 
-    mappa = L.map(contenitore.value, { zoomControl: true })
-        .setView(inizio ? [inizio.lat, inizio.lng] : [ITALIA.lat, ITALIA.lng], inizio ? 18 : ITALIA.zoom);
+    try {
+        mappa = new maplibregl.Map({
+            container: contenitore.value,
+            style: STILE,
+            center: inizio ? [inizio.lng, inizio.lat] : [ITALIA.lng, ITALIA.lat],
+            zoom: inizio ? 18 : ITALIA.zoom,
+            maxZoom: 19,
+            // Una mappa per mettere un punto, non per guardare il paesaggio:
+            // senza rotazione il nord resta in alto, e un dito non la gira
+            // per sbaglio mentre trascina il segnaposto.
+            dragRotate: false,
+            pitchWithRotate: false,
+            touchPitch: false,
+            attributionControl: { compact: true },
+        });
+    } catch {
+        // MapLibre disegna con WebGL: su un browser che non ce l'ha la mappa
+        // non c'è, ma le coordinate a mano e il GPS funzionano lo stesso.
+        errore.value = 'Questo browser non riesce a disegnare la mappa: inserisci le coordinate a mano o con la tua posizione.';
+        chiudiMappa();
+        return;
+    }
 
-    L.tileLayer(TESSERE, {
-        maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
-    }).addTo(mappa);
+    mappa.touchZoomRotate.disableRotation();
+    mappa.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left');
 
     mappa.on('click', (e) => {
-        imposta(e.latlng.lat, e.latlng.lng);
+        imposta(e.lngLat.lat, e.lngLat.lng);
         messaggio.value = 'Punto messo sulla mappa: trascinalo per spostarlo.';
     });
 
     aggiornaSegnaposto(false);
-
-    // Dentro una finestra che si è appena aperta Leaflet misura il
-    // contenitore prima che abbia la sua grandezza: senza, metà mappa resta
-    // grigia.
-    setTimeout(() => mappa?.invalidateSize(), 50);
 }
 
 function chiudiMappa() {
+    segnaposto?.remove();
     mappa?.remove();
     mappa = null;
     segnaposto = null;
     mappaAperta.value = false;
 }
 
-/**
- * Il segnaposto segue le caselle. È un'icona disegnata in CSS e non
- * l'immagine di Leaflet, che dentro un bundle perde la strada dei suoi file.
- */
+/** Il segnaposto segue le caselle, e trascinato le aggiorna. */
 function aggiornaSegnaposto(centra) {
-    if (!mappa || !L) return;
+    if (!mappa || !maplibregl) return;
 
     const p = punto.value;
 
@@ -247,21 +284,27 @@ function aggiornaSegnaposto(centra) {
     }
 
     if (!segnaposto) {
-        segnaposto = L.marker([p.lat, p.lng], {
-            draggable: true,
-            keyboard: false,
-            icon: L.divIcon({ className: 'segnaposto-cantiere', html: '<span></span>', iconSize: [28, 28], iconAnchor: [14, 28] }),
-        }).addTo(mappa);
+        const colore = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#1f6feb';
+
+        segnaposto = new maplibregl.Marker({ draggable: true, color: colore })
+            .setLngLat([p.lng, p.lat])
+            .addTo(mappa);
 
         segnaposto.on('dragend', () => {
-            const q = segnaposto.getLatLng();
+            const q = segnaposto.getLngLat();
             imposta(q.lat, q.lng);
         });
     } else {
-        segnaposto.setLatLng([p.lat, p.lng]);
+        segnaposto.setLngLat([p.lng, p.lat]);
     }
 
-    if (centra) mappa.setView([p.lat, p.lng], Math.max(mappa.getZoom(), 17));
+    // Un punto scritto a mano può cadere fuori da quello che si sta
+    // guardando: la mappa lo raggiunge, o il segnaposto sarebbe da cercare.
+    if (centra) {
+        mappa.jumpTo({ center: [p.lng, p.lat], zoom: Math.max(mappa.getZoom(), 17) });
+    } else if (!mappa.getBounds().contains([p.lng, p.lat])) {
+        mappa.jumpTo({ center: [p.lng, p.lat] });
+    }
 }
 
 onBeforeUnmount(chiudiMappa);
@@ -320,21 +363,6 @@ onBeforeUnmount(chiudiMappa);
     border-radius: 8px;
     margin-bottom: 4px;
 }
-
-/* Il segnaposto: una goccia disegnata in CSS, con la punta sul punto. */
-.mappa :deep(.segnaposto-cantiere span) {
-    display: block;
-    width: 22px;
-    height: 22px;
-    margin: 0 3px;
-    background: var(--primary, #1f6feb);
-    border: 3px solid #fff;
-    border-radius: 50% 50% 50% 0;
-    transform: rotate(-45deg);
-    box-shadow: 0 1px 4px rgba(0, 0, 0, .4);
-}
-
-.mappa :deep(.segnaposto-cantiere) { background: none; border: 0; }
 
 @media (max-width: 400px) {
     .coordinate { grid-template-columns: 1fr; }

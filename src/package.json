@@ -13,7 +13,7 @@
     },
     "dependencies": {
         "dxf-viewer": "^1.0.48",
-        "leaflet": "^1.9.4",
+        "maplibre-gl": "^6.19.0",
         "pdfjs-dist": "^6.3.289",
         "pinia": "^2.1.7",
         "qrcode.vue": "^3.4.1",
