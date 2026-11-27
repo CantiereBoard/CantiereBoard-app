@@ -48,6 +48,25 @@ const STILE = {
     layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
 };
 
+/**
+ * Le tessere partono con l'origine del sito nel Referer.
+ *
+ * La politica d'uso di tile.openstreetmap.org la pretende dalle applicazioni
+ * web, e senza risponde 403 con un'immagine «Access blocked» al posto della
+ * mappa. La pagina invece dichiara `no-referrer` (vedi app.blade.php, per il
+ * token dei link pubblici che sta nell'indirizzo), e i lavoratori di MapLibre
+ * prendono la politica dall'intestazione con cui arriva il loro file, che
+ * dipende da cosa ci mette davanti il proxy: in produzione le tessere
+ * partivano senza Referer. `strict-origin` manda solo lo schema e il dominio,
+ * mai il percorso, quindi un token nell'indirizzo resta dov'è; e vale solo per
+ * queste richieste, non per il resto della pagina.
+ */
+function richiestaTessera(url) {
+    return url.startsWith('https://tile.openstreetmap.org/')
+        ? { url, referrerPolicy: 'strict-origin' }
+        : { url };
+}
+
 // Il centro d'Italia, per la mappa aperta su un cantiere che un punto non ce
 // l'ha ancora.
 const ITALIA = { lat: 42.5, lng: 12.5, zoom: 6 };
@@ -243,6 +262,7 @@ async function apriMappa() {
             pitchWithRotate: false,
             touchPitch: false,
             attributionControl: { compact: true },
+            transformRequest: richiestaTessera,
         });
     } catch {
         // MapLibre disegna con WebGL: su un browser che non ce l'ha la mappa
