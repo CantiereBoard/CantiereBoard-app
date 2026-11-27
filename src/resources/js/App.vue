@@ -46,6 +46,7 @@ watch(() => route.fullPath, () => { menuOpen.value = false; });
  * caricamento l'ha fatta salire.
  */
 const spazioStudio = ref(null);
+const spazioMio = ref(null);
 let spazioLettoAlle = 0;
 
 async function leggiSpazio(forza = false) {
@@ -55,18 +56,76 @@ async function leggiSpazio(forza = false) {
     try {
         const { data } = await api.get('/profilo/spazio');
         spazioStudio.value = data.studio;
+        spazioMio.value = data.mio;
     } catch (e) {
         spazioStudio.value = null;
+        spazioMio.value = null;
     }
 }
 
-watch(showLayout, (visibile) => { if (visibile) leggiSpazio(true); else spazioStudio.value = null; }, { immediate: true });
+watch(showLayout, (visibile) => {
+    if (visibile) leggiSpazio(true);
+    else { spazioStudio.value = null; spazioMio.value = null; }
+}, { immediate: true });
 watch(() => route.path, () => leggiSpazio());
 
 const percentualeSpazio = computed(() => {
     const s = spazioStudio.value;
     return s?.quota ? Math.min(100, Math.round((s.usato / s.quota) * 100)) : null;
 });
+
+/**
+ * L'avviso in cima alla pagina, quando lo spazio supera il 90%.
+ *
+ * La barra nel menu si scalda, ma sul telefono il menu è chiuso e la barra
+ * non la vede nessuno: oltre il 90% manca poco al caricamento rifiutato, e
+ * va detto dove lo si legge comunque. Vale il più pieno fra lo studio e il
+ * proprio limite, perché è quello che ferma per primo.
+ *
+ * Si può chiudere, e resta chiuso fino alla prossima sessione del browser —
+ * ma solo per la soglia in cui lo si è chiuso: se lo spazio poi finisce del
+ * tutto, ricompare.
+ */
+const SOGLIA_AVVISO_SPAZIO = 0.9;
+
+const avvisoSpazio = computed(() => {
+    const candidati = [
+        { chi: 'studio', ...spazioStudio.value },
+        { chi: 'mio', ...spazioMio.value },
+    ].filter((c) => c.quota && c.usato / c.quota > SOGLIA_AVVISO_SPAZIO);
+
+    if (!candidati.length) return null;
+
+    const c = candidati.sort((a, b) => b.usato / b.quota - a.usato / a.quota)[0];
+    const finito = c.usato >= c.quota;
+    const percentuale = Math.min(100, Math.floor((c.usato / c.quota) * 100));
+    const quanto = `${formatDimensione(c.usato)} di ${formatDimensione(c.quota)}`;
+
+    return {
+        chiave: `${c.chi}:${finito ? 'finito' : 'quasi'}`,
+        finito,
+        testo: c.chi === 'studio'
+            ? (finito
+                ? `Lo spazio dello studio è finito (${quanto}): i nuovi file non si possono caricare.`
+                : `Lo spazio dello studio è quasi finito: occupato il ${percentuale}% (${quanto}).`)
+            : (finito
+                ? `Il tuo spazio è finito (${quanto}): i nuovi file non si possono caricare.`
+                : `Il tuo spazio è quasi finito: hai usato il ${percentuale}% (${quanto}).`),
+    };
+});
+
+const avvisiSpazioChiusi = ref(JSON.parse(sessionStorage.getItem('avvisiSpazioChiusi') || '[]'));
+
+function chiudiAvvisoSpazio() {
+    avvisiSpazioChiusi.value = [...avvisiSpazioChiusi.value, avvisoSpazio.value.chiave];
+    sessionStorage.setItem('avvisiSpazioChiusi', JSON.stringify(avvisiSpazioChiusi.value));
+}
+
+const mostraAvvisoSpazio = computed(() => (
+    avvisoSpazio.value !== null
+    && !avvisiSpazioChiusi.value.includes(avvisoSpazio.value.chiave)
+    && route.name !== 'spazio'
+));
 
 async function logout() {
     await auth.logout();
@@ -238,6 +297,14 @@ async function logout() {
             </div>
         </aside>
         <main class="content">
+            <div v-if="mostraAvvisoSpazio" class="avviso-spazio" :class="{ finito: avvisoSpazio.finito }" role="alert">
+                <span class="avviso-spazio-icona">⚠</span>
+                <span class="avviso-spazio-testo">
+                    {{ avvisoSpazio.testo }}
+                    <router-link :to="{ name: 'spazio' }">Vedi dove è andato</router-link>
+                </span>
+                <button type="button" class="avviso-spazio-chiudi" aria-label="Chiudi" @click="chiudiAvvisoSpazio">×</button>
+            </div>
             <!-- La chiave è il percorso: da un cantiere a un altro (dalla
                  ricerca globale, per esempio) la pagina va rifatta, non solo
                  cambiata di parametro — le pagine leggono i loro dati al
@@ -284,6 +351,37 @@ async function logout() {
 .nav-spazio-pieno { display: block; height: 100%; border-radius: 3px; background: #4ade80; }
 .nav-spazio-pieno.quasi { background: #fbbf24; }
 .nav-spazio-pieno.pieno { background: #f87171; }
+
+/* In cima al contenuto, quando lo spazio supera il 90%. */
+.avviso-spazio {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 16px;
+    padding: 11px 14px;
+    border-radius: 10px;
+    background: #fdf3dc;
+    border: 1px solid #f1d28a;
+    color: #7a4b00;
+    font-size: 14px;
+    line-height: 1.45;
+}
+.avviso-spazio.finito { background: #fbe5e3; border-color: #f0b6b0; color: #8f2118; }
+.avviso-spazio-icona { flex: 0 0 auto; font-weight: 700; }
+.avviso-spazio-testo { flex: 1; }
+.avviso-spazio-testo a { margin-left: 4px; color: inherit; font-weight: 600; text-decoration: underline; }
+.avviso-spazio-chiudi {
+    flex: 0 0 auto;
+    background: none;
+    border: 0;
+    font-size: 20px;
+    line-height: 1;
+    color: inherit;
+    opacity: .65;
+    cursor: pointer;
+    padding: 0 2px;
+}
+.avviso-spazio-chiudi:hover { opacity: 1; }
 
 /* A destra nella barra del telefono: il logo occupa il resto. */
 .topbar-in-cantiere {

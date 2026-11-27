@@ -79,6 +79,11 @@ Si vede lo spazio:
   dello studio, se lo studio ha un limite; senza limite, solo la voce
   «Spazio». La vede ogni membro, perché lo spazio finito ferma tutti; si
   rilegge cambiando pagina, al più una volta al minuto;
+- in **cima a ogni pagina**, un avviso quando lo spazio supera il **90%**: dello
+  studio o il proprio, il più pieno dei due. Giallo finché c'è ancora posto,
+  rosso quando è finito, con il collegamento al riepilogo. Si può chiudere e
+  resta chiuso fino alla prossima sessione del browser, ma ricompare se lo
+  spazio da quasi finito diventa finito. Nella pagina Spazio non compare;
 - nella pagina **Spazio** (`/spazio`, `GET /api/spazio`): quanto si può ancora
   caricare (il più stretto fra il limite personale e quello dello studio), e i
   propri file divisi per tipo e per cantiere. Chi amministra vede lo stesso per
