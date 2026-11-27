@@ -141,8 +141,10 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
     // è l'unica cosa che gli resta da fare.
     Route::put('profilo/password', PasswordPropriaController::class);
 
-    // Lo spazio occupato: il proprio e, per chi lo amministra, quello dello studio.
+    // Lo spazio occupato: il proprio e quello dello studio; il riepilogo dice
+    // dove è andato, e a chi amministra anche di chi.
     Route::get('profilo/spazio', [SpazioController::class, 'mio']);
+    Route::get('spazio', [SpazioController::class, 'riepilogo']);
 
     Route::get('profilo/preferenze', [PreferenzeController::class, 'index']);
     Route::put('profilo/preferenze', [PreferenzeController::class, 'update']);

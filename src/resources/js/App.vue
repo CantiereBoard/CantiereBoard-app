@@ -6,6 +6,8 @@ import CampanellaNotifiche from './components/CampanellaNotifiche.vue';
 import RicercaGlobale from './components/RicercaGlobale.vue';
 import InvitoInstallazione from './components/InvitoInstallazione.vue';
 import SegnalaProblema from './components/SegnalaProblema.vue';
+import api from './lib/api';
+import { formatDimensione } from './lib/format';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -34,6 +36,37 @@ const mostraConfigurazione = computed(() => (
 // Drawer del menu su mobile: chiuso di default, si chiude a ogni navigazione.
 const menuOpen = ref(false);
 watch(() => route.fullPath, () => { menuOpen.value = false; });
+
+/**
+ * Lo spazio dello studio, per la barra sotto le impostazioni.
+ *
+ * Solo se lo studio ha un limite: senza, una percentuale non c'è e resta la
+ * voce del riepilogo. Si rilegge cambiando pagina, al più una volta al minuto —
+ * è una somma su tutti i file, e basta che si accorga entro poco che un
+ * caricamento l'ha fatta salire.
+ */
+const spazioStudio = ref(null);
+let spazioLettoAlle = 0;
+
+async function leggiSpazio(forza = false) {
+    if (!showLayout.value || (!forza && Date.now() - spazioLettoAlle < 60_000)) return;
+    spazioLettoAlle = Date.now();
+
+    try {
+        const { data } = await api.get('/profilo/spazio');
+        spazioStudio.value = data.studio;
+    } catch (e) {
+        spazioStudio.value = null;
+    }
+}
+
+watch(showLayout, (visibile) => { if (visibile) leggiSpazio(true); else spazioStudio.value = null; }, { immediate: true });
+watch(() => route.path, () => leggiSpazio());
+
+const percentualeSpazio = computed(() => {
+    const s = spazioStudio.value;
+    return s?.quota ? Math.min(100, Math.round((s.usato / s.quota) * 100)) : null;
+});
 
 async function logout() {
     await auth.logout();
@@ -156,6 +189,20 @@ async function logout() {
                 </router-link>
                 <router-link v-if="auth.hasModule('segnalazioni')" :to="{ name: 'segnalazioni' }">Segnalazioni</router-link>
                 <router-link :to="{ name: 'impostazioni' }">Impostazioni</router-link>
+                <!-- Con un limite, la barra di quanto è pieno lo studio; senza,
+                     solo la voce per il riepilogo. -->
+                <router-link v-if="percentualeSpazio !== null" :to="{ name: 'spazio' }" class="nav-spazio"
+                             :title="`${formatDimensione(spazioStudio.usato)} di ${formatDimensione(spazioStudio.quota)}`">
+                    <span class="nav-spazio-testo">
+                        <span>Spazio dello studio</span>
+                        <span>{{ percentualeSpazio }}%</span>
+                    </span>
+                    <span class="nav-spazio-pista" role="progressbar" :aria-valuenow="percentualeSpazio" aria-valuemin="0" aria-valuemax="100">
+                        <span class="nav-spazio-pieno" :class="{ quasi: percentualeSpazio >= 80, pieno: percentualeSpazio >= 95 }"
+                              :style="{ width: `${percentualeSpazio}%` }"></span>
+                    </span>
+                </router-link>
+                <router-link v-else :to="{ name: 'spazio' }">Spazio</router-link>
             </nav>
             <div v-if="auth.user" class="user-box">
                 <CampanellaNotifiche />
@@ -221,6 +268,22 @@ async function logout() {
 
 /* Il primo gruppo è attaccato alla ricerca: sopra non ha niente da separare. */
 .nav-sezione:first-child { margin-top: 4px; }
+
+/* La barra dello spazio sotto le impostazioni: chiara sul fondo scuro. */
+.nav-spazio { display: block; }
+.nav-spazio-testo { display: flex; justify-content: space-between; font-size: .82rem; }
+.nav-spazio-testo span:last-child { opacity: .75; }
+.nav-spazio-pista {
+    display: block;
+    height: 5px;
+    margin-top: 5px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, .15);
+    overflow: hidden;
+}
+.nav-spazio-pieno { display: block; height: 100%; border-radius: 3px; background: #4ade80; }
+.nav-spazio-pieno.quasi { background: #fbbf24; }
+.nav-spazio-pieno.pieno { background: #f87171; }
 
 /* A destra nella barra del telefono: il logo occupa il resto. */
 .topbar-in-cantiere {

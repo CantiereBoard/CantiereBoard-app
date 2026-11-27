@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Organization;
+use App\Models\User;
 use App\Services\SpazioOccupato;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,23 +24,82 @@ class SpazioController extends Controller
     public function mio(Request $request): JsonResponse
     {
         $utente = $request->user();
-        $studio = $utente->organization;
 
         return response()->json([
             'mio' => [
                 'usato' => $this->spazio->diUtente($utente),
                 'quota' => $utente->quota_spazio,
             ],
-            // Lo studio lo vede chi lo amministra; agli altri basta sapere se
-            // il limite che li ferma è il loro o quello di tutti, e il
-            // messaggio del caricamento rifiutato lo dice già.
-            'studio' => $studio !== null && $utente->amministra() ? [
-                'id' => $studio->id,
-                'usato' => $this->spazio->diOrganizzazione($studio->id),
-                'quota' => $studio->quota_spazio,
-                'modificabile' => $utente->isSuperadmin(),
-            ] : null,
+            'studio' => $this->studio($utente),
         ]);
+    }
+
+    /**
+     * La pagina del riepilogo: quanto c'è ancora, e dove è andato il resto.
+     *
+     * Ognuno vede i propri file divisi per tipo e per cantiere; chi amministra
+     * vede anche quelli di tutto lo studio e quanto ha caricato ciascuno.
+     */
+    public function riepilogo(Request $request): JsonResponse
+    {
+        $utente = $request->user();
+        $studio = $utente->organization;
+        $usatoMio = $this->spazio->diUtente($utente);
+
+        $risposta = [
+            'mio' => [
+                'usato' => $usatoMio,
+                'quota' => $utente->quota_spazio,
+                ...($studio !== null ? $this->spazio->riepilogo($studio->id, $utente) : ['per_tipo' => [], 'per_cantiere' => []]),
+            ],
+            'studio' => $this->studio($utente),
+            'persone' => null,
+        ];
+
+        // Quanto si può ancora caricare: il più stretto dei due limiti.
+        $liberi = array_filter([
+            $utente->quota_spazio !== null ? max(0, $utente->quota_spazio - $usatoMio) : null,
+            $risposta['studio'] && $risposta['studio']['quota'] !== null ? max(0, $risposta['studio']['quota'] - $risposta['studio']['usato']) : null,
+        ], fn ($v) => $v !== null);
+        $risposta['mio']['disponibile'] = $liberi ? min($liberi) : null;
+
+        if ($studio !== null && $utente->amministra()) {
+            $risposta['studio'] += $this->spazio->riepilogo($studio->id);
+
+            $usati = $this->spazio->perUtenti($studio->id);
+            $risposta['persone'] = $studio->utenti()
+                ->orderBy('name')
+                ->get(['id', 'name', 'quota_spazio'])
+                ->map(fn ($p) => ['id' => $p->id, 'nome' => $p->name, 'usato' => $usati[$p->id] ?? 0, 'quota' => $p->quota_spazio])
+                ->sortByDesc('usato')
+                ->values()
+                ->all();
+
+            // I file di chi non c'è più, o caricati prima che si sapesse da chi.
+            $risposta['senza_persona'] = max(0, $risposta['studio']['usato'] - array_sum($usati));
+        }
+
+        return response()->json($risposta);
+    }
+
+    /**
+     * Lo studio di chi chiede: quanto occupa e su quanto. Lo vede ogni membro —
+     * la barra nel menu dice a tutti quando lo spazio sta finendo, prima che un
+     * caricamento venga rifiutato — ma la quota la cambia solo il super
+     * amministratore.
+     *
+     * @return array{id: int, usato: int, quota: int|null, modificabile: bool}|null
+     */
+    protected function studio(User $utente): ?array
+    {
+        $studio = $utente->organization;
+
+        return $studio !== null ? [
+            'id' => $studio->id,
+            'usato' => $this->spazio->diOrganizzazione($studio->id),
+            'quota' => $studio->quota_spazio,
+            'modificabile' => $utente->isSuperadmin(),
+        ] : null;
     }
 
     /** Solo il super amministratore: la rotta sta nel suo gruppo. */

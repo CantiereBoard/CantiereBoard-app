@@ -118,6 +118,43 @@ class SpazioOccupato
         }
     }
 
+    /**
+     * Dove va lo spazio di uno studio: per tipo di file e per cantiere.
+     *
+     * Con `$utente` solo i file caricati da quella persona: è quello che vede
+     * chi non amministra, che dei cantieri degli altri non deve sapere nemmeno
+     * il nome.
+     *
+     * @return array{per_tipo: list<array{tipo: string, byte: int, file: int}>, per_cantiere: list<array{id: int|null, nome: string|null, byte: int, file: int}>}
+     */
+    public function riepilogo(int $organizzazione, ?User $utente = null): array
+    {
+        $base = fn () => DB::query()->fromSub($this->file(), 'f')
+            ->where('f.organizzazione', $organizzazione)
+            ->when($utente, fn ($q) => $q->where('f.utente', $utente->id));
+
+        $perTipo = $base()
+            ->groupBy('f.tipo')
+            ->selectRaw('f.tipo, SUM(f.byte) as byte, COUNT(*) as file')
+            ->orderByDesc('byte')
+            ->get()
+            ->map(fn ($r) => ['tipo' => $r->tipo, 'byte' => (int) $r->byte, 'file' => (int) $r->file])
+            ->all();
+
+        // Quello che non sta in un cantiere — i documenti di imprese e
+        // artigiani, gli attestati — è una riga sola, senza nome.
+        $perCantiere = $base()
+            ->leftJoin('cantieri as c', 'c.id', '=', 'f.cantiere')
+            ->groupBy('f.cantiere', 'c.nome')
+            ->selectRaw('f.cantiere as id, c.nome, SUM(f.byte) as byte, COUNT(*) as file')
+            ->orderByDesc('byte')
+            ->get()
+            ->map(fn ($r) => ['id' => $r->id !== null ? (int) $r->id : null, 'nome' => $r->nome, 'byte' => (int) $r->byte, 'file' => (int) $r->file])
+            ->all();
+
+        return ['per_tipo' => array_values($perTipo), 'per_cantiere' => array_values($perCantiere)];
+    }
+
     /** «1,4 GB», «820 MB»: per i messaggi d'errore, che non passano dal frontend. */
     public static function leggibile(int $byte): string
     {
@@ -169,6 +206,8 @@ class SpazioOccupato
      */
     protected function file(): Builder
     {
+        $colonne = fn (string $org, string $utente, string $byte, string $tipo, string $cantiere) => "{$org} as organizzazione, {$utente} as utente, COALESCE({$byte}, 0) as byte, '{$tipo}' as tipo, {$cantiere} as cantiere";
+
         $parti = [
             // Gli allegati sono polimorfi: un ramo per ogni cosa che li porta.
             $this->allegati('nota', 'note_cantiere'),
@@ -178,29 +217,29 @@ class SpazioOccupato
                 ->join('commenti_cosa_da_fare as m', fn ($j) => $j->on('m.id', '=', 'a.allegabile_id')->where('a.allegabile_type', 'commento_cosa_da_fare'))
                 ->join('cose_da_fare as p', 'p.id', '=', 'm.cosa_da_fare_id')
                 ->join('cantieri as c', 'c.id', '=', 'p.cantiere_id')
-                ->selectRaw('c.organization_id as organizzazione, a.user_id as utente, COALESCE(a.dimensione, 0) as byte'),
+                ->selectRaw($colonne('c.organization_id', 'a.user_id', 'a.dimensione', 'allegati', 'c.id')),
             DB::table('allegati as a')
                 ->join('cantieri as c', fn ($j) => $j->on('c.id', '=', 'a.allegabile_id')->where('a.allegabile_type', 'cantiere'))
-                ->selectRaw('c.organization_id as organizzazione, a.user_id as utente, COALESCE(a.dimensione, 0) as byte'),
+                ->selectRaw($colonne('c.organization_id', 'a.user_id', 'a.dimensione', 'allegati', 'c.id')),
 
             // I documenti stanno su un cantiere, un'impresa o un artigiano.
-            $this->documenti('cantiere', 'cantieri'),
-            $this->documenti('impresa', 'imprese'),
-            $this->documenti('artigiano', 'artigiani'),
+            $this->documenti('cantiere', 'cantieri', 'e.id'),
+            $this->documenti('impresa', 'imprese', 'NULL'),
+            $this->documenti('artigiano', 'artigiani', 'NULL'),
 
             DB::table('disegni as d')
                 ->join('cantieri as c', 'c.id', '=', 'd.cantiere_id')
-                ->selectRaw('c.organization_id as organizzazione, d.user_id as utente, COALESCE(d.dimensione, 0) as byte'),
+                ->selectRaw($colonne('c.organization_id', 'd.user_id', 'd.dimensione', 'disegni', 'c.id')),
 
             DB::table('foto_verbale as f')
                 ->join('verbali as v', 'v.id', '=', 'f.verbale_id')
                 ->join('cantieri as c', 'c.id', '=', 'v.cantiere_id')
-                ->selectRaw('c.organization_id as organizzazione, f.user_id as utente, COALESCE(f.dimensione, 0) as byte'),
+                ->selectRaw($colonne('c.organization_id', 'f.user_id', 'f.dimensione', 'foto_verbali', 'c.id')),
 
             DB::table('corsi_aggiornamento as k')
                 ->join('users as p', 'p.id', '=', 'k.user_id')
                 ->whereNotNull('k.attestato_path')
-                ->selectRaw('p.organization_id as organizzazione, k.user_id as utente, COALESCE(k.attestato_dimensione, 0) as byte'),
+                ->selectRaw($colonne('p.organization_id', 'k.user_id', 'k.attestato_dimensione', 'attestati', 'NULL')),
         ];
 
         $prima = array_shift($parti);
@@ -217,13 +256,13 @@ class SpazioOccupato
         return DB::table('allegati as a')
             ->join("{$tabella} as p", fn ($j) => $j->on('p.id', '=', 'a.allegabile_id')->where('a.allegabile_type', $tipo))
             ->join('cantieri as c', 'c.id', '=', 'p.cantiere_id')
-            ->selectRaw('c.organization_id as organizzazione, a.user_id as utente, COALESCE(a.dimensione, 0) as byte');
+            ->selectRaw("c.organization_id as organizzazione, a.user_id as utente, COALESCE(a.dimensione, 0) as byte, 'allegati' as tipo, c.id as cantiere");
     }
 
-    private function documenti(string $tipo, string $tabella): Builder
+    private function documenti(string $tipo, string $tabella, string $cantiere): Builder
     {
         return DB::table('documents as d')
             ->join("{$tabella} as e", fn ($j) => $j->on('e.id', '=', 'd.documentable_id')->where('d.documentable_type', $tipo))
-            ->selectRaw('e.organization_id as organizzazione, d.user_id as utente, COALESCE(d.dimensione, 0) as byte');
+            ->selectRaw("e.organization_id as organizzazione, d.user_id as utente, COALESCE(d.dimensione, 0) as byte, 'documenti' as tipo, {$cantiere} as cantiere");
     }
 }

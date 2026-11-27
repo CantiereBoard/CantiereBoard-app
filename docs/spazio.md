@@ -75,8 +75,16 @@ nel cantiere di un altro studio usa lo spazio di quello studio.
 
 Si vede lo spazio:
 
-- in **Impostazioni → Spazio**: il proprio, e quello dello studio per chi lo
-  amministra;
+- nel **menu a sinistra**, sotto Impostazioni: una barra con la percentuale
+  dello studio, se lo studio ha un limite; senza limite, solo la voce
+  «Spazio». La vede ogni membro, perché lo spazio finito ferma tutti; si
+  rilegge cambiando pagina, al più una volta al minuto;
+- nella pagina **Spazio** (`/spazio`, `GET /api/spazio`): quanto si può ancora
+  caricare (il più stretto fra il limite personale e quello dello studio), e i
+  propri file divisi per tipo e per cantiere. Chi amministra vede lo stesso per
+  tutto lo studio, più quanto ha caricato ciascuno e quanto non è di nessuno.
+  Chi non amministra non vede i cantieri degli altri, nemmeno per nome;
+- in **Impostazioni → Spazio**: il proprio e quello dello studio;
 - in **Utenti**: una colonna per persona e il totale dello studio;
 - in **Organizzazioni**: una colonna per studio.
 
@@ -84,5 +92,6 @@ Si vede lo spazio:
 
 Deve fare tre cose: passare le foto da `AlleggerimentoFoto::alleggerisci()`;
 chiamare `SpazioOccupato::assicuraPosto()` prima di salvare; segnare peso e
-autore sulla riga e aggiungere la tabella a `SpazioOccupato::file()`. Se non lo
+autore sulla riga e aggiungere la tabella a `SpazioOccupato::file()`, con il
+suo tipo e il cantiere (per il riepilogo). Se non lo
 fa, quei file si caricano senza limiti e non compaiono nei contatori.

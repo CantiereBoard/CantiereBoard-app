@@ -100,9 +100,9 @@ async function togliLogo() {
 // --- Lo spazio occupato --------------------------------------------------
 
 /**
- * Il proprio spazio lo vede chiunque; quello dello studio chi lo amministra, e
- * la quota dello studio la cambia il super amministratore — qui per il proprio,
- * dall'elenco delle organizzazioni per gli altri.
+ * Il proprio spazio e quello dello studio li vede chiunque; la quota dello
+ * studio la cambia il super amministratore — qui per il proprio, dall'elenco
+ * delle organizzazioni per gli altri. Il dettaglio sta nella pagina dello spazio.
  */
 const spazio = ref(null);
 const quotaStudio = ref(null);
@@ -413,6 +413,7 @@ function quando(iso) {
             <p class="muted" style="margin-top:0;">
                 Quanto occupano i file caricati: foto, documenti, disegni, attestati. Le
                 foto troppo grandi le riduce il sistema prima di salvarle.
+                <router-link :to="{ name: 'spazio' }">Vedi dove è andato lo spazio</router-link>.
             </p>
 
             <div class="form-field">

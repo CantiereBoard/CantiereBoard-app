@@ -16,6 +16,7 @@ import Notifiche from '../views/Notifiche.vue';
 import Moduli from '../views/Moduli.vue';
 import Audit from '../views/Audit.vue';
 import Impostazioni from '../views/Impostazioni.vue';
+import Spazio from '../views/Spazio.vue';
 import Aggiornamento from '../views/Aggiornamento.vue';
 import Dashboard from '../views/Dashboard.vue';
 import CantieriList from '../views/CantieriList.vue';
@@ -112,6 +113,9 @@ const routes = [
     // spento — la stessa ragione per cui l'API sta fuori dai moduli.
     { path: '/notifiche', name: 'notifiche', component: Notifiche },
     { path: '/impostazioni', name: 'impostazioni', component: Impostazioni },
+    // Lo spazio occupato dai file: di tutti, perché ognuno ha il suo; a chi
+    // amministra mostra anche quello dello studio intero.
+    { path: '/spazio', name: 'spazio', component: Spazio },
     // I crediti di aggiornamento del coordinatore: una pagina della persona,
     // non di un cantiere, e di un modulo che non tutti hanno.
     { path: '/aggiornamento', name: 'aggiornamento', component: Aggiornamento, meta: { module: 'aggiornamento' } },
