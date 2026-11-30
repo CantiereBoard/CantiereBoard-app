@@ -79,6 +79,12 @@ const ZOOM = [
 // abbastanza largo da vedere un mese intero.
 const zoom = ref(3);
 
+// Le interferenze sul diagramma: spente di serie, perché su un piano fitto
+// le fasce rosse sono ovunque e coprono il resto. Si accendono per guardare.
+const mostraInterferenze = ref(false);
+// Quante lavorazioni lavorano in compagnia: lo dice il diagramma (null se spento).
+const conInterferenze = ref(null);
+
 const dialogo = ref(null);       // { lavorazione, padreIniziale, primaDi }
 const rinomina = ref(null);      // diagramma in corso di rinomina
 const nuovoResponsabile = ref(null);
@@ -1384,6 +1390,16 @@ async function apriDalCalendario(evento) {
                     </div>
                 </div>
 
+                <div v-if="vista === 'diagramma'" class="ambito">
+                    <span class="titolo-ambito">Evidenzia</span>
+                    <div class="zoom">
+                        <button class="btn btn-sm" :class="mostraInterferenze ? '' : 'btn-light'"
+                                :aria-pressed="mostraInterferenze"
+                                title="Segna in rosso i giorni in cui una lavorazione si svolge insieme ad altre"
+                                @click="mostraInterferenze = !mostraInterferenze">⚠ Interferenze</button>
+                    </div>
+                </div>
+
                 </div>
 
                 <div class="riga-strumenti">
@@ -1470,6 +1486,12 @@ async function apriDalCalendario(evento) {
                             @click="zoom = i"
                         >{{ z.etichetta }}</button>
                     </div>
+                    <div class="zoom">
+                        <button class="btn btn-sm" :class="mostraInterferenze ? '' : 'btn-light'"
+                                :aria-pressed="mostraInterferenze"
+                                title="Segna in rosso i giorni in cui una lavorazione si svolge insieme ad altre"
+                                @click="mostraInterferenze = !mostraInterferenze">⚠ Interferenze</button>
+                    </div>
                     <template v-if="puoModificare">
                         <button class="btn btn-sm" @click="apriNuova()">+ Lavorazione</button>
                         <button class="btn btn-light btn-sm storia" :disabled="!annullabili.length || ripristinando"
@@ -1493,6 +1515,8 @@ async function apriDalCalendario(evento) {
                     :modificabile="puoModificare"
                     :scala="attivo.scala"
                     :data-zero="attivo.data_zero"
+                    :interferenze="mostraInterferenze"
+                    @interferenze="conInterferenze = $event"
                     @apri="apriEsistente"
                     @sposta="spostaDaDiagramma"
                     @riordina="riordina"
@@ -1503,6 +1527,22 @@ async function apriDalCalendario(evento) {
 
                 <p v-if="avviso" class="avviso">{{ avviso }}</p>
                 </div>
+                <!-- Cosa vogliono dire le fasce rosse, e che non sono una
+                     sentenza: lo sfasamento spaziale il programma non lo sa. -->
+                <p v-if="mostraInterferenze && righe.length" class="muted suggerimento">
+                    <template v-if="conInterferenze">
+                        ⚠ Le fasce rosse segnano i giorni in cui una lavorazione si svolge
+                        insieme ad altre ({{ conInterferenze }}
+                        {{ conInterferenze === 1 ? 'lavorazione coinvolta' : 'lavorazioni coinvolte' }}):
+                        passa sopra una barra per sapere con quali. Le pause non contano,
+                        e nemmeno una lavorazione con le sue sotto-lavorazioni. Due lavori
+                        contemporanei possono stare in zone diverse del cantiere: le misure
+                        di coordinamento si scrivono nel PSC, capitolo Interferenze.
+                    </template>
+                    <template v-else>
+                        ⚠ Nessuna lavorazione si svolge negli stessi giorni di un'altra.
+                    </template>
+                </p>
                 <p v-if="!avviso && puoModificare && righe.length" class="muted suggerimento">
                     Trascina una barra per spostarla nel tempo, i suoi bordi per
                     allungarla o accorciarla: chi dipende da lei slitta di conseguenza.

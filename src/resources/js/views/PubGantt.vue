@@ -31,6 +31,8 @@ const caricamento = ref(true);
 const errore = ref('');
 const vista = ref('diagramma');
 const zoom = ref(1);
+// Le fasce delle interferenze sul diagramma: si accendono per guardare.
+const mostraInterferenze = ref(false);
 
 const righe = computed(() => {
     const risultato = [];
@@ -97,6 +99,13 @@ onMounted(async () => {
                         @click="zoom = i"
                     >{{ z.etichetta }}</button>
                 </div>
+
+                <div v-if="vista === 'diagramma'" class="gruppo">
+                    <button class="btn btn-sm" :class="mostraInterferenze ? '' : 'btn-light'"
+                            :aria-pressed="mostraInterferenze"
+                            title="Segna in rosso i giorni in cui una lavorazione si svolge insieme ad altre"
+                            @click="mostraInterferenze = !mostraInterferenze">⚠ Interferenze</button>
+                </div>
             </div>
 
             <p v-if="!righe.length" class="card muted">
@@ -119,6 +128,7 @@ onMounted(async () => {
                     :modificabile="false"
                     :scala="dati.gantt.scala"
                     :data-zero="dati.gantt.data_zero"
+                    :interferenze="mostraInterferenze"
                 />
 
                 <p v-if="collocate.length < righe.length" class="muted da-collocare">
