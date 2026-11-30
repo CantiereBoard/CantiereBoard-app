@@ -430,6 +430,29 @@ Il testo descrive quello che il programma fa davvero: una funzione che salva
 qualcosa di nuovo nel browser o manda dati a un servizio esterno va aggiunta in
 `InformativaCookie.vue` o `InformativaPrivacy.vue`, cambiando la data.
 
+## Sostieni il progetto
+
+La pagina pubblica `/sostieni` elenca i modi per fare una donazione al progetto:
+Ko-fi, Liberapay, GitHub Sponsors, PayPal e il bonifico. Le donazioni vanno a
+chi sviluppa CantiereBoard, non a chi lo installa: i valori predefiniti stanno
+in `config/sostegno.php` e sono gli stessi per ogni installazione; in
+`src/.env` si scrivono solo per cambiarli.
+
+| Variabile | Cosa |
+|---|---|
+| `SOSTEGNO_KOFI`, `_LIBERAPAY`, `_GITHUB`, `_PAYPAL` | nome utente sul servizio, oppure l'indirizzo `https://` completo |
+| `SOSTEGNO_IBAN`, `_INTESTATARIO`, `_CAUSALE` | i dati del bonifico |
+
+Una variabile scritta vuota (`SOSTEGNO_PAYPAL=`) **spegne** quel canale. Un
+canale vuoto non compare; con tutti spenti sparisce anche la voce in fondo alla
+barra laterale (`sostegno_attivo` nel profilo).
+
+La pagina mette solo collegamenti, aperti in una scheda nuova: nessun widget
+incorporato, nessuno script dei servizi. Un pulsante di Ko-fi o di PayPal
+dentro la pagina porterebbe i loro cookie e l'obbligo di un banner del
+consenso, e l'informativa cookie oggi dice — e deve restare vero — che di terze
+parti non ce ne sono.
+
 ## Backup
 
 Tutti i dati persistenti stanno nella cartella `data/`, esclusa da git:

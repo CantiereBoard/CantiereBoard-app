@@ -36,6 +36,7 @@ import LibreriaSicurezza from '../views/LibreriaSicurezza.vue';
 import Segnalazioni from '../views/Segnalazioni.vue';
 import InformativaPrivacy from '../views/InformativaPrivacy.vue';
 import InformativaCookie from '../views/InformativaCookie.vue';
+import SostieniProgetto from '../views/SostieniProgetto.vue';
 
 // meta.module = chiave del modulo che deve essere attivo per l'utente.
 // Le rotte senza module appartengono alla base e sono sempre raggiungibili.
@@ -67,6 +68,9 @@ const routes = [
             // chiunque si aspetta, e si scrive a memoria.
             { path: '/privacy', name: 'privacy', component: InformativaPrivacy, meta: { informativa: true } },
             { path: '/cookie', name: 'cookie', component: InformativaCookie, meta: { informativa: true } },
+            // Pubblica per la stessa ragione delle informative: si linka dal
+            // README e dal sito, e la legge anche chi il programma non lo usa.
+            { path: '/sostieni', name: 'sostieni', component: SostieniProgetto, meta: { informativa: true } },
         ],
     },
 

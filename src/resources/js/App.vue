@@ -294,6 +294,10 @@ async function logout() {
                 <router-link :to="{ name: 'privacy' }">Privacy</router-link>
                 ·
                 <router-link :to="{ name: 'cookie' }">Cookie</router-link>
+                <template v-if="auth.user?.sostegno_attivo">
+                    ·
+                    <router-link :to="{ name: 'sostieni' }">♥ Sostieni il progetto</router-link>
+                </template>
             </div>
         </aside>
         <main class="content">

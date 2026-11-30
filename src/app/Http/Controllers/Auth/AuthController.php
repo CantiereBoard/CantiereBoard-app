@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\SostegnoController;
 use App\Models\AuditEvento;
 use App\Models\User;
 use App\Regole\PasswordSicura;
@@ -136,6 +137,9 @@ class AuthController extends Controller
             // Serve prima di disegnare qualunque pagina: è la guardia delle
             // rotte a decidere dove porta «/».
             'pagina_iniziale' => $user->preferenza('pagina_iniziale', 'dashboard'),
+            // Se mostrare la voce «Sostieni il progetto»: senza canali
+            // configurati porterebbe a una pagina vuota.
+            'sostegno_attivo' => SostegnoController::attivo(),
         ];
     }
 }

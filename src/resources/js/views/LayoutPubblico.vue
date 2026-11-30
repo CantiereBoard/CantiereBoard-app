@@ -54,6 +54,7 @@ const MARCHIO = {
                     <a :href="MARCHIO.sito" target="_blank" rel="noopener">{{ MARCHIO.sitoEtichetta }}</a>
                     <router-link :to="{ name: 'privacy' }">Privacy</router-link>
                     <router-link :to="{ name: 'cookie' }">Cookie</router-link>
+                    <router-link :to="{ name: 'sostieni' }">Sostieni il progetto</router-link>
                 </nav>
             </div>
 

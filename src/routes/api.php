@@ -22,6 +22,7 @@ use App\Http\Controllers\GanttController;
 use App\Http\Controllers\ImpresaController;
 use App\Http\Controllers\InCantiereController;
 use App\Http\Controllers\InformativaController;
+use App\Http\Controllers\SostegnoController;
 use App\Http\Controllers\KanbanController;
 use App\Http\Controllers\LavorazioneController;
 use App\Http\Controllers\MansioneController;
@@ -87,6 +88,10 @@ Route::middleware('throttle:ricerca-pubblica')
 // I recapiti del gestore e i parametri che le pagine /privacy e /cookie
 // riportano. Senza login: l'informativa si legge prima di avere un account.
 Route::middleware('throttle:60,1')->get('/informativa', InformativaController::class);
+
+// I canali per le donazioni della pagina «Sostieni il progetto». Senza login
+// come l'informativa: la pagina si linka dal README e dal sito.
+Route::middleware('throttle:60,1')->get('/sostegno', SostegnoController::class);
 
 // --- Autenticazione ---
 // Il limite 'accesso' (AppServiceProvider) frena per indirizzo IP chi prova
