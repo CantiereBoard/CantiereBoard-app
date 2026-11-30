@@ -21,6 +21,7 @@ use App\Http\Controllers\DocumentTypeController;
 use App\Http\Controllers\GanttController;
 use App\Http\Controllers\GiornataController;
 use App\Http\Controllers\ImpresaController;
+use App\Http\Controllers\ImpresaDaDefinireController;
 use App\Http\Controllers\InCantiereController;
 use App\Http\Controllers\InformativaController;
 use App\Http\Controllers\SostegnoController;
@@ -641,6 +642,12 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         // calendario, in una lista piatta.
         Route::get('cantieri/{cantiere}/calendario', [GanttController::class, 'calendario']);
         Route::post('cantieri/{cantiere}/gantt', [GanttController::class, 'store']);
+        // Le imprese non ancora scelte del cantiere: quante lavorazioni hanno,
+        // e il passaggio a quella vera quando la si sceglie. Nascono dal
+        // dialogo della lavorazione, scrivendone il nome.
+        Route::get('cantieri/{cantiere}/imprese-da-definire', [ImpresaDaDefinireController::class, 'index']);
+        Route::post('cantieri/{cantiere}/imprese-da-definire/{daDefinire}/sostituisci', [ImpresaDaDefinireController::class, 'sostituisci']);
+        Route::delete('cantieri/{cantiere}/imprese-da-definire/{daDefinire}', [ImpresaDaDefinireController::class, 'destroy']);
         Route::put('gantt/{gantt}', [GanttController::class, 'update']);
         Route::delete('gantt/{gantt}', [GanttController::class, 'destroy']);
         // Copia nello stesso cantiere: uno scenario da provare senza toccare

@@ -2170,7 +2170,7 @@ senza un `if` in nessuno di quei punti.
 di un programma devono parlare della stessa impresa con lo stesso colore, e
 l'annullamento del Gantt rimette righe che puntano a lei: se sparisse con un
 diagramma, rimetterle darebbe un riferimento rotto. Per la stessa ragione non si
-cancellano quando nessuna lavorazione le usa più.
+cancellano da sole quando nessuna lavorazione le usa più.
 
 **Lo stesso nome è la stessa impresa.** Il nome è unico nel cantiere e il server
 lo cerca prima di crearne uno nuovo; maiuscole e accenti li pareggia la
@@ -2181,6 +2181,16 @@ stessa impresa un secondo colore.
 **Il colore.** A caso ma lontano dagli altri: si tirano 64 colori e si tiene
 quello più distante, nello spazio Lab, dal più vicino fra quelli già in uso sul
 cantiere (imprese vere, altre da definire, il blu delle pratiche).
+
+**Quando l'impresa vera arriva.** Dalle impostazioni del programma si sceglie,
+per ogni nome provvisorio, l'impresa (o l'artigiano, o il tecnico) che lo
+sostituisce: tutte le sue lavorazioni, in tutti i programmi del cantiere,
+passano a lei in un colpo, e il nome provvisorio sparisce. Riassegnarle una a
+una lascerebbe facilmente mezzo programma affidato a un nome che non esiste
+più. La sostituzione non si annulla con il Ctrl+Z del Gantt: lo stato di prima
+punterebbe al nome cancellato, quindi la storia ricomincia e lo si dice nella
+conferma. I nomi che nessuna lavorazione usa più si possono togliere, perché
+smettano di comparire fra i suggerimenti; quelli in uso no.
 
 **Conseguenze.** Spegnere l'opzione non toglie niente: le lavorazioni già
 affidate a un'impresa da definire la tengono, e si possono salvare, ma non se ne

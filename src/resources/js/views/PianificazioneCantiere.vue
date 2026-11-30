@@ -97,6 +97,7 @@ const responsabiliPossibili = computed(() => (cantiere.value?.utenti ?? [])
     .map((u) => ({ id: u.id, nome: u.name })));
 
 function apriRinomina(g) {
+    caricaDaDefinire();
     // Una copia: le spunte toccate e poi annullate non devono restare sul
     // diagramma, o il resto della pagina crederebbe a un'opzione mai salvata.
     rinomina.value = { ...g };
@@ -104,6 +105,77 @@ function apriRinomina(g) {
     nuovoResponsabile.value = g.responsabile_id ?? null;
 }
 const nuovoNome = ref('');
+
+// --- Imprese da definire: la sostituzione con quella vera -----------------
+
+/**
+ * Le imprese non ancora scelte del cantiere, con quante lavorazioni ciascuna:
+ * lette fresche all'apertura delle impostazioni, perché i conteggi valgono
+ * per tutti i programmi e non solo per quello aperto.
+ */
+const daDefinireCantiere = ref([]);
+// Per ognuna, l'incaricato vero scelto nel menu: { [id]: "tipo:id" }.
+const sceltaVera = ref({});
+const sostituendo = ref(null);
+
+async function caricaDaDefinire() {
+    try {
+        daDefinireCantiere.value = (await api.get(`/cantieri/${props.id}/imprese-da-definire`)).data;
+    } catch {
+        daDefinireCantiere.value = [];
+    }
+}
+
+/** Dopo una sostituzione o una pulizia: il nome non va più proposto. */
+function dimenticaDaDefinire(id) {
+    if (cantiere.value?.imprese_da_definire) {
+        cantiere.value.imprese_da_definire = cantiere.value.imprese_da_definire.filter((i) => i.id !== id);
+    }
+    daDefinireCantiere.value = daDefinireCantiere.value.filter((i) => i.id !== id);
+}
+
+/**
+ * Passa tutte le lavorazioni di un nome provvisorio all'impresa vera.
+ *
+ * Si chiede conferma perché tocca anche gli altri programmi del cantiere e
+ * non si annulla: il nome provvisorio sparisce, e la storia del Ctrl+Z, che
+ * punta ancora a lui, ricomincia da qui.
+ */
+async function sostituisciDaDefinire(provvisoria) {
+    const scelta = sceltaVera.value[provvisoria.id];
+    const vera = assegnatari.value.find((a) => `${a.tipo}:${a.id}` === scelta);
+    if (!vera) return;
+
+    const quante = provvisoria.lavorazioni_count === 1
+        ? 'L\'unica lavorazione di «%s», in tutti i programmi del cantiere, passa'
+        : `Le ${provvisoria.lavorazioni_count} lavorazioni di «%s», in tutti i programmi del cantiere, passano`;
+    if (!confirm(`${quante.replace('%s', provvisoria.nome)} a «${vera.nome}».\n\n«${provvisoria.nome}» non sarà più proposta. L'operazione non si annulla con Ctrl+Z.`)) return;
+
+    sostituendo.value = provvisoria.id;
+    try {
+        await api.post(`/cantieri/${props.id}/imprese-da-definire/${provvisoria.id}/sostituisci`, {
+            assegnatario_type: vera.tipo,
+            assegnatario_id: vera.id,
+        });
+        dimenticaDaDefinire(provvisoria.id);
+        dimenticaStoria();
+        await caricaLavorazioni();
+    } catch (e) {
+        alert(e.response?.data?.errors ? Object.values(e.response.data.errors).flat().join(' ') : (e.response?.data?.message || 'Sostituzione non riuscita.'));
+    } finally {
+        sostituendo.value = null;
+    }
+}
+
+/** Toglie un nome che non usa più nessuno, perché smetta di essere suggerito. */
+async function togliDaDefinire(provvisoria) {
+    try {
+        await api.delete(`/cantieri/${props.id}/imprese-da-definire/${provvisoria.id}`);
+        dimenticaDaDefinire(provvisoria.id);
+    } catch (e) {
+        alert(e.response?.data?.errors ? Object.values(e.response.data.errors).flat().join(' ') : (e.response?.data?.message || 'Non è stato possibile toglierla.'));
+    }
+}
 const nuovo = ref(null);         // form del nuovo diagramma
 const fissaggio = ref(false);    // modale "fissa la data di inizio"
 const dataInizioScelta = ref('');
@@ -1867,6 +1939,40 @@ async function apriDalCalendario(evento) {
                 <!-- Chi ne risponde: i ritardi e le lavorazioni da programmare
                      di questo programma vanno nella sua dashboard, e in quella
                      di nessun altro. -->
+                <!-- Quando l'impresa vera è stata scelta, si sostituisce qui:
+                     tutte le sue lavorazioni in un colpo, invece di riaprirle
+                     una a una con il rischio di dimenticarne qualcuna. -->
+                <div v-if="daDefinireCantiere.length" class="form-field da-definire-cantiere">
+                    <label>Imprese da definire del cantiere</label>
+                    <ul>
+                        <li v-for="i in daDefinireCantiere" :key="i.id">
+                            <span class="nome-provvisorio">
+                                <span class="pallino-provvisorio" :style="{ background: i.colore }"></span>{{ i.nome }}
+                                <small class="muted">
+                                    {{ i.lavorazioni_count === 0 ? 'nessuna lavorazione' : (i.lavorazioni_count === 1 ? '1 lavorazione' : `${i.lavorazioni_count} lavorazioni`) }}
+                                </small>
+                            </span>
+                            <template v-if="i.lavorazioni_count">
+                                <select v-model="sceltaVera[i.id]" :aria-label="`Impresa vera al posto di ${i.nome}`">
+                                    <option :value="undefined" disabled>Scelta: …</option>
+                                    <option v-for="a in assegnatari" :key="`${a.tipo}:${a.id}`" :value="`${a.tipo}:${a.id}`">
+                                        {{ a.nome }}{{ a.tipo === 'impresa' ? '' : ` (${a.tipo})` }}
+                                    </option>
+                                </select>
+                                <button type="button" class="btn btn-sm"
+                                        :disabled="!sceltaVera[i.id] || sostituendo === i.id"
+                                        @click="sostituisciDaDefinire(i)">Sostituisci</button>
+                            </template>
+                            <button v-else type="button" class="btn btn-sm btn-light" @click="togliDaDefinire(i)">Togli</button>
+                        </li>
+                    </ul>
+                    <small class="muted">
+                        Scelta l'impresa vera, le passano tutte le lavorazioni del nome provvisorio,
+                        in tutti i programmi del cantiere. Se non è nel menu, aggiungila prima da
+                        <em>Chi ci lavora</em>.
+                    </small>
+                </div>
+
                 <div class="form-field" style="margin-top:12px;">
                     <label>Responsabile</label>
                     <select v-model="nuovoResponsabile">
@@ -2121,6 +2227,21 @@ async function apriDalCalendario(evento) {
 .etichetta-link:first-of-type { margin-top: 0; }
 
 .nota-link { font-size: .85rem; margin: 6px 0 0; }
+
+.da-definire-cantiere { margin-top: 12px; }
+.da-definire-cantiere ul { list-style: none; margin: 0 0 6px; padding: 0; }
+.da-definire-cantiere li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0;
+    border-bottom: 1px solid #eef1f4;
+}
+.da-definire-cantiere select { flex: 1 1 160px; width: auto; min-width: 0; }
+.nome-provvisorio { flex: 1 1 100%; display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.nome-provvisorio small { font-weight: 400; }
+.pallino-provvisorio { display: inline-block; width: 11px; height: 11px; border-radius: 50%; flex: 0 0 auto; }
 
 .riga-check {
     display: flex;
