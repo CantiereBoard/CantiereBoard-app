@@ -183,6 +183,12 @@ class CalendariPersonali
                 $this->annota($calendario, ['letto_il' => now(), 'errore' => null]);
                 Cache::put($chiave, $valore, now()->addMinutes(self::MINUTI_CACHE));
             } catch (Throwable $e) {
+                // Un errore imprevisto all'utente arriva come «non leggibile»:
+                // il motivo vero deve restare almeno nel log.
+                if (! $e instanceof RuntimeException) {
+                    Log::warning("[giornata] calendario {$calendario->id}: ".get_class($e).': '.$e->getMessage());
+                }
+
                 $valore = ['errore' => mb_substr($e instanceof RuntimeException ? $e->getMessage() : 'Calendario non leggibile.', 0, 500)];
                 $this->annota($calendario, ['errore' => $valore['errore']]);
                 // Anche il fallimento si ricorda, per meno tempo: un
