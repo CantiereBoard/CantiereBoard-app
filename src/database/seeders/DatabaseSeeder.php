@@ -11,13 +11,18 @@ use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
+    /**
+     * La libreria del PSC e del fascicolo non ha voci di partenza: uno studio
+     * nuovo la trova vuota e la riempie scrivendo, salvando dai piani o
+     * importando un file (vedi docs/psc.md). Il vecchio seeder la riempiva una
+     * volta sola per studio; le librerie già avviate restano come sono.
+     */
     public function run(): void
     {
         $this->seedDocumentTypes();
         $this->seedMansioni();
         $this->seedEtichetteDaFare();
         $this->seedCategorieNota();
-        $this->call(LibreriaSicurezzaSeeder::class);
     }
 
     /**

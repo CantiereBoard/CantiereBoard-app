@@ -144,13 +144,22 @@ revisione più la bozza del giorno, che lo dice nel nome.
   lavoro dei coordinatori, che la correggono mentre fanno i piani. È sempre
   quella dello studio di chi guarda, anche per il superadmin.
 
-## La libreria di partenza
+## Una libreria che parte vuota
 
-`LibreriaSicurezzaSeeder` dà a ogni studio, una volta sola, diciassette
-lavorazioni edili comuni e otto interventi di manutenzione: sono una bozza da
-rivedere. Il segno `libreria_sicurezza_avviata` fra le impostazioni
-dell'organizzazione impedisce che una libreria svuotata di proposito si riempia
-di nuovo al riavvio.
+Uno studio nuovo trova la libreria vuota: le lavorazioni tipo sono il lavoro dei
+suoi coordinatori, non qualcosa che l'applicazione distribuisce. Fino al
+novembre 2026 un seeder ne dava venticinque a ogni studio, una volta sola; le
+librerie avviate allora restano come sono, e i piani non ne dipendono comunque,
+perché le voci vi sono copiate.
+
+Una libreria si porta da uno studio all'altro, o si tiene da parte, con
+**Esporta** e **Importa** in testa alla pagina: un file JSON
+(`"formato": "cantiereboard-libreria-sicurezza"`) con le voci e i loro campi.
+L'importazione **aggiunge soltanto**: una voce con la stessa specie e lo stesso
+nome (a meno di maiuscole e spazi) resta quella dello studio, così un file
+importato due volte non fa doppioni e non riscrive le correzioni fatte a mano.
+Rischi e campi che il catalogo non conosce si perdono, come per le voci scritte
+dall'interfaccia.
 
 ## Aggiungere un rischio o una sezione
 

@@ -97,6 +97,90 @@ class LibreriaSicurezzaController extends Controller
         return response()->json(null, 204);
     }
 
+    public const FORMATO = 'cantiereboard-libreria-sicurezza';
+
+    /**
+     * Le voci della libreria in un file JSON, da tenere da parte o da portare
+     * in un altro studio. Solo le voci: i testi riscritti sono legati allo
+     * scheletro del documento e lo studio li ha già.
+     */
+    public function esporta(Request $request): JsonResponse
+    {
+        $voci = $this->voci($request)->orderBy('tipo')->orderBy('categoria')->orderBy('nome')->get()
+            ->map(fn (VoceLibreria $v) => $v->only(['tipo', 'categoria', 'nome', 'descrizione', 'rischi', 'altri_rischi', 'misure', 'campi']));
+
+        return response()->json(
+            ['formato' => self::FORMATO, 'versione' => 1, 'voci' => $voci],
+            200,
+            ['Content-Disposition' => 'attachment; filename="libreria-sicurezza.json"'],
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+        );
+    }
+
+    /**
+     * Aggiunge alla libreria le voci di un file esportato.
+     *
+     * **Solo aggiunte**: una voce che lo studio ha già — stessa specie, stesso
+     * nome a meno di maiuscole e spazi — resta com'è, anche se il file ne porta
+     * una versione diversa. La libreria è il lavoro dei coordinatori, e un
+     * import non deve riscrivere una voce corretta a mano; chi vuole quella del
+     * file elimina la propria e importa di nuovo. Così importare due volte lo
+     * stesso file non fa doppioni.
+     *
+     * Rischi e campi passano dalla stessa pulizia delle voci scritte a mano:
+     * una chiave che il catalogo non conosce si perde invece di finire nel
+     * database.
+     */
+    public function importa(Request $request): JsonResponse
+    {
+        $request->validate([
+            'voci' => ['required', 'array', 'max:2000'],
+            'voci.*' => ['array'],
+        ]);
+
+        $chiave = fn (string $tipo, string $nome) => $tipo.'|'.Str::of($nome)->squish()->lower();
+        $presenti = $this->voci($request)->get(['tipo', 'nome'])
+            ->mapWithKeys(fn ($v) => [$chiave($v->tipo, $v->nome) => true])->all();
+
+        $tipi = array_keys(config('psc.documenti'));
+        $aggiunte = [];
+        $saltate = 0;
+
+        foreach ($request->input('voci') as $voce) {
+            $tipo = $voce['tipo'] ?? null;
+            $nome = Str::of((string) ($voce['nome'] ?? ''))->squish()->limit(255, '')->toString();
+
+            if (! in_array($tipo, $tipi, true) || $nome === '' || isset($presenti[$chiave($tipo, $nome)])) {
+                $saltate++;
+
+                continue;
+            }
+
+            $testo = fn (string $campo, int $max) => is_string($voce[$campo] ?? null) && trim($voce[$campo]) !== ''
+                ? Str::limit(trim($voce[$campo]), $max, '')
+                : null;
+
+            $data = PianoSicurezzaController::pulisciVoce([
+                'tipo' => $tipo,
+                'categoria' => Str::of((string) ($voce['categoria'] ?? ''))->squish()->limit(80, '')->toString() ?: null,
+                'nome' => $nome,
+                'descrizione' => $testo('descrizione', 20000),
+                'rischi' => is_array($voce['rischi'] ?? null) ? $voce['rischi'] : null,
+                'altri_rischi' => $testo('altri_rischi', 20000),
+                'misure' => $testo('misure', 50000),
+                'campi' => is_array($voce['campi'] ?? null) ? $voce['campi'] : null,
+            ], $tipo);
+
+            $aggiunte[] = VoceLibreria::create($data + [
+                'organization_id' => $request->user()->organization_id,
+                'created_by' => $request->user()->id,
+            ])->load('creatore:id,name');
+            $presenti[$chiave($tipo, $nome)] = true;
+        }
+
+        return response()->json(['aggiunte' => $aggiunte, 'saltate' => $saltate]);
+    }
+
     /** Il testo dello studio per una sezione o un rischio; vuoto torna al catalogo. */
     public function aggiornaTesto(Request $request, string $chiave): JsonResponse
     {

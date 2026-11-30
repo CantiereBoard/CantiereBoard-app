@@ -109,6 +109,63 @@ function nomiRischi(rischi) {
     return Object.keys(rischi ?? {}).map((k) => nomi[k]).filter(Boolean).join(', ');
 }
 
+// --- Esporta e importa ------------------------------------------------------
+
+/**
+ * La libreria in un file JSON, e di ritorno. Il file è la copia che il
+ * coordinatore si tiene: la porta in un altro studio, la ricarica in una
+ * libreria nuova. L'importazione aggiunge e non riscrive — le voci con lo
+ * stesso nome restano quelle dello studio — e lo dice a fine giro.
+ */
+const avviso = ref('');
+const importando = ref(false);
+const sceltaFile = ref(null);
+
+async function esporta() {
+    errore.value = '';
+    try {
+        const risposta = await api.get('/libreria-sicurezza/esporta', { responseType: 'blob' });
+        const url = URL.createObjectURL(risposta.data);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'libreria-sicurezza.json';
+        a.click();
+        URL.revokeObjectURL(url);
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+    }
+}
+
+async function importa(evento) {
+    const file = evento.target.files?.[0];
+    evento.target.value = '';
+    if (!file) return;
+
+    errore.value = '';
+    avviso.value = '';
+    let voci;
+    try {
+        voci = JSON.parse(await file.text())?.voci;
+    } catch {
+        voci = null;
+    }
+    if (!Array.isArray(voci)) {
+        errore.value = 'Il file non è una libreria esportata: manca l\'elenco delle voci.';
+        return;
+    }
+
+    importando.value = true;
+    try {
+        const { data } = await api.post('/libreria-sicurezza/importa', { voci });
+        libreria.value.voci.push(...data.aggiunte);
+        avviso.value = `Aggiunte ${data.aggiunte.length} voci` + (data.saltate ? `; ${data.saltate} c'erano già o non erano valide, e sono rimaste come prima.` : '.');
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+    } finally {
+        importando.value = false;
+    }
+}
+
 // --- Testi ------------------------------------------------------------------
 
 const inModifica = ref(null); // { chiave, testo }
@@ -153,9 +210,19 @@ const testiPerDocumento = computed(() => {
                     scritta per un cantiere si salva in libreria con il pulsante 📚 della sua scheda.
                 </p>
             </div>
+            <div v-if="libreria" style="display:flex; gap:6px;">
+                <button class="btn btn-light btn-sm" title="Scarica le lavorazioni e gli interventi tipo in un file JSON" @click="esporta">⤓ Esporta</button>
+                <template v-if="modificabile">
+                    <button class="btn btn-light btn-sm" :disabled="importando" title="Aggiunge le voci di un file esportato; quelle con lo stesso nome restano come sono" @click="sceltaFile.click()">
+                        {{ importando ? 'Importo…' : '⤒ Importa…' }}
+                    </button>
+                    <input ref="sceltaFile" type="file" accept=".json,application/json" hidden @change="importa" />
+                </template>
+            </div>
         </div>
 
         <p v-if="errore" class="error">{{ errore }}</p>
+        <p v-if="avviso" class="avviso">{{ avviso }}</p>
         <div v-if="caricamento" class="muted">Caricamento…</div>
 
         <div v-else-if="libreria" class="card">
@@ -194,7 +261,9 @@ const testiPerDocumento = computed(() => {
                                              @salva="salvaVoce(v, $event)" @annulla="aperta = null" />
                     </div>
                 </div>
-                <div v-if="!Object.keys(vociPerCategoria).length && !nuova" class="muted" style="margin-top:10px;">Nessuna voce.</div>
+                <div v-if="!Object.keys(vociPerCategoria).length && !nuova" class="muted" style="margin-top:10px;">
+                    Nessuna voce{{ filtro ? ' con questo nome' : '' }}. Si scrivono qui, si salvano dai piani dei cantieri con 📚 o si caricano da un file con «Importa».
+                </div>
             </section>
 
             <!-- ================ TESTI E MISURE ================ -->
@@ -280,4 +349,5 @@ h4.capitolo { margin: 16px 0 6px; color: var(--primary-dark); }
 .origine.studio { background: #eaf6ee; color: #1d6b3a; }
 .testo { white-space: pre-wrap; font-size: .88rem; margin: 4px 0; max-width: 900px; line-height: 1.45; }
 .comandi-sezione { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+.avviso { color: var(--verde); font-size: .85rem; margin-top: 8px; }
 </style>

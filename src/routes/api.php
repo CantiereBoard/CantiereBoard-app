@@ -589,6 +589,8 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         // La libreria dello studio: lavorazioni e interventi tipo, testi
         // ricorrenti, misure dei rischi. La scrive chi ha il modulo.
         Route::get('libreria-sicurezza', [LibreriaSicurezzaController::class, 'index']);
+        Route::get('libreria-sicurezza/esporta', [LibreriaSicurezzaController::class, 'esporta']);
+        Route::post('libreria-sicurezza/importa', [LibreriaSicurezzaController::class, 'importa']);
         Route::post('libreria-sicurezza/voci', [LibreriaSicurezzaController::class, 'storeVoce']);
         Route::put('libreria-sicurezza/voci/{voce}', [LibreriaSicurezzaController::class, 'updateVoce']);
         Route::delete('libreria-sicurezza/voci/{voce}', [LibreriaSicurezzaController::class, 'destroyVoce']);
