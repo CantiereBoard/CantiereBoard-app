@@ -9,7 +9,10 @@ import ImportaComputo from '../components/ImportaComputo.vue';
 import NomeAnagrafica from '../components/NomeAnagrafica.vue';
 import { formatEuro } from '../lib/format';
 import LavorazioneDialog from '../components/LavorazioneDialog.vue';
-import { costruisciFogliPdf, costruisciSvg, costruisciSvgSpezzato, finestreTrimestrali, scaricaPng, scaricaSvg } from '../lib/ganttImmagine';
+import {
+    costruisciFogliPdf, costruisciSvg, costruisciSvgLegenda, costruisciSvgSpezzato, finestreTrimestrali,
+    scaricaPng, scaricaSvg, vociLegenda,
+} from '../lib/ganttImmagine';
 
 /**
  * La pianificazione di un cantiere.
@@ -935,12 +938,19 @@ async function rendiRelativo() {
  * stessi dati: vettoriale, stampabile e indipendente da cosa si sta vedendo a
  * schermo. Il PNG è lo stesso SVG rasterizzato.
  */
-const esportazione = ref(null);   // { formato, spezza }
+const esportazione = ref(null);   // { formato, spezza, legenda: 'inclusa' | 'esclusa' | 'sola' }
 const esportando = ref(false);
 
 function apriEsportazione() {
-    esportazione.value = { formato: 'png', spezza: false };
+    esportazione.value = { formato: 'png', spezza: false, legenda: 'inclusa' };
 }
+
+/**
+ * Chi esegue cosa, con il suo colore. Senza, un diagramma a colori stampato
+ * o allegato non dice di chi è ogni barra: a schermo lo dice il passaggio del
+ * mouse, sul foglio niente.
+ */
+const legenda = computed(() => vociLegenda(righe.value));
 
 /** Quanti fogli produrrebbe la suddivisione trimestrale. */
 const fogliPrevisti = computed(() => (attivo.value
@@ -959,6 +969,7 @@ function nomeFile() {
 function opzioniDisegno() {
     return {
         righe: righeConPratiche.value,
+        legenda: esportazione.value?.legenda === 'inclusa' ? legenda.value : null,
         pixelPerGiorno: ZOOM[zoom.value].px,
         scala: attivo.value?.scala,
         dataZero: attivo.value?.data_zero,
@@ -973,6 +984,22 @@ async function esegui() {
     try {
         const base = nomeFile();
         const salva = (svg, nome) => (formato === 'svg' ? scaricaSvg(svg, nome) : scaricaPng(svg, nome));
+
+        if (esportazione.value.legenda === 'sola') {
+            const svg = costruisciSvgLegenda({
+                voci: legenda.value,
+                titolo: `${cantiere.value.nome} — ${attivo.value.nome}`,
+            });
+
+            if (!svg) {
+                avviso.value = 'Nessuna lavorazione ha un\'impresa incaricata: la legenda sarebbe vuota.';
+                return;
+            }
+
+            await salva(svg, `${base}-legenda`);
+            esportazione.value = null;
+            return;
+        }
 
         if (!spezza) {
             const svg = costruisciSvg(opzioniDisegno());
@@ -1021,11 +1048,11 @@ async function esegui() {
  * lo impagina con il cartiglio, la tabella delle lavorazioni e la legenda.
  * Vedi `costruisciFogliPdf` e `StampaGanttController`.
  */
-const stampa = ref(null);   // { carta, tabella }
+const stampa = ref(null);   // { carta, tabella, legenda: 'piede' | 'pagina' | 'nessuna' | 'sola' }
 const stampando = ref(false);
 
 function apriStampa() {
-    stampa.value = { carta: 'a3', tabella: true };
+    stampa.value = { carta: 'a3', tabella: true, legenda: 'piede' };
 }
 
 /** Quanti fogli di diagramma verranno, per dirlo prima di premere. */
@@ -1039,20 +1066,23 @@ const fogliStampa = computed(() => (stampa.value && attivo.value
     : []));
 
 async function eseguiStampa() {
+    const soloLegenda = stampa.value.legenda === 'sola';
     stampando.value = true;
     avviso.value = '';
 
     try {
         const risposta = await api.post(`/gantt/${attivo.value.id}/pdf`, {
             carta: stampa.value.carta,
-            tabella: stampa.value.tabella,
-            fogli: fogliStampa.value,
+            // «Solo la legenda» è il PDF di una pagina: niente tabella né fogli.
+            tabella: soloLegenda ? false : stampa.value.tabella,
+            legenda: soloLegenda ? 'pagina' : stampa.value.legenda,
+            fogli: soloLegenda ? [] : fogliStampa.value,
         }, { responseType: 'blob' });
 
         const url = URL.createObjectURL(risposta.data);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${nomeFile()}.pdf`;
+        a.download = `${nomeFile()}${soloLegenda ? '-legenda' : ''}.pdf`;
         a.click();
         URL.revokeObjectURL(url);
 
@@ -1714,6 +1744,44 @@ async function apriDalCalendario(evento) {
                 </div>
 
                 <div class="form-field">
+                    <label>Legenda delle imprese</label>
+
+                    <label class="scelta" :class="{ attiva: esportazione.legenda === 'inclusa' }">
+                        <input type="radio" value="inclusa" v-model="esportazione.legenda" :disabled="!legenda.length" />
+                        <span>
+                            <strong>Sotto il diagramma</strong>
+                            <small class="muted">
+                                Il colore di ogni impresa con il suo nome, in fondo all'immagine
+                                (su ogni foglio, se spezzato).
+                            </small>
+                        </span>
+                    </label>
+
+                    <label class="scelta" :class="{ attiva: esportazione.legenda === 'esclusa' }">
+                        <input type="radio" value="esclusa" v-model="esportazione.legenda" />
+                        <span>
+                            <strong>Senza legenda</strong>
+                            <small class="muted">Solo il diagramma.</small>
+                        </span>
+                    </label>
+
+                    <label class="scelta" :class="{ attiva: esportazione.legenda === 'sola' }">
+                        <input type="radio" value="sola" v-model="esportazione.legenda" :disabled="!legenda.length" />
+                        <span>
+                            <strong>Solo la legenda</strong>
+                            <small class="muted">
+                                Un'immagine a parte con l'elenco delle imprese e dei loro
+                                colori, senza il diagramma.
+                            </small>
+                        </span>
+                    </label>
+
+                    <small v-if="!legenda.length" class="muted">
+                        Nessuna lavorazione ha un'impresa incaricata: non c'è legenda da mettere.
+                    </small>
+                </div>
+
+                <div v-if="esportazione.legenda !== 'sola'" class="form-field">
                     <label>Suddivisione</label>
 
                     <label class="scelta" :class="{ attiva: !esportazione.spezza }">
@@ -1742,7 +1810,7 @@ async function apriDalCalendario(evento) {
                     </label>
                 </div>
 
-                <p v-if="esportazione.spezza && fogliPrevisti > 1" class="muted" style="font-size:.85rem;">
+                <p v-if="esportazione.spezza && esportazione.legenda !== 'sola' && fogliPrevisti > 1" class="muted" style="font-size:.85rem;">
                     Il browser potrebbe chiederti il permesso di scaricare più file:
                     è normale, sono i fogli.
                 </p>
@@ -1764,7 +1832,7 @@ async function apriDalCalendario(evento) {
                 <p class="muted" style="margin-top:-6px;">
                     In testa la tabella delle lavorazioni, poi il diagramma a fogli.
                     Ogni pagina porta il cartiglio con cantiere, programma e data di
-                    stampa, e in fondo la legenda delle imprese.
+                    stampa.
                 </p>
 
                 <div class="form-field">
@@ -1793,12 +1861,59 @@ async function apriDalCalendario(evento) {
                     </label>
                 </div>
 
-                <label style="display:flex; gap:8px; align-items:center; margin:4px 0 10px;">
+                <label v-if="stampa.legenda !== 'sola'" style="display:flex; gap:8px; align-items:center; margin:4px 0 10px;">
                     <input v-model="stampa.tabella" type="checkbox" style="width:auto;" />
                     <span>Comincia con la tabella delle lavorazioni</span>
                 </label>
 
-                <p class="muted" style="font-size:.85rem;">
+                <div class="form-field">
+                    <label>Legenda delle imprese</label>
+
+                    <label class="scelta" :class="{ attiva: stampa.legenda === 'piede' }">
+                        <input type="radio" value="piede" v-model="stampa.legenda" />
+                        <span>
+                            <strong>In fondo a ogni pagina</strong>
+                            <small class="muted">
+                                Ogni foglio staccato dice da solo di chi è ogni colore.
+                            </small>
+                        </span>
+                    </label>
+
+                    <label class="scelta" :class="{ attiva: stampa.legenda === 'pagina' }">
+                        <input type="radio" value="pagina" v-model="stampa.legenda" />
+                        <span>
+                            <strong>Su una pagina a parte, in coda</strong>
+                            <small class="muted">
+                                Più grande e leggibile, da stampare a sé e appendere accanto
+                                ai fogli del diagramma.
+                            </small>
+                        </span>
+                    </label>
+
+                    <label class="scelta" :class="{ attiva: stampa.legenda === 'nessuna' }">
+                        <input type="radio" value="nessuna" v-model="stampa.legenda" />
+                        <span>
+                            <strong>Senza legenda</strong>
+                        </span>
+                    </label>
+
+                    <label class="scelta" :class="{ attiva: stampa.legenda === 'sola' }">
+                        <input type="radio" value="sola" v-model="stampa.legenda" :disabled="!legenda.length" />
+                        <span>
+                            <strong>Solo la legenda</strong>
+                            <small class="muted">
+                                Un PDF di una pagina con le imprese e i loro colori, con il
+                                cartiglio del cantiere: né tabella né diagramma.
+                            </small>
+                        </span>
+                    </label>
+
+                    <small v-if="!legenda.length" class="muted">
+                        Nessuna lavorazione ha un'impresa incaricata: la legenda non ci sarà comunque.
+                    </small>
+                </div>
+
+                <p v-if="stampa.legenda !== 'sola'" class="muted" style="font-size:.85rem;">
                     <template v-if="fogliStampa.length">
                         Il diagramma occuperà {{ fogliStampa.length }}
                         {{ fogliStampa.length === 1 ? 'foglio' : 'fogli' }}.
@@ -1810,7 +1925,7 @@ async function apriDalCalendario(evento) {
 
                 <div class="modal-actions">
                     <button type="button" class="btn btn-light" @click="stampa = null">Annulla</button>
-                    <button class="btn" :disabled="stampando || (!fogliStampa.length && !stampa.tabella)">
+                    <button class="btn" :disabled="stampando || (stampa.legenda === 'sola' ? !legenda.length : (!fogliStampa.length && !stampa.tabella))">
                         {{ stampando ? 'Preparazione…' : 'Scarica il PDF' }}
                     </button>
                 </div>

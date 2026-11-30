@@ -32,6 +32,14 @@ class StampaGanttController extends Controller
     /** Formati di carta e orientamento: sempre orizzontale, il tempo corre in larghezza. */
     private const CARTE = ['a3', 'a4'];
 
+    /**
+     * Dove va la legenda delle imprese: in piede a ogni pagina (com'è sempre
+     * stata, e resta il default per chi non lo dice), su una pagina sua in
+     * coda — da stampare a parte e appendere accanto ai fogli — o da nessuna
+     * parte.
+     */
+    private const LEGENDE = ['piede', 'pagina', 'nessuna'];
+
     /** Il peso complessivo dei fogli, in byte. */
     private const SVG_MASSIMO = 30_000_000;
 
@@ -42,6 +50,7 @@ class StampaGanttController extends Controller
         $data = $request->validate([
             'carta' => ['required', 'in:'.implode(',', self::CARTE)],
             'tabella' => ['boolean'],
+            'legenda' => ['nullable', 'in:'.implode(',', self::LEGENDE)],
             // Un cronoprogramma di tre anni con cento righe fa una trentina di
             // fogli: duecento sono già un tetto che nessun cantiere tocca, e
             // fermano una richiesta che punti a riempire la memoria del PHP.
@@ -78,7 +87,8 @@ class StampaGanttController extends Controller
             'studio' => $request->user()->organization,
             'logo' => $request->user()->organization?->logoDataUri(),
             'righe' => ($data['tabella'] ?? true) ? $this->righe($gantt, $lavorazioni) : [],
-            'legenda' => $this->legenda($lavorazioni, $colori),
+            'legenda' => ($data['legenda'] ?? 'piede') === 'nessuna' ? [] : $this->legenda($lavorazioni, $colori),
+            'legendaAParte' => ($data['legenda'] ?? 'piede') === 'pagina',
             'fogli' => array_map(fn (array $f) => [
                 'immagine' => 'data:image/svg+xml;base64,'.base64_encode($f['svg']),
                 'etichetta' => $f['etichetta'],

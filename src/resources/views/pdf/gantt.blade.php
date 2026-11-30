@@ -75,6 +75,11 @@
         .foglio { page-break-before: always; }
         .foglio .periodo { font-size: 10px; color: #0F2231; font-weight: bold; margin: 0 0 2mm; }
         .foglio img { display: block; }
+
+        table.legenda-a-parte { border-collapse: collapse; margin-top: 2mm; }
+        table.legenda-a-parte td { padding: 1.6mm 3mm 1.6mm 0; font-size: 12px; vertical-align: middle; }
+        table.legenda-a-parte td.colore { width: 7mm; }
+        table.legenda-a-parte span.colore { display: inline-block; width: 6mm; height: 6mm; border-radius: 1mm; }
     </style>
 </head>
 <body>
@@ -123,7 +128,7 @@
     </div>
 
     <div class="piede">
-        @if (count($legenda))
+        @if (count($legenda) && ! $legendaAParte)
             <div class="legenda">
                 @foreach ($legenda as $voce)
                     <span class="voce"><span class="colore" style="background: {{ $voce['colore'] }};"></span>{{ $voce['nome'] }}</span>
@@ -179,5 +184,22 @@
             <img src="{{ $foglio['immagine'] }}" style="width: {{ round($foglio['larghezza'], 1) }}mm;" alt="">
         </div>
     @endforeach
+
+    {{-- La legenda su una pagina sua, in coda: grande, da stampare da sola e
+         appendere accanto ai fogli del diagramma. Va a pagina nuova solo se
+         prima c'è qualcosa. --}}
+    @if ($legendaAParte && count($legenda))
+        <div class="{{ count($righe) || count($fogli) ? 'foglio' : '' }}">
+            <h2>Legenda delle imprese</h2>
+            <table class="legenda-a-parte">
+                @foreach ($legenda as $voce)
+                    <tr>
+                        <td class="colore"><span class="colore" style="background: {{ $voce['colore'] }};"></span></td>
+                        <td>{{ $voce['nome'] }}</td>
+                    </tr>
+                @endforeach
+            </table>
+        </div>
+    @endif
 </body>
 </html>

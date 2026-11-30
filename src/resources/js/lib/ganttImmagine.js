@@ -82,7 +82,7 @@ function larghezzaStimata(testo, dimensione) {
  * @returns {string|null} l'SVG, o null se non c'è niente di collocato nel tempo
  */
 export function costruisciSvg({
-    righe, pixelPerGiorno, scala, dataZero, titolo, sottotitolo = null, finestra = null,
+    righe, pixelPerGiorno, scala, dataZero, titolo, sottotitolo = null, finestra = null, legenda = null,
 }) {
     const relativa = scala === 'relativa';
     const estremi = finestra ?? estremiDa(righe, relativa, dataZero);
@@ -107,7 +107,13 @@ export function costruisciSvg({
     // Senza titolo il suo spazio non si tiene: nel PDF lo dice il cartiglio,
     // e una fascia bianca in cima a ogni foglio ruberebbe righe.
     const altezzaTitolo = titolo ? ALTEZZA_TITOLO : 0;
-    const altezza = altezzaTitolo + altezzaTestata + altezzaCorpo + MARGINE * 2;
+    // La legenda va sotto il diagramma, a capo quando le voci non stanno in
+    // una riga: la sua altezza si conosce solo dopo averle disposte.
+    const fasciaLegenda = legenda?.length
+        ? disponiLegenda(legenda, larghezza - MARGINE * 2)
+        : null;
+    const altezzaLegenda = fasciaLegenda ? fasciaLegenda.altezza + 14 : 0;
+    const altezza = altezzaTitolo + altezzaTestata + altezzaCorpo + altezzaLegenda + MARGINE * 2;
 
     const x0 = MARGINE + LARGHEZZA_NOMI;
     const y0 = MARGINE + altezzaTitolo + altezzaTestata;
@@ -362,6 +368,129 @@ export function costruisciSvg({
 
     parti.push(`<line x1="${MARGINE}" y1="${y0 + altezzaCorpo}" x2="${x0 + larghezzaTempo}" y2="${y0 + altezzaCorpo}" stroke="${COLORE_BORDO}" stroke-width="1"/>`);
     parti.push(`<line x1="${x0}" y1="${MARGINE + altezzaTitolo}" x2="${x0}" y2="${y0 + altezzaCorpo}" stroke="${COLORE_BORDO}" stroke-width="1"/>`);
+
+    if (fasciaLegenda) {
+        parti.push(...disegnaLegenda(fasciaLegenda, MARGINE, y0 + altezzaCorpo + 14));
+    }
+
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${larghezza}" height="${altezza}"`
+        + ` viewBox="0 0 ${larghezza} ${altezza}" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">`
+        + parti.join('')
+        + '</svg>';
+}
+
+/**
+ * Chi esegue cosa, con il suo colore: le voci della legenda.
+ *
+ * Una per assegnatario, in ordine alfabetico, come nel PDF
+ * (`StampaGanttController::legenda`). Le pratiche edilizie non ci sono: non
+ * hanno un'impresa, e il loro rombo porta già il nome accanto.
+ *
+ * @param {Array} righe [{ lavorazione, livello }]
+ * @returns {Array<{nome:string, colore:string}>}
+ */
+export function vociLegenda(righe) {
+    const perNome = new Map();
+
+    righe.forEach(({ lavorazione }) => {
+        const a = lavorazione.assegnatario;
+
+        if (a?.nome && !perNome.has(a.nome)) {
+            perNome.set(a.nome, { nome: a.nome, colore: a.colore ?? '#7a8794' });
+        }
+    });
+
+    return [...perNome.values()].sort((x, y) => x.nome.localeCompare(y.nome, 'it'));
+}
+
+const LEGENDA_DIMENSIONE = 11;
+const LEGENDA_RIGA = 18;
+const LEGENDA_QUADRATO = 10;
+const LEGENDA_PAROLA = 'Legenda';
+
+/**
+ * Dispone le voci della legenda in righe larghe al più `larghezza`, andando a
+ * capo come un testo. Le righe dopo la prima cominciano sotto la prima voce,
+ * non sotto la parola «Legenda»: così la colonna di sinistra resta pulita.
+ */
+function disponiLegenda(voci, larghezza) {
+    const rientro = larghezzaStimata(LEGENDA_PAROLA, LEGENDA_DIMENSIONE) + 14;
+    const spazio = Math.max(60, larghezza - rientro);
+    const righe = [[]];
+    let x = 0;
+
+    voci.forEach((voce) => {
+        const testoMassimo = spazio - LEGENDA_QUADRATO - 5;
+        const nome = tronca(voce.nome, testoMassimo, LEGENDA_DIMENSIONE);
+        const occupa = LEGENDA_QUADRATO + 5 + larghezzaStimata(nome, LEGENDA_DIMENSIONE) + 18;
+
+        if (x > 0 && x + occupa - 18 > spazio) {
+            righe.push([]);
+            x = 0;
+        }
+
+        righe[righe.length - 1].push({ nome, colore: voce.colore, x: rientro + x });
+        x += occupa;
+    });
+
+    return { righe, altezza: righe.length * LEGENDA_RIGA };
+}
+
+function disegnaLegenda({ righe }, x, y) {
+    const parti = [testo(x, y + 10, LEGENDA_PAROLA, {
+        dimensione: LEGENDA_DIMENSIONE, peso: 700, colore: COLORE_TENUE,
+    })];
+
+    righe.forEach((riga, r) => {
+        const yRiga = y + r * LEGENDA_RIGA;
+
+        riga.forEach((voce) => {
+            parti.push(`<rect x="${x + voce.x}" y="${yRiga + 1}" width="${LEGENDA_QUADRATO}" height="${LEGENDA_QUADRATO}" rx="2" fill="${esc(voce.colore)}"/>`);
+            parti.push(testo(x + voce.x + LEGENDA_QUADRATO + 5, yRiga + 10, esc(voce.nome), {
+                dimensione: LEGENDA_DIMENSIONE, peso: 400, colore: COLORE_TESTO,
+            }));
+        });
+    });
+
+    return parti;
+}
+
+/**
+ * La legenda da sola, in un'immagine a parte: un elenco in colonna, da
+ * mettere accanto a un diagramma esportato senza o da appendere vicino ai
+ * fogli stampati.
+ *
+ * @returns {string|null} l'SVG, o null se nessuna lavorazione ha un incaricato
+ */
+export function costruisciSvgLegenda({ voci, titolo = null }) {
+    if (!voci.length) return null;
+
+    const RIGA = 24;
+    const DIMENSIONE = 12.5;
+    const altezzaTitolo = titolo ? 50 : 28;
+    const larghezzaTesti = Math.max(
+        larghezzaStimata('Legenda delle imprese', 15),
+        titolo ? larghezzaStimata(titolo, 11) : 0,
+        ...voci.map((v) => 14 + 8 + larghezzaStimata(v.nome, DIMENSIONE)),
+    );
+    const larghezza = Math.ceil(Math.max(240, larghezzaTesti + MARGINE * 2));
+    const altezza = altezzaTitolo + voci.length * RIGA + MARGINE * 2;
+
+    const parti = [
+        `<rect width="${larghezza}" height="${altezza}" fill="#ffffff"/>`,
+        testo(MARGINE, MARGINE + 17, 'Legenda delle imprese', { dimensione: 15, peso: 700, colore: COLORE_TESTO }),
+    ];
+
+    if (titolo) {
+        parti.push(testo(MARGINE, MARGINE + 33, esc(titolo), { dimensione: 11, peso: 400, colore: COLORE_TENUE }));
+    }
+
+    voci.forEach((voce, i) => {
+        const y = MARGINE + altezzaTitolo + i * RIGA;
+
+        parti.push(`<rect x="${MARGINE}" y="${y + 3}" width="14" height="14" rx="3" fill="${esc(voce.colore)}"/>`);
+        parti.push(testo(MARGINE + 22, y + 14.5, esc(voce.nome), { dimensione: DIMENSIONE, peso: 400, colore: COLORE_TESTO }));
+    });
 
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${larghezza}" height="${altezza}"`
         + ` viewBox="0 0 ${larghezza} ${altezza}" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">`
