@@ -192,6 +192,7 @@ class IstantaneaGantt
         }
 
         $preventivi = DB::table('preventivi')->where('cantiere_id', $gantt->cantiere_id)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $daDefinire = DB::table('imprese_da_definire')->where('cantiere_id', $gantt->cantiere_id)->pluck('id')->map(fn ($id) => (int) $id)->all();
 
         foreach ($righe as $riga) {
             if (($riga['parent_id'] ?? null) !== null && ! in_array((int) $riga['parent_id'], $ids, true)) {
@@ -200,7 +201,12 @@ class IstantaneaGantt
             if (($riga['preventivo_id'] ?? null) !== null && ! in_array((int) $riga['preventivo_id'], $preventivi, true)) {
                 $sbagliata();
             }
-            if (($riga['assegnatario_type'] ?? null) !== null && ! in_array($riga['assegnatario_type'], ['impresa', 'artigiano', 'tecnico'], true)) {
+            if (($riga['assegnatario_type'] ?? null) !== null && ! in_array($riga['assegnatario_type'], ['impresa', 'artigiano', 'tecnico', 'da_definire'], true)) {
+                $sbagliata();
+            }
+            // Un'impresa da definire è del cantiere: puntare a quella di un
+            // altro cantiere ne mostrerebbe il nome qui.
+            if (($riga['assegnatario_type'] ?? null) === 'da_definire' && ! in_array((int) ($riga['assegnatario_id'] ?? 0), $daDefinire, true)) {
                 $sbagliata();
             }
         }

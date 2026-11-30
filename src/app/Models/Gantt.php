@@ -54,12 +54,16 @@ class Gantt extends Model
         'scala',
         'data_zero',
         'mostra_in_calendario',
+        // Se le lavorazioni si possono affidare anche a imprese non ancora
+        // scelte, scritte per nome: vedi `ImpresaDaDefinire`.
+        'imprese_da_definire',
         'pubblico',
     ];
 
     protected $casts = [
         'data_zero' => 'date',
         'mostra_in_calendario' => 'boolean',
+        'imprese_da_definire' => 'boolean',
         'pubblico' => 'boolean',
     ];
 
@@ -241,6 +245,9 @@ class Gantt extends Model
                 'scala' => $this->scala,
                 'data_zero' => $this->data_zero,
                 'mostra_in_calendario' => false,
+                // Le imprese da definire stanno sul cantiere, quindi le righe
+                // copiate puntano alle stesse: basta portare l'interruttore.
+                'imprese_da_definire' => $this->imprese_da_definire,
                 'pubblico' => false,
             ]);
 

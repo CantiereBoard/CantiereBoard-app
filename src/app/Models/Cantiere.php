@@ -186,6 +186,15 @@ class Cantiere extends Model
             ->withTimestamps();
     }
 
+    /**
+     * Le imprese che il programma dei lavori prevede e che non sono ancora
+     * state scelte: vedi `ImpresaDaDefinire`. In ordine di nome, come le vere.
+     */
+    public function impreseDaDefinire(): HasMany
+    {
+        return $this->hasMany(ImpresaDaDefinire::class)->orderBy('nome');
+    }
+
     public function artigiani(): BelongsToMany
     {
         return $this->belongsToMany(Artigiano::class, 'cantiere_artigiano')

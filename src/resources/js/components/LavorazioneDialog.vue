@@ -17,6 +17,11 @@ const props = defineProps({
     // Imprese, artigiani e tecnici associati al cantiere, già normalizzati in
     // { tipo, id, nome, colore }.
     assegnatari: { type: Array, default: () => [] },
+    // Le imprese non ancora scelte già scritte sul cantiere: { id, nome,
+    // colore }. Servono all'autocompletamento del nome.
+    impreseDaDefinire: { type: Array, default: () => [] },
+    // Se il diagramma consente di scriverne di nuove.
+    conImpreseDaDefinire: { type: Boolean, default: false },
     // I preventivi a forfait del cantiere: { id, oggetto, importo, fornitore }.
     // Servono a dire «questa lavorazione è già dentro quella cifra» invece di
     // darle un prezzo che sarebbe contato due volte.
@@ -60,7 +65,82 @@ const form = ref({
     da_programmare: false,
     parent_id: null,
     assegnatario: '',   // "tipo:id", stringa unica per il menu a tendina
+    // Con `assegnatario` uguale a DA_DEFINIRE: il nome scritto a mano.
+    nomeDaDefinire: '',
 });
+
+/** Il valore del menu che apre il campo per scrivere un'impresa non ancora scelta. */
+const DA_DEFINIRE = 'da_definire';
+
+/**
+ * Un nome ridotto a come lo confronta il database: la collation
+ * `utf8mb4_unicode_ci` non distingue maiuscole né accenti, e spazi doppi o in
+ * coda il server li toglie. Se qui il confronto fosse più severo, il dialogo
+ * direbbe «nuova» a un'impresa che il server riconosce come già esistente.
+ */
+function chiaveNome(nome) {
+    return (nome ?? '')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+/** Quante lettere vanno cambiate, tolte o aggiunte per passare da a a b. */
+function distanza(a, b) {
+    let prima = Array.from({ length: b.length + 1 }, (_, j) => j);
+
+    for (let i = 1; i <= a.length; i++) {
+        const riga = [i];
+        for (let j = 1; j <= b.length; j++) {
+            riga[j] = Math.min(prima[j] + 1, riga[j - 1] + 1, prima[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        }
+        prima = riga;
+    }
+
+    return prima[b.length];
+}
+
+const daDefinire = computed(() => form.value.assegnatario === DA_DEFINIRE);
+
+/**
+ * Se si possono offrire le imprese da definire: sul diagramma che le consente,
+ * oppure su una lavorazione che ne ha già una — spegnere l'opzione non deve
+ * far sparire dal menu l'impresa che la barra porta.
+ */
+const offreDaDefinire = computed(() => props.conImpreseDaDefinire || props.lavorazione?.assegnatario?.tipo === 'da_definire');
+
+/** L'impresa già scritta sul cantiere con questo nome, se c'è. */
+const daDefinireUguale = computed(() => {
+    const chiave = chiaveNome(form.value.nomeDaDefinire);
+    return chiave ? props.impreseDaDefinire.find((i) => chiaveNome(i.nome) === chiave) ?? null : null;
+});
+
+/**
+ * Un nome nuovo che somiglia troppo a uno già usato: quasi certamente una
+ * lettera sbagliata, che darebbe alla stessa impresa un secondo colore. Lo si
+ * fa notare e si offre quello giusto; scriverlo comunque resta possibile,
+ * perché «Scavi» e «Scavi 2» possono essere davvero due imprese.
+ */
+const daDefinireSimile = computed(() => {
+    const chiave = chiaveNome(form.value.nomeDaDefinire);
+    if (!chiave || daDefinireUguale.value) return null;
+
+    let migliore = null;
+    for (const i of props.impreseDaDefinire) {
+        const altra = chiaveNome(i.nome);
+        const d = distanza(chiave, altra);
+        // Due lettere su un nome lungo, una su uno corto: sotto le quattro
+        // lettere ogni nome somiglia a tutti gli altri.
+        const soglia = Math.min(chiave.length, altra.length) >= 8 ? 2 : 1;
+        if (Math.min(chiave.length, altra.length) >= 4 && d <= soglia && (!migliore || d < migliore.d)) {
+            migliore = { d, impresa: i };
+        }
+    }
+
+    return migliore?.impresa ?? null;
+});
+
+/** Il nome scritto non si può cambiare: l'opzione è spenta e se ne tiene una già data. */
+const nomeDaDefinireBloccato = computed(() => !props.conImpreseDaDefinire);
 
 /**
  * Nella scala relativa non si chiedono date ma un giorno di inizio e una
@@ -264,7 +344,10 @@ onMounted(() => {
             confermata: !!l.confermata,
             da_programmare: !!l.da_programmare,
             parent_id: l.parent_id,
-            assegnatario: l.assegnatario ? `${l.assegnatario.tipo}:${l.assegnatario.id}` : '',
+            assegnatario: !l.assegnatario
+                ? ''
+                : (l.assegnatario.tipo === 'da_definire' ? DA_DEFINIRE : `${l.assegnatario.tipo}:${l.assegnatario.id}`),
+            nomeDaDefinire: l.assegnatario?.tipo === 'da_definire' ? l.assegnatario.nome : '',
         };
         dipendeDa.value = [...(l.dipende_da ?? [])];
 
@@ -477,9 +560,9 @@ function payloadLavorazione() {
     // `tipoAssegnatario` e non `tipo`: quest'ultimo è il tipo della
     // lavorazione, e due nomi uguali per due cose diverse qui sono un bug in
     // attesa.
-    const [tipoAssegnatario, id] = form.value.assegnatario
-        ? form.value.assegnatario.split(':')
-        : [null, null];
+    const [tipoAssegnatario, id] = !form.value.assegnatario || daDefinire.value
+        ? [null, null]
+        : form.value.assegnatario.split(':');
 
     return {
         nome: form.value.nome,
@@ -501,8 +584,19 @@ function payloadLavorazione() {
         confermata: form.value.confermata,
         da_programmare: form.value.da_programmare,
         parent_id: form.value.parent_id || null,
-        assegnatario_type: tipoAssegnatario,
-        assegnatario_id: id ? Number(id) : null,
+        ...(daDefinire.value
+            // Per nome: è il nome che decide quale impresa è, e il server la
+            // crea la prima volta che lo vede. L'id della vecchia accompagna,
+            // così a opzione spenta si può tenere quella che c'era.
+            ? {
+                assegnatario_type: 'da_definire',
+                assegnatario_id: props.lavorazione?.assegnatario?.tipo === 'da_definire' ? props.lavorazione.assegnatario.id : null,
+                assegnatario_nome: form.value.nomeDaDefinire.trim(),
+            }
+            : {
+                assegnatario_type: tipoAssegnatario,
+                assegnatario_id: id ? Number(id) : null,
+            }),
     };
 }
 
@@ -526,6 +620,11 @@ async function salva() {
     // senza prezzo credendo di averne uno.
     if (aForfait.value && !form.value.preventivo_id) {
         errore.value = 'Scegli in quale preventivo a forfait è compresa, oppure indica un importo.';
+        return;
+    }
+
+    if (daDefinire.value && !form.value.nomeDaDefinire.trim()) {
+        errore.value = 'Scrivi il nome dell\'impresa da definire, o scegli «nessuno».';
         return;
     }
 
@@ -755,16 +854,62 @@ async function elimina() {
                         <option v-for="a in assegnatari" :key="`${a.tipo}:${a.id}`" :value="`${a.tipo}:${a.id}`">
                             {{ a.nome }}{{ a.tipo === 'impresa' ? '' : ` (${a.tipo})` }}
                         </option>
+                        <option v-if="offreDaDefinire" :value="DA_DEFINIRE">✎ Da definire…</option>
                     </select>
-                    <small v-if="!assegnatari.length" class="muted">
+                    <small v-if="!assegnatari.length && !offreDaDefinire" class="muted">
                         Nessuna impresa, artigiano o tecnico associato al cantiere.
                     </small>
+
                 </div>
 
                 <div class="form-field">
                     <label>Avanzamento: {{ form.avanzamento }}%</label>
                     <input v-model.number="form.avanzamento" type="range" min="0" max="100" step="5" />
                 </div>
+            </div>
+
+            <!-- Il nome di un'impresa non ancora scelta. Il datalist
+                 propone quelle già scritte sul cantiere: la stessa
+                 impresa con una lettera diversa avrebbe un altro
+                 colore, ed è proprio quello che il colore deve
+                 evitare. -->
+            <div v-if="daDefinire" class="form-field">
+                <label>Nome dell'impresa da definire</label>
+                <div class="da-definire">
+                    <span
+                        class="pallino-da-definire"
+                        :class="{ vuoto: !daDefinireUguale }"
+                        :style="daDefinireUguale ? { background: daDefinireUguale.colore } : null"
+                    ></span>
+                    <input
+                        v-model="form.nomeDaDefinire"
+                        :list="`imprese-da-definire-${ganttId}`"
+                        maxlength="255"
+                        placeholder="Es. Impresa scavi"
+                        autocomplete="off"
+                        :disabled="nomeDaDefinireBloccato"
+                    />
+                    <datalist :id="`imprese-da-definire-${ganttId}`">
+                        <option v-for="i in impreseDaDefinire" :key="i.id" :value="i.nome" />
+                    </datalist>
+                </div>
+                <small v-if="nomeDaDefinireBloccato" class="muted">
+                    Le imprese da definire sono spente per questo diagramma: puoi tenere
+                    questa o scegliere un'impresa vera.
+                </small>
+                <small v-else-if="daDefinireUguale" class="muted">
+                    Già in programma: stessa impresa, stesso colore.
+                </small>
+                <small v-else-if="daDefinireSimile" class="avviso-simile">
+                    Forse intendevi
+                    <button type="button" class="link-simile" @click="form.nomeDaDefinire = daDefinireSimile.nome">
+                        <span class="pallino-da-definire" :style="{ background: daDefinireSimile.colore }"></span>{{ daDefinireSimile.nome }}
+                    </button>?
+                    Con un nome diverso sarebbe un'altra impresa, con un altro colore.
+                </small>
+                <small v-else-if="form.nomeDaDefinire.trim()" class="muted">
+                    Nuova: il programma le darà un colore suo.
+                </small>
             </div>
 
             <!-- Prezzo: o suo, o dentro un forfait. Un interruttore e non due
@@ -979,6 +1124,35 @@ async function elimina() {
 </template>
 
 <style scoped>
+/* --- Impresa da definire --- */
+
+.da-definire { display: flex; align-items: center; gap: 8px; }
+.da-definire input { flex: 1 1 auto; min-width: 0; }
+
+.pallino-da-definire {
+    display: inline-block;
+    flex: 0 0 auto;
+    width: 12px;
+    height: 12px;
+    margin-right: 4px;
+    border-radius: 50%;
+    vertical-align: -1px;
+}
+/* Ancora senza colore: lo sceglierà il programma al salvataggio. */
+.pallino-da-definire.vuoto { border: 1.5px dashed #9aa5b1; }
+
+.avviso-simile { display: block; color: #8a5a00; line-height: 1.45; }
+.link-simile {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
 /* La riga che dice dove finisce l'avviso: una spiegazione, non un comando. */
 .dove-arriva { margin: 10px 0 0; font-size: .86rem; line-height: 1.45; }
 

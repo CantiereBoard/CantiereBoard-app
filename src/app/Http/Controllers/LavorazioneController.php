@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Gantt;
+use App\Models\ImpresaDaDefinire;
 use App\Models\Lavorazione;
 use App\Services\SpostamentoLavorazioni;
 use Carbon\CarbonImmutable;
@@ -305,8 +306,11 @@ class LavorazioneController extends Controller
                 'integer',
                 Rule::exists('lavorazioni', 'id')->where('gantt_id', $gantt->id),
             ],
-            'assegnatario_type' => ['nullable', Rule::in(['impresa', 'artigiano', 'tecnico'])],
-            'assegnatario_id' => ['nullable', 'integer', 'required_with:assegnatario_type'],
+            'assegnatario_type' => ['nullable', Rule::in(['impresa', 'artigiano', 'tecnico', 'da_definire'])],
+            // Un'impresa da definire si indica anche per nome: è così che la
+            // si crea, scrivendola. Le altre solo per id.
+            'assegnatario_id' => ['nullable', 'integer', 'required_if:assegnatario_type,impresa,artigiano,tecnico'],
+            'assegnatario_nome' => ['nullable', 'string', 'max:255'],
         ]);
 
         // Su un cantiere dove la gestione economica è spenta le cifre non si
@@ -369,7 +373,7 @@ class LavorazioneController extends Controller
 
         $data = $this->interruzioni($data, $esistente);
 
-        $this->validaAssegnatario($data, $gantt);
+        $data = $this->validaAssegnatario($data, $gantt, $esistente);
         $this->validaAnnidamento($data, $esistente);
 
         return $data;
@@ -476,14 +480,35 @@ class LavorazioneController extends Controller
      * Vale anche per i **tecnici**, che nel diagramma non portano lavorazioni
      * vere ma progetti, pratiche e scadenze burocratiche: sono barre come le
      * altre, e chi le fa dev'essere uno di quelli che stanno su quel cantiere.
+     *
+     * Le **imprese da definire** arrivano per nome, e il nome si traduce qui
+     * nell'impresa del cantiere che si chiama così — creandola, la prima
+     * volta. Crearne di nuove si può solo dove il diagramma lo consente;
+     * tenere quella che la lavorazione ha già si può sempre, così spegnere
+     * l'opzione non rende impossibile salvare le barre scritte prima.
+     *
+     * @return array<string, mixed>
      */
-    private function validaAssegnatario(array $data, Gantt $gantt): void
+    private function validaAssegnatario(array $data, Gantt $gantt, ?Lavorazione $esistente): array
     {
+        $nome = array_key_exists('assegnatario_nome', $data) ? ImpresaDaDefinire::normalizza((string) $data['assegnatario_nome']) : null;
+        unset($data['assegnatario_nome']);
+
         if (($data['assegnatario_type'] ?? null) === null) {
-            return;
+            // «Nessuno» si dice con un null esplicito: l'id da solo non vale.
+            if (array_key_exists('assegnatario_type', $data)) {
+                $data['assegnatario_id'] = null;
+            }
+
+            return $data;
         }
 
         $cantiere = $gantt->cantiere;
+
+        if ($data['assegnatario_type'] === 'da_definire') {
+            return $this->daDefinire($data + ['assegnatario_id' => null], $gantt, $esistente, $nome);
+        }
+
         $id = (int) $data['assegnatario_id'];
 
         $relazione = match ($data['assegnatario_type']) {
@@ -497,6 +522,51 @@ class LavorazioneController extends Controller
                 'assegnatario_id' => ['Questa impresa, artigiano o tecnico non è associato al cantiere.'],
             ]);
         }
+
+        return $data;
+    }
+
+    /**
+     * L'impresa da definire a cui va la lavorazione, per nome o per id.
+     *
+     * Il nome vince sull'id: è quello che chi compila ha davanti e può aver
+     * corretto. Un nome già usato sul cantiere — maiuscole e spazi a parte —
+     * è la stessa impresa, con lo stesso colore.
+     *
+     * @return array<string, mixed>
+     */
+    private function daDefinire(array $data, Gantt $gantt, ?Lavorazione $esistente, ?string $nome): array
+    {
+        $cantiere = $gantt->cantiere;
+        $perNome = $nome !== null && $nome !== '';
+
+        $impresa = $perNome
+            ? $cantiere->impreseDaDefinire()->where('nome', $nome)->first()
+            : ($data['assegnatario_id'] === null ? null : $cantiere->impreseDaDefinire()->whereKey((int) $data['assegnatario_id'])->first());
+
+        if (! $perNome && $impresa === null) {
+            throw ValidationException::withMessages([
+                'assegnatario_nome' => ['Scrivi il nome dell\'impresa da definire.'],
+            ]);
+        }
+
+        // A opzione spenta si tiene solo quella che la lavorazione ha già:
+        // altrimenti l'opzione sarebbe aggirabile scrivendo un nome apposta.
+        $giaSua = $impresa !== null
+            && $esistente !== null
+            && $esistente->assegnatario_type === 'da_definire'
+            && (int) $esistente->assegnatario_id === (int) $impresa->id;
+
+        if (! $gantt->imprese_da_definire && ! $giaSua) {
+            throw ValidationException::withMessages([
+                'assegnatario_nome' => ['Questo diagramma non accetta imprese da definire: accendile dalle opzioni del diagramma.'],
+            ]);
+        }
+
+        $impresa ??= ImpresaDaDefinire::perNome($cantiere, $nome);
+        $data['assegnatario_id'] = $impresa->id;
+
+        return $data;
     }
 
     /**

@@ -97,7 +97,9 @@ const responsabiliPossibili = computed(() => (cantiere.value?.utenti ?? [])
     .map((u) => ({ id: u.id, nome: u.name })));
 
 function apriRinomina(g) {
-    rinomina.value = g;
+    // Una copia: le spunte toccate e poi annullate non devono restare sul
+    // diagramma, o il resto della pagina crederebbe a un'opzione mai salvata.
+    rinomina.value = { ...g };
     nuovoNome.value = g.nome;
     nuovoResponsabile.value = g.responsabile_id ?? null;
 }
@@ -134,6 +136,28 @@ const assegnatari = computed(() => {
             tipo: 'tecnico', id: t.id, nome: t.nominativo, colore: t.pivot?.colore || t.colore,
         })),
     ];
+});
+
+/**
+ * Le imprese non ancora scelte che il cantiere conosce, per l'autocompletamento.
+ *
+ * Quelle arrivate con il cantiere, più quelle che compaiono nel diagramma
+ * aperto: una scritta per la prima volta un minuto fa deve già essere
+ * proposta alla lavorazione dopo, senza ricaricare la pagina.
+ */
+const impreseDaDefinire = computed(() => {
+    const perId = new Map();
+
+    for (const i of cantiere.value?.imprese_da_definire ?? []) {
+        perId.set(i.id, { id: i.id, nome: i.nome, colore: i.colore });
+    }
+    for (const l of piatte.value) {
+        if (l.assegnatario?.tipo === 'da_definire') {
+            perId.set(l.assegnatario.id, { id: l.assegnatario.id, nome: l.assegnatario.nome, colore: l.assegnatario.colore });
+        }
+    }
+
+    return [...perId.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'it'));
 });
 
 /** L'albero appiattito in righe, che è ciò che il diagramma sa disegnare. */
@@ -609,12 +633,14 @@ async function salvaRinomina() {
     const dati = {
         nome: nuovoNome.value,
         mostra_in_calendario: rinomina.value.mostra_in_calendario,
+        imprese_da_definire: !!rinomina.value.imprese_da_definire,
     };
     if (nuovoResponsabile.value) dati.responsabile_id = nuovoResponsabile.value;
 
     try {
         const { data } = await api.put(`/gantt/${rinomina.value.id}`, dati);
-        Object.assign(rinomina.value, data);
+        const originale = diagrammi.value.find((g) => g.id === data.id);
+        if (originale) Object.assign(originale, data);
         rinomina.value = null;
     } catch (e) {
         alert(e.response?.data?.errors?.responsabile_id?.[0] || e.response?.data?.message || 'Salvataggio non riuscito.');
@@ -1827,6 +1853,17 @@ async function apriDalCalendario(evento) {
                     <input v-model="rinomina.mostra_in_calendario" type="checkbox" />
                     <span>Includi le sue lavorazioni nel calendario</span>
                 </label>
+                <!-- Il programma si scrive spesso prima delle gare: si sa che
+                     servirà «l'impresa degli scavi», non chi sarà. -->
+                <label class="riga-check">
+                    <input v-model="rinomina.imprese_da_definire" type="checkbox" />
+                    <span>Permetti di affidare le lavorazioni a imprese non ancora scelte</span>
+                </label>
+                <small v-if="rinomina.imprese_da_definire" class="muted" style="display:block; margin:-4px 0 0 26px;">
+                    Nel dialogo della lavorazione si potrà scrivere il nome di un'impresa che
+                    non c'è ancora: il programma le dà un colore suo, e lo stesso nome
+                    porta sempre lo stesso colore.
+                </small>
                 <!-- Chi ne risponde: i ritardi e le lavorazioni da programmare
                      di questo programma vanno nella sua dashboard, e in quella
                      di nessun altro. -->
@@ -1856,6 +1893,8 @@ async function apriDalCalendario(evento) {
             :prima-di="dialogo.primaDi"
             :altre="piatte"
             :assegnatari="assegnatari"
+            :imprese-da-definire="impreseDaDefinire"
+            :con-imprese-da-definire="!!attivo?.imprese_da_definire"
             :preventivi="preventivi"
             :con-economia="conEconomia"
             :scala="attivo?.scala"

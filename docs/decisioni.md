@@ -2145,3 +2145,45 @@ dall'originale, quindi data di scatto, posizione e orientamento restano.
 **Conseguenze.** L'archivio del cantiere restituisce la foto ridotta, non
 l'originale del telefono. Chi aggiunge un posto dove si caricano file deve
 aggiungerlo anche a `SpazioOccupato::file()` (vedi [spazio.md](spazio.md)).
+
+---
+
+## D65 — Le imprese non ancora scelte sono un nome e un colore del cantiere
+
+**2026-11-30 · accettata**
+
+Un diagramma può consentire, dalle sue opzioni, di affidare le lavorazioni a
+imprese che non sono ancora state scelte: nel dialogo si scrive il nome
+(«Impresa scavi») invece di sceglierla dal menu. Quelle imprese stanno nella
+tabella `imprese_da_definire`, appese al **cantiere**, e fanno da assegnatario
+con l'alias polimorfo `da_definire` accanto a `impresa`, `artigiano` e
+`tecnico` (vedi D10).
+
+**Perché non nella rubrica.** Un'impresa inventata nell'anagrafica dello studio
+sporcherebbe la rubrica di contatti che non esistono, e andrebbe poi associata
+al cantiere e ricordata da cancellare. Un nome provvisorio non ha recapiti né
+documenti: gli bastano un'etichetta e un colore, che è tutto quello che Gantt,
+stampa, calendario e dashboard chiedono a un assegnatario. Così si disegnano
+senza un `if` in nessuno di quei punti.
+
+**Perché sul cantiere e non sul diagramma.** Lo scenario alternativo e la copia
+di un programma devono parlare della stessa impresa con lo stesso colore, e
+l'annullamento del Gantt rimette righe che puntano a lei: se sparisse con un
+diagramma, rimetterle darebbe un riferimento rotto. Per la stessa ragione non si
+cancellano quando nessuna lavorazione le usa più.
+
+**Lo stesso nome è la stessa impresa.** Il nome è unico nel cantiere e il server
+lo cerca prima di crearne uno nuovo; maiuscole e accenti li pareggia la
+collation. Il dialogo propone i nomi già scritti e segnala quello che ne
+differisce per una o due lettere, perché una lettera sbagliata darebbe alla
+stessa impresa un secondo colore.
+
+**Il colore.** A caso ma lontano dagli altri: si tirano 64 colori e si tiene
+quello più distante, nello spazio Lab, dal più vicino fra quelli già in uso sul
+cantiere (imprese vere, altre da definire, il blu delle pratiche).
+
+**Conseguenze.** Spegnere l'opzione non toglie niente: le lavorazioni già
+affidate a un'impresa da definire la tengono, e si possono salvare, ma non se ne
+possono assegnare di nuove. Lo spostamento di un utente e l'eliminazione del
+cantiere non hanno niente da fare: la tabella è figlia del cantiere, con la
+foreign key in cascata, e non punta né a utenti né alla rubrica.

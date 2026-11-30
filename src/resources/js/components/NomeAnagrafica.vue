@@ -45,7 +45,11 @@ const props = defineProps({
 
 const aperta = ref(false);
 
-const apribile = computed(() => !!props.tipo && !!props.id && !!props.nome);
+// Solo le anagrafiche hanno una scheda. Un'impresa da definire (`da_definire`)
+// è un nome provvisorio del programma lavori: nessuno da chiamare, ancora.
+const ANAGRAFICHE = ['impresa', 'artigiano', 'tecnico'];
+
+const apribile = computed(() => ANAGRAFICHE.includes(props.tipo) && !!props.id && !!props.nome);
 </script>
 
 <template>
@@ -68,7 +72,7 @@ const apribile = computed(() => !!props.tipo && !!props.id && !!props.nome);
         <span v-if="colore" class="pallino" :style="{ background: colore }"></span>{{ nome }}
     </button>
 
-    <span v-else-if="!icona">{{ nome }}</span>
+    <span v-else-if="!icona"><span v-if="colore" class="pallino" :style="{ background: colore }"></span>{{ nome }}</span>
 
     <Teleport to="body">
         <SchedaAnagrafica

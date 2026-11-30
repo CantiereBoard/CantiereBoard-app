@@ -110,6 +110,11 @@ class CantiereController extends Controller
             'artigiani' => fn ($q) => $q->orderBy('cognome')->with(['indirizziEmail', 'referenti']),
             'tecnici' => fn ($q) => $q->orderBy('cognome')->with(['indirizziEmail', 'referenti']),
             'utenti' => fn ($q) => $q->orderBy('name'),
+            // Le imprese che il programma prevede e non sono ancora scelte:
+            // la pianificazione ne propone i nomi mentre si scrive, perché la
+            // stessa impresa scritta con una lettera diversa avrebbe un altro
+            // colore.
+            'impreseDaDefinire:id,cantiere_id,nome,colore',
             // I contatti utili viaggiano con il cantiere e non solo sulla loro
             // rotta: il verbale li pesca dalla rubrica dei destinatari, e
             // chiederli a parte vorrebbe dire una seconda chiamata per una

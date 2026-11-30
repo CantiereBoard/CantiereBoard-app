@@ -80,6 +80,7 @@ class GanttController extends Controller
         $data = $request->validate([
             'nome' => ['required', 'string', 'max:255'],
             'mostra_in_calendario' => ['boolean'],
+            'imprese_da_definire' => ['sometimes', 'boolean'],
             'responsabile_id' => ['sometimes', 'integer'],
         ]);
 
@@ -339,6 +340,7 @@ class GanttController extends Controller
             // tradurre le date in distanze e viceversa.
             'data_zero' => $gantt->data_zero?->toDateString(),
             'mostra_in_calendario' => $gantt->mostra_in_calendario,
+            'imprese_da_definire' => (bool) $gantt->imprese_da_definire,
             'pubblico' => $gantt->pubblico,
             // Se il feed .ics ha date da dare: con giorni relativi la
             // condivisione offre solo la pagina.

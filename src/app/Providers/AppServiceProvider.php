@@ -7,6 +7,7 @@ use App\Models\Cantiere;
 use App\Models\CommentoCosaDaFare;
 use App\Models\CosaDaFare;
 use App\Models\Impresa;
+use App\Models\ImpresaDaDefinire;
 use App\Models\NotaCantiere;
 use App\Models\PuntoFoto;
 use App\Models\Tecnico;
@@ -48,6 +49,9 @@ class AppServiceProvider extends ServiceProvider
             // lavorazioni: l'alias serve a `lavorazioni.assegnatario_type`
             // esattamente come agli altri due.
             'tecnico' => Tecnico::class,
+            // L'impresa che il programma prevede ma che non è ancora scelta:
+            // un nome e un colore sul cantiere, assegnataria come le altre.
+            'da_definire' => ImpresaDaDefinire::class,
             // Chi porta gli allegati (vedi `HaAllegati`).
             'nota' => NotaCantiere::class,
             'cosa_da_fare' => CosaDaFare::class,
