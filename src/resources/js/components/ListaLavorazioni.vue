@@ -33,7 +33,15 @@ const props = defineProps({
     modificabile: { type: Boolean, default: true },
 });
 
-const emit = defineEmits(['apri', 'inserisci', 'termina']);
+const emit = defineEmits(['apri', 'inserisci', 'termina', 'sposta']);
+
+/**
+ * Nella scala relativa il Giorno 1 è l'apertura: prima non c'è un giorno da
+ * scrivere, e la freccia indietro si spegne lì.
+ */
+function alPrimoGiorno(l) {
+    return relativa.value && props.dataZero && giorno(l.data_inizio) <= giorno(props.dataZero);
+}
 
 const GIORNO_MS = 86_400_000;
 
@@ -182,6 +190,16 @@ const totali = computed(() => {
                     <td :data-label="relativa ? 'Giorni' : 'Periodo'">
                         <span v-if="periodo(l)">{{ periodo(l) }}</span>
                         <span v-else class="muted">da collocare</span>
+                        <!-- Lo spostamento rapido: un giorno prima o dopo,
+                             salvato subito, con le dipendenti che seguono come
+                             quando si trascina la barra. -->
+                        <span v-if="modificabile && l.data_inizio" class="sposta" @click.stop>
+                            <button type="button" title="Anticipa di un giorno" aria-label="Anticipa di un giorno"
+                                    :disabled="alPrimoGiorno(l)"
+                                    @click="emit('sposta', { lavorazione: l, giorni: -1 })">◀</button>
+                            <button type="button" title="Posticipa di un giorno" aria-label="Posticipa di un giorno"
+                                    @click="emit('sposta', { lavorazione: l, giorni: 1 })">▶</button>
+                        </span>
                     </td>
 
                     <td class="numero" data-label="Durata">
@@ -254,6 +272,18 @@ const totali = computed(() => {
    questo segno una lavorazione da 10 giorni distesa su un mese sembrerebbe un
    errore di date. */
 .interrotta { display: block; font-size: 11px; white-space: nowrap; }
+
+/* Le due frecce accanto al periodo: piccole, perché la riga resta da leggere,
+   ma abbastanza grandi da prenderle col dito. */
+.sposta { display: inline-flex; gap: 2px; margin-left: 6px; vertical-align: middle; }
+.sposta button {
+    width: 24px; height: 22px; padding: 0;
+    border: 1px solid var(--border); border-radius: 4px;
+    background: #fff; color: #5d6873; font-size: 10px; line-height: 1; cursor: pointer;
+}
+.sposta button:hover:not(:disabled) { background: #eef4fb; color: var(--primary); border-color: var(--primary); }
+.sposta button:disabled { opacity: .35; cursor: default; }
+@media (hover: none) { .sposta button { width: 30px; height: 28px; } }
 
 .lista-lavorazioni { overflow-x: auto; }
 

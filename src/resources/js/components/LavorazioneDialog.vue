@@ -382,6 +382,40 @@ function piuGiorni(data, quanti) {
     return new Date(Date.UTC(a, m - 1, g + quanti)).toISOString().slice(0, 10);
 }
 
+/**
+ * Sposta tutta la lavorazione di un giorno, avanti o indietro, senza
+ * cambiarne la durata: inizio, fine e interruzioni scivolano insieme.
+ *
+ * È il ritocco più frequente — «la gru arriva domani» — e farlo sui due
+ * calendari voleva dire quattro clic e il rischio di spostarne uno solo.
+ * Cambia il modulo e non salva: il pannello resta quello che si conferma con
+ * Salva, e intanto si vede dove va a finire.
+ */
+function spostaDiUnGiorno(verso) {
+    if (relativa.value) {
+        const inizio = Number(giorni.value.inizio);
+
+        if (!inizio) return;
+        giorni.value.inizio = Math.max(1, inizio + verso);
+        // Al Giorno 1 non si va più indietro: le pause restano dove sono.
+        if (giorni.value.inizio === inizio) return;
+        pause.value.forEach((p) => { p.giorno = Math.max(1, Number(p.giorno) + verso); });
+        return;
+    }
+
+    if (!form.value.data_inizio) return;
+
+    form.value.data_inizio = piuGiorni(form.value.data_inizio, verso);
+    if (form.value.data_fine) form.value.data_fine = piuGiorni(form.value.data_fine, verso);
+    pause.value.forEach((p) => {
+        if (p.dal) p.dal = piuGiorni(p.dal, verso);
+        if (p.al) p.al = piuGiorni(p.al, verso);
+    });
+}
+
+const spostabile = computed(() => !props.solaLettura
+    && (relativa.value ? !!Number(giorni.value.inizio) : !!form.value.data_inizio));
+
 /** La fine effettiva: quella scritta, oppure quella che deriva dalla durata. */
 const fineCalcolata = computed(() => {
     if (!form.value.data_inizio) return null;
@@ -612,6 +646,16 @@ async function elimina() {
                     <input v-if="modoFine === 'data'" v-model="form.data_fine" type="date" />
                     <input v-else v-model.number="durataGiorni" type="number" min="1" step="1" />
                 </div>
+            </div>
+
+            <!-- Lo spostamento rapido: tutta la lavorazione un giorno prima o
+                 dopo, la durata resta quella. -->
+            <div v-if="spostabile" class="sposta-giorno">
+                <button type="button" class="btn btn-sm btn-light" title="Inizio e fine un giorno prima"
+                        :disabled="relativa && Number(giorni.inizio) <= 1"
+                        @click="spostaDiUnGiorno(-1)">◀ Anticipa di un giorno</button>
+                <button type="button" class="btn btn-sm btn-light" title="Inizio e fine un giorno dopo"
+                        @click="spostaDiUnGiorno(1)">Posticipa di un giorno ▶</button>
             </div>
 
             <p v-if="milestone" class="muted" style="margin-top:-6px;">
@@ -1020,6 +1064,8 @@ fieldset.campi { border: 0; padding: 0; margin: 0; min-width: 0; }
 .pausa input[type="number"] { width: 4.5em; }
 .pausa.fuori input { border-color: var(--rosso, #c0392b); }
 .pausa-avviso { margin: 0; font-size: 12px; }
+
+.sposta-giorno { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 12px; }
 
 .pannello-corpo {
     flex: 1;

@@ -1418,6 +1418,7 @@ async function apriDalCalendario(evento) {
                     @apri="apriEsistente"
                     @inserisci="apriNuova"
                     @termina="segnaTerminata"
+                    @sposta="({ lavorazione, giorni }) => spostaDaDiagramma({ lavorazione, giorniInizio: giorni, giorniFine: giorni })"
                 />
 
                 <p v-if="avviso" class="avviso">{{ avviso }}</p>
