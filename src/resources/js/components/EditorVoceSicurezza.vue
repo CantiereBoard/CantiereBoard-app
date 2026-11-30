@@ -108,6 +108,15 @@ const programmi = computed(() => {
 function etichettaGantt(l) {
     return [l.nome, l.periodo, l.assegnatario].filter(Boolean).join(' · ');
 }
+
+/*
+ * La lavorazione scelta, mostrata su due righe: sopra il programma, sotto la
+ * lavorazione. Con più programmi due lavorazioni possono chiamarsi uguali, e
+ * la tendina chiusa mostrava solo il nome. Le opzioni di una tendina non
+ * vanno a capo: la tendina vera sta sopra il riquadro, trasparente, e si apre
+ * dove si clicca.
+ */
+const sceltaGantt = computed(() => props.lavorazioniGantt.find((l) => l.id === bozza.value?.lavorazione_id) ?? null);
 </script>
 
 <template>
@@ -124,7 +133,16 @@ function etichettaGantt(l) {
                 </div>
                 <div v-else-if="tipo === 'psc' && lavorazioniGantt.length">
                     <label>Lavorazione del Gantt</label>
-                    <select v-model="bozza.lavorazione_id">
+                    <div class="scelta-gantt">
+                        <div class="riquadro" aria-hidden="true">
+                            <template v-if="sceltaGantt">
+                                <span class="programma">📅 {{ sceltaGantt.gantt ?? 'Gantt' }}</span>
+                                <span class="lavorazione">{{ etichettaGantt(sceltaGantt) }}</span>
+                            </template>
+                            <span v-else class="lavorazione muted">— nessuna —</span>
+                            <span class="freccia">▾</span>
+                        </div>
+                    <select v-model="bozza.lavorazione_id" aria-label="Lavorazione del Gantt">
                         <option :value="null">— nessuna —</option>
                         <template v-if="programmi.length > 1">
                             <optgroup v-for="g in programmi" :key="g.id" :label="g.nome">
@@ -135,6 +153,7 @@ function etichettaGantt(l) {
                             <option v-for="l in lavorazioniGantt" :key="l.id" :value="l.id">{{ etichettaGantt(l) }}</option>
                         </template>
                     </select>
+                    </div>
                 </div>
             </div>
 
@@ -202,6 +221,13 @@ function etichettaGantt(l) {
 </template>
 
 <style scoped>
+.scelta-gantt { position: relative; }
+.scelta-gantt .riquadro { border: 1px solid var(--border); border-radius: 6px; padding: 5px 28px 5px 10px; background: #fff; min-height: 38px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; }
+.scelta-gantt:focus-within .riquadro { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(31, 79, 130, .15); }
+.scelta-gantt .programma { font-size: .74rem; color: #1f4f82; font-weight: 600; }
+.scelta-gantt .lavorazione { font-size: .9rem; }
+.scelta-gantt .freccia { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: #6b7785; }
+.editor-voce .scelta-gantt select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .editor-voce label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: 4px; }
 .editor-voce textarea, .editor-voce input:not([type=checkbox]), .editor-voce select { width: 100%; box-sizing: border-box; }
 .editor-voce .solo-individuati { display: inline-flex; align-items: center; gap: 5px; margin: 0; font-weight: normal; }

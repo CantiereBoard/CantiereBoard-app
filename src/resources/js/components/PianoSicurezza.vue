@@ -732,7 +732,10 @@ async function eliminaRevisione(r) {
                                 <span v-if="tipo === 'psc'" :class="classeStima(v.stima_effettiva)">
                                     {{ v.stima_effettiva ? `${v.stima_effettiva} ${catalogo.stime[v.stima_effettiva]}` : 'senza stima' }}
                                 </span>
-                                <span v-if="v.lavorazione" class="pill gantt" :title="titoloCollegamento(v.lavorazione)">📅 Gantt: {{ v.lavorazione.nome }}</span>
+                                <span v-if="v.lavorazione" class="pill gantt" :title="titoloCollegamento(v.lavorazione)">
+                                    <span class="programma">📅 {{ v.lavorazione.gantt ?? 'Gantt' }}</span>
+                                    <span class="lavorazione">{{ v.lavorazione.nome }}</span>
+                                </span>
                             </button>
                             <div v-if="modificabile" class="comandi">
                                 <button class="btn btn-light btn-sm" :disabled="i === 0" title="Sposta su" @click="sposta(v, -1)">↑</button>
@@ -1188,7 +1191,12 @@ async function eliminaRevisione(r) {
 .titolo-voce { flex: 1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: none; border: 0; text-align: left; cursor: pointer; padding: 2px 0; font-size: .95rem; color: inherit; }
 .numero { background: var(--primary); color: #fff; border-radius: 50%; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: .75rem; flex: none; }
 .nome { font-weight: 600; }
-.pill.gantt { background: #e8f1fb; color: #1f4f82; max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Su due righe: sopra il programma, sotto la lavorazione. Due programmi
+   possono avere lavorazioni con lo stesso nome. */
+.pill.gantt { background: #e8f1fb; color: #1f4f82; max-width: 24em; display: inline-flex; flex-direction: column; line-height: 1.2; padding-top: 2px; padding-bottom: 2px; }
+.pill.gantt > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill.gantt .programma { font-size: .68rem; font-weight: 700; opacity: .85; }
+.pill.gantt .lavorazione { font-size: .76rem; }
 .comandi { display: flex; gap: 4px; flex: none; }
 .riassunto { font-size: .8rem; margin: 3px 0 0 30px; }
 
