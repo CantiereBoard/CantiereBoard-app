@@ -4,6 +4,7 @@ import api from '../lib/api';
 import { formatData } from '../lib/format';
 import { ordinaCategorie, messaggioDi, scaricaFile, classeStima, ORIGINI } from '../lib/sicurezza';
 import EditorVoceSicurezza from './EditorVoceSicurezza.vue';
+import { costruisciSvg } from '../lib/ganttImmagine';
 import CampoEuro from './CampoEuro.vue';
 
 /**
@@ -391,6 +392,54 @@ async function salvaInterferenze(righe) {
     } finally {
         salvandoInterferenze.value = false;
     }
+}
+
+/*
+ * L'anteprima del Gantt sotto la tabella: le sole lavorazioni del piano
+ * collegate a una barra, con il nome e il numero che hanno nel piano — sono
+ * quelli che si scrivono nella tabella — e le pause come nel diagramma. Un
+ * disegno per programma, se le voci ne collegano più d'uno.
+ */
+const GIORNO_MS = 86_400_000;
+
+const anteprimeGantt = computed(() => {
+    const programmi = new Map();
+    (piano.value?.voci ?? []).forEach((v, i) => {
+        const l = v.lavorazione;
+        if (!l?.data_inizio || !l?.data_fine) return;
+        if (!programmi.has(l.gantt_id)) programmi.set(l.gantt_id, { nome: l.gantt, scala: l.scala, dataZero: l.data_zero, righe: [] });
+        programmi.get(l.gantt_id).righe.push({
+            livello: 0,
+            lavorazione: { ...l, nome: `${i + 1}. ${v.nome}`, avanzamento: 0, assegnatario: null },
+        });
+    });
+
+    return [...programmi.values()].map((p) => {
+        const dal = Math.min(...p.righe.map((r) => Date.parse(r.lavorazione.data_inizio)));
+        const al = Math.max(...p.righe.map((r) => Date.parse(r.lavorazione.data_fine)));
+        const giorni = Math.max(1, (al - dal) / GIORNO_MS + 1);
+        // Tutto nella larghezza della pagina, colonna dei nomi compresa, ma non
+        // sotto i 2 pixel al giorno: oltre, il disegno scorre di lato.
+        const pixelPerGiorno = Math.max(2, Math.min(18, 820 / giorni));
+        const titolo = programmi.size > 1 ? p.nome : null;
+
+        return { nome: p.nome, svg: costruisciSvg({ righe: p.righe, pixelPerGiorno, scala: p.scala, dataZero: p.dataZero, titolo }) };
+    }).filter((a) => a.svg);
+});
+
+const vociSenzaGantt = computed(() => (piano.value?.voci ?? []).filter((v) => !v.lavorazione?.data_inizio).length);
+
+/** Una riga nuova con la lavorazione già scritta: dal riepilogo a sinistra. */
+function nuovaInterferenzaDa(voce) {
+    const vuota = interferenze.value.find((r) => !r.a && !r.b);
+    if (vuota) vuota.a = voce.nome;
+    else interferenze.value.push({ a: voce.nome, b: '', tipo: '', misure: '', imprese: '' });
+}
+
+/** Le righe della tabella in cui compare una lavorazione, per il riepilogo. */
+function righeCon(nome) {
+    const n = (nome ?? '').trim().toLowerCase();
+    return interferenze.value.filter((r) => [r.a, r.b].some((x) => (x ?? '').trim().toLowerCase() === n)).length;
 }
 
 function tornaAllaProposta() {
@@ -811,39 +860,72 @@ async function eliminaRevisione(r) {
                         con l'azione «da definire».
                     </p>
 
-                    <datalist id="voci-piano-interferenze">
-                        <option v-for="n in nomiVoci" :key="n" :value="n" />
-                    </datalist>
+                    <div class="interferenze-layout">
+                        <aside class="riepilogo-lavorazioni">
+                            <div class="titoletto">Lavorazioni del piano</div>
+                            <div v-if="!piano.voci.length" class="muted">Nessuna lavorazione.</div>
+                            <ol>
+                                <li v-for="(v, i) in piano.voci" :key="v.id">
+                                    <span class="numero-voce">{{ i + 1 }}.</span>
+                                    <button type="button" :disabled="!modificabile" title="Nuova riga con questa lavorazione" @click="nuovaInterferenzaDa(v)">
+                                        <span class="nome">{{ v.nome }}</span>
+                                        <span v-if="v.lavorazione?.periodo" class="muted periodo">{{ v.lavorazione.periodo }}</span>
+                                        <span v-else class="muted periodo">non collegata al Gantt</span>
+                                    </button>
+                                    <span v-if="righeCon(v.nome)" class="conta" :title="`In ${righeCon(v.nome)} righe della tabella`">{{ righeCon(v.nome) }}</span>
+                                </li>
+                            </ol>
+                        </aside>
 
-                    <fieldset :disabled="!modificabile" style="border:0; padding:0; margin:0; min-width:0;">
-                        <div v-if="!interferenze.length" class="muted" style="margin:6px 0;">
-                            Nessuna interferenza: nel documento «Non sono previste lavorazioni contemporanee che richiedano azioni di coordinamento».
+                        <div class="interferenze-corpo">
+                        <datalist id="voci-piano-interferenze">
+                            <option v-for="n in nomiVoci" :key="n" :value="n" />
+                        </datalist>
+
+                        <fieldset :disabled="!modificabile" style="border:0; padding:0; margin:0; min-width:0;">
+                            <div v-if="!interferenze.length" class="muted" style="margin:6px 0;">
+                                Nessuna interferenza: nel documento «Non sono previste lavorazioni contemporanee che richiedano azioni di coordinamento».
+                            </div>
+                            <table v-else class="tabella-righe tabella-interferenze">
+                                <thead><tr><th>Lavorazione</th><th>Contemporanea a</th><th>Azione di coordinamento</th><th>Misure e DPI</th><th>Imprese</th><th></th></tr></thead>
+                                <tbody>
+                                    <tr v-for="(r, i) in interferenze" :key="i">
+                                        <td><input v-model="r.a" list="voci-piano-interferenze" /></td>
+                                        <td><input v-model="r.b" list="voci-piano-interferenze" /></td>
+                                        <td>
+                                            <select v-model="r.tipo">
+                                                <option value="">Da definire</option>
+                                                <option v-for="(n, k) in catalogo.azioni_interferenza" :key="k" :value="k">{{ n }}</option>
+                                            </select>
+                                        </td>
+                                        <td><textarea v-model="r.misure" rows="2" placeholder="Es. in zone separate da recinzione; la seconda entra a getto finito"></textarea></td>
+                                        <td><input v-model="r.imprese" /></td>
+                                        <td><button type="button" class="btn btn-light btn-sm" title="Togli la riga" @click="interferenze.splice(i, 1)">✕</button></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <div v-if="modificabile" class="comandi-sezione" style="margin-top:8px;">
+                                <button type="button" class="btn btn-light btn-sm" @click="interferenze.push({ a: '', b: '', tipo: '', misure: '', imprese: '' })">+ Riga</button>
+                                <button type="button" class="btn btn-light btn-sm" title="Aggiunge le coppie contemporanee del Gantt che la tabella non ha ancora" @click="riproponi">↻ Riproponi dal cronoprogramma</button>
+                                <button type="button" class="btn btn-sm" :disabled="salvandoInterferenze" @click="salvaInterferenze(interferenze)">{{ salvandoInterferenze ? 'Salvo…' : 'Salva' }}</button>
+                                <button v-if="interferenzeSalvate" type="button" class="btn btn-light btn-sm" @click="tornaAllaProposta">Torna alla proposta</button>
+                            </div>
+                        </fieldset>
                         </div>
-                        <table v-else class="tabella-righe tabella-interferenze">
-                            <thead><tr><th>Lavorazione</th><th>Contemporanea a</th><th>Azione di coordinamento</th><th>Misure e DPI</th><th>Imprese</th><th></th></tr></thead>
-                            <tbody>
-                                <tr v-for="(r, i) in interferenze" :key="i">
-                                    <td><input v-model="r.a" list="voci-piano-interferenze" /></td>
-                                    <td><input v-model="r.b" list="voci-piano-interferenze" /></td>
-                                    <td>
-                                        <select v-model="r.tipo">
-                                            <option value="">Da definire</option>
-                                            <option v-for="(n, k) in catalogo.azioni_interferenza" :key="k" :value="k">{{ n }}</option>
-                                        </select>
-                                    </td>
-                                    <td><textarea v-model="r.misure" rows="2" placeholder="Es. in zone separate da recinzione; la seconda entra a getto finito"></textarea></td>
-                                    <td><input v-model="r.imprese" /></td>
-                                    <td><button type="button" class="btn btn-light btn-sm" title="Togli la riga" @click="interferenze.splice(i, 1)">✕</button></td>
-                                </tr>
-                            </tbody>
-                        </table>
-                        <div v-if="modificabile" class="comandi-sezione" style="margin-top:8px;">
-                            <button type="button" class="btn btn-light btn-sm" @click="interferenze.push({ a: '', b: '', tipo: '', misure: '', imprese: '' })">+ Riga</button>
-                            <button type="button" class="btn btn-light btn-sm" title="Aggiunge le coppie contemporanee del Gantt che la tabella non ha ancora" @click="riproponi">↻ Riproponi dal cronoprogramma</button>
-                            <button type="button" class="btn btn-sm" :disabled="salvandoInterferenze" @click="salvaInterferenze(interferenze)">{{ salvandoInterferenze ? 'Salvo…' : 'Salva' }}</button>
-                            <button v-if="interferenzeSalvate" type="button" class="btn btn-light btn-sm" @click="tornaAllaProposta">Torna alla proposta</button>
-                        </div>
-                    </fieldset>
+                    </div>
+
+                    <div class="anteprima-gantt">
+                        <div class="titoletto">Anteprima del cronoprogramma</div>
+                        <p v-if="!anteprimeGantt.length" class="muted" style="font-size:.85rem;">
+                            Nessuna lavorazione del piano è collegata al Gantt: si collega aprendo la lavorazione.
+                        </p>
+                        <template v-else>
+                            <div v-for="a in anteprimeGantt" :key="a.nome" class="disegno" v-html="a.svg"></div>
+                            <p v-if="vociSenzaGantt" class="muted" style="font-size:.8rem; margin:4px 0 0;">
+                                {{ vociSenzaGantt === 1 ? 'Una lavorazione non è collegata al Gantt e non compare qui.' : `${vociSenzaGantt} lavorazioni non sono collegate al Gantt e non compaiono qui.` }}
+                            </p>
+                        </template>
+                    </div>
                 </section>
 
                 <!-- ======================== DATI ======================== -->
@@ -1115,6 +1197,21 @@ async function eliminaRevisione(r) {
 .sezione.in-gruppo { margin-left: 14px; }
 .tabella-interferenze textarea { width: 100%; box-sizing: border-box; font: inherit; }
 .tabella-interferenze td { vertical-align: top; }
+.interferenze-layout { display: grid; grid-template-columns: minmax(180px, 230px) 1fr; gap: 16px; align-items: start; }
+@media (max-width: 800px) { .interferenze-layout { grid-template-columns: 1fr; } }
+.interferenze-corpo { min-width: 0; }
+.titoletto { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: #6b7785; margin: 0 0 6px; }
+.riepilogo-lavorazioni { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: #fafbfc; position: sticky; top: 8px; max-height: 70vh; overflow: auto; }
+.riepilogo-lavorazioni ol { margin: 0; padding: 0; list-style: none; font-size: .84rem; }
+.riepilogo-lavorazioni li { display: grid; grid-template-columns: 1.6em 1fr auto; align-items: start; gap: 2px 4px; margin-bottom: 5px; }
+.riepilogo-lavorazioni .numero-voce { color: #6b7785; text-align: right; }
+.riepilogo-lavorazioni li button { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.riepilogo-lavorazioni li button:hover:not(:disabled) .nome { text-decoration: underline; }
+.riepilogo-lavorazioni li button:disabled { cursor: default; }
+.riepilogo-lavorazioni .periodo { display: block; font-size: .74rem; }
+.anteprima-gantt { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 10px; }
+.anteprima-gantt .disegno { overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 8px; }
+.anteprima-gantt .disegno :deep(svg) { display: block; }
 .inquadramento { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 14px; }
 .inquadramento img { max-width: 320px; max-height: 240px; border: 1px solid var(--border); border-radius: 4px; }
 .campi-inquadramento { flex: 1; min-width: 260px; }

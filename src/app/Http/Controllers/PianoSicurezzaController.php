@@ -747,6 +747,19 @@ class PianoSicurezzaController extends Controller
             'data_fine' => $l->data_fine?->toDateString(),
             'periodo' => $periodo,
             'assegnatario' => $l->assegnatario?->etichetta(),
+            // Quello che serve per ridisegnarla nell'anteprima del Gantt della
+            // linguetta delle interferenze: le pause, il colore, la scala.
+            'tipo' => $l->tipo,
+            'interruzioni' => $l->interruzioniPerApi(),
+            'nome_primo_tratto' => $l->nome_primo_tratto,
+            'confermata' => (bool) $l->confermata,
+            'colore' => $l->assegnatario?->colore,
+            'scala' => $g?->scala,
+            // Il «Giorno 1» di un diagramma relativo: senza, il disegno
+            // numererebbe ogni giorno come il primo.
+            'data_zero' => $g?->isRelativa()
+                ? ($g->data_zero ?? Carbon::parse(Gantt::ANCORA_PREDEFINITA))->toDateString()
+                : $g?->data_zero?->toDateString(),
         ];
     }
 
