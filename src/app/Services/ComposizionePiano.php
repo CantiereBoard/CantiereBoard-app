@@ -399,9 +399,9 @@ class ComposizionePiano
 
         // Per ogni rischio, le lavorazioni che lo spuntano.
         $dove = [];
-        foreach ($voci as $voce) {
+        foreach ($voci as $i => $voce) {
             foreach (array_keys($voce->rischiNoti()) as $chiave) {
-                $dove[$chiave][] = $voce->nome;
+                $dove[$chiave][] = [(string) ($i + 1), $voce->nome];
             }
         }
 
@@ -431,7 +431,9 @@ class ComposizionePiano
                 continue;
             }
 
-            $blocchi[] = ['tipo' => 'campi', 'righe' => [['Lavorazioni interessate', implode('; ', array_unique($dove[$chiave]))]]];
+            // Le lavorazioni in tabellina con il numero di fase dell'analisi,
+            // così da qui si ritrova la scheda della lavorazione.
+            $blocchi[] = ['tipo' => 'tabella', 'colonne' => ['Fase', 'Lavorazioni interessate'], 'righe' => $dove[$chiave], 'larghezze' => [10, 90]];
             $blocchi[] = ['tipo' => 'testo', 'testo' => $this->pieno($testi[$chiave]['testo_cantiere'] ?? null) ?? $testi[$chiave]['testo_base'] ?? ''];
         }
 
