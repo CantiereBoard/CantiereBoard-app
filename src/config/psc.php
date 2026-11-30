@@ -302,8 +302,8 @@ return [
                 [
                     'titolo' => 'B. Contesto ambientale',
                     // I gruppi raccolgono sezioni sotto un titolo comune, come
-                    // nell'indice del modello: B.5 tiene insieme linee aeree e
-                    // condutture senza numerarle, B.6 numera le sue (B.6.1…).
+                    // nell'indice del modello: B.6 tiene insieme linee aeree e
+                    // condutture senza numerarle, B.7 numera le sue (B.7.1…).
                     // Le sezioni di un gruppo stanno di seguito; quella con
                     // `introduzione` si stampa sotto il titolo del gruppo, senza
                     // un titolo suo.
@@ -340,6 +340,16 @@ return [
                             'domanda' => "È ragionevole considerare il rischio di rinvenire ordigni bellici inesplosi?",
                             'assente' => "Non si ritengono presenti rischi legati al rinvenimento di ordigni bellici.",
                             'testo' => "Per la storia dell'area non si può escludere la presenza di ordigni bellici inesplosi. Prima degli scavi il committente valuta l'opportunità della bonifica preventiva ai sensi dell'art. 91 comma 2-bis del D.Lgs. 81/2008. In caso di rinvenimento i lavori si sospendono immediatamente, l'area si sgombera e si avvisano le autorità competenti.",
+                        ],
+                        // Nei lavori su edifici esistenti è la prima domanda che
+                        // fa l'organo di vigilanza: il PSC deve dire se ci si è
+                        // pensato, anche quando la risposta è no.
+                        'amianto' => [
+                            'titolo' => 'Rinvenimento di materiali contenenti amianto',
+                            'tipo' => 'domanda',
+                            'domanda' => "Nelle parti interessate dai lavori ci sono, o possono esserci, materiali contenenti amianto?",
+                            'assente' => "Dalle informazioni del committente e dai sopralluoghi non risultano materiali contenenti amianto nelle parti interessate dai lavori. Se durante i lavori si rinvengono materiali sospetti, la lavorazione si sospende, l'area si delimita e si avvisa il CSE.",
+                            'testo' => "Nelle parti interessate dai lavori possono essere presenti materiali contenenti amianto: coperture e manufatti in cemento amianto, coibentazioni di tubazioni e canne fumarie, pavimenti vinilici e relativi collanti, guarnizioni e rivestimenti di impianti.\n\nPrima delle demolizioni il committente fa eseguire l'indagine e il campionamento dei materiali sospetti. Quelli che contengono amianto sono rimossi prima di ogni altra lavorazione nelle stesse zone, da impresa iscritta all'Albo gestori ambientali (cat. 10), secondo il piano di lavoro presentato all'organo di vigilanza (art. 256 D.Lgs. 81/2008), che diventa parte integrante del presente piano. Le altre lavorazioni riprendono solo a bonifica conclusa e, per i materiali friabili, dopo la certificazione di restituibilità.\n\nSe durante i lavori si rinvengono materiali sospetti non individuati, la lavorazione si sospende, l'area si delimita e si avvisa il CSE, che valuta con il committente le verifiche e la bonifica.",
                         ],
                         'linee_aeree' => [
                             'titolo' => 'Linee aeree',
@@ -452,6 +462,11 @@ return [
                             'tipo' => 'standard',
                             'testo' => "I materiali e le attrezzature sono depositati nelle aree indicate dall'impresa affidataria, in modo stabile e lontano dai cigli degli scavi e dai percorsi.\n\nI rifiuti sono raccolti per tipologia in contenitori dedicati e allontanati periodicamente secondo la normativa ambientale; non si bruciano rifiuti in cantiere.",
                         ],
+                        'clima' => [
+                            'titolo' => 'Condizioni climatiche',
+                            'tipo' => 'standard',
+                            'testo' => "Nei periodi di caldo intenso le lavorazioni più gravose e quelle esposte al sole (coperture, facciate, opere esterne) si programmano nelle ore più fresche. L'impresa affidataria garantisce acqua potabile, zone d'ombra o un locale per il riposo, pause e rotazione degli addetti, e segue i bollettini di allerta caldo e le ordinanze che limitano il lavoro all'aperto nelle ore centrali della giornata.\n\nNei periodi di freddo intenso gli addetti dispongono di indumenti protettivi e di un locale riscaldato per le pause. Con ghiaccio o neve i percorsi si liberano e si rendono antiscivolo prima dell'uso.\n\nCon vento forte, temporali o allerta meteo si sospendono i lavori in quota e i sollevamenti, e si fissano o si ritirano i materiali e le attrezzature che il vento può spostare.",
+                        ],
                         'servizi' => [
                             'titolo' => 'Servizi igienico-assistenziali',
                             'tipo' => 'standard',
@@ -476,6 +491,14 @@ return [
                             'titolo' => 'Gestione delle emergenze',
                             'tipo' => 'standard',
                             'testo' => "La gestione delle emergenze (primo soccorso, prevenzione incendi, evacuazione) è affidata all'impresa affidataria, che designa gli addetti e ne comunica i nominativi al CSE. Le altre imprese vi si coordinano.\n\nIn cantiere sono presenti la cassetta di pronto soccorso (D.M. 388/2003), gli estintori e un telefono per chiamare i soccorsi. All'ingresso del cantiere e nei locali comuni sono esposti i numeri utili:\n- Emergenza: 112\n- Vigili del fuoco: 115\n- Soccorso sanitario: 118\n\nIn caso di emergenza i lavoratori interrompono le attività, mettono in sicurezza le attrezzature e raggiungono il punto di raccolta indicato dall'impresa affidataria.",
+                        ],
+                        // Senza `assente`: finché non è scritta resta «Da
+                        // compilare», perché dove sta il pronto soccorso più
+                        // vicino il piano non può non dirlo.
+                        'presidi' => [
+                            'titolo' => 'Presidi e numeri utili del territorio',
+                            'tipo' => 'specifico',
+                            'traccia' => "Il pronto soccorso più vicino e come raggiungerlo; i numeri della polizia locale, dell'organo di vigilanza (SPISAL o servizio dell'ASL), dell'Ispettorato del lavoro e dei gestori di acqua, gas ed elettricità per i guasti.",
                         ],
                     ],
                 ],
