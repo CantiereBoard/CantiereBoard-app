@@ -39,9 +39,12 @@ async function carica() {
 
 onMounted(carica);
 
+// Quante voci ha ciascuna libreria: si vede senza aprire la linguetta.
+const conta = (tipo) => (libreria.value?.voci ?? []).filter((v) => v.tipo === tipo).length;
+
 const parti = computed(() => libreria.value ? [
-    { chiave: 'psc', etichetta: 'Lavorazioni tipo (PSC)' },
-    { chiave: 'fascicolo', etichetta: 'Interventi tipo (fascicolo)' },
+    { chiave: 'psc', etichetta: 'Lavorazioni tipo (PSC)', quante: conta('psc') },
+    { chiave: 'fascicolo', etichetta: 'Interventi tipo (fascicolo)', quante: conta('fascicolo') },
     { chiave: 'testi', etichetta: 'Testi ricorrenti' },
     { chiave: 'rischi', etichetta: 'Misure per rischio' },
 ] : []);
@@ -229,6 +232,7 @@ const testiPerDocumento = computed(() => {
             <nav class="parti">
                 <button v-for="p in parti" :key="p.chiave" type="button" :class="{ attiva: parte === p.chiave }" @click="parte = p.chiave; aperta = null; nuova = null">
                     {{ p.etichetta }}
+                    <span v-if="p.quante !== undefined" class="conta">{{ p.quante }}</span>
                 </button>
             </nav>
 
@@ -335,6 +339,8 @@ const testiPerDocumento = computed(() => {
 .parti { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--border); margin: 0 0 12px; }
 .parti button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 7px 10px; cursor: pointer; font-size: .9rem; color: #44505d; }
 .parti button.attiva { border-bottom-color: var(--primary); color: var(--primary); font-weight: 600; }
+.parti .conta { display: inline-block; min-width: 1.4em; margin-left: 4px; padding: 0 6px; border-radius: 9px; background: #eef1f5; color: #5b6673; font-size: .75rem; font-weight: 600; text-align: center; line-height: 1.5; }
+.parti button.attiva .conta { background: var(--primary); color: #fff; }
 .categoria { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: #6b7785; margin: 14px 0 4px; }
 .voce { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; background: #fff; }
 .voce.aperta { border-color: #b8c0ca; }
