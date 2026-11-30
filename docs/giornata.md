@@ -1,0 +1,77 @@
+# La mia giornata
+
+Il modulo `giornata` è il foglio dell'agenda di un giorno, ora per ora. La
+dashboard risponde a «cosa c'è da fare»; questa pagina risponde a «quando lo
+faccio».
+
+## Cosa c'è sul foglio
+
+Tre strati, dal basso:
+
+| Strato | Da dove viene | Si tocca? |
+|---|---|---|
+| Lavorazioni del giorno | i Gantt a date reali dei cantieri che si vedono, con le stesse regole del calendario della dashboard: pause escluse, **cantieri spenti esclusi** | no: bande a tutta altezza, in trasparenza |
+| Eventi dei calendari personali | gli indirizzi iCal a cui l'utente si è iscritto | no, ma un clic li copia in agenda |
+| Impegni | scritti dall'utente | sì: si trascinano, si allungano dal bordo basso, si aprono con un clic |
+
+Gli impegni occupano la parte sinistra del foglio e lasciano scoperta la destra,
+dove si legge il testo degli eventi che c'erano già.
+
+Le ore del foglio le sceglie ognuno nelle **Impostazioni** (predefinite 8–19).
+Un impegno fuori da quelle ore allarga il foglio; un evento dei calendari no —
+finisce nell'elenco «fuori orario» sotto il foglio.
+
+**Svuota il foglio** cancella tutti gli impegni di quel giorno, e niente altro:
+cose da fare, scadenze e calendari restano come sono.
+
+## Le proposte
+
+Il pannello di lato non le calcola da sé: le prende da `GET /api/mia-dashboard`,
+che già sceglie le cose da fare di competenza, non rinviate, dei cantieri accesi.
+Due elenchi con le stesse regole scritte due volte prima o poi direbbero cose
+diverse.
+
+- **Cose da fare**: quelle di studio, alte, medie e basse.
+- **Scadenze**: documenti scaduti o in scadenza, promemoria (quelli di oggi
+  vanno alla loro ora), lavorazioni in ritardo e da programmare, crediti di
+  aggiornamento.
+- **In cantiere**: le lavorazioni del giorno.
+- **Calendari**: gli eventi del giorno.
+
+Si trascinano sul foglio all'ora voluta, o con «+» vanno nel primo posto libero
+da adesso in poi. Una voce già in agenda quel giorno si spegne con una ✓.
+
+L'impegno tiene `origine` e `origine_id` come appunto di dov'è nato, senza
+foreign key: chiudere la cosa da fare non tocca l'agenda di stamattina.
+
+## I calendari personali
+
+Si aggiungono dalle Impostazioni con l'indirizzo iCal **privato** del servizio
+(Google: *Indirizzo segreto in formato iCal*; Outlook: *Pubblica un calendario →
+ICS*; iCloud: calendario pubblico). `webcal://` vale `https://`.
+
+- Li legge il server, non il browser: CORS non lo permetterebbe, e l'indirizzo
+  sarebbe in chiaro nella pagina. L'indirizzo è **cifrato** nel database
+  (cast `encrypted`) e al browser torna solo l'host.
+- Ogni lettura passa da `IndirizzoEsterno` come i canali ntfy: solo host
+  pubblici, IP fissati per la connessione, redirect seguiti a mano e
+  ricontrollati. Al massimo 5 MB, 10 secondi, 10 calendari per persona.
+- Ricorrenze, eccezioni e fusi orari li scioglie `sabre/vobject`.
+- Gli eventi della settimana restano in cache 15 minuti per calendario; un
+  errore 5 minuti, perché un calendario che non risponde non faccia aspettare
+  ogni apertura della pagina. «Rileggi» svuota la cache.
+- L'ultimo errore resta scritto sul calendario e si vede nelle Impostazioni e
+  sotto il foglio.
+
+## Di chi è
+
+Tutto è della persona: le tabelle `impegni_giornata` e `calendari_personali`
+hanno solo `user_id`, come i corsi di aggiornamento. Le rotte stanno sotto
+`profilo/giornata`, e quindi le scrive anche chi ha la sola lettura.
+
+- **Esportazione del cantiere**: niente, di proposito. L'agenda è personale e
+  non fa parte del fascicolo che si consegna al committente.
+- **Eliminazione del cantiere**: nessun file; gli impegni legati al cantiere
+  restano con `cantiere_id` a null.
+- **Spostamento di un utente**: impegni e calendari lo seguono; gli impegni
+  legati a un cantiere che resta perdono il legame (`SpostamentoUtente`).

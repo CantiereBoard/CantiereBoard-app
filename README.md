@@ -25,6 +25,7 @@ Stack: **Laravel 12** (API) + **Vue.js 3** (SPA) + **MariaDB**, il tutto orchest
 | Segnalazioni | `segnalazioni` | Difetti, proposte e domande dal pulsante 🐞, gestiti in un Redmine accanto (`docker/redmine`); le risposte arrivano per mail. | ✅ |
 | Fotografie | `fotografie` | Foto attaccate ai punti delle tavole, con le etichette, e la cronologia di tutte le foto del cantiere con il collegamento a dove stanno. | ✅ |
 | Kanban dello studio | `kanban` | Le cose da fare in studio di tutti i cantieri su una lavagna: da fare, in corso, in attesa, fatte. Può essere la pagina iniziale. | ✅ |
+| La mia giornata | `giornata` | L'agenda di oggi ora per ora: impegni dalle cose da fare e dalle scadenze, con sotto, in trasparenza, i lavori in cantiere e i calendari personali (Google, Outlook, iCloud). | ✅ |
 
 Le **anagrafiche sono condivise fra i moduli**: lo stesso cantiere, con le sue
 imprese e i suoi artigiani, serve al modulo sicurezza per i documenti e al modulo

@@ -7,6 +7,7 @@ import Avviso from '../components/Avviso.vue';
 import Recapito from '../components/Recapito.vue';
 import BarraSpazio from '../components/BarraSpazio.vue';
 import CampoQuota from '../components/CampoQuota.vue';
+import ImpostazioniGiornata from '../components/ImpostazioniGiornata.vue';
 import { disdici } from '../lib/push';
 
 const auth = useAuthStore();
@@ -470,6 +471,8 @@ function quando(iso) {
                 </label>
             </div>
         </div>
+
+        <ImpostazioniGiornata v-if="auth.hasModule('giornata')" @avviso="avviso = $event" />
 
         <div class="card" style="max-width:680px;">
             <h2 style="margin-top:0;">Canali di notifica</h2>

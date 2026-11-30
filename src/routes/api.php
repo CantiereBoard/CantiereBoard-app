@@ -19,6 +19,7 @@ use App\Http\Controllers\FotografieController;
 use App\Http\Controllers\DisegnoController;
 use App\Http\Controllers\DocumentTypeController;
 use App\Http\Controllers\GanttController;
+use App\Http\Controllers\GiornataController;
 use App\Http\Controllers\ImpresaController;
 use App\Http\Controllers\InCantiereController;
 use App\Http\Controllers\InformativaController;
@@ -178,6 +179,27 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         Route::delete('corsi/{corso}', [AggiornamentoController::class, 'destroy']);
         Route::get('corsi/{corso}/attestato', [AggiornamentoController::class, 'attestato']);
         Route::delete('corsi/{corso}/attestato', [AggiornamentoController::class, 'eliminaAttestato']);
+    });
+
+    // Modulo giornata: il foglio dell'agenda di oggi e i calendari personali.
+    // Sotto `profilo/` come l'aggiornamento: sono di una persona, e li scrive
+    // anche chi ha la sola lettura — la propria agenda non tocca i dati di
+    // nessuno.
+    Route::middleware('module:giornata')->prefix('profilo/giornata')->group(function () {
+        Route::get('/', [GiornataController::class, 'index']);
+        // Cancella l'intero foglio del giorno indicato in `?data=`.
+        Route::delete('/', [GiornataController::class, 'svuota']);
+        Route::post('impegni', [GiornataController::class, 'store']);
+        Route::put('impegni/{impegno}', [GiornataController::class, 'update']);
+        Route::delete('impegni/{impegno}', [GiornataController::class, 'destroy']);
+
+        Route::get('calendari', [GiornataController::class, 'calendari']);
+        // Aggiungere un calendario lo scarica subito per controllarlo: una
+        // richiesta verso fuori, e quindi un limite.
+        Route::middleware('throttle:20,1')->post('calendari', [GiornataController::class, 'aggiungiCalendario']);
+        Route::middleware('throttle:20,1')->put('calendari/{calendario}', [GiornataController::class, 'modificaCalendario']);
+        Route::middleware('throttle:20,1')->post('calendari/{calendario}/aggiorna', [GiornataController::class, 'aggiornaCalendario']);
+        Route::delete('calendari/{calendario}', [GiornataController::class, 'eliminaCalendario']);
     });
 
     // La campanella. Fuori dai moduli di proposito: i promemoria nascono dalla

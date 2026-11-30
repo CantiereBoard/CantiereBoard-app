@@ -589,6 +589,15 @@ class SpostamentoUtente
                 DB::table('segnalazioni')->where('user_id', $utente->id)
                     ->update(['organization_id' => $o2, 'updated_at' => now()]);
 
+                // 9c. La sua giornata lo segue da sola — impegni e calendari
+                //     hanno solo `user_id` — ma un impegno legato a un cantiere
+                //     che resta di qua smette di puntarci: di là quel cantiere
+                //     non lo vede più. Il titolo resta, è testo suo.
+                DB::table('impegni_giornata')->where('user_id', $utente->id)
+                    ->whereNotNull('cantiere_id')
+                    ->whereNotIn('cantiere_id', $cantieri ?: [0])
+                    ->update(['cantiere_id' => null, 'origine' => 'manuale', 'origine_id' => null, 'updated_at' => now()]);
+
                 // 10. L'utente, e la sua scheda fra i tecnici della destinazione:
                 //    se di là non ne aveva una, qui la crea come per ogni accesso
                 //    nuovo (vedi Tecnico::perUtente).

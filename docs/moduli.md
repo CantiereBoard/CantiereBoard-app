@@ -170,3 +170,4 @@ Nel menu, le voci di un modulo stanno dentro `v-if="auth.hasModule('...')"`.
 | `segnalazioni` | Segnalazioni | community | ✅ completo — vedi [segnalazioni.md](segnalazioni.md) |
 | `fotografie` | Fotografie | community | ✅ completo — vedi [fotografie.md](fotografie.md) |
 | `kanban` | Kanban dello studio | community | ✅ completo — le cose da fare in studio di tutti i cantieri in quattro colonne (da fare, in corso, in attesa, fatte); può essere la pagina iniziale, a scelta di ognuno dalle Impostazioni |
+| `giornata` | La mia giornata | community | ✅ completo — l'agenda di un giorno ora per ora, con le ore scelte nelle Impostazioni; impegni dalle cose da fare, dalle scadenze, dagli eventi o a mano; sotto, in trasparenza, le lavorazioni del giorno e i calendari personali iCal. Vedi [giornata.md](giornata.md) |

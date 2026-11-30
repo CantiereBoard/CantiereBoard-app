@@ -185,6 +185,9 @@ async function logout() {
                 <!-- Prima voce e pagina iniziale: risponde a «cosa devo fare
                      adesso», che è la domanda con cui si apre il gestionale. -->
                 <router-link :to="{ name: 'mia-dashboard' }">Dashboard</router-link>
+                <!-- Accanto alla dashboard: quella dice cosa c'è da fare, questa
+                     quando lo si fa. -->
+                <router-link v-if="auth.hasModule('giornata')" :to="{ name: 'mia-giornata' }">La mia giornata</router-link>
                 <!-- Subito dopo la dashboard: è l'altra domanda con cui si apre
                      il gestionale, quando lo si apre sul posto. -->
                 <router-link :to="{ name: 'in-cantiere' }">Sono in cantiere</router-link>

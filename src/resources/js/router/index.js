@@ -12,6 +12,7 @@ import Archivio from '../views/Archivio.vue';
 import CambiaPassword from '../views/CambiaPassword.vue';
 import MiaDashboard from '../views/MiaDashboard.vue';
 import Kanban from '../views/Kanban.vue';
+import MiaGiornata from '../views/MiaGiornata.vue';
 import Notifiche from '../views/Notifiche.vue';
 import Moduli from '../views/Moduli.vue';
 import Audit from '../views/Audit.vue';
@@ -102,6 +103,8 @@ const routes = [
     { path: '/dashboard', name: 'mia-dashboard', component: MiaDashboard },
     // Le cose da fare in studio di tutti i cantieri, in colonna per stato.
     { path: '/kanban', name: 'kanban', component: Kanban, meta: { module: 'kanban' } },
+    // Il foglio dell'agenda di oggi, ora per ora. `?data=` per gli altri giorni.
+    { path: '/la-mia-giornata', name: 'mia-giornata', component: MiaGiornata, meta: { module: 'giornata' } },
     // «Sono in cantiere»: prima si sceglie dove si è, poi si vede il cantiere
     // dal lato della figura che vi si ricopre. Nessun modulo, come la
     // dashboard: le cose da fare del direttore lavori sono della base, e il

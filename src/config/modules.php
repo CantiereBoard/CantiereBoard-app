@@ -231,6 +231,27 @@ return [
     ],
 
     /*
+    | La mia giornata: il foglio dell'agenda di oggi, ora per ora.
+    |
+    | Le altre pagine rispondono a «cosa c'è da fare»; questa a «quando lo
+    | faccio». Ci si mettono gli impegni presi dalle cose da fare, dalle
+    | scadenze o scritti a mano, e sotto, in trasparenza, si vede quello che
+    | si muove oggi nei cantieri e nei calendari personali a cui ci si è
+    | iscritti (Google, Outlook, iCloud: l'indirizzo iCal privato).
+    |
+    | E' di una persona e non dello studio, come l'aggiornamento: le rotte
+    | stanno sotto `profilo/` e la scrive anche chi ha la sola lettura.
+    */
+    'giornata' => [
+        'nome' => 'La mia giornata',
+        'descrizione' => "L'agenda di oggi ora per ora: impegni dalle cose da fare e dalle scadenze, con sotto i lavori in cantiere e i calendari personali.",
+        'icona' => '🕘',
+        'edition' => 'community',
+        'core' => false,
+        'rotta' => 'mia-giornata',
+    ],
+
+    /*
     | Le segnalazioni di chi usa il programma: un difetto, una funzione che
     | manca, una domanda.
     |

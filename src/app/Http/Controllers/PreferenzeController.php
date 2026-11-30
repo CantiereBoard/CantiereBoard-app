@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Le preferenze personali: come questo utente vuole vedere l'applicazione.
@@ -61,6 +62,13 @@ class PreferenzeController extends Controller
         // scadenze e lavorazioni. Il kanban vale solo con il suo modulo: senza,
         // l'interfaccia torna alla dashboard.
         'pagina_iniziale' => ['string', 'in:dashboard,kanban'],
+
+        // Le ore del foglio della giornata: dove comincia e dove finisce la
+        // scansione oraria. Chi entra in cantiere alle sette e chi riceve in
+        // studio fino a sera non hanno la stessa giornata. La fine dopo
+        // l'inizio la controlla `update()`, che vede tutte e due.
+        'giornata_inizio' => ['integer', 'min:0', 'max:23'],
+        'giornata_fine' => ['integer', 'min:1', 'max:24'],
     ];
 
     /** Regole per gli elementi delle preferenze che sono elenchi. */
@@ -90,6 +98,13 @@ class PreferenzeController extends Controller
         $dati = $request->validate($regole);
 
         $utente = $request->user();
+
+        $inizio = $dati['giornata_inizio'] ?? $utente->preferenza('giornata_inizio', GiornataController::INIZIO_PREDEFINITO);
+        $fine = $dati['giornata_fine'] ?? $utente->preferenza('giornata_fine', GiornataController::FINE_PREDEFINITA);
+
+        if ((array_key_exists('giornata_inizio', $dati) || array_key_exists('giornata_fine', $dati)) && (int) $fine <= (int) $inizio) {
+            throw ValidationException::withMessages(['giornata_fine' => ['La giornata deve finire dopo che è cominciata.']]);
+        }
 
         // Merge e non sostituzione: chi cambia una casella non deve azzerare
         // le altre solo perché il suo client non le conosceva.
