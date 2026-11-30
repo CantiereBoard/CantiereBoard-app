@@ -4,6 +4,7 @@ import api from '../lib/api';
 import { formatData } from '../lib/format';
 import { ordinaCategorie, messaggioDi, scaricaFile, classeStima, ORIGINI } from '../lib/sicurezza';
 import EditorVoceSicurezza from './EditorVoceSicurezza.vue';
+import CampoEuro from './CampoEuro.vue';
 
 /**
  * Il PSC o il fascicolo dell'opera di un cantiere.
@@ -638,7 +639,7 @@ async function eliminaRevisione(r) {
                             </div>
                             <div v-if="tipo === 'psc'" class="form-row">
                                 <div><label>Durata presunta (giorni naturali)</label><input v-model="dati.durata_giorni" type="number" min="0" /></div>
-                                <div><label>Ammontare presunto dei lavori (€)</label><input v-model="dati.importo" type="number" min="0" step="0.01" /></div>
+                                <div><label>Ammontare presunto dei lavori (€)</label><CampoEuro v-model="dati.importo" /></div>
                             </div>
                             <div v-if="tipo === 'psc'" class="form-row">
                                 <div><label>Numero massimo di lavoratori</label><input v-model="dati.max_lavoratori" type="number" min="0" /></div>
