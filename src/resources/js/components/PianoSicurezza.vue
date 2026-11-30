@@ -146,6 +146,11 @@ async function sposta(voce, verso) {
     const j = i + verso;
     if (j < 0 || j >= voci.length) return;
     [voci[i], voci[j]] = [voci[j], voci[i]];
+    await salvaOrdine(voci);
+}
+
+/** Mostra subito il nuovo ordine e lo manda al server; se rifiuta, ricarica. */
+async function salvaOrdine(voci) {
     piano.value.voci = voci;
     try {
         const { data } = await api.put(`/piani/${piano.value.id}/ordine`, { ordine: voci.map((v) => v.id) });
@@ -154,6 +159,49 @@ async function sposta(voce, verso) {
         errore.value = await messaggioDi(e);
         carica();
     }
+}
+
+/*
+ * Il trascinamento delle voci. Si afferra dalla maniglia, non dalla voce
+ * intera: aperta, la voce contiene l'editor, e trascinarla mentre si
+ * seleziona del testo sarebbe un dispetto. La riga d'arrivo dice dove cade —
+ * sopra o sotto la voce su cui si passa, secondo la metà. Col dito il
+ * trascinamento HTML non funziona: per quello restano le frecce.
+ */
+const trascinata = ref(null);
+const arrivo = ref(null); // { id, dopo }
+
+function iniziaTrascinamento(ev, voce) {
+    trascinata.value = voce.id;
+    ev.dataTransfer.effectAllowed = 'move';
+    // Firefox non trascina niente senza un dato attaccato.
+    ev.dataTransfer.setData('text/plain', String(voce.id));
+    const scheda = ev.target.closest('.voce');
+    if (scheda) ev.dataTransfer.setDragImage(scheda, 20, 20);
+}
+
+function sopraVoce(ev, voce) {
+    if (trascinata.value === null) return;
+    const r = ev.currentTarget.getBoundingClientRect();
+    arrivo.value = { id: voce.id, dopo: ev.clientY > r.top + r.height / 2 };
+}
+
+function fineTrascinamento() {
+    trascinata.value = null;
+    arrivo.value = null;
+}
+
+async function rilasciaVoce() {
+    const id = trascinata.value;
+    const a = arrivo.value;
+    fineTrascinamento();
+    if (id === null || !a || a.id === id) return;
+    const voci = piano.value.voci.filter((v) => v.id !== id);
+    const mossa = piano.value.voci.find((v) => v.id === id);
+    const k = voci.findIndex((v) => v.id === a.id) + (a.dopo ? 1 : 0);
+    voci.splice(k, 0, mossa);
+    if (voci.every((v, i) => v.id === piano.value.voci[i].id)) return;
+    await salvaOrdine(voci);
 }
 
 /**
@@ -508,8 +556,19 @@ async function eliminaRevisione(r) {
 
                     <div v-if="!piano.voci.length" class="muted" style="margin:8px 0;">Nessuna {{ catalogo.voce }} ancora.</div>
 
-                    <div v-for="(v, i) in piano.voci" :key="v.id" class="voce" :class="{ aperta: aperta === v.id }">
+                    <div v-for="(v, i) in piano.voci" :key="v.id" class="voce"
+                         :class="{
+                             aperta: aperta === v.id,
+                             trascinata: trascinata === v.id,
+                             'arrivo-sopra': arrivo?.id === v.id && !arrivo.dopo && trascinata !== v.id,
+                             'arrivo-sotto': arrivo?.id === v.id && arrivo.dopo && trascinata !== v.id,
+                         }"
+                         @dragover="trascinata !== null && ($event.preventDefault(), sopraVoce($event, v))"
+                         @drop.prevent="rilasciaVoce">
                         <div class="testa-voce">
+                            <span v-if="modificabile && piano.voci.length > 1" class="maniglia" draggable="true"
+                                  title="Trascina per cambiare l'ordine"
+                                  @dragstart="iniziaTrascinamento($event, v)" @dragend="fineTrascinamento">⠿</span>
                             <button type="button" class="titolo-voce" @click="aperta = aperta === v.id ? null : v.id">
                                 <span class="numero">{{ i + 1 }}</span>
                                 <span class="nome">{{ v.nome }}</span>
@@ -853,6 +912,11 @@ async function eliminaRevisione(r) {
 
 .voce { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; background: #fff; }
 .voce.aperta { border-color: #b8c0ca; box-shadow: 0 1px 4px rgba(0,0,0,.05); }
+.voce.trascinata { opacity: .45; }
+.voce.arrivo-sopra { box-shadow: 0 -3px 0 var(--primary); }
+.voce.arrivo-sotto { box-shadow: 0 3px 0 var(--primary); }
+.maniglia { cursor: grab; color: #8a95a3; font-size: 1.1rem; line-height: 1; padding: 2px 2px; user-select: none; flex: none; }
+.maniglia:active { cursor: grabbing; }
 .testa-voce { display: flex; align-items: center; gap: 8px; }
 .titolo-voce { flex: 1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: none; border: 0; text-align: left; cursor: pointer; padding: 2px 0; font-size: .95rem; color: inherit; }
 .numero { background: var(--primary); color: #fff; border-radius: 50%; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: .75rem; flex: none; }
