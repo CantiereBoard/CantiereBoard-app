@@ -283,14 +283,15 @@ function nomiRischi(rischi) {
 
 /**
  * L'impresa esecutrice come la scrive il documento: quella della voce, se
- * scritta, altrimenti quella del Gantt collegato. Un segnaposto «da definire»
- * non conta: l'impresa non è ancora stata scelta.
+ * scritta, altrimenti quella del Gantt collegato. Anche un segnaposto «da
+ * definire» del Gantt si mostra, segnato come tale: dice già chi farà il
+ * lavoro, anche se il nome vero non è ancora scelto.
  */
 function impresaVoce(v) {
     const scritta = v.campi?.impresa?.trim();
-    if (scritta) return scritta;
+    if (scritta) return { nome: scritta, daDefinire: false };
     const l = v.lavorazione;
-    return l?.assegnatario && !l.assegnatario_da_definire ? l.assegnatario : null;
+    return l?.assegnatario ? { nome: l.assegnatario, daDefinire: !!l.assegnatario_da_definire } : null;
 }
 
 // --- Sezioni ricorrenti e domande del contesto --------------------------
@@ -760,7 +761,10 @@ async function eliminaRevisione(r) {
                                     {{ v.stima_effettiva ? `${v.stima_effettiva} ${catalogo.stime[v.stima_effettiva]}` : 'senza stima' }}
                                 </span>
                                 <span v-if="aperta !== v.id && impresaVoce(v)" class="pill impresa"
-                                      :title="`Impresa esecutrice: ${impresaVoce(v)}`">🏗 {{ impresaVoce(v) }}</span>
+                                      :class="{ 'da-definire': impresaVoce(v).daDefinire }"
+                                      :title="impresaVoce(v).daDefinire
+                                          ? `Impresa da definire nel Gantt: ${impresaVoce(v).nome}`
+                                          : `Impresa esecutrice: ${impresaVoce(v).nome}`">🏗 {{ impresaVoce(v).nome }}</span>
                                 <span v-if="v.lavorazione" class="pill gantt" :title="titoloCollegamento(v.lavorazione)">
                                     <span class="programma">📅 {{ v.lavorazione.gantt ?? 'Gantt' }}</span>
                                     <span class="lavorazione">{{ v.lavorazione.nome }}</span>
@@ -1221,6 +1225,7 @@ async function eliminaRevisione(r) {
 .pill.gantt .programma { font-size: .68rem; font-weight: 700; opacity: .85; }
 .pill.gantt .lavorazione { font-size: .76rem; }
 .pill.impresa { background: #eef0f3; color: #3a4654; max-width: 20em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill.impresa.da-definire { background: #fff; border: 1px dashed #9aa5b1; font-style: italic; }
 .comandi { display: flex; gap: 4px; flex: none; }
 .riassunto { font-size: .8rem; margin: 3px 0 0 30px; }
 
