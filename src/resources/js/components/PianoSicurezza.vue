@@ -395,39 +395,54 @@ async function salvaInterferenze(righe) {
 }
 
 /*
- * L'anteprima del Gantt sotto la tabella: le sole lavorazioni del piano
- * collegate a una barra, con il nome e il numero che hanno nel piano — sono
- * quelli che si scrivono nella tabella — e le pause come nel diagramma. Un
- * disegno per programma, se le voci ne collegano più d'uno.
+ * L'anteprima del Gantt sotto la tabella: il cronoprogramma così com'è, con
+ * le sue lavorazioni e i suoi nomi, non rifatto con le voci del piano. Si
+ * caricano i programmi a cui le voci sono collegate, uno o più d'uno; se un
+ * Gantt non è leggibile il suo disegno semplicemente manca.
  */
 const GIORNO_MS = 86_400_000;
 
-const anteprimeGantt = computed(() => {
-    const programmi = new Map();
-    (piano.value?.voci ?? []).forEach((v, i) => {
+const programmiCollegati = computed(() => {
+    const perId = new Map();
+    for (const v of piano.value?.voci ?? []) {
         const l = v.lavorazione;
-        if (!l?.data_inizio || !l?.data_fine) return;
-        if (!programmi.has(l.gantt_id)) programmi.set(l.gantt_id, { nome: l.gantt, scala: l.scala, dataZero: l.data_zero, righe: [] });
-        programmi.get(l.gantt_id).righe.push({
-            livello: 0,
-            lavorazione: { ...l, nome: `${i + 1}. ${v.nome}`, avanzamento: 0, assegnatario: null },
-        });
-    });
-
-    return [...programmi.values()].map((p) => {
-        const dal = Math.min(...p.righe.map((r) => Date.parse(r.lavorazione.data_inizio)));
-        const al = Math.max(...p.righe.map((r) => Date.parse(r.lavorazione.data_fine)));
-        const giorni = Math.max(1, (al - dal) / GIORNO_MS + 1);
-        // Tutto nella larghezza della pagina, colonna dei nomi compresa, ma non
-        // sotto i 2 pixel al giorno: oltre, il disegno scorre di lato.
-        const pixelPerGiorno = Math.max(2, Math.min(18, 820 / giorni));
-        const titolo = programmi.size > 1 ? p.nome : null;
-
-        return { nome: p.nome, svg: costruisciSvg({ righe: p.righe, pixelPerGiorno, scala: p.scala, dataZero: p.dataZero, titolo }) };
-    }).filter((a) => a.svg);
+        if (l?.gantt_id && !perId.has(l.gantt_id)) perId.set(l.gantt_id, { id: l.gantt_id, nome: l.gantt, scala: l.scala, dataZero: l.data_zero });
+    }
+    return [...perId.values()];
 });
 
-const vociSenzaGantt = computed(() => (piano.value?.voci ?? []).filter((v) => !v.lavorazione?.data_inizio).length);
+const programmiGantt = ref([]);
+
+watch(() => programmiCollegati.value.map((p) => p.id).join(','), async () => {
+    const caricati = await Promise.all(programmiCollegati.value.map(async (p) => {
+        try {
+            const { data } = await api.get(`/gantt/${p.id}/lavorazioni`);
+            const righe = [];
+            for (const l of data) {
+                righe.push({ lavorazione: l, livello: 0 });
+                for (const figlia of l.sotto_lavorazioni ?? []) righe.push({ lavorazione: figlia, livello: 1 });
+            }
+            return { ...p, righe };
+        } catch {
+            return null;
+        }
+    }));
+    programmiGantt.value = caricati.filter(Boolean);
+}, { immediate: true });
+
+const anteprimeGantt = computed(() => programmiGantt.value.map((p) => {
+    const collocate = p.righe.filter((r) => r.lavorazione.data_inizio && r.lavorazione.data_fine);
+    if (!collocate.length) return null;
+    const dal = Math.min(...collocate.map((r) => Date.parse(r.lavorazione.data_inizio)));
+    const al = Math.max(...collocate.map((r) => Date.parse(r.lavorazione.data_fine)));
+    const giorni = Math.max(1, (al - dal) / GIORNO_MS + 1);
+    // Tutto nella larghezza della pagina, colonna dei nomi compresa, ma non
+    // sotto i 2 pixel al giorno: oltre, il disegno scorre di lato.
+    const pixelPerGiorno = Math.max(2, Math.min(18, 820 / giorni));
+    const titolo = programmiGantt.value.length > 1 ? p.nome : null;
+
+    return { nome: p.nome, svg: costruisciSvg({ righe: p.righe, pixelPerGiorno, scala: p.scala, dataZero: p.dataZero, titolo }) };
+}).filter((a) => a?.svg));
 
 /** Una riga nuova con la lavorazione già scritta: dal riepilogo a sinistra. */
 function nuovaInterferenzaDa(voce) {
@@ -872,8 +887,7 @@ async function eliminaRevisione(r) {
                                     <span class="numero-voce">{{ i + 1 }}.</span>
                                     <button type="button" :disabled="!modificabile" title="Nuova riga con questa lavorazione" @click="nuovaInterferenzaDa(v)">
                                         <span class="nome">{{ v.nome }}</span>
-                                        <span v-if="v.lavorazione?.periodo" class="muted periodo">{{ v.lavorazione.periodo }}</span>
-                                        <span v-else class="muted periodo">non collegata al Gantt</span>
+                                        <span v-if="!v.lavorazione" class="muted periodo">non collegata al Gantt</span>
                                     </button>
                                     <span v-if="righeCon(v.nome)" class="conta" :title="`In ${righeCon(v.nome)} righe della tabella`">{{ righeCon(v.nome) }}</span>
                                 </li>
@@ -919,15 +933,10 @@ async function eliminaRevisione(r) {
 
                     <div class="anteprima-gantt">
                         <div class="titoletto">Anteprima del cronoprogramma</div>
-                        <p v-if="!anteprimeGantt.length" class="muted" style="font-size:.85rem;">
+                        <p v-if="!programmiCollegati.length" class="muted" style="font-size:.85rem;">
                             Nessuna lavorazione del piano è collegata al Gantt: si collega aprendo la lavorazione.
                         </p>
-                        <template v-else>
-                            <div v-for="a in anteprimeGantt" :key="a.nome" class="disegno" v-html="a.svg"></div>
-                            <p v-if="vociSenzaGantt" class="muted" style="font-size:.8rem; margin:4px 0 0;">
-                                {{ vociSenzaGantt === 1 ? 'Una lavorazione non è collegata al Gantt e non compare qui.' : `${vociSenzaGantt} lavorazioni non sono collegate al Gantt e non compaiono qui.` }}
-                            </p>
-                        </template>
+                        <div v-for="a in anteprimeGantt" :key="a.nome" class="disegno" v-html="a.svg"></div>
                     </div>
                 </section>
 
@@ -1205,18 +1214,18 @@ async function eliminaRevisione(r) {
 .sezione.in-gruppo { margin-left: 14px; }
 .tabella-interferenze textarea { width: 100%; box-sizing: border-box; font: inherit; }
 .tabella-interferenze td { vertical-align: top; }
-.interferenze-layout { display: grid; grid-template-columns: minmax(180px, 230px) 1fr; gap: 16px; align-items: start; }
+.interferenze-layout { display: grid; grid-template-columns: minmax(150px, 190px) 1fr; gap: 16px; align-items: start; }
 @media (max-width: 800px) { .interferenze-layout { grid-template-columns: 1fr; } }
 .interferenze-corpo { min-width: 0; }
 .titoletto { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: #6b7785; margin: 0 0 6px; }
-.riepilogo-lavorazioni { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: #fafbfc; position: sticky; top: 8px; max-height: 70vh; overflow: auto; }
-.riepilogo-lavorazioni ol { margin: 0; padding: 0; list-style: none; font-size: .84rem; }
-.riepilogo-lavorazioni li { display: grid; grid-template-columns: 1.6em 1fr auto; align-items: start; gap: 2px 4px; margin-bottom: 5px; }
+.riepilogo-lavorazioni { border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; background: #fafbfc; position: sticky; top: 8px; max-height: 340px; overflow-y: auto; }
+.riepilogo-lavorazioni ol { margin: 0; padding: 0; list-style: none; font-size: .76rem; line-height: 1.25; }
+.riepilogo-lavorazioni li { display: grid; grid-template-columns: 1.6em 1fr auto; align-items: start; gap: 1px 4px; margin-bottom: 3px; }
 .riepilogo-lavorazioni .numero-voce { color: #6b7785; text-align: right; }
 .riepilogo-lavorazioni li button { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; color: inherit; font: inherit; }
 .riepilogo-lavorazioni li button:hover:not(:disabled) .nome { text-decoration: underline; }
 .riepilogo-lavorazioni li button:disabled { cursor: default; }
-.riepilogo-lavorazioni .periodo { display: block; font-size: .74rem; }
+.riepilogo-lavorazioni .periodo { display: block; font-size: .7rem; }
 .anteprima-gantt { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 10px; }
 .anteprima-gantt .disegno { overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 8px; }
 .anteprima-gantt .disegno :deep(svg) { display: block; }
