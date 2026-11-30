@@ -23,10 +23,10 @@ use Illuminate\Support\Facades\Storage;
  *
  * Chi aggiunge un modulo che carica file aggiunge un metodo qui.
  *
- * Il PSC e il fascicolo (modulo psc) non ne hanno uno, e non per svista: le
- * revisioni emesse non sono file ma righe — il documento congelato sta in
- * `revisioni_piano.contenuto` e il PDF si rifà da lì — e se ne vanno con il
- * cantiere per cascata come le voci.
+ * Il PSC e il fascicolo (modulo psc) hanno solo l'immagine dell'area
+ * nell'anagrafica: le revisioni emesse non sono file ma righe — il documento
+ * congelato sta in `revisioni_piano.contenuto` e il PDF si rifà da lì — e se ne
+ * vanno con il cantiere per cascata come le voci.
  */
 class EliminazioneCantiere
 {
@@ -44,6 +44,11 @@ class EliminazioneCantiere
         Storage::disk('public')->deleteDirectory(MiniatureFoto::cartella($cantiere->id));
         // La foto dell'elenco: una miniatura sola, ma un file come gli altri.
         $this->cancella($cantiere->foto_path);
+        // L'immagine dell'area di PSC e fascicolo, con quelle sostituite che
+        // le revisioni emesse tenevano in vita: una cartella per piano.
+        foreach ($cantiere->pianiSicurezza()->pluck('id') as $piano) {
+            Storage::disk('public')->deleteDirectory(InquadramentoPiano::cartella($piano));
+        }
 
         $cantiere->delete();
     }

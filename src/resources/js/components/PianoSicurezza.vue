@@ -435,6 +435,58 @@ async function salvaDati() {
     }
 }
 
+// --- Inquadramento dell'area: foto aerea, mappa, CTR --------------------
+
+const anteprima = ref(null);
+const didascalia = ref('');
+const caricandoImmagine = ref(false);
+const inputImmagine = ref(null);
+
+async function caricaAnteprima() {
+    if (anteprima.value) URL.revokeObjectURL(anteprima.value);
+    anteprima.value = null;
+    const q = piano.value?.dati?.inquadramento;
+    didascalia.value = q?.didascalia ?? '';
+    if (!q) return;
+    try {
+        const { data } = await api.get(`/piani/${piano.value.id}/inquadramento`, { responseType: 'blob', params: { v: q.percorso } });
+        anteprima.value = URL.createObjectURL(data);
+    } catch {
+        anteprima.value = null;
+    }
+}
+
+watch(() => piano.value?.dati?.inquadramento?.percorso, caricaAnteprima);
+
+async function inviaInquadramento(file) {
+    caricandoImmagine.value = true;
+    errore.value = '';
+    try {
+        const modulo = new FormData();
+        if (file) modulo.append('immagine', file);
+        modulo.append('didascalia', didascalia.value ?? '');
+        const { data } = await api.post(`/piani/${piano.value.id}/inquadramento`, modulo);
+        piano.value.dati = data.piano.dati;
+        avviso.value = file ? 'Immagine caricata.' : 'Didascalia salvata.';
+        setTimeout(() => { avviso.value = ''; }, 2500);
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+    } finally {
+        caricandoImmagine.value = false;
+        if (inputImmagine.value) inputImmagine.value.value = '';
+    }
+}
+
+async function togliInquadramento() {
+    if (!confirm("Togliere l'immagine dell'area dal documento? Le revisioni già emesse la conservano.")) return;
+    try {
+        const { data } = await api.delete(`/piani/${piano.value.id}/inquadramento`);
+        piano.value.dati = data.piano.dati;
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+    }
+}
+
 const GRUPPI_DOCUMENTAZIONE = {
     contesto: 'III-1 Contesto e manutenzione',
     struttura: 'III-2 Struttura architettonica e statica',
@@ -819,6 +871,29 @@ async function eliminaRevisione(r) {
                                 <textarea v-model="dati.descrizione" rows="4" style="width:100%; box-sizing:border-box;"></textarea>
                             </div>
 
+                            <h4>Inquadramento dell'area</h4>
+                            <p class="muted" style="font-size:.84rem; margin:0 0 6px;">
+                                Una foto aerea, una mappa o uno stralcio della CTR: nel documento va sotto l'indirizzo del cantiere,
+                                nel capitolo A. JPEG, PNG o WebP; una CTR in PDF va prima esportata come immagine.
+                            </p>
+                            <div class="inquadramento">
+                                <img v-if="anteprima" :src="anteprima" alt="Inquadramento dell'area" />
+                                <div v-else-if="piano.dati?.inquadramento" class="muted">Anteprima non disponibile.</div>
+                                <div class="campi-inquadramento">
+                                    <label>Didascalia</label>
+                                    <input v-model="didascalia" maxlength="500" placeholder="Es. Stralcio CTR 1:5000, elemento 123456 — in rosso l'area di cantiere" />
+                                    <div class="comandi-sezione" style="margin-top:6px;">
+                                        <label class="btn btn-light btn-sm" style="margin:0;" :class="{ disabilitato: caricandoImmagine }">
+                                            {{ caricandoImmagine ? 'Carico…' : (piano.dati?.inquadramento ? 'Sostituisci immagine' : 'Carica immagine') }}
+                                            <input ref="inputImmagine" type="file" accept="image/jpeg,image/png,image/webp" hidden :disabled="caricandoImmagine"
+                                                   @change="$event.target.files[0] && inviaInquadramento($event.target.files[0])" />
+                                        </label>
+                                        <button v-if="piano.dati?.inquadramento" type="button" class="btn btn-light btn-sm" :disabled="caricandoImmagine" @click="inviaInquadramento(null)">Salva didascalia</button>
+                                        <button v-if="piano.dati?.inquadramento" type="button" class="btn btn-light btn-sm" @click="togliInquadramento">Togli</button>
+                                    </div>
+                                </div>
+                            </div>
+
                             <template v-if="tipo === 'fascicolo'">
                                 <h4>Scheda II-3 · Misure preventive in dotazione dell'opera</h4>
                                 <table class="tabella-righe">
@@ -1040,4 +1115,38 @@ async function eliminaRevisione(r) {
 .sezione.in-gruppo { margin-left: 14px; }
 .tabella-interferenze textarea { width: 100%; box-sizing: border-box; font: inherit; }
 .tabella-interferenze td { vertical-align: top; }
+.inquadramento { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 14px; }
+.inquadramento img { max-width: 320px; max-height: 240px; border: 1px solid var(--border); border-radius: 4px; }
+.campi-inquadramento { flex: 1; min-width: 260px; }
+.campi-inquadramento input { width: 100%; box-sizing: border-box; }
+.disabilitato { opacity: .6; pointer-events: none; }
+.sezione { border-left: 3px solid var(--border); padding: 4px 0 8px 10px; margin-bottom: 8px; }
+.testa-sezione { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.origine { font-size: .72rem; border-radius: 9px; padding: 1px 7px; background: #eef1f5; color: #44505d; }
+.origine.cantiere { background: #e7f0fb; color: #1f3a5f; }
+.origine.studio { background: #eaf6ee; color: #1d6b3a; }
+.testo { white-space: pre-wrap; font-size: .88rem; margin: 4px 0; max-width: 900px; line-height: 1.45; }
+.da-fare { color: #b4541a; font-style: italic; }
+.domanda { font-size: .9rem; margin: 4px 0; }
+.risposte { display: flex; gap: 14px; margin: 4px 0; }
+.risposte label { font-weight: normal; }
+.comandi-sezione { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+
+.tabella-righe { width: 100%; border-collapse: collapse; font-size: .86rem; margin-bottom: 6px; }
+.tabella-righe th { text-align: left; font-weight: 600; padding: 4px; border-bottom: 1px solid var(--border); }
+.tabella-righe td { padding: 3px 4px; border-bottom: 1px solid #f0f2f5; }
+.tabella-righe input, .tabella-righe select { width: 100%; box-sizing: border-box; }
+
+.origini { max-height: 50vh; overflow: auto; }
+.categoria { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: #6b7785; margin: 10px 0 4px; }
+.origine-voce { display: block; width: 100%; text-align: left; background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; margin-bottom: 4px; cursor: pointer; }
+.origine-voce:hover { background: #f6f8fb; }
+.origine-voce.scelta { border-color: var(--primary); background: #eef4fb; }
+.parte-copia { margin-bottom: 6px; }
+.parte-copia small { display: block; margin-left: 22px; font-size: .78rem; }
+.parte-copia .spunta { font-weight: normal; display: flex; gap: 6px; align-items: center; }
+.parte-copia input { width: auto; flex: 0 0 auto; }
+.origine-voce .muted { display: block; font-size: .78rem; margin-top: 2px; }
+label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: 4px; }
+.form-row input, .form-row textarea { width: 100%; box-sizing: border-box; }
 </style>

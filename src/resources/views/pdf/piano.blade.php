@@ -28,6 +28,9 @@
         ul { margin: 0 0 6px; padding-left: 16px; }
         li { margin: 0 0 2px; }
         .nota { color: #b4541a; font-style: italic; margin: 0 0 6px; }
+        .immagine { text-align: center; margin: 8px 0 10px; page-break-inside: avoid; }
+        .immagine img { max-width: 100%; max-height: 190mm; border: 1px solid #e2e6ec; }
+        .didascalia { font-size: 8pt; color: #5b6673; margin: 3px 0 0; }
 
         table { border-collapse: collapse; width: 100%; margin: 0 0 8px; }
         table.griglia th, table.griglia td { border: 1px solid #b8c0ca; padding: 3px 5px; vertical-align: top; font-size: 9px; }
@@ -81,6 +84,20 @@
 
         @case('nota')
             <p class="nota">{{ $blocco['testo'] }}</p>
+            @break
+
+        @case('immagine')
+            @php($uri = \App\Services\InquadramentoPiano::dataUri($blocco['percorso']))
+            <div class="immagine">
+                @if ($uri)
+                    <img src="{{ $uri }}" alt="{{ $blocco['didascalia'] ?? 'Inquadramento dell\'area' }}">
+                @else
+                    <p class="nota">Immagine non più disponibile sul server.</p>
+                @endif
+                @if (!empty($blocco['didascalia']))
+                    <p class="didascalia">{{ $blocco['didascalia'] }}</p>
+                @endif
+            </div>
             @break
 
         @case('campi')

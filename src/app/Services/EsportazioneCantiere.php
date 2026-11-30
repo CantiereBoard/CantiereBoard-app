@@ -555,6 +555,18 @@ class EsportazioneCantiere
         $stampa = app(StampaPiano::class);
 
         foreach ($cantiere->pianiSicurezza()->with('revisioni')->get() as $piano) {
+            // L'immagine dell'area com'è stata caricata: nel PDF c'è già, ma
+            // chi riceve l'archivio deve poterla riusare.
+            if ($inquadramento = $piano->dati['inquadramento']['percorso'] ?? null) {
+                $this->aggiungiFile(
+                    $zip,
+                    "{$radice}/psc-e-fascicolo",
+                    "{$piano->sigla()}-inquadramento-area.".pathinfo($inquadramento, PATHINFO_EXTENSION),
+                    $inquadramento,
+                    "{$piano->nome()}, inquadramento dell'area".(($d = $piano->dati['inquadramento']['didascalia'] ?? null) ? " — {$d}" : ''),
+                );
+            }
+
             $documenti = $piano->revisioni->sortBy('numero')->map(fn (RevisionePiano $r) => [
                 'nome' => "{$piano->sigla()}-rev{$r->numero}-{$r->data->format('Y-m-d')}.pdf",
                 'descrizione' => "{$piano->nome()}, revisione {$r->numero}",

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpWord\IOFactory;
 use PhpOffice\PhpWord\PhpWord;
 use PhpOffice\PhpWord\Shared\Converter;
@@ -108,6 +109,7 @@ class StampaPiano
                 'nota' => $sezione->addText(htmlspecialchars($blocco['testo']), ['italic' => true, 'color' => 'B4541A'], 'corpo'),
                 'campi' => $this->campiWord($sezione, $blocco['righe'], $larghezzaUtile),
                 'tabella' => $this->tabellaWord($sezione, $blocco, $larghezzaUtile),
+                'immagine' => $this->immagineWord($sezione, $blocco),
                 'interruzione' => $sezione->addPageBreak(),
                 default => null,
             };
@@ -206,6 +208,28 @@ class StampaPiano
                 }
                 $run->addText(htmlspecialchars($riga));
             }
+        }
+    }
+
+    /** L'immagine larga quanto la pagina, ma non più alta di 19 cm. */
+    private function immagineWord($sezione, array $blocco): void
+    {
+        $disco = Storage::disk('public');
+
+        if (! $disco->exists($blocco['percorso']) || ($misure = @getimagesize($disco->path($blocco['percorso']))) === false) {
+            $sezione->addText('Immagine non più disponibile sul server.', ['italic' => true, 'color' => 'B4541A'], 'corpo');
+        } else {
+            // In punti: 17 cm di larghezza utile, 19 di altezza al massimo.
+            $scala = min(17 / 2.54 * 72 / $misure[0], 19 / 2.54 * 72 / $misure[1]);
+            $sezione->addImage($disco->path($blocco['percorso']), [
+                'width' => (int) round($misure[0] * $scala),
+                'height' => (int) round($misure[1] * $scala),
+                'alignment' => Jc::CENTER,
+            ]);
+        }
+
+        if (! empty($blocco['didascalia'])) {
+            $sezione->addText(htmlspecialchars($blocco['didascalia']), ['size' => 8, 'color' => '5B6673'], ['alignment' => Jc::CENTER, 'spaceAfter' => 120]);
         }
     }
 

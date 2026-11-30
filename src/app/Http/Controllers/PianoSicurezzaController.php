@@ -10,11 +10,13 @@ use App\Models\RevisionePiano;
 use App\Models\VoceLibreria;
 use App\Models\VocePiano;
 use App\Services\ComposizionePiano;
+use App\Services\InquadramentoPiano;
 use App\Services\StampaPiano;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
@@ -82,7 +84,8 @@ class PianoSicurezzaController extends Controller
         if (array_key_exists('dati', $data)) {
             // La tabella delle interferenze ha un salvataggio suo: i dati
             // dell'opera mandati dal loro modulo non la toccano.
-            $aParte = array_intersect_key($piano->dati ?? [], ['interferenze' => 1]);
+            // Lo stesso l'immagine dell'area, che si carica a parte.
+            $aParte = array_intersect_key($piano->dati ?? [], ['interferenze' => 1, 'inquadramento' => 1]);
             $piano->dati = $this->datiValidi($piano->tipo, $data['dati']) + $aParte;
         }
 
@@ -134,9 +137,57 @@ class PianoSicurezzaController extends Controller
     public function destroy(Request $request, PianoSicurezza $piano): JsonResponse
     {
         $this->assicuraPiano($piano, $request, scrittura: true);
+        $id = $piano->id;
         $piano->delete();
+        Storage::disk('public')->deleteDirectory(InquadramentoPiano::cartella($id));
 
         return response()->json(null, 204);
+    }
+
+    // ------------------------------------------------------------------
+    // Inquadramento dell'area: foto aerea, mappa, CTR
+    // ------------------------------------------------------------------
+
+    /** Carica l'immagine (al posto di quella che c'era) o ne cambia la didascalia. */
+    public function caricaInquadramento(Request $request, PianoSicurezza $piano, InquadramentoPiano $inquadramento): JsonResponse
+    {
+        $this->assicuraPiano($piano, $request, scrittura: true);
+
+        $data = $request->validate([
+            'immagine' => ['nullable', 'image', 'mimes:jpeg,png,webp', 'max:20480'],
+            'didascalia' => ['nullable', 'string', 'max:500'],
+        ], [
+            'immagine.image' => 'Il file scelto non è un\'immagine: carica un JPEG, PNG o WebP.',
+            'immagine.mimes' => 'Carica un JPEG, PNG o WebP: una CTR in PDF va prima esportata come immagine.',
+            'immagine.max' => "L'immagine è troppo grande: al massimo 20 MB.",
+        ]);
+
+        if ($request->hasFile('immagine')) {
+            $inquadramento->salva($piano, $request->file('immagine'), $data['didascalia'] ?? null);
+        } else {
+            abort_unless(isset($piano->dati['inquadramento']), 422, "Scegli un'immagine da caricare.");
+            $inquadramento->cambiaDidascalia($piano, $data['didascalia'] ?? null);
+        }
+
+        return response()->json(['piano' => $this->descrizione($piano->fresh())]);
+    }
+
+    public function immagineInquadramento(Request $request, PianoSicurezza $piano): Response
+    {
+        $this->assicuraPiano($piano, $request);
+
+        $percorso = $piano->dati['inquadramento']['percorso'] ?? null;
+        abort_unless($percorso && Storage::disk('public')->exists($percorso), 404);
+
+        return Storage::disk('public')->response($percorso, null, ['Cache-Control' => 'private, max-age=3600']);
+    }
+
+    public function togliInquadramento(Request $request, PianoSicurezza $piano, InquadramentoPiano $inquadramento): JsonResponse
+    {
+        $this->assicuraPiano($piano, $request, scrittura: true);
+        $inquadramento->togli($piano);
+
+        return response()->json(['piano' => $this->descrizione($piano->fresh())]);
     }
 
     // ------------------------------------------------------------------
@@ -579,7 +630,11 @@ class PianoSicurezzaController extends Controller
         $ultima = $revisione->piano->revisioni()->max('numero');
         abort_unless($revisione->numero === $ultima, 422, "Si può eliminare solo l'ultima revisione emessa.");
 
+        $piano = $revisione->piano;
         $revisione->delete();
+        // Un'immagine dell'area sostituita dopo questa emissione era tenuta
+        // solo per lei.
+        app(InquadramentoPiano::class)->pulisci($piano);
 
         return response()->json(null, 204);
     }

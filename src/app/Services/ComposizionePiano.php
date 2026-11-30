@@ -33,6 +33,7 @@ use Illuminate\Support\Carbon;
  *   ['tipo' => 'nota', 'testo' => '...']           cosa manca ancora
  *   ['tipo' => 'campi', 'righe' => [[etichetta, valore], ...]]
  *   ['tipo' => 'tabella', 'colonne' => [...], 'righe' => [[...], ...], 'larghezze' => [...]]
+ *   ['tipo' => 'immagine', 'percorso' => '...', 'didascalia' => ?string]   disco public
  *   ['tipo' => 'interruzione']                     pagina nuova
  */
 class ComposizionePiano
@@ -331,6 +332,14 @@ class ComposizionePiano
             ['tipo' => 'titolo', 'livello' => 2, 'testo' => $n(1, "Descrizione dell'opera")],
             ['tipo' => 'campi', 'righe' => $this->compilati($opera)],
         ];
+
+        // L'inquadramento dell'area — foto aerea, mappa, CTR — sotto
+        // l'indirizzo. Il blocco porta il percorso del file e non l'immagine:
+        // una revisione congelata la ritrova finché il file c'è, e il file
+        // resta finché una revisione lo cita (vedi InquadramentoPiano).
+        if (($immagine = $dati['inquadramento'] ?? null) && ! empty($immagine['percorso'])) {
+            $blocchi[] = ['tipo' => 'immagine', 'percorso' => $immagine['percorso'], 'didascalia' => $immagine['didascalia'] ?? null];
+        }
 
         $descrizione = $this->pieno($dati['descrizione'] ?? null) ?? $this->pieno($cantiere->descrizione);
         $blocchi[] = $descrizione !== null
