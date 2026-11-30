@@ -56,11 +56,15 @@ class ComposizionePiano
             $prefisso = $this->prefisso($capitolo['titolo']);
             $numero = 0;
 
-            foreach ($capitolo['sezioni'] ?? [] as $chiave => $sezione) {
-                $numero++;
-                $titolo = $prefisso !== null ? "{$prefisso}.{$numero} {$sezione['titolo']}" : $sezione['titolo'];
-                $blocchi[] = ['tipo' => 'titolo', 'livello' => 2, 'testo' => $titolo];
-                $blocchi[] = $this->bloccoSezione($piano, $chiave, $sezione);
+            foreach ($this->scheletro($capitolo) as $chiave => $posto) {
+                $numero = $posto['paragrafo'];
+                if ($posto['gruppo'] !== null) {
+                    $blocchi[] = ['tipo' => 'titolo', 'livello' => 2, 'testo' => $posto['gruppo']];
+                }
+                if ($posto['titolo'] !== null) {
+                    $blocchi[] = ['tipo' => 'titolo', 'livello' => $posto['livello'], 'testo' => $posto['titolo']];
+                }
+                $blocchi[] = $this->bloccoSezione($piano, $chiave, $capitolo['sezioni'][$chiave]);
             }
 
             if (isset($capitolo['automatico'])) {
@@ -103,6 +107,8 @@ class ComposizionePiano
         $righe = [];
 
         foreach (config("psc.documenti.{$piano->tipo}.capitoli", []) as $capitolo) {
+            $scheletro = $this->scheletro($capitolo);
+
             foreach ($capitolo['sezioni'] ?? [] as $chiave => $sezione) {
                 $delCantiere = $piano->sezioni[$chiave] ?? [];
                 $base = $this->testoBase($piano->tipo, $chiave, $sezione);
@@ -110,7 +116,10 @@ class ComposizionePiano
                 $righe[] = [
                     'chiave' => $chiave,
                     'capitolo' => $capitolo['titolo'],
-                    'titolo' => $sezione['titolo'],
+                    // Il titolo numerato com'è nel documento, «B.6.3 Lavori in
+                    // prossimità…», e il gruppo sotto cui sta, se ne ha uno.
+                    'titolo' => $scheletro[$chiave]['titolo'] ?? $sezione['titolo'],
+                    'gruppo' => $scheletro[$chiave]['nome_gruppo'],
                     'tipo' => $sezione['tipo'],
                     'domanda' => $sezione['domanda'] ?? null,
                     'assente' => $sezione['assente'] ?? null,
@@ -164,24 +173,79 @@ class ComposizionePiano
         if ($sezione['tipo'] === 'domanda') {
             $presente = $delCantiere['presente'] ?? null;
 
-            // Né sì né no: nel documento resta la domanda, perché un PSC che
-            // tace su una linea aerea non dice che non c'è.
-            if ($presente === null) {
-                return ['tipo' => 'nota', 'testo' => 'Da valutare: '.$sezione['domanda']];
-            }
-
-            if ($presente === false) {
+            // Senza risposta vale «no»: il punto si stampa lo stesso, col
+            // titolo e con la frase che dice che nel cantiere non c'è. Un PSC
+            // che salta un punto dell'indice non dice se è stato valutato.
+            if ($presente !== true) {
                 return ['tipo' => 'testo', 'testo' => $sezione['assente']];
             }
         }
 
         if ($sezione['tipo'] === 'specifico') {
-            return $scritto !== null
-                ? ['tipo' => 'testo', 'testo' => $scritto]
+            if ($scritto !== null) {
+                return ['tipo' => 'testo', 'testo' => $scritto];
+            }
+
+            return isset($sezione['assente'])
+                ? ['tipo' => 'testo', 'testo' => $sezione['assente']]
                 : ['tipo' => 'nota', 'testo' => 'Da compilare: '.($sezione['traccia'] ?? $sezione['titolo'])];
         }
 
         return ['tipo' => 'testo', 'testo' => $scritto ?? $this->testoBase($piano->tipo, $chiave, $sezione)['testo']];
+    }
+
+    /**
+     * Dove cade ogni sezione di un capitolo: il suo titolo numerato, il
+     * livello, e il titolo del gruppo da stampare prima, se la sezione ne apre
+     * uno. Lo usano il documento e l'interfaccia, perché dicano gli stessi
+     * numeri.
+     *
+     * @return array<string, array{titolo: ?string, livello: int, gruppo: ?string, nome_gruppo: ?string, paragrafo: int}>
+     */
+    private function scheletro(array $capitolo): array
+    {
+        $prefisso = $this->prefisso($capitolo['titolo']);
+        $n = fn (string $numero, string $titolo) => $prefisso !== null ? "{$prefisso}.{$numero} {$titolo}" : $titolo;
+        $gruppi = $capitolo['gruppi'] ?? [];
+
+        $posti = [];
+        $paragrafo = 0;
+        $corrente = null;
+        $sotto = 0;
+
+        foreach ($capitolo['sezioni'] ?? [] as $chiave => $sezione) {
+            $g = $sezione['gruppo'] ?? null;
+            $apre = null;
+
+            if ($g !== $corrente) {
+                $corrente = $g;
+                if ($g !== null) {
+                    $paragrafo++;
+                    $sotto = 0;
+                    $apre = $n((string) $paragrafo, $gruppi[$g]['titolo']);
+                }
+            }
+
+            if ($g === null) {
+                $paragrafo++;
+                $posti[$chiave] = ['titolo' => $n((string) $paragrafo, $sezione['titolo']), 'livello' => 2, 'gruppo' => null, 'nome_gruppo' => null, 'paragrafo' => $paragrafo];
+
+                continue;
+            }
+
+            $nomeGruppo = $n((string) $paragrafo, $gruppi[$g]['titolo']);
+
+            if (! empty($sezione['introduzione'])) {
+                $posti[$chiave] = ['titolo' => null, 'livello' => 3, 'gruppo' => $apre, 'nome_gruppo' => $nomeGruppo, 'paragrafo' => $paragrafo];
+            } elseif ($gruppi[$g]['numerati'] ?? true) {
+                $sotto++;
+                $posti[$chiave] = ['titolo' => $n("{$paragrafo}.{$sotto}", $sezione['titolo']), 'livello' => 3, 'gruppo' => $apre, 'nome_gruppo' => $nomeGruppo, 'paragrafo' => $paragrafo];
+            } else {
+                $posti[$chiave] = ['titolo' => $sezione['titolo'], 'livello' => 4, 'gruppo' => $apre, 'nome_gruppo' => $nomeGruppo, 'paragrafo' => $paragrafo];
+            }
+        }
+
+        return $posti;
     }
 
     /** @return array{testo: string, origine: string} */
@@ -287,97 +351,138 @@ class ComposizionePiano
 
     private function lavorazioni(PianoSicurezza $piano, ?string $prefisso): array
     {
-        $voci = $piano->voci;
-        $stime = config('psc.stime');
+        $voci = $piano->voci->values();
         $catalogo = config('psc.rischi');
         $campi = config('psc.campi_voce.psc');
-        $n = fn (int $i, string $titolo) => $prefisso !== null ? "{$prefisso}.{$i} {$titolo}" : $titolo;
+        $n = fn (string $i, string $titolo) => $prefisso !== null ? "{$prefisso}.{$i} {$titolo}" : $titolo;
 
-        $blocchi = [['tipo' => 'titolo', 'livello' => 2, 'testo' => $n(1, 'Suddivisione dei lavori in fasi')]];
+        $blocchi = [['tipo' => 'titolo', 'livello' => 2, 'testo' => $n('1', 'Suddivisione dei lavori in fasi e sottofasi')]];
+
+        // Le fasi senza date: il PSC dice cosa si fa e in che ordine, i tempi
+        // li dà il cronoprogramma, che cambia senza che il piano si riemetta.
+        $blocchi[] = $voci->isEmpty()
+            ? ['tipo' => 'nota', 'testo' => 'Da compilare: nessuna lavorazione inserita.']
+            : [
+                'tipo' => 'tabella',
+                'colonne' => ['Fase', 'Lavorazione', 'Stima'],
+                'righe' => $voci->map(fn (VocePiano $v, int $i) => [
+                    (string) ($i + 1),
+                    $v->nome,
+                    $this->stima($v->stimaEffettiva()),
+                ])->all(),
+                'larghezze' => [10, 70, 20],
+            ];
+
+        $blocchi[] = ['tipo' => 'titolo', 'livello' => 2, 'testo' => $n('2', 'Analisi delle lavorazioni')];
 
         if ($voci->isEmpty()) {
             $blocchi[] = ['tipo' => 'nota', 'testo' => 'Da compilare: nessuna lavorazione inserita.'];
-
-            return $blocchi;
         }
 
-        $blocchi[] = [
-            'tipo' => 'tabella',
-            'colonne' => ['Fase', 'Lavorazione', 'Periodo', 'Stima'],
-            'righe' => $voci->values()->map(fn (VocePiano $v, int $i) => [
-                (string) ($i + 1),
-                $v->nome,
-                $this->periodo($v) ?? '',
-                $this->stima($v->stimaEffettiva()),
-            ])->all(),
-            'larghezze' => [8, 52, 25, 15],
-        ];
-
-        $blocchi[] = ['tipo' => 'titolo', 'livello' => 2, 'testo' => $n(2, 'Analisi delle lavorazioni')];
-
-        foreach ($voci->values() as $i => $voce) {
+        foreach ($voci as $i => $voce) {
             $blocchi[] = ['tipo' => 'titolo', 'livello' => 3, 'testo' => 'Fase '.($i + 1).': '.$voce->nome];
             array_push($blocchi, ...$this->corpoVoce($voce, $campi, 'psc'));
 
             $blocchi[] = ['tipo' => 'campi', 'righe' => [['Stima del rischio della fase', $this->stima($voce->stimaEffettiva())]]];
         }
 
-        // I rischi particolari: i soli che compaiono in almeno una
-        // lavorazione. Un capitolo con ventitré rischi di cui venti non
-        // c'entrano si salta, e insieme ai venti si salta anche quello che
-        // conta.
-        $presenti = [];
+        // Per ogni rischio, le lavorazioni che lo spuntano.
+        $dove = [];
         foreach ($voci as $voce) {
-            foreach ($voce->rischiNoti() as $chiave => $stima) {
-                $presenti[$chiave] = max($presenti[$chiave] ?? 0, $stima);
+            foreach (array_keys($voce->rischiNoti()) as $chiave) {
+                $dove[$chiave][] = $voce->nome;
             }
         }
 
-        $blocchi[] = ['tipo' => 'titolo', 'livello' => 2, 'testo' => $n(3, 'Rischi particolari e relative misure di sicurezza')];
+        $blocchi[] = ['tipo' => 'titolo', 'livello' => 2, 'testo' => $n('3', 'Rischi particolari e relative misure di sicurezza')];
 
-        if ($presenti === []) {
-            $blocchi[] = ['tipo' => 'nota', 'testo' => 'Nessun rischio individuato nelle lavorazioni.'];
-
-            return $blocchi;
+        // Prima i paragrafi dell'indice del modello, tutti; poi gli altri
+        // rischi del catalogo, solo se qualche lavorazione li ha.
+        $particolari = config('psc.rischi_particolari', []);
+        $elenco = $particolari;
+        foreach ($catalogo as $chiave => $rischio) {
+            if (! isset($elenco[$chiave]) && isset($dove[$chiave])) {
+                $elenco[$chiave] = $rischio['nome'];
+            }
         }
 
         $testi = $this->testiRischi($piano);
         $k = 0;
-        foreach ($catalogo as $chiave => $rischio) {
-            if (! isset($presenti[$chiave])) {
+        foreach ($elenco as $chiave => $titolo) {
+            $k++;
+            $blocchi[] = ['tipo' => 'titolo', 'livello' => 3, 'testo' => $n("3.{$k}", $titolo)];
+
+            if (! isset($dove[$chiave])) {
+                $blocchi[] = ['tipo' => 'testo', 'testo' => str_starts_with($titolo, 'Lavori')
+                    ? 'Nel cantiere in oggetto non sono previste lavorazioni di questo tipo.'
+                    : 'Nel cantiere in oggetto il rischio non è presente o non è significativo.'];
+
                 continue;
             }
-            $k++;
-            $blocchi[] = ['tipo' => 'titolo', 'livello' => 3, 'testo' => ($prefisso !== null ? "{$prefisso}.3.{$k} " : '').$rischio['nome']];
-            $blocchi[] = ['tipo' => 'testo', 'testo' => $this->pieno($testi[$chiave]['testo_cantiere']) ?? $testi[$chiave]['testo_base']];
-            $blocchi[] = ['tipo' => 'campi', 'righe' => [['Stima più alta nelle lavorazioni', $stime[$presenti[$chiave]]]]];
+
+            $blocchi[] = ['tipo' => 'campi', 'righe' => [['Lavorazioni interessate', implode('; ', array_unique($dove[$chiave]))]]];
+            $blocchi[] = ['tipo' => 'testo', 'testo' => $this->pieno($testi[$chiave]['testo_cantiere'] ?? null) ?? $testi[$chiave]['testo_base'] ?? ''];
         }
 
         return $blocchi;
     }
 
     /**
-     * Le sovrapposizioni nel tempo fra lavorazioni collegate al Gantt.
+     * La tabella delle interferenze del capitolo E: quella scritta per il
+     * cantiere, o finché non è stata scritta quella proposta dal Gantt.
      *
-     * È un aiuto e non un giudizio: due lavorazioni nello stesso periodo
-     * possono stare in zone diverse del cantiere, e lo sfasamento spaziale lo
-     * sa solo chi scrive. Per questo l'elenco sta dopo i criteri e dice
-     * «da verificare», non «interferenza».
+     * Le date non ci sono: il piano dice quali lavorazioni si incontrano e
+     * come le si coordina, il quando lo tiene il cronoprogramma.
      */
     private function interferenze(PianoSicurezza $piano, ?string $prefisso, int $numero): array
     {
-        $titolo = ($prefisso !== null ? "{$prefisso}.".($numero + 1).' ' : '').'Lavorazioni contemporanee da cronoprogramma';
+        $titolo = ($prefisso !== null ? "{$prefisso}.".($numero + 1).' ' : '').'Misure di prevenzione e protezione e/o DPI per la riduzione delle interferenze';
         $blocchi = [['tipo' => 'titolo', 'livello' => 2, 'testo' => $titolo]];
+
+        $scritte = $piano->dati['interferenze'] ?? null;
+        $righe = is_array($scritte) ? $scritte : $this->proposteInterferenze($piano);
+        $azioni = config('psc.azioni_interferenza');
+
+        if ($righe === []) {
+            $blocchi[] = ['tipo' => 'testo', 'testo' => 'Non sono previste lavorazioni contemporanee che richiedano azioni di coordinamento.'];
+
+            return $blocchi;
+        }
+
+        $blocchi[] = ['tipo' => 'testo', 'testo' => 'Si evidenziano le seguenti interferenze e le relative misure di prevenzione:'];
+        $blocchi[] = [
+            'tipo' => 'tabella',
+            'colonne' => ['Lavorazione', 'Contemporanea a', 'Azione di coordinamento', 'Misure e DPI', 'Imprese'],
+            'righe' => array_map(fn ($r) => [
+                (string) ($r['a'] ?? ''),
+                (string) ($r['b'] ?? ''),
+                $azioni[$r['tipo'] ?? ''] ?? 'Da definire',
+                (string) ($r['misure'] ?? ''),
+                (string) ($r['imprese'] ?? ''),
+            ], $righe),
+            'larghezze' => [20, 20, 16, 30, 14],
+        ];
+
+        return $blocchi;
+    }
+
+    /**
+     * Le coppie di lavorazioni collegate al Gantt che lavorano negli stessi
+     * giorni, come righe da proporre per la tabella delle interferenze.
+     *
+     * È un aiuto e non un giudizio: due lavorazioni nello stesso periodo
+     * possono stare in zone diverse del cantiere, e lo sfasamento spaziale lo
+     * sa solo chi scrive. Per questo l'azione resta da scegliere.
+     *
+     * @return list<array{a: string, b: string, tipo: string, misure: string, imprese: string}>
+     */
+    public function proposteInterferenze(PianoSicurezza $piano): array
+    {
+        $piano->loadMissing('voci.lavorazione.assegnatario');
 
         $collegate = $piano->voci
             ->filter(fn (VocePiano $v) => $v->lavorazione?->data_inizio && $v->lavorazione?->data_fine)
             ->values();
-
-        if ($collegate->isEmpty()) {
-            $blocchi[] = ['tipo' => 'nota', 'testo' => 'Nessuna lavorazione è collegata al diagramma di Gantt: le sovrapposizioni si valutano sul cronoprogramma allegato.'];
-
-            return $blocchi;
-        }
 
         $righe = [];
         for ($a = 0; $a < $collegate->count(); $a++) {
@@ -387,48 +492,42 @@ class ComposizionePiano
 
                 // Si incrociano i pezzi in cui si lavora davvero, non le
                 // barre intere: due lavorazioni che si danno il cambio
-                // durante una pausa non sono contemporanee, e il piano non
-                // deve chiedere misure per un'interferenza che non c'è.
-                $periodi = [];
+                // durante una pausa non sono contemporanee.
+                $incontro = false;
                 foreach ($la->tratti() as $ta) {
                     foreach ($lb->tratti() as $tb) {
-                        $inizio = $ta['dal']->max($tb['dal']);
-                        $fine = $ta['al']->min($tb['al']);
-
-                        if ($inizio->lte($fine)) {
-                            $periodi[] = $this->data($inizio).' – '.$this->data($fine);
+                        if ($ta['dal']->max($tb['dal'])->lte($ta['al']->min($tb['al']))) {
+                            $incontro = true;
+                            break 2;
                         }
                     }
                 }
 
-                if ($periodi === []) {
+                if (! $incontro) {
                     continue;
                 }
 
                 $righe[] = [
-                    $collegate[$a]->nome,
-                    $collegate[$b]->nome,
-                    implode('; ', $periodi),
-                    collect([$la->assegnatario?->etichetta(), $lb->assegnatario?->etichetta()])->filter()->unique()->implode(', '),
+                    'a' => $collegate[$a]->nome,
+                    'b' => $collegate[$b]->nome,
+                    'tipo' => '',
+                    'misure' => '',
+                    'imprese' => collect([$la->assegnatario?->etichetta(), $lb->assegnatario?->etichetta()])->filter()->unique()->implode(', '),
                 ];
             }
         }
 
-        $blocchi[] = $righe !== []
-            ? ['tipo' => 'tabella', 'colonne' => ['Lavorazione', 'Contemporanea a', 'Periodo', 'Imprese'], 'righe' => $righe, 'larghezze' => [28, 28, 24, 20]]
-            : ['tipo' => 'testo', 'testo' => 'Secondo il cronoprogramma le lavorazioni non si sovrappongono nel tempo.'];
-
-        return $blocchi;
+        return $righe;
     }
 
     private function firme(Cantiere $cantiere): array
     {
-        $righe = array_values(array_filter([
-            ['Committente', (string) $cantiere->committente, ''],
-            $cantiere->lavoro_pubblico ? ['Responsabile unico del progetto', (string) $cantiere->rup_nome, ''] : null,
+        // Firmano chi ha redatto il piano e chi lo deve applicare: committente
+        // e RUP lo ricevono, non lo accettano.
+        $righe = [
             ['Coordinatore per la progettazione', (string) $cantiere->csp_nome, ''],
             ['Coordinatore per l\'esecuzione', (string) $cantiere->cse_nome, ''],
-        ]));
+        ];
 
         foreach ($this->maestranze($cantiere) as [$nome, $ruolo]) {
             $righe[] = [ucfirst($ruolo), $nome, ''];
@@ -627,17 +726,6 @@ class ComposizionePiano
         }
 
         return $righe;
-    }
-
-    private function periodo(VocePiano $voce): ?string
-    {
-        $l = $voce->lavorazione;
-
-        if (! $l?->data_inizio || ! $l?->data_fine) {
-            return null;
-        }
-
-        return $this->data($l->data_inizio).' – '.$this->data($l->data_fine);
     }
 
     private function stima(?int $stima): string

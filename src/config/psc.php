@@ -56,9 +56,9 @@ return [
     | L'elenco dei rischi: sempre lo stesso, in ogni PSC e in ogni fascicolo.
     |
     | Per ogni lavorazione si spuntano quelli presenti; il capitolo dei rischi
-    | particolari del PSC si compone da solo con i soli rischi spuntati almeno
-    | una volta, e per ciascuno porta le `misure` qui sotto (riscritte dallo
-    | studio, se le ha riscritte).
+    | particolari del PSC si compone da solo (vedi `rischi_particolari`), e per
+    | ogni rischio spuntato porta le `misure` qui sotto (riscritte dallo
+    | studio, se le ha riscritte) e le lavorazioni in cui compare.
     |
     | L'ordine è quello di stampa e della griglia da spuntare: prima i rischi
     | che compaiono in quasi ogni cantiere, poi quelli dell'Allegato XI e dei
@@ -181,6 +181,14 @@ return [
             'nome' => 'Lavori in pozzi, sterri sotterranei e gallerie',
             'misure' => "- Le pareti e la volta sono armate man mano che si avanza.\n- Si garantiscono ventilazione, illuminazione di emergenza e controllo dell'aria.\n- Si predispongono vie di fuga e mezzi di comunicazione con l'esterno.",
         ],
+        'aria_gallerie' => [
+            'nome' => "Insalubrità dell'aria nei lavori in galleria",
+            'misure' => "- Prima dell'ingresso e durante i lavori si misurano ossigeno, gas tossici ed esplosivi e polveri.\n- La ventilazione forzata garantisce il ricambio d'aria e l'allontanamento dei fumi dei motori e delle volate.\n- I mezzi a motore termico sono dotati di dispositivi di abbattimento dei gas di scarico.",
+        ],
+        'instabilita_gallerie' => [
+            'nome' => 'Instabilità delle pareti e della volta nei lavori in galleria',
+            'misure' => "- Il fronte di scavo, le pareti e la volta sono armati man mano che si avanza, secondo il progetto delle opere di sostegno.\n- Il disgaggio dei materiali instabili precede ogni altra attività al fronte.\n- Le armature sono controllate a ogni ripresa dei lavori e dopo ogni volata.",
+        ],
         'subacquei' => [
             'nome' => 'Lavori subacquei',
             'misure' => "- I lavori sono affidati a operatori tecnici subacquei qualificati.\n- Si applicano le procedure di immersione e di emergenza dell'impresa esecutrice.",
@@ -193,6 +201,52 @@ return [
             'nome' => "Impiego di esplosivi",
             'misure' => "- L'impiego di esplosivi è affidato a fochini abilitati, secondo un piano di tiro scritto.\n- Prima del brillamento si sgombera l'area di sicurezza e la si presidia.",
         ],
+    ],
+
+    /*
+    | Il capitolo C.3 del PSC, nell'ordine e con i titoli dell'indice del
+    | modello: chiave del rischio => titolo del paragrafo.
+    |
+    | Si stampano tutti, sempre: quelli che nessuna lavorazione spunta dicono
+    | che nel cantiere il rischio non c'è o non è significativo, invece di
+    | sparire. Un PSC che salta il C.3.4 non dice se l'annegamento è stato
+    | valutato. I rischi del catalogo che non sono qui (tagli, polveri,
+    | movimentazione dei carichi…) seguono in coda, ma solo se spuntati.
+    */
+    'rischi_particolari' => [
+        'investimento' => 'Rischio di investimento',
+        'ribaltamento' => 'Rischio di ribaltamento delle macchine operatrici',
+        'seppellimento' => 'Rischio di seppellimento o sprofondamento',
+        'annegamento' => 'Rischio di annegamento',
+        'caduta_alto' => "Rischio di caduta dall'alto",
+        'aria_gallerie' => "Rischio di insalubrità dell'aria nei lavori in galleria",
+        'instabilita_gallerie' => 'Rischio di instabilità delle pareti e della volta nei lavori in galleria',
+        'demolizioni' => 'Rischi derivanti da estese demolizioni o manutenzioni',
+        'incendio' => 'Rischio di incendio o esplosione',
+        'temperatura' => 'Rischi derivanti da sbalzi eccessivi di temperatura',
+        'elettrocuzione' => 'Rischio di elettrocuzione',
+        'rumore' => 'Rischio per esposizione al rumore',
+        'chimico' => 'Rischio per esposizione a sostanze chimiche e agenti cancerogeni',
+        'biologico' => 'Rischio per esposizione ad agenti biologici',
+        'linee_elettriche' => 'Rischio da vicinanza di linee elettriche a conduttori nudi in tensione',
+        'caduta_oggetti' => "Rischio da caduta di oggetti dall'alto",
+        'prefabbricati' => 'Rischio per lavori di montaggio o smontaggio di elementi prefabbricati pesanti',
+        'stress' => 'Rischio da stress lavoro-correlato',
+        'radiazioni_ionizzanti' => 'Lavori con radiazioni ionizzanti',
+        'gallerie' => 'Lavori in pozzi, sterri sotterranei e gallerie',
+        'subacquei' => 'Lavori subacquei con respiratori',
+        'cassoni' => 'Lavori in cassoni ad aria compressa',
+        'esplosivi' => "Lavori comportanti l'impiego di esplosivi",
+    ],
+
+    /*
+    | Le azioni di coordinamento fra due lavorazioni contemporanee, nella
+    | tabella del capitolo E.
+    */
+    'azioni_interferenza' => [
+        'spaziale' => 'Sfasamento spaziale',
+        'temporale' => 'Sfasamento temporale',
+        'altro' => 'Altro',
     ],
 
     /*
@@ -247,19 +301,49 @@ return [
                 ],
                 [
                     'titolo' => 'B. Contesto ambientale',
+                    // I gruppi raccolgono sezioni sotto un titolo comune, come
+                    // nell'indice del modello: B.5 tiene insieme linee aeree e
+                    // condutture senza numerarle, B.6 numera le sue (B.6.1…).
+                    // Le sezioni di un gruppo stanno di seguito; quella con
+                    // `introduzione` si stampa sotto il titolo del gruppo, senza
+                    // un titolo suo.
+                    'gruppi' => [
+                        'reti' => ['titolo' => 'Presenza di linee aeree e condutture sotterranee', 'numerati' => false],
+                        'limitrofi' => ['titolo' => 'Rischi e misure connessi con attività e/o insediamenti limitrofi', 'numerati' => true],
+                    ],
+                    // Ogni punto del capitolo si stampa sempre, anche se non è
+                    // compilato: un testo specifico rimasto vuoto e una domanda
+                    // senza risposta stampano `assente`, cioè che nel cantiere
+                    // il punto non c'è o non è significativo.
                     'sezioni' => [
                         'area' => [
                             'titolo' => "Caratteristiche dell'area di cantiere",
                             'tipo' => 'specifico',
                             'traccia' => "Dove si trova il cantiere, com'è fatta l'area, come ci si arriva, cosa c'è intorno.",
+                            'assente' => "L'area di cantiere non presenta caratteristiche significative ai fini della sicurezza. Per maggiori dettagli si veda la planimetria di cantiere.",
                         ],
                         'terreno' => [
-                            'titolo' => 'Caratteristiche geologiche e idrogeologiche',
+                            'titolo' => 'Caratteristiche idro-geologiche del terreno',
                             'tipo' => 'specifico',
                             'traccia' => 'Natura del terreno, presenza di falda; se alle imprese si consegna la relazione geotecnica.',
+                            'assente' => 'Le caratteristiche idro-geologiche del terreno non sono significative per le lavorazioni previste.',
+                        ],
+                        'meteo' => [
+                            'titolo' => 'Meteorologia territoriale e locale',
+                            'tipo' => 'specifico',
+                            'traccia' => 'Il clima della zona per quello che incide sui lavori: vento, neve, nebbia, temperature estreme, allerte frequenti.',
+                            'assente' => "Non si segnalano condizioni meteorologiche locali significative. In caso di condizioni avverse (vento forte, temporali, neve, gelo) i lavori all'aperto e in quota si sospendono.",
+                        ],
+                        'ordigni' => [
+                            'titolo' => 'Eventuale rinvenimento di ordigni bellici',
+                            'tipo' => 'domanda',
+                            'domanda' => "È ragionevole considerare il rischio di rinvenire ordigni bellici inesplosi?",
+                            'assente' => "Non si ritengono presenti rischi legati al rinvenimento di ordigni bellici.",
+                            'testo' => "Per la storia dell'area non si può escludere la presenza di ordigni bellici inesplosi. Prima degli scavi il committente valuta l'opportunità della bonifica preventiva ai sensi dell'art. 91 comma 2-bis del D.Lgs. 81/2008. In caso di rinvenimento i lavori si sospendono immediatamente, l'area si sgombera e si avvisano le autorità competenti.",
                         ],
                         'linee_aeree' => [
                             'titolo' => 'Linee aeree',
+                            'gruppo' => 'reti',
                             'tipo' => 'domanda',
                             'domanda' => "Ci sono linee elettriche o telefoniche aeree che interferiscono con il cantiere?",
                             'assente' => "Non sono presenti linee aeree in grado di interferire con l'attività del cantiere.",
@@ -267,48 +351,87 @@ return [
                         ],
                         'sottoservizi' => [
                             'titolo' => 'Condutture sotterranee',
+                            'gruppo' => 'reti',
                             'tipo' => 'domanda',
                             'domanda' => "Ci sono reti sotterranee (gas, acqua, elettricità, fognature, telefonia) nelle zone di scavo?",
                             'assente' => "Non sono presenti condutture sotterranee in grado di interferire con l'attività del cantiere.",
                             'testo' => "Nelle aree di scavo possono essere presenti reti sotterranee. Prima degli scavi l'impresa acquisisce dagli enti gestori la posizione delle reti, le individua e le segnala in superficie; in prossimità delle reti lo scavo procede a mano.",
                         ],
-                        'ordigni' => [
-                            'titolo' => 'Ordigni bellici',
-                            'tipo' => 'domanda',
-                            'domanda' => "È ragionevole considerare il rischio di rinvenire ordigni bellici inesplosi?",
-                            'assente' => "Non si ritengono presenti rischi legati al rinvenimento di ordigni bellici.",
-                            'testo' => "Per la storia dell'area non si può escludere la presenza di ordigni bellici inesplosi. Prima degli scavi il committente valuta l'opportunità della bonifica preventiva ai sensi dell'art. 91 comma 2-bis del D.Lgs. 81/2008. In caso di rinvenimento i lavori si sospendono immediatamente, l'area si sgombera e si avvisano le autorità competenti.",
+                        'verso_esterno' => [
+                            'titolo' => 'Rischi e misure connessi con attività e/o insediamenti limitrofi',
+                            'gruppo' => 'limitrofi',
+                            'introduzione' => true,
+                            'tipo' => 'standard',
+                            'testo' => "Si analizzano di seguito i rischi che l'ambiente circostante trasmette al cantiere e quelli che il cantiere trasmette all'esterno, con le relative misure di prevenzione e protezione.",
                         ],
                         'viabilita_esterna' => [
-                            'titolo' => 'Strade e traffico esterno',
+                            'titolo' => 'Lavori in sede stradale/autostradale',
+                            'gruppo' => 'limitrofi',
                             'tipo' => 'domanda',
-                            'domanda' => "Il cantiere interessa la sede stradale o confina con strade trafficate?",
-                            'assente' => "Il cantiere non interessa la sede stradale e gli accessi non interferiscono in modo significativo con il traffico esterno.",
-                            'testo' => "Il cantiere confina con la viabilità pubblica. Gli accessi sono segnalati secondo il Codice della strada e il D.M. 10 luglio 2002; l'ingresso e l'uscita dei mezzi avvengono con l'assistenza di un moviere; l'eventuale occupazione di suolo pubblico è autorizzata dall'ente proprietario prima dell'inizio dei lavori.",
+                            'domanda' => "I lavori interessano la sede stradale o autostradale?",
+                            'assente' => "I lavori non interessano la sede stradale o autostradale.",
+                            'testo' => "I lavori interessano la sede stradale. La zona di lavoro è delimitata e segnalata secondo il Codice della strada e il D.M. 10 luglio 2002; l'eventuale occupazione di suolo pubblico è autorizzata dall'ente proprietario prima dell'inizio dei lavori. Gli addetti esposti al traffico indossano indumenti ad alta visibilità.\n\nPer tutta la durata dei lavori l'impresa garantisce la continua pulizia della sede stradale.",
                         ],
-                        'attivita_limitrofe' => [
-                            'titolo' => 'Edifici, attività e cantieri confinanti',
+                        'infrastrutture' => [
+                            'titolo' => 'Presenza di infrastrutture stradali/ferroviarie limitrofe',
+                            'gruppo' => 'limitrofi',
                             'tipo' => 'domanda',
-                            'domanda' => "Ci sono edifici abitati, attività, scuole, ospedali o altri cantieri confinanti?",
-                            'assente' => "Non sono presenti attività o cantieri confinanti che richiedano misure particolari.",
-                            'testo' => "Il cantiere confina con edifici e attività in uso. Le lavorazioni rumorose o polverose sono programmate negli orari concordati; la recinzione separa in modo netto l'area di cantiere da quelle frequentate da terzi; eventuali interferenze con cantieri confinanti sono coordinate con i rispettivi coordinatori.",
+                            'domanda' => "Il cantiere confina con strade trafficate o linee ferroviarie?",
+                            'assente' => "Non sono presenti infrastrutture stradali o ferroviarie limitrofe che interferiscano con il cantiere.",
+                            'testo' => "Il cantiere confina con infrastrutture di trasporto in esercizio. Gli accessi sono segnalati e l'ingresso e l'uscita dei mezzi avvengono con l'assistenza di un moviere; la recinzione impedisce la caduta o la proiezione di materiali verso la sede stradale o ferroviaria. I lavori in prossimità di linee ferroviarie sono concordati con il gestore dell'infrastruttura.",
                         ],
                         'corsi_acqua' => [
-                            'titolo' => "Corsi e specchi d'acqua",
+                            'titolo' => "Lavori in prossimità di corsi e specchi d'acqua",
+                            'gruppo' => 'limitrofi',
                             'tipo' => 'domanda',
                             'domanda' => "Si lavora in prossimità di corsi o specchi d'acqua?",
                             'assente' => "Non sono presenti corsi o specchi d'acqua in prossimità del cantiere.",
                             'testo' => "I lavori si svolgono in prossimità di acqua. Si predispongono parapetti verso l'acqua, salvagenti e un mezzo di soccorso; in caso di allerta meteo per piena i lavori si sospendono.",
                         ],
-                        'verso_esterno' => [
-                            'titolo' => "Rischi trasmessi all'esterno",
-                            'tipo' => 'standard',
-                            'testo' => "Per contenere i rischi che il cantiere trasmette all'ambiente circostante:\n- la caduta di materiali all'esterno è impedita con reti e mantovane sui ponteggi verso le aree di passaggio;\n- le lavorazioni rumorose si svolgono negli orari previsti dai regolamenti comunali, con macchine conformi alle norme sulle emissioni acustiche;\n- le polveri sono contenute bagnando le superfici e i materiali e con teli sui ponteggi;\n- le ruote dei mezzi in uscita sono pulite per non sporcare la viabilità pubblica.",
+                        'attivita_limitrofe' => [
+                            'titolo' => 'Interferenze con le aree e le attività circostanti e/o presenza di cantieri limitrofi',
+                            'gruppo' => 'limitrofi',
+                            'tipo' => 'domanda',
+                            'domanda' => "Ci sono attività in esercizio o altri cantieri confinanti con l'area di lavoro?",
+                            'assente' => "Non sono presenti attività o cantieri limitrofi che interferiscano con il cantiere.",
+                            'testo' => "Il cantiere confina con aree e attività in uso. Le lavorazioni rumorose o polverose sono programmate negli orari concordati; la recinzione separa in modo netto l'area di cantiere da quelle frequentate da terzi; eventuali interferenze con cantieri confinanti sono coordinate con i rispettivi coordinatori.",
+                        ],
+                        'edifici_tutela' => [
+                            'titolo' => 'Edifici circostanti con particolari esigenze di tutela',
+                            'gruppo' => 'limitrofi',
+                            'tipo' => 'domanda',
+                            'domanda' => "Ci sono nelle vicinanze scuole, ospedali, case di cura o altri edifici con particolari esigenze di tutela?",
+                            'assente' => "Non sono presenti edifici circostanti con particolari esigenze di tutela.",
+                            'testo' => "In prossimità del cantiere sono presenti edifici con particolari esigenze di tutela. Le lavorazioni rumorose e polverose sono programmate negli orari concordati con i responsabili delle strutture; i percorsi dei mezzi di cantiere non interferiscono con gli accessi delle strutture; recinzione e segnaletica sono curate in modo particolare.",
+                        ],
+                        'caduta_esterno' => [
+                            'titolo' => "Caduta/proiezione di oggetti all'esterno del cantiere",
+                            'gruppo' => 'limitrofi',
+                            'tipo' => 'domanda',
+                            'domanda' => "C'è rischio che oggetti cadano o siano proiettati all'esterno dell'area di cantiere?",
+                            'assente' => "Non c'è rischio di caduta o proiezione di oggetti all'esterno dell'area di cantiere.",
+                            'testo' => "C'è rischio di caduta di oggetti dall'alto all'esterno dell'area di cantiere. Verso le aree di passaggio i ponteggi sono dotati di reti e mantovane; le zone sottostanti al raggio d'azione degli apparecchi di sollevamento sono interdette; i carichi sospesi non transitano sopra aree pubbliche.",
+                        ],
+                        'rumore_esterno' => [
+                            'titolo' => "Valutazione preventiva del rumore verso l'esterno",
+                            'gruppo' => 'limitrofi',
+                            'tipo' => 'domanda',
+                            'domanda' => "Le lavorazioni producono rumore significativo verso l'esterno?",
+                            'assente' => "Le lavorazioni previste non producono emissioni rumorose significative verso l'esterno.",
+                            'testo' => "Durante l'esecuzione dei lavori è presumibile l'emissione di rumore verso l'esterno. L'impresa affidataria prende visione della classificazione acustica comunale dell'area di intervento e, se sono prevedibili superamenti dei limiti (L. 447/1995, D.P.C.M. 14 novembre 1997), chiede la deroga al Comune. Le lavorazioni rumorose si svolgono negli orari previsti dai regolamenti comunali, con macchine conformi alle norme sulle emissioni acustiche.",
+                        ],
+                        'inquinanti' => [
+                            'titolo' => 'Emissione di agenti inquinanti',
+                            'gruppo' => 'limitrofi',
+                            'tipo' => 'domanda',
+                            'domanda' => "Le lavorazioni emettono polveri, fumi, gas o altri agenti inquinanti verso l'esterno?",
+                            'assente' => "Non si prevede l'emissione di agenti inquinanti significativi verso l'esterno.",
+                            'testo' => "Si prevede l'emissione di polveri e altri agenti inquinanti. Le polveri sono contenute bagnando le superfici e i materiali e con teli sui ponteggi; le macerie si allontanano con canali chiusi; le ruote dei mezzi in uscita sono pulite per non sporcare la viabilità pubblica; in cantiere non si bruciano materiali.",
                         ],
                     ],
                 ],
                 [
-                    'titolo' => 'C. Lavorazioni e rischi',
+                    'titolo' => 'C. Cronoprogramma dei lavori',
                     'automatico' => 'lavorazioni',
                 ],
                 [
@@ -357,11 +480,11 @@ return [
                     ],
                 ],
                 [
-                    'titolo' => 'E. Interferenze fra le lavorazioni',
+                    'titolo' => 'E. Interferenze tra lavorazioni',
                     'automatico' => 'interferenze',
                     'sezioni' => [
                         'interferenze' => [
-                            'titolo' => 'Criteri',
+                            'titolo' => 'Sfasamento spaziale e temporale delle lavorazioni',
                             'tipo' => 'standard',
                             'testo' => "Le interferenze fra lavorazioni sono eliminate in primo luogo con lo sfasamento temporale (le lavorazioni non si svolgono contemporaneamente) o spaziale (si svolgono in aree separate). Dove questo non è possibile, le misure di prevenzione e protezione e i DPI necessari sono stabiliti nella riunione di coordinamento e riportati nel verbale.\n\nIl cronoprogramma dei lavori è parte del presente piano: ogni variazione che produca sovrapposizioni non previste è comunicata dall'impresa affidataria al CSE prima che avvenga.",
                         ],

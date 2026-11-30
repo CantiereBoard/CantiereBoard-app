@@ -56,7 +56,7 @@ watch(() => [props.cantiereId, props.tipo], carica);
 const parti = computed(() => [
     { chiave: 'voci', etichetta: catalogo.value ? cap(catalogo.value.voci) : '' },
     { chiave: 'testi', etichetta: 'Contesto e testi' },
-    ...(props.tipo === 'psc' ? [{ chiave: 'rischi', etichetta: 'Misure per rischio' }] : []),
+    ...(props.tipo === 'psc' ? [{ chiave: 'rischi', etichetta: 'Misure per rischio' }, { chiave: 'interferenze', etichetta: 'Interferenze' }] : []),
     { chiave: 'dati', etichetta: props.tipo === 'psc' ? "Dati dell'opera" : 'Dati e schede' },
     { chiave: 'revisioni', etichetta: 'Revisioni' },
 ]);
@@ -287,7 +287,9 @@ const capitoli = computed(() => {
     for (const s of piano.value?.sezioni ?? []) {
         let g = gruppi.find((x) => x.titolo === s.capitolo);
         if (!g) gruppi.push(g = { titolo: s.capitolo, sezioni: [] });
-        g.sezioni.push(s);
+        // Il titolo del gruppo (B.5, B.6) sopra la prima sezione che ci sta.
+        const prima = s.gruppo && g.sezioni[g.sezioni.length - 1]?.gruppo !== s.gruppo;
+        g.sezioni.push({ ...s, apreGruppo: prima ? s.gruppo : null });
     }
     return gruppi;
 });
@@ -343,6 +345,59 @@ async function salvaTestoRischio(chiave, testo) {
     }
 }
 
+// --- Interferenze (PSC, capitolo E) --------------------------------------
+
+/*
+ * La tabella del capitolo E. Finché non è salvata, nel documento va quella
+ * proposta dal Gantt — le coppie di lavorazioni che lavorano negli stessi
+ * giorni — e qui la si vede come punto di partenza. Salvata, vale quella
+ * scritta, anche se poi il Gantt cambia: «Riproponi» aggiunge le coppie nuove.
+ */
+const interferenze = ref([]);
+const interferenzeSalvate = computed(() => Array.isArray(piano.value?.dati?.interferenze));
+const salvandoInterferenze = ref(false);
+
+function preparaInterferenze() {
+    const righe = interferenzeSalvate.value ? piano.value.dati.interferenze : (piano.value?.interferenze_proposte ?? []);
+    interferenze.value = righe.map((r) => ({ a: '', b: '', tipo: '', misure: '', imprese: '', ...r }));
+}
+
+const nomiVoci = computed(() => (piano.value?.voci ?? []).map((v) => v.nome));
+
+function chiaveCoppia(r) {
+    return [r.a, r.b].map((x) => (x ?? '').trim().toLowerCase()).sort().join('\u0000');
+}
+
+function riproponi() {
+    const ci = new Set(interferenze.value.map(chiaveCoppia));
+    const nuove = (piano.value.interferenze_proposte ?? []).filter((r) => !ci.has(chiaveCoppia(r)));
+    interferenze.value.push(...nuove.map((r) => ({ ...r })));
+    avviso.value = nuove.length ? `Aggiunte ${nuove.length} coppie dal cronoprogramma: salva per tenerle.` : 'Il cronoprogramma non propone coppie nuove.';
+    setTimeout(() => { avviso.value = ''; }, 3500);
+}
+
+async function salvaInterferenze(righe) {
+    salvandoInterferenze.value = true;
+    errore.value = '';
+    try {
+        const { data } = await api.put(`/piani/${piano.value.id}`, { interferenze: righe });
+        piano.value.dati = data.piano.dati;
+        piano.value.interferenze_proposte = data.piano.interferenze_proposte;
+        preparaInterferenze();
+        avviso.value = righe === null ? 'Torna a valere la proposta del cronoprogramma.' : 'Interferenze salvate.';
+        setTimeout(() => { avviso.value = ''; }, 2500);
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+    } finally {
+        salvandoInterferenze.value = false;
+    }
+}
+
+function tornaAllaProposta() {
+    if (!confirm('Buttare la tabella scritta e tornare a quella proposta dal cronoprogramma?')) return;
+    salvaInterferenze(null);
+}
+
 // --- Dati dell'opera e tabelle del fascicolo ----------------------------
 
 const dati = ref({});
@@ -361,6 +416,7 @@ function preparaDati() {
         dotazioni: (d.dotazioni ?? []).map((r) => ({ ...r })),
         documentazione: (d.documentazione ?? []).map((r) => ({ ...r })),
     };
+    preparaInterferenze();
 }
 
 async function salvaDati() {
@@ -607,14 +663,16 @@ async function eliminaRevisione(r) {
                 <section v-show="parte === 'testi'">
                     <p class="muted spiega">
                         I testi ricorrenti vengono dalla libreria dello studio: si riscrivono qui solo se questo cantiere
-                        ha bisogno di qualcosa di diverso. Le domande del contesto vanno risposte: finché non lo sono,
-                        nel documento resta scritto «da valutare».
+                        ha bisogno di qualcosa di diverso. Ogni punto si stampa sempre: una domanda senza risposta vale «no»
+                        e un testo specifico lasciato vuoto dice che il punto nel cantiere non è significativo.
                     </p>
 
                     <div v-for="c in capitoli" :key="c.titolo" class="capitolo">
                         <h4>{{ c.titolo }}</h4>
 
-                        <div v-for="s in c.sezioni" :key="s.chiave" class="sezione">
+                        <template v-for="s in c.sezioni" :key="s.chiave">
+                        <h5 v-if="s.apreGruppo" class="gruppo">{{ s.apreGruppo }}</h5>
+                        <div class="sezione" :class="{ 'in-gruppo': s.gruppo }">
                             <div class="testa-sezione">
                                 <strong>{{ s.titolo }}</strong>
                                 <span v-if="s.tipo !== 'domanda' || s.presente" class="origine" :class="s.testo_cantiere ? 'cantiere' : s.origine_base">
@@ -627,9 +685,9 @@ async function eliminaRevisione(r) {
                                 <div class="risposte">
                                     <label><input type="radio" :checked="s.presente === true" :disabled="!modificabile" @change="salvaSezione(s, { presente: true })" /> Sì</label>
                                     <label><input type="radio" :checked="s.presente === false" :disabled="!modificabile" @change="salvaSezione(s, { presente: false })" /> No</label>
-                                    <label class="muted"><input type="radio" :checked="s.presente === null" :disabled="!modificabile" @change="salvaSezione(s, { presente: null })" /> Da valutare</label>
+                                    <label class="muted" title="Nel documento si stampa come «no»"><input type="radio" :checked="s.presente === null" :disabled="!modificabile" @change="salvaSezione(s, { presente: null })" /> Non risposto</label>
                                 </div>
-                                <p v-if="s.presente === false" class="testo muted">{{ s.assente }}</p>
+                                <p v-if="s.presente !== true" class="testo muted">{{ s.assente }}</p>
                             </div>
 
                             <template v-if="s.tipo !== 'domanda' || s.presente">
@@ -642,7 +700,10 @@ async function eliminaRevisione(r) {
                                 </div>
                                 <template v-else>
                                     <p v-if="s.testo_cantiere || s.tipo !== 'specifico'" class="testo">{{ s.testo_cantiere ?? s.testo_base }}</p>
-                                    <p v-else class="testo da-fare">Da compilare: {{ s.traccia }}</p>
+                                    <template v-else>
+                                        <p class="testo da-fare">Da compilare: {{ s.traccia }}</p>
+                                        <p v-if="s.assente" class="testo muted">Se resta vuoto, nel documento: «{{ s.assente }}»</p>
+                                    </template>
                                     <div v-if="modificabile" class="comandi-sezione">
                                         <button class="btn btn-light btn-sm" @click="modificaSezione(s)">{{ s.tipo === 'specifico' ? 'Scrivi' : 'Riscrivi per questo cantiere' }}</button>
                                         <button v-if="s.testo_cantiere && s.tipo !== 'specifico'" class="btn btn-light btn-sm" @click="salvaSezione(s, { testo: null })">Torna al testo dello studio</button>
@@ -650,14 +711,16 @@ async function eliminaRevisione(r) {
                                 </template>
                             </template>
                         </div>
+                        </template>
                     </div>
                 </section>
 
                 <!-- ================== MISURE PER RISCHIO ================== -->
                 <section v-if="tipo === 'psc'" v-show="parte === 'rischi'">
                     <p class="muted spiega">
-                        Il capitolo dei rischi particolari contiene solo i rischi individuati in almeno una lavorazione,
-                        ciascuno con le sue misure. Le misure vengono dalla libreria dello studio e si riscrivono qui se il cantiere lo chiede.
+                        Il capitolo C.3 elenca tutti i rischi particolari dell'indice: quelli che nessuna lavorazione spunta
+                        si stampano come «non presente o non significativo». Per quelli individuati, qui sotto, il documento
+                        riporta le lavorazioni interessate e le misure, che vengono dalla libreria dello studio e si riscrivono qui se serve.
                     </p>
                     <div v-if="!rischiPresenti.length" class="muted">Nessun rischio individuato: spunta i rischi nelle lavorazioni.</div>
                     <div v-for="r in rischiPresenti" :key="r.chiave" class="sezione">
@@ -682,6 +745,53 @@ async function eliminaRevisione(r) {
                             </div>
                         </template>
                     </div>
+                </section>
+
+                <!-- ===================== INTERFERENZE ===================== -->
+                <section v-if="tipo === 'psc'" v-show="parte === 'interferenze'">
+                    <p class="muted spiega">
+                        La tabella del capitolo E.2. Il programma propone le coppie di lavorazioni collegate al Gantt che
+                        lavorano negli stessi giorni; si correggono, si aggiungono o si tolgono, e per ognuna si sceglie
+                        l'azione di coordinamento. Nel documento le date non compaiono.
+                    </p>
+                    <p v-if="!interferenzeSalvate" class="da-fare" style="font-size:.86rem;">
+                        Proposta dal cronoprogramma, non ancora salvata: finché non la salvi il documento usa questa,
+                        con l'azione «da definire».
+                    </p>
+
+                    <datalist id="voci-piano-interferenze">
+                        <option v-for="n in nomiVoci" :key="n" :value="n" />
+                    </datalist>
+
+                    <fieldset :disabled="!modificabile" style="border:0; padding:0; margin:0; min-width:0;">
+                        <div v-if="!interferenze.length" class="muted" style="margin:6px 0;">
+                            Nessuna interferenza: nel documento «Non sono previste lavorazioni contemporanee che richiedano azioni di coordinamento».
+                        </div>
+                        <table v-else class="tabella-righe tabella-interferenze">
+                            <thead><tr><th>Lavorazione</th><th>Contemporanea a</th><th>Azione di coordinamento</th><th>Misure e DPI</th><th>Imprese</th><th></th></tr></thead>
+                            <tbody>
+                                <tr v-for="(r, i) in interferenze" :key="i">
+                                    <td><input v-model="r.a" list="voci-piano-interferenze" /></td>
+                                    <td><input v-model="r.b" list="voci-piano-interferenze" /></td>
+                                    <td>
+                                        <select v-model="r.tipo">
+                                            <option value="">Da definire</option>
+                                            <option v-for="(n, k) in catalogo.azioni_interferenza" :key="k" :value="k">{{ n }}</option>
+                                        </select>
+                                    </td>
+                                    <td><textarea v-model="r.misure" rows="2" placeholder="Es. in zone separate da recinzione; la seconda entra a getto finito"></textarea></td>
+                                    <td><input v-model="r.imprese" /></td>
+                                    <td><button type="button" class="btn btn-light btn-sm" title="Togli la riga" @click="interferenze.splice(i, 1)">✕</button></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <div v-if="modificabile" class="comandi-sezione" style="margin-top:8px;">
+                            <button type="button" class="btn btn-light btn-sm" @click="interferenze.push({ a: '', b: '', tipo: '', misure: '', imprese: '' })">+ Riga</button>
+                            <button type="button" class="btn btn-light btn-sm" title="Aggiunge le coppie contemporanee del Gantt che la tabella non ha ancora" @click="riproponi">↻ Riproponi dal cronoprogramma</button>
+                            <button type="button" class="btn btn-sm" :disabled="salvandoInterferenze" @click="salvaInterferenze(interferenze)">{{ salvandoInterferenze ? 'Salvo…' : 'Salva' }}</button>
+                            <button v-if="interferenzeSalvate" type="button" class="btn btn-light btn-sm" @click="tornaAllaProposta">Torna alla proposta</button>
+                        </div>
+                    </fieldset>
                 </section>
 
                 <!-- ======================== DATI ======================== -->
@@ -926,33 +1036,8 @@ async function eliminaRevisione(r) {
 .riassunto { font-size: .8rem; margin: 3px 0 0 30px; }
 
 .capitolo h4 { margin: 18px 0 6px; color: var(--primary-dark); }
-.sezione { border-left: 3px solid var(--border); padding: 4px 0 8px 10px; margin-bottom: 8px; }
-.testa-sezione { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
-.origine { font-size: .72rem; border-radius: 9px; padding: 1px 7px; background: #eef1f5; color: #44505d; }
-.origine.cantiere { background: #e7f0fb; color: #1f3a5f; }
-.origine.studio { background: #eaf6ee; color: #1d6b3a; }
-.testo { white-space: pre-wrap; font-size: .88rem; margin: 4px 0; max-width: 900px; line-height: 1.45; }
-.da-fare { color: #b4541a; font-style: italic; }
-.domanda { font-size: .9rem; margin: 4px 0; }
-.risposte { display: flex; gap: 14px; margin: 4px 0; }
-.risposte label { font-weight: normal; }
-.comandi-sezione { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
-
-.tabella-righe { width: 100%; border-collapse: collapse; font-size: .86rem; margin-bottom: 6px; }
-.tabella-righe th { text-align: left; font-weight: 600; padding: 4px; border-bottom: 1px solid var(--border); }
-.tabella-righe td { padding: 3px 4px; border-bottom: 1px solid #f0f2f5; }
-.tabella-righe input, .tabella-righe select { width: 100%; box-sizing: border-box; }
-
-.origini { max-height: 50vh; overflow: auto; }
-.categoria { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: #6b7785; margin: 10px 0 4px; }
-.origine-voce { display: block; width: 100%; text-align: left; background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; margin-bottom: 4px; cursor: pointer; }
-.origine-voce:hover { background: #f6f8fb; }
-.origine-voce.scelta { border-color: var(--primary); background: #eef4fb; }
-.parte-copia { margin-bottom: 6px; }
-.parte-copia small { display: block; margin-left: 22px; font-size: .78rem; }
-.parte-copia .spunta { font-weight: normal; display: flex; gap: 6px; align-items: center; }
-.parte-copia input { width: auto; flex: 0 0 auto; }
-.origine-voce .muted { display: block; font-size: .78rem; margin-top: 2px; }
-label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: 4px; }
-.form-row input, .form-row textarea { width: 100%; box-sizing: border-box; }
+.capitolo h5.gruppo { margin: 12px 0 6px; font-size: .92rem; color: #44505d; }
+.sezione.in-gruppo { margin-left: 14px; }
+.tabella-interferenze textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.tabella-interferenze td { vertical-align: top; }
 </style>

@@ -76,10 +76,31 @@ class PianoSicurezzaController extends Controller
             'dati' => ['sometimes', 'array'],
             'sezioni' => ['sometimes', 'array'],
             'testi_rischi' => ['sometimes', 'array'],
+            'interferenze' => ['sometimes', 'nullable', 'array'],
         ]);
 
         if (array_key_exists('dati', $data)) {
-            $piano->dati = $this->datiValidi($piano->tipo, $data['dati']);
+            // La tabella delle interferenze ha un salvataggio suo: i dati
+            // dell'opera mandati dal loro modulo non la toccano.
+            $aParte = array_intersect_key($piano->dati ?? [], ['interferenze' => 1]);
+            $piano->dati = $this->datiValidi($piano->tipo, $data['dati']) + $aParte;
+        }
+
+        if (array_key_exists('interferenze', $data) && $piano->tipo === PianoSicurezza::PSC) {
+            // null torna alla proposta del cronoprogramma; una tabella, anche
+            // vuota, è quella scritta per il cantiere e vale lei.
+            $dati = $piano->dati ?? [];
+            if ($data['interferenze'] === null) {
+                unset($dati['interferenze']);
+            } else {
+                $righe = $this->righe($data['interferenze'], ['a', 'b', 'tipo', 'misure', 'imprese']);
+                $azioni = array_keys(config('psc.azioni_interferenza'));
+                $dati['interferenze'] = array_map(
+                    fn ($r) => ['tipo' => in_array($r['tipo'], $azioni, true) ? $r['tipo'] : ''] + $r,
+                    $righe,
+                );
+            }
+            $piano->dati = $dati;
         }
 
         if (array_key_exists('sezioni', $data)) {
@@ -577,6 +598,7 @@ class PianoSicurezzaController extends Controller
             'dati' => $piano->dati ?? (object) [],
             'sezioni' => $this->composizione->sezioni($piano),
             'testi_rischi' => $this->composizione->testiRischi($piano),
+            'interferenze_proposte' => $piano->tipo === PianoSicurezza::PSC ? $this->composizione->proposteInterferenze($piano) : [],
             'voci' => $piano->voci->map(fn ($v) => $this->rigaVoce($v))->values(),
             'revisioni' => $piano->revisioni->values(),
         ];
@@ -614,6 +636,7 @@ class PianoSicurezzaController extends Controller
             'stime' => config('psc.stime'),
             'campi_voce' => config("psc.campi_voce.{$tipo}"),
             'etichetta_misure' => config("psc.etichetta_misure.{$tipo}"),
+            'azioni_interferenza' => config('psc.azioni_interferenza'),
         ];
     }
 
