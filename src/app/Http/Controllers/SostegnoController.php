@@ -54,8 +54,10 @@ class SostegnoController extends Controller
     /** Se qualcuno ha un modo per donare: decide se mostrare la voce di menu. */
     public static function attivo(): bool
     {
-        foreach (array_keys(self::INDIRIZZI) as $chiave) {
-            if (trim((string) config("sostegno.canali.{$chiave}", '')) !== '') {
+        // Con la stessa regola della pagina: un valore che la pagina scarta
+        // non deve accendere una voce di menu che porta al vuoto.
+        foreach (self::INDIRIZZI as $chiave => $schema) {
+            if (self::indirizzo((string) config("sostegno.canali.{$chiave}", ''), $schema) !== null) {
                 return true;
             }
         }
