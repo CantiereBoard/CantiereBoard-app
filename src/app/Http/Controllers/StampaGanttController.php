@@ -165,9 +165,13 @@ class StampaGanttController extends Controller
             'fine' => $l->isMilestone() ? null : $this->quando($gantt, $l->data_fine),
             'giorni' => $l->isMilestone() ? null : $l->giorniLavorati(),
             'interruzioni' => array_map(
-                fn (array $p) => $this->quando($gantt, $p['dal']).' – '.$this->quando($gantt, $p['al']),
+                fn (array $p) => $this->quando($gantt, $p['dal']).' – '.$this->quando($gantt, $p['al'])
+                    .($p['nome'] === null ? '' : ", poi «{$p['nome']}»"),
                 $l->interruzioniDate(),
             ),
+            // Il nome del primo pezzo, prima delle pause: vuoto se non è
+            // interrotta, o se il primo pezzo un nome suo non ce l'ha.
+            'primo_tratto' => $l->tratti()[0]['nome'] ?? null,
             'avanzamento' => $l->avanzamento,
             'confermata' => $l->confermata,
         ];

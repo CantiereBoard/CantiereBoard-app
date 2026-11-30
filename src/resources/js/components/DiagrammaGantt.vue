@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { formatData } from '../lib/format';
 import { famigliaDi, larghezzaTesto, stileEtichetta } from '../lib/testo';
-import { avanzamentoPerPezzo, geometriaTratti, interruzioni, modificaTratto } from '../lib/interruzioni';
+import { avanzamentoPerPezzo, etichettaTratto, geometriaTratti, interruzioni, modificaTratto, tratti } from '../lib/interruzioni';
 
 /**
  * Diagramma di Gantt disegnato a mano, senza librerie esterne.
@@ -503,7 +503,45 @@ function nomeFuori(riga) {
     const corpo = riga.livello > 0 ? 10.5 : 11.5;
 
     // 16px: i due padding della barra più un margine di sicurezza.
-    return larghezzaTesto(riga.lavorazione.nome, corpo, famigliaNomi.value, 600) > larghezza - 16;
+    return larghezzaTesto(etichettaPrimo(riga), corpo, famigliaNomi.value, 600) > larghezza - 16;
+}
+
+/** I nomi dei pezzi di una barra interrotta, come li ha dati chi la pianifica (o null). */
+function nomiPezzi(riga) {
+    return tratti(vista(riga.lavorazione)).map((t) => t.nome);
+}
+
+/**
+ * Cosa scrivere nel primo pezzo: il nome della lavorazione, con accanto
+ * quello del pezzo se ne ha uno. Senza pause è il nome della lavorazione.
+ */
+function etichettaPrimo(riga) {
+    if (!interrotta(riga.lavorazione)) return riga.lavorazione.nome;
+
+    const lavorazione = vista(riga.lavorazione);
+
+    return etichettaTratto(lavorazione, tratti(lavorazione)[0], 0);
+}
+
+/**
+ * Il testo della barra. Quando non ci sta nel primo pezzo esce a destra, in
+ * fondo alla barra, e lì va il solo nome della lavorazione: «Ponteggio ·
+ * Montaggio» scritto dopo l'ultimo pezzo si leggerebbe come il nome della
+ * fine. Il nome del primo pezzo, allora, lo scrive il pezzo dentro di sé.
+ */
+function nomeBarra(riga) {
+    return nomeFuori(riga) ? riga.lavorazione.nome : etichettaPrimo(riga);
+}
+
+/**
+ * Il nome di un pezzo si scrive dentro di lui, se c'è posto: fuori finirebbe
+ * sul pezzo dopo. Il primo lo scrive la barra, tranne quando la barra ha
+ * dovuto scrivere fuori.
+ */
+function nomePezzoVisibile(riga, k, pezzo) {
+    if (k === 0 && !nomeFuori(riga)) return false;
+
+    return !!nomiPezzi(riga)[k] && pezzo.w > 28;
 }
 
 /** Ha delle pause: la barra si disegna a pezzi. */
@@ -661,12 +699,18 @@ function etichettaPeriodo(lavorazione) {
     return `Giorno ${dal} → ${al} (${durata} ${durata === 1 ? 'giorno' : 'giorni'})`;
 }
 
-/** Le pause, una per riga, da mettere in coda al suggerimento della barra. */
+/**
+ * Le pause, una per riga, da mettere in coda al suggerimento della barra, con
+ * i nomi dei pezzi dove ce l'hanno: «prima Montaggio», «poi Smontaggio».
+ */
 function etichettaPause(lavorazione) {
-    return interruzioni(lavorazione)
+    const primo = interruzioni(lavorazione).length ? tratti(lavorazione)[0]?.nome : null;
+
+    return (primo ? `\nPrima: ${primo}` : '') + interruzioni(lavorazione)
         .map((p) => (relativa.value
             ? `\nFerma dal giorno ${numeroGiorno(giorno(p.dal))} al ${numeroGiorno(giorno(p.al))}`
-            : `\nFerma dal ${formatData(p.dal)} al ${formatData(p.al)}`))
+            : `\nFerma dal ${formatData(p.dal)} al ${formatData(p.al)}`)
+            + (p.nome?.trim() ? `, poi: ${p.nome.trim()}` : ''))
         .join('');
 }
 
@@ -1232,6 +1276,12 @@ function anteprima(lavorazione) {
                                         class="gantt-avanzamento"
                                         :style="{ width: `${avanzamentoPezzi(riga)[k]}px` }"
                                     ></span>
+                                    <!-- Il nome del pezzo, dentro e troncato se
+                                         serve (vedi nomePezzoVisibile). -->
+                                    <span
+                                        v-if="nomePezzoVisibile(riga, k, pezzo)"
+                                        class="gantt-testo-pezzo"
+                                    >{{ nomiPezzi(riga)[k] }}</span>
                                     <template v-if="modificabile">
                                         <span class="gantt-maniglia sinistra"
                                               title="Trascina per cambiare l'inizio di questo tratto"
@@ -1257,7 +1307,7 @@ function anteprima(lavorazione) {
                                 :style="nomeFuori(riga)
                                     ? { color: coloreDi(riga.lavorazione) }
                                     : (interrotta(riga.lavorazione) ? { maxWidth: `${pezziBarra(riga).pezzi[0].w - 12}px` } : null)"
-                            >{{ riga.lavorazione.nome }}</span>
+                            >{{ nomeBarra(riga) }}</span>
 
                             <!-- Maniglie: trascinando un estremo si cambia solo
                                  quella data, trascinando la barra si trasla. -->
@@ -1826,6 +1876,20 @@ function anteprima(lavorazione) {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* Il nome di un pezzo dopo il primo: come quello della barra, ma dentro il
+   pezzo e senza mai uscirne. Non ruba la presa al pezzo. */
+.gantt-testo-pezzo {
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
 }
 
 /* Il nome accanto al rombo: stessa voce del nome scritto fuori da una barra,

@@ -227,6 +227,7 @@ class GanttController extends Controller
             // Il calendario salta i giorni di pausa: una lavorazione ferma
             // quella settimana non è «in corso» per chi organizza il cantiere.
             'interruzioni' => $l->interruzioniPerApi(),
+            'nome_primo_tratto' => $l->nome_primo_tratto,
             'confermata' => $l->confermata,
             'avanzamento' => $l->avanzamento,
             'sotto_lavorazione' => $l->isSottoLavorazione(),

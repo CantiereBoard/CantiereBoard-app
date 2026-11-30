@@ -48,6 +48,9 @@ class Lavorazione extends Model
         // Le pause dentro la barra, come scostamenti dall'inizio: vedi
         // `interruzioniDate()` e la migrazione che le ha introdotte.
         'interruzioni',
+        // Il nome del primo pezzo di una lavorazione interrotta; quelli degli
+        // altri stanno nelle pause che li precedono. Vedi `tratti()`.
+        'nome_primo_tratto',
         'avanzamento',
         'importo',
         'preventivo_id',
@@ -219,7 +222,9 @@ class Lavorazione extends Model
      * prima dell'ultimo — una lavorazione che comincia o finisce ferma non è
      * interrotta, ha solo le date sbagliate — e lo garantisce chi le scrive.
      *
-     * @return list<array{dal: CarbonImmutable, al: CarbonImmutable}>
+     * `nome` è il nome del pezzo con cui il lavoro riprende dopo la pausa.
+     *
+     * @return list<array{dal: CarbonImmutable, al: CarbonImmutable, nome: ?string}>
      */
     public function interruzioniDate(): array
     {
@@ -232,24 +237,37 @@ class Lavorazione extends Model
         return array_map(fn (array $p) => [
             'dal' => $inizio->addDays((int) $p['dal']),
             'al' => $inizio->addDays((int) $p['dal'] + (int) $p['giorni'] - 1),
+            'nome' => self::nomeTratto($p['nome'] ?? null),
         ], $this->interruzioni);
     }
 
-    /** Le pause come le vuole chi le legge: date `Y-m-d`. @return list<array{dal: string, al: string}> */
+    /** Le pause come le vuole chi le legge: date `Y-m-d`. @return list<array{dal: string, al: string, nome: ?string}> */
     public function interruzioniPerApi(): array
     {
         return array_map(fn (array $p) => [
             'dal' => $p['dal']->toDateString(),
             'al' => $p['al']->toDateString(),
+            'nome' => $p['nome'],
         ], $this->interruzioniDate());
+    }
+
+    /** Un nome di pezzo ripulito: gli spazi soli non sono un nome. */
+    public static function nomeTratto(mixed $nome): ?string
+    {
+        $nome = is_string($nome) ? trim($nome) : '';
+
+        return $nome === '' ? null : mb_substr($nome, 0, 255);
     }
 
     /**
      * I pezzi in cui si lavora davvero: la barra meno le pause.
      *
-     * Senza interruzioni è un pezzo solo, da inizio a fine.
+     * Senza interruzioni è un pezzo solo, da inizio a fine, e senza nome: il
+     * nome è quello della lavorazione. Con le interruzioni ogni pezzo può
+     * averne uno suo — il primo da `nome_primo_tratto`, gli altri dalla pausa
+     * che li precede.
      *
-     * @return list<array{dal: CarbonImmutable, al: CarbonImmutable}>
+     * @return list<array{dal: CarbonImmutable, al: CarbonImmutable, nome: ?string}>
      */
     public function tratti(): array
     {
@@ -260,13 +278,16 @@ class Lavorazione extends Model
         $cursore = CarbonImmutable::parse($this->data_inizio->toDateString());
         $fine = CarbonImmutable::parse($this->data_fine->toDateString());
         $tratti = [];
+        $pause = $this->interruzioniDate();
+        $nome = $pause === [] ? null : self::nomeTratto($this->nome_primo_tratto);
 
-        foreach ($this->interruzioniDate() as $pausa) {
-            $tratti[] = ['dal' => $cursore, 'al' => $pausa['dal']->subDay()];
+        foreach ($pause as $pausa) {
+            $tratti[] = ['dal' => $cursore, 'al' => $pausa['dal']->subDay(), 'nome' => $nome];
             $cursore = $pausa['al']->addDay();
+            $nome = $pausa['nome'];
         }
 
-        $tratti[] = ['dal' => $cursore, 'al' => $fine];
+        $tratti[] = ['dal' => $cursore, 'al' => $fine, 'nome' => $nome];
 
         return $tratti;
     }
@@ -310,8 +331,13 @@ class Lavorazione extends Model
      * È il punto in cui passano tutte le pause scritte, dal dialogo e dal
      * ridimensionamento di una barra: i controlli stanno qui una volta sola.
      *
-     * @param  iterable<array{dal: string|CarbonInterface, al: string|CarbonInterface}>  $pause
-     * @return list<array{dal: int, giorni: int}>|null
+     * Il `nome` — del pezzo che riprende dopo la pausa — viaggia con lei. Due
+     * pause fuse ingoiano il pezzo che stava fra loro, e resta il nome di
+     * quello che viene dopo, cioè della pausa che finisce più tardi — o, se
+     * quello non ne ha, il nome del pezzo ingoiato.
+     *
+     * @param  iterable<array{dal: string|CarbonInterface, al: string|CarbonInterface, nome?: ?string}>  $pause
+     * @return list<array{dal: int, giorni: int, nome?: string}>|null
      */
     public static function scostamentiDa(iterable $pause, CarbonInterface $inizio, CarbonInterface $fine): ?array
     {
@@ -328,25 +354,31 @@ class Lavorazione extends Model
                 continue;
             }
 
-            $intervalli[] = [(int) $inizio->diffInDays($dal), (int) $inizio->diffInDays($al)];
+            $intervalli[] = [(int) $inizio->diffInDays($dal), (int) $inizio->diffInDays($al), self::nomeTratto($p['nome'] ?? null)];
         }
 
         usort($intervalli, fn ($a, $b) => $a[0] <=> $b[0]);
 
         $fuse = [];
 
-        foreach ($intervalli as [$da, $a]) {
+        foreach ($intervalli as [$da, $a, $nome]) {
             $ultimo = count($fuse) - 1;
 
             if ($ultimo >= 0 && $da <= $fuse[$ultimo][1] + 1) {
-                $fuse[$ultimo][1] = max($fuse[$ultimo][1], $a);
+                if ($a >= $fuse[$ultimo][1]) {
+                    $fuse[$ultimo][1] = $a;
+                    $fuse[$ultimo][2] = $nome ?? $fuse[$ultimo][2];
+                }
             } else {
-                $fuse[] = [$da, $a];
+                $fuse[] = [$da, $a, $nome];
             }
         }
 
         return $fuse === []
             ? null
-            : array_map(fn ($i) => ['dal' => $i[0], 'giorni' => $i[1] - $i[0] + 1], $fuse);
+            : array_map(fn ($i) => array_filter(
+                ['dal' => $i[0], 'giorni' => $i[1] - $i[0] + 1, 'nome' => $i[2]],
+                fn ($v) => $v !== null,
+            ), $fuse);
     }
 }

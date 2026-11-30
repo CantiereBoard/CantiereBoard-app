@@ -161,6 +161,21 @@ scostamenti le pause seguono la barra senza che nessuno di quei posti debba
 saperlo. L'API invece parla sempre in date (`[{dal, al}]`), e la traduzione sta
 in `Lavorazione::interruzioniDate()` e `Lavorazione::scostamentiDa()`.
 
+**Ogni pezzo può avere un nome suo** — montaggio e smontaggio di un ponteggio,
+rinzaffo e finitura di un intonaco. Nel dialogo il primo si scrive in «Si
+comincia con», gli altri accanto alla pausa dopo cui ripartono («ferma dal …
+al …, poi …»). Il nome di un pezzo dopo il primo sta **dentro la pausa che lo
+precede** (`[{dal, giorni, nome}]`), così segue lei quando le pause si
+riordinano, si fondono o si spostano trascinando un pezzo; quello del primo,
+che una pausa davanti non ce l'ha, sta in `lavorazioni.nome_primo_tratto`, e
+torna vuoto quando le pause spariscono. Due pause fuse tengono il nome del
+pezzo che viene dopo; due pezzi trascinati fino a toccarsi tengono quello del
+primo. Nel diagramma il primo pezzo porta «Lavorazione · nome», gli altri il
+solo nome del pezzo, dentro e troncato se serve; nel calendario, nella
+settimana della dashboard e negli eventi .ics ogni pezzo si legge come
+«Lavorazione · nome»; nel PDF e nell'esportazione i nomi stanno accanto alle
+pause.
+
 Il gesto decide cosa succede alle pause quando il corpo della `PUT` non le
 porta (il trascinamento manda le sole date):
 

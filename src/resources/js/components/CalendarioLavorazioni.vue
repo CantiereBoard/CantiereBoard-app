@@ -91,7 +91,7 @@ function tratti(inizioSettimana) {
     // Un candidato per ogni pezzo di lavoro: una lavorazione interrotta non
     // occupa i giorni in cui è ferma, e la corsia resta libera per altro.
     const candidati = props.lavorazioni
-        .flatMap((l) => trattiDi(l).map((t, k) => ({ l, k, dal: chiave(t.dal), al: chiave(t.al) })))
+        .flatMap((l) => trattiDi(l).map((t, k) => ({ l, k, nome: t.nome, dal: chiave(t.dal), al: chiave(t.al) })))
         .filter((c) => c.al >= inizioSettimana && c.dal <= fineSettimana)
         .sort((a, b) => (a.dal - b.dal) || (b.al - a.al));
 
@@ -112,6 +112,10 @@ function tratti(inizioSettimana) {
             corsia,
             colonnaDa,
             colonne: colonnaA - colonnaDa + 1,
+            // Il nome del pezzo, se la lavorazione interrotta gliene ha dato
+            // uno: nel calendario i pezzi stanno lontani, e ognuno va detto
+            // insieme alla lavorazione di cui fa parte.
+            nomeTratto: c.nome,
             // Il nome si ripete a ogni capo settimana solo se il tratto
             // comincia lì: altrimenti si leggerebbe due volte la stessa cosa.
             mostraNome: c.dal >= inizioSettimana || colonnaDa === 0,
@@ -191,12 +195,12 @@ const vuoto = computed(() => props.lavorazioni.length === 0);
                         milestone: tratto.lavorazione.tipo === 'milestone',
                     }"
                     :style="stileTratto(tratto)"
-                    :title="`${tratto.lavorazione.nome}\n${tratto.lavorazione.gantt.nome}${tratto.lavorazione.assegnatario ? '\n' + tratto.lavorazione.assegnatario.nome : ''}`"
+                    :title="`${tratto.lavorazione.nome}${tratto.nomeTratto ? ' · ' + tratto.nomeTratto : ''}\n${tratto.lavorazione.gantt.nome}${tratto.lavorazione.assegnatario ? '\n' + tratto.lavorazione.assegnatario.nome : ''}`"
                     @click="emit('apri', tratto.lavorazione)"
                 >
                     <span v-if="tratto.mostraNome" class="tratto-testo">
                         <template v-if="tratto.lavorazione.sotto_lavorazione">└─ </template><!--
-                     --><template v-if="tratto.lavorazione.tipo === 'milestone'">◆ </template>{{ tratto.lavorazione.nome }}
+                     --><template v-if="tratto.lavorazione.tipo === 'milestone'">◆ </template>{{ tratto.lavorazione.nome }}<template v-if="tratto.nomeTratto"> · {{ tratto.nomeTratto }}</template>
                     </span>
                 </div>
             </div>

@@ -155,6 +155,9 @@
                         <td class="nome">
                             {{ $r['milestone'] ? '◆ ' : '' }}{{ $r['nome'] }}
                             @unless ($r['confermata'])<span class="provvisoria">da confermare</span>@endunless
+                            @if ($r['primo_tratto'])
+                                <span class="pausa">prima «{{ $r['primo_tratto'] }}»</span>
+                            @endif
                             @foreach ($r['interruzioni'] as $pausa)
                                 <span class="pausa">ferma {{ $pausa }}</span>
                             @endforeach

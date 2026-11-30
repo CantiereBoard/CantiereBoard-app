@@ -77,7 +77,7 @@ class GeneratoreIcs
                     // il giorno in più l'ultimo giorno della lavorazione sparirebbe
                     // dal calendario.
                     'DTEND;VALUE=DATE:'.$tratto['al']->addDay()->format('Ymd'),
-                    'SUMMARY:'.$this->esc($this->titoloEvento($lavorazione)),
+                    'SUMMARY:'.$this->esc($this->titoloEvento($lavorazione, $tratto['nome'])),
                     'DESCRIPTION:'.$this->esc($this->descrizioneEvento($gantt, $cantiere?->nome, $lavorazione)),
                     'END:VEVENT',
                 ]);
@@ -103,12 +103,16 @@ class GeneratoreIcs
      * Una lavorazione non confermata è ancora provvisoria e chi la legge deve
      * saperlo; una milestone è una data che conta, e in un calendario dove
      * tutto è un rettangolo di un giorno si distingue solo dal nome.
+     *
+     * Il pezzo di una lavorazione interrotta che ha un nome suo lo porta dopo
+     * quello della lavorazione: nell'agenda i pezzi sono eventi lontani, e
+     * «Ponteggio · smontaggio» dice cosa succede quel giorno.
      */
-    private function titoloEvento(Lavorazione $lavorazione): string
+    private function titoloEvento(Lavorazione $lavorazione, ?string $nomeTratto = null): string
     {
         $nome = $lavorazione->isMilestone()
             ? "◆ {$lavorazione->nome}"
-            : $lavorazione->nome;
+            : $lavorazione->nome.($nomeTratto === null ? '' : " · {$nomeTratto}");
 
         return $lavorazione->confermata ? $nome : "[da confermare] {$nome}";
     }

@@ -15,7 +15,7 @@
  * il canvas venga marcato come "sporco" e diventi illeggibile.
  */
 
-import { tratti } from './interruzioni';
+import { etichettaTratto, tratti } from './interruzioni';
 
 const GIORNO_MS = 86_400_000;
 
@@ -246,10 +246,16 @@ export function costruisciSvg({
         // La barra a pezzi: uno per ogni tratto di lavoro, con un filo
         // tratteggiato nelle pause, come a schermo. Senza interruzioni è un
         // pezzo solo e il disegno è quello di sempre.
-        const segmenti = tratti(l).map((t) => ({ inizio: aGiorno(t.dal), fine: aGiorno(t.al) }));
+        const segmenti = tratti(l).map((t) => ({
+            inizio: aGiorno(t.dal),
+            fine: aGiorno(t.al),
+            nome: t.nome,
+        }));
         const giorniDi = (sg) => (sg.fine - sg.inizio) / GIORNO_MS + 1;
         let fatti = (segmenti.reduce((somma, sg) => somma + giorniDi(sg), 0) * (l.avanzamento ?? 0)) / 100;
         let primoPezzo = null;
+        let primoPezzoX = 0;
+        let primoNome = null;   // il nome del primo pezzo che cade in questo foglio
 
         segmenti.forEach((sg, k) => {
             // L'avanzamento si consuma sui giorni di lavoro, anche su quelli
@@ -279,7 +285,15 @@ export function costruisciSvg({
             const px = x0 + ((da - dal) / GIORNO_MS) * pixelPerGiorno;
             const pw = Math.max(((a - da) / GIORNO_MS + 1) * pixelPerGiorno, 4);
 
-            if (primoPezzo === null) primoPezzo = pw;
+            // Il primo pezzo del foglio porta il nome della barra, più sotto;
+            // i successivi, se hanno un nome loro, lo scrivono dentro di sé.
+            const nomeQui = primoPezzo !== null && k > 0 ? sg.nome : '';
+
+            if (primoPezzo === null) {
+                primoPezzo = pw;
+                primoPezzoX = px;
+                primoNome = segmenti.length > 1 ? sg.nome : null;
+            }
 
             parti.push(
                 `<rect x="${px}" y="${by}" width="${pw}" height="${altezzaBarra}" rx="3"`
@@ -298,7 +312,19 @@ export function costruisciSvg({
                     parti.push(`<rect x="${px}" y="${by}" width="${Math.min(fw, pw)}" height="${altezzaBarra}" rx="3" fill="rgba(0,0,0,.22)"/>`);
                 }
             }
+
+            if (nomeQui && pw > 30) {
+                const dimensionePezzo = riga.livello > 0 ? 9 : 10.5;
+
+                parti.push(testo(px + 5, by + altezzaBarra / 2 + 3.5,
+                    esc(tronca(nomeQui, pw - 10, dimensionePezzo)),
+                    { dimensione: dimensionePezzo, peso: 600, colore: l.confermata ? '#ffffff' : colore }));
+            }
         });
+
+        // Sul primo pezzo il nome della lavorazione, e accanto quello del
+        // pezzo se ne ha uno.
+        const nome = etichettaTratto(l, { nome: primoNome }, 0);
 
         // Il nome dentro la barra deve stare nel primo pezzo: scritto sopra una
         // pausa sarebbe bianco sul bianco del foglio.
@@ -308,16 +334,25 @@ export function costruisciSvg({
         // sullo schermo. Fuori si scrive col colore della lavorazione: il bianco
         // che si legge sul pieno sarebbe invisibile sul foglio.
         const dimensione = riga.livello > 0 ? 9 : 10.5;
-        const servono = larghezzaStimata(l.nome, dimensione);
+        const servono = larghezzaStimata(nome, dimensione);
 
         if (servono <= spazioDentro - 10) {
-            parti.push(testo(bx + 5, by + altezzaBarra / 2 + 3.5, esc(l.nome),
+            parti.push(testo(bx + 5, by + altezzaBarra / 2 + 3.5, esc(nome),
                 { dimensione, peso: 600, colore: l.confermata ? '#ffffff' : colore }));
-        } else if (bx + bw + 6 + servono <= x0 + larghezzaTempo) {
+        } else if (bx + bw + 6 + larghezzaStimata(l.nome, dimensione) <= x0 + larghezzaTempo) {
             // Fuori solo se c'è posto fino al bordo del foglio: una scritta
             // tagliata dal margine è peggio di una troncata con criterio.
+            // Fuori, in fondo alla barra, va il solo nome della lavorazione:
+            // quello del primo pezzo lì si leggerebbe come il nome della fine,
+            // e lo scrive il pezzo dentro di sé.
             parti.push(testo(bx + bw + 6, by + altezzaBarra / 2 + 3.5, esc(l.nome),
                 { dimensione, peso: 600, colore }));
+
+            if (primoNome && primoPezzo > 30) {
+                parti.push(testo(primoPezzoX + 5, by + altezzaBarra / 2 + 3.5,
+                    esc(tronca(primoNome, primoPezzo - 10, dimensione)),
+                    { dimensione, peso: 600, colore: l.confermata ? '#ffffff' : colore }));
+            }
         } else if (spazioDentro > 46) {
             parti.push(testo(bx + 5, by + altezzaBarra / 2 + 3.5,
                 esc(tronca(l.nome, spazioDentro - 10, dimensione)),

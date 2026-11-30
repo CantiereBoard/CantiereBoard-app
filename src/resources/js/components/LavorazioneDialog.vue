@@ -156,14 +156,21 @@ const dipendeDa = ref([]);
  * giorni, come il resto del modulo. Si scrivono nel modo in cui le si pensa e
  * si mandano sempre come date, come le date della lavorazione.
  */
-const pause = ref([]);   // [{ dal, al }] oppure [{ giorno, giorni }]
+const pause = ref([]);   // [{ dal, al, nome }] oppure [{ giorno, giorni, nome }]
+
+/**
+ * Il nome del primo pezzo. Quelli degli altri stanno nelle pause — `nome` è il
+ * lavoro con cui si riprende — così restano attaccati alla pausa giusta anche
+ * quando le pause si scrivono in disordine: è il server a metterle in fila.
+ */
+const nomePrimo = ref('');
 
 function aggiungiPausa() {
     const { inizio, fine } = dateEffettive.value;
 
     if (relativa.value) {
         const primo = Number(giorni.value.inizio) || 1;
-        pause.value.push({ giorno: primo + 1, giorni: 1 });
+        pause.value.push({ giorno: primo + 1, giorni: 1, nome: '' });
         return;
     }
 
@@ -173,7 +180,7 @@ function aggiungiPausa() {
     const ultima = pause.value[pause.value.length - 1];
     const da = ultima?.al ? piuGiorni(ultima.al, 2) : (inizio ? piuGiorni(inizio, 1) : '');
 
-    pause.value.push({ dal: da, al: da && fine && da < fine ? da : '' });
+    pause.value.push({ dal: da, al: da && fine && da < fine ? da : '', nome: '' });
 }
 
 function togliPausa(i) {
@@ -190,13 +197,17 @@ const pauseInDate = computed(() => {
             .map((p) => {
                 const dal = aTempo(props.dataZero) + (Number(p.giorno) - 1) * GIORNO_MS;
 
-                return { dal: aData(dal), al: aData(dal + (Math.max(1, Number(p.giorni) || 1) - 1) * GIORNO_MS) };
+                return {
+                    dal: aData(dal),
+                    al: aData(dal + (Math.max(1, Number(p.giorni) || 1) - 1) * GIORNO_MS),
+                    nome: p.nome?.trim() || null,
+                };
             });
     }
 
     return pause.value
         .filter((p) => p.dal)
-        .map((p) => ({ dal: p.dal, al: p.al && p.al >= p.dal ? p.al : p.dal }));
+        .map((p) => ({ dal: p.dal, al: p.al && p.al >= p.dal ? p.al : p.dal, nome: p.nome?.trim() || null }));
 });
 
 /**
@@ -261,8 +272,10 @@ onMounted(() => {
             ? {
                 giorno: Math.round((aTempo(p.dal) - aTempo(props.dataZero)) / GIORNO_MS) + 1,
                 giorni: Math.round((aTempo(p.al) - aTempo(p.dal)) / GIORNO_MS) + 1,
+                nome: p.nome ?? '',
             }
-            : { dal: p.dal, al: p.al }));
+            : { dal: p.dal, al: p.al, nome: p.nome ?? '' }));
+        nomePrimo.value = l.nome_primo_tratto ?? '';
 
         if (l.preventivo) {
             modoPrezzo.value = 'forfait';
@@ -476,6 +489,7 @@ function payloadLavorazione() {
         // Sempre presenti, anche vuote: è il dialogo a sapere quali pause ci
         // sono, e una lista vuota è il modo di toglierle tutte.
         interruzioni: milestone.value ? [] : pauseInDate.value,
+        nome_primo_tratto: milestone.value || !pauseInDate.value.length ? null : (nomePrimo.value.trim() || null),
         avanzamento: Number(form.value.avanzamento) || 0,
         // Campo vuoto = «non lo so ancora», che è diverso da zero. A forfait
         // resta null per forza: il valore sta nel preventivo.
@@ -687,6 +701,14 @@ async function elimina() {
                  sulla stessa riga. Solo quando ha delle date e una durata:
                  una milestone non si interrompe. -->
             <div v-if="!milestone && dateEffettive.inizio" class="pause">
+                <!-- Ogni pezzo può avere un nome suo: il primo qui, gli altri
+                     accanto alla pausa dopo cui ripartono. Facoltativi: senza,
+                     la barra porta il nome della lavorazione come sempre. -->
+                <div v-if="pause.length" class="pausa">
+                    <span>Si comincia con</span>
+                    <input v-model="nomePrimo" type="text" class="nome-tratto" maxlength="255"
+                           placeholder="nome del primo pezzo (facoltativo)" :disabled="solaLettura" />
+                </div>
                 <div v-for="(p, i) in pause" :key="i" class="pausa" :class="{ fuori: pauseFuori.includes(i) }">
                     <template v-if="relativa">
                         <span>Ferma dal giorno</span>
@@ -703,6 +725,11 @@ async function elimina() {
                     </template>
                     <button v-if="!solaLettura" type="button" class="btn btn-sm btn-light" title="Togli l'interruzione"
                             @click="togliPausa(i)">✕</button>
+                    <span class="pausa-poi">
+                        <span>poi si riprende con</span>
+                        <input v-model="p.nome" type="text" class="nome-tratto" maxlength="255"
+                               placeholder="nome del pezzo (facoltativo)" :disabled="solaLettura" />
+                    </span>
                 </div>
 
                 <p v-if="pauseFuori.length" class="muted pausa-avviso">
@@ -1062,6 +1089,10 @@ fieldset.campi { border: 0; padding: 0; margin: 0; min-width: 0; }
 .pausa { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
 .pausa input[type="date"] { width: 9.5em; padding-left: 8px; padding-right: 6px; }
 .pausa input[type="number"] { width: 4.5em; }
+.pausa input.nome-tratto { width: 15em; max-width: 100%; }
+/* Il nome del pezzo che riprende va a capo sotto le date, rientrato: si legge
+   «ferma dal … al …» e sotto «poi si riprende con …». */
+.pausa-poi { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-basis: 100%; padding-left: 14px; }
 .pausa.fuori input { border-color: var(--rosso, #c0392b); }
 .pausa-avviso { margin: 0; font-size: 12px; }
 

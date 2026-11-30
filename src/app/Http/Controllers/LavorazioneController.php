@@ -280,6 +280,10 @@ class LavorazioneController extends Controller
             'interruzioni' => ['sometimes', 'nullable', 'array', 'max:50'],
             'interruzioni.*.dal' => ['required', 'date'],
             'interruzioni.*.al' => ['required', 'date', 'after_or_equal:interruzioni.*.dal'],
+            // Il nome del pezzo con cui si riprende dopo la pausa, e quello
+            // del primo pezzo, che una pausa davanti non ce l'ha.
+            'interruzioni.*.nome' => ['nullable', 'string', 'max:255'],
+            'nome_primo_tratto' => ['sometimes', 'nullable', 'string', 'max:255'],
             'avanzamento' => ['integer', 'between:0,100'],
             // Un importo mancante è "non lo so ancora", non zero: resta null.
             'importo' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
@@ -402,8 +406,13 @@ class LavorazioneController extends Controller
         // averne: le pause se ne vanno con le date.
         if ($inizio === null || $fine === null || ($data['tipo'] ?? null) === Lavorazione::MILESTONE) {
             $data['interruzioni'] = null;
+            $data['nome_primo_tratto'] = null;
 
             return $data;
+        }
+
+        if (array_key_exists('nome_primo_tratto', $data)) {
+            $data['nome_primo_tratto'] = Lavorazione::nomeTratto($data['nome_primo_tratto']);
         }
 
         if (array_key_exists('interruzioni', $data)) {
@@ -417,7 +426,7 @@ class LavorazioneController extends Controller
 
             $data['interruzioni'] = Lavorazione::scostamentiDa($data['interruzioni'] ?? [], $inizio, $fine);
 
-            return $data;
+            return $this->senzaPauseSenzaPezzi($data);
         }
 
         if ($esistente === null || empty($esistente->interruzioni) || ! $esistente->haDate()) {
@@ -433,10 +442,28 @@ class LavorazioneController extends Controller
             ? array_map(fn ($p) => [
                 'dal' => $inizio->addDays((int) $p['dal']),
                 'al' => $inizio->addDays((int) $p['dal'] + (int) $p['giorni'] - 1),
+                'nome' => $p['nome'] ?? null,
             ], $esistente->interruzioni)
             : $esistente->interruzioniDate();
 
         $data['interruzioni'] = Lavorazione::scostamentiDa($pause, $inizio, $fine);
+
+        return $this->senzaPauseSenzaPezzi($data);
+    }
+
+    /**
+     * Tolte tutte le pause non ci sono più pezzi, e il nome del primo non è
+     * più il nome di niente: resterebbe nel record ad aspettare la prossima
+     * interruzione, per ricomparire su un pezzo che nessuno ha chiamato così.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function senzaPauseSenzaPezzi(array $data): array
+    {
+        if ($data['interruzioni'] === null) {
+            $data['nome_primo_tratto'] = null;
+        }
 
         return $data;
     }
@@ -577,6 +604,7 @@ class LavorazioneController extends Controller
             'data_inizio' => $lavorazione->data_inizio?->toDateString(),
             'data_fine' => $lavorazione->data_fine?->toDateString(),
             'interruzioni' => $lavorazione->interruzioniPerApi(),
+            'nome_primo_tratto' => $lavorazione->nome_primo_tratto,
             'avanzamento' => $lavorazione->avanzamento,
             // Il cast decimal restituisce una stringa: al browser serve un
             // numero, o `importo * avanzamento` concatenerebbe invece di

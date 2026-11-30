@@ -29,10 +29,23 @@ export function interruzioni(lavorazione) {
     return Array.isArray(lavorazione.interruzioni) ? lavorazione.interruzioni : [];
 }
 
+/** Un nome di pezzo ripulito: gli spazi soli non sono un nome. */
+function nomeTratto(nome) {
+    const pulito = typeof nome === 'string' ? nome.trim() : '';
+
+    return pulito || null;
+}
+
 /**
  * I pezzi in cui si lavora: la barra meno le pause.
  *
- * @returns {Array<{dal: string, al: string}>} date "YYYY-MM-DD", estremi compresi
+ * Ogni pezzo può avere un nome suo — il montaggio e lo smontaggio di un
+ * ponteggio, il rinzaffo e la finitura di un intonaco: il primo lo porta la
+ * lavorazione (`nome_primo_tratto`), gli altri la pausa che li precede, perché
+ * è il nome del lavoro con cui si riprende. Senza pause il pezzo è uno e il
+ * nome è quello della lavorazione.
+ *
+ * @returns {Array<{dal: string, al: string, nome: string|null}>} date "YYYY-MM-DD", estremi compresi
  */
 export function tratti(lavorazione) {
     if (!lavorazione?.data_inizio || !lavorazione?.data_fine) return [];
@@ -40,15 +53,29 @@ export function tratti(lavorazione) {
     const pause = interruzioni(lavorazione);
     const risultato = [];
     let cursore = aGiorno(lavorazione.data_inizio);
+    let nome = pause.length ? nomeTratto(lavorazione.nome_primo_tratto) : null;
 
     pause.forEach((p) => {
-        risultato.push({ dal: aData(cursore), al: aData(aGiorno(p.dal) - GIORNO_MS) });
+        risultato.push({ dal: aData(cursore), al: aData(aGiorno(p.dal) - GIORNO_MS), nome });
         cursore = aGiorno(p.al) + GIORNO_MS;
+        nome = nomeTratto(p.nome);
     });
 
-    risultato.push({ dal: aData(cursore), al: String(lavorazione.data_fine).slice(0, 10) });
+    risultato.push({ dal: aData(cursore), al: String(lavorazione.data_fine).slice(0, 10), nome });
 
     return risultato;
+}
+
+/**
+ * Cosa scrivere su un pezzo: il suo nome; sul primo, il nome della lavorazione
+ * e poi quello del pezzo, perché è lì che si legge di che barra si tratta.
+ */
+export function etichettaTratto(lavorazione, tratto, indice) {
+    if (indice === 0) {
+        return tratto?.nome ? `${lavorazione.nome} · ${tratto.nome}` : lavorazione.nome;
+    }
+
+    return tratto?.nome ?? '';
 }
 
 /** Se in quel giorno ("YYYY-MM-DD") si lavora. */
@@ -152,12 +179,13 @@ export function avanzamentoPerPezzo(pezzi, avanzamento) {
  * tratti di lavoro accavallati. E non si rovescia: tirato oltre l'altro suo
  * estremo resta di un giorno.
  *
- * @returns {{data_inizio: string, data_fine: string, interruzioni: Array<{dal: string, al: string}>}}
+ * @returns {{data_inizio: string, data_fine: string, interruzioni: Array<{dal: string, al: string, nome: string|null}>, nome_primo_tratto: string|null}}
  */
 export function modificaTratto(lavorazione, indice, tipo, giorni) {
     const pezzi = tratti(lavorazione).map((t) => ({
         dal: aGiorno(t.dal) / GIORNO_MS,
         al: aGiorno(t.al) / GIORNO_MS,
+        nome: t.nome,
     }));
     const pezzo = pezzi[indice];
 
@@ -178,14 +206,26 @@ export function modificaTratto(lavorazione, indice, tipo, giorni) {
         }
     }
 
+    // Ogni pausa si porta il nome del pezzo che la segue. Due pezzi che si
+    // toccano diventano uno, e tiene il nome del primo dei due — è lui che è
+    // stato allungato fino all'altro — o quello del secondo se il primo non ne
+    // aveva: un nome dato non si perde per un trascinamento.
     const interruzioni = [];
+    let nomePrimo = pezzi[0].nome;
+    let ultima = null;
 
     for (let i = 1; i < pezzi.length; i++) {
         if (pezzi[i].dal - pezzi[i - 1].al > 1) {
-            interruzioni.push({
+            ultima = {
                 dal: aData((pezzi[i - 1].al + 1) * GIORNO_MS),
                 al: aData((pezzi[i].dal - 1) * GIORNO_MS),
-            });
+                nome: pezzi[i].nome,
+            };
+            interruzioni.push(ultima);
+        } else if (ultima) {
+            ultima.nome ??= pezzi[i].nome;
+        } else {
+            nomePrimo ??= pezzi[i].nome;
         }
     }
 
@@ -193,5 +233,7 @@ export function modificaTratto(lavorazione, indice, tipo, giorni) {
         data_inizio: aData(pezzi[0].dal * GIORNO_MS),
         data_fine: aData(pezzi[pezzi.length - 1].al * GIORNO_MS),
         interruzioni,
+        // Va col resto: è cambiato se il primo pezzo ha ingoiato il secondo.
+        nome_primo_tratto: interruzioni.length ? nomePrimo : null,
     };
 }

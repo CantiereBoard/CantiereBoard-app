@@ -790,21 +790,29 @@ class EsportazioneCantiere
     {
         $relativa = $gantt->scala === Gantt::SCALA_RELATIVA;
 
-        return collect($l->interruzioniDate())
+        $pause = $l->interruzioniDate();
+        // Il nome di ogni pezzo accanto alla pausa da cui riparte, e quello del
+        // primo in testa: si legge come la lavorazione va, un pezzo dopo l'altro.
+        $primo = $pause === [] ? null : Lavorazione::nomeTratto($l->nome_primo_tratto);
+
+        return collect($pause)
             ->map(function (array $p) use ($gantt, $relativa) {
+                $poi = $p['nome'] === null ? '' : ", poi «{$p['nome']}»";
+
                 if ($relativa) {
                     if ($gantt->data_zero === null) {
-                        return '—';
+                        return '—'.$poi;
                     }
 
                     $dal = (int) $gantt->data_zero->diffInDays($p['dal']) + 1;
                     $al = (int) $gantt->data_zero->diffInDays($p['al']) + 1;
 
-                    return "ferma dal giorno {$dal} al {$al}";
+                    return "ferma dal giorno {$dal} al {$al}{$poi}";
                 }
 
-                return 'ferma dal '.$p['dal']->format('d/m/Y').' al '.$p['al']->format('d/m/Y');
+                return 'ferma dal '.$p['dal']->format('d/m/Y').' al '.$p['al']->format('d/m/Y').$poi;
             })
+            ->when($primo !== null, fn ($c) => $c->prepend("prima «{$primo}»"))
             ->implode('; ');
     }
 

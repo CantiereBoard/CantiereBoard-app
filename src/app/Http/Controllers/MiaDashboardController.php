@@ -802,9 +802,16 @@ class MiaDashboardController extends Controller
         $cantiereId = $l->gantt?->cantiere_id;
         $chiave = "{$l->assegnatario_type}:{$l->assegnatario_id}";
 
+        // Il pezzo che cade quel giorno, se la lavorazione interrotta gliene ha
+        // dato uno: «Ponteggio · smontaggio» dice cosa succede in cantiere.
+        $data = $giorno->toDateString();
+        $tratto = collect($l->tratti())->first(
+            fn (array $t) => $data >= $t['dal']->toDateString() && $data <= $t['al']->toDateString()
+        );
+
         return [
             'id' => $l->id,
-            'nome' => $l->nome,
+            'nome' => $l->nome.(($tratto['nome'] ?? null) === null ? '' : " · {$tratto['nome']}"),
             'milestone' => $l->isMilestone(),
             'confermata' => (bool) $l->confermata,
             'cantiere' => $nomiCantieri[$cantiereId] ?? null,
