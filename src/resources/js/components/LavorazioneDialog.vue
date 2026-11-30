@@ -102,6 +102,17 @@ function distanza(a, b) {
 const daDefinire = computed(() => form.value.assegnatario === DA_DEFINIRE);
 
 /**
+ * Se il campo del nome l'ha aperto il dialogo da sé, su una lavorazione senza
+ * nessuno: sul diagramma che consente le imprese da definire è quasi sempre lì
+ * che si vuole scrivere. Ma riaprire la barra per cambiarle una data non deve
+ * obbligare a scegliere «nessuno»: lasciato vuoto, il campo vale nessuno.
+ */
+const daDefinireAperto = ref(false);
+
+/** Il campo è aperto ma nessuno ci ha scritto: si salva come «nessuno». */
+const daDefinireVuoto = computed(() => daDefinire.value && !form.value.nomeDaDefinire.trim());
+
+/**
  * Se si possono offrire le imprese da definire: sul diagramma che le consente,
  * oppure su una lavorazione che ne ha già una — spegnere l'opzione non deve
  * far sparire dal menu l'impresa che la barra porta.
@@ -398,6 +409,11 @@ onMounted(() => {
     } else if (props.padreIniziale) {
         form.value.parent_id = props.padreIniziale;
     }
+
+    if (props.conImpreseDaDefinire && !props.solaLettura && !form.value.assegnatario) {
+        form.value.assegnatario = DA_DEFINIRE;
+        daDefinireAperto.value = true;
+    }
 });
 
 /** Possibili padri: solo lavorazioni di primo livello, e mai sé stessa. */
@@ -563,6 +579,7 @@ function payloadLavorazione() {
     const [tipoAssegnatario, id] = !form.value.assegnatario || daDefinire.value
         ? [null, null]
         : form.value.assegnatario.split(':');
+    const conNomeDaDefinire = daDefinire.value && !daDefinireVuoto.value;
 
     return {
         nome: form.value.nome,
@@ -584,7 +601,7 @@ function payloadLavorazione() {
         confermata: form.value.confermata,
         da_programmare: form.value.da_programmare,
         parent_id: form.value.parent_id || null,
-        ...(daDefinire.value
+        ...(conNomeDaDefinire
             // Per nome: è il nome che decide quale impresa è, e il server la
             // crea la prima volta che lo vede. L'id della vecchia accompagna,
             // così a opzione spenta si può tenere quella che c'era.
@@ -623,7 +640,7 @@ async function salva() {
         return;
     }
 
-    if (daDefinire.value && !form.value.nomeDaDefinire.trim()) {
+    if (daDefinireVuoto.value && !daDefinireAperto.value) {
         errore.value = 'Scrivi il nome dell\'impresa da definire, o scegli «nessuno».';
         return;
     }
