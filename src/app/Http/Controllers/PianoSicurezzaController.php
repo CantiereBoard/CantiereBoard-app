@@ -747,6 +747,9 @@ class PianoSicurezzaController extends Controller
             'data_fine' => $l->data_fine?->toDateString(),
             'periodo' => $periodo,
             'assegnatario' => $l->assegnatario?->etichetta(),
+            // Un segnaposto non è un'impresa scelta: l'elenco delle voci
+            // del piano non la mostra come esecutrice.
+            'assegnatario_da_definire' => $l->assegnatario_type === 'da_definire',
             // Quello che serve per ridisegnarla nell'anteprima del Gantt della
             // linguetta delle interferenze: le pause, il colore, la scala.
             'tipo' => $l->tipo,
