@@ -48,7 +48,15 @@ foreign key: chiudere la cosa da fare non tocca l'agenda di stamattina.
 
 Si aggiungono dalle Impostazioni con l'indirizzo iCal **privato** del servizio
 (Google: *Indirizzo segreto in formato iCal*; Outlook: *Pubblica un calendario →
-ICS*; iCloud: calendario pubblico). `webcal://` vale `https://`.
+ICS*; iCloud: calendario pubblico; Nextcloud: *Condividi link → Copia link di
+sottoscrizione*). `webcal://` vale `https://`.
+
+Nextcloud propone anche l'indirizzo CalDAV (`/remote.php/dav/calendars/…`),
+che chiede utente e password: non si accetta, e l'errore spiega dove trovare il
+link giusto. La pagina pubblica `/apps/calendar/p/TOKEN` e `public-calendars/TOKEN`
+senza `?export` si convertono da sole nell'indirizzo del file .ics. Il Nextcloud
+deve essere raggiungibile da Internet: uno in rete locale (IP privato) viene
+rifiutato come ogni host interno.
 
 - Li legge il server, non il browser: CORS non lo permetterebbe, e l'indirizzo
   sarebbe in chiaro nella pagina. L'indirizzo è **cifrato** nel database

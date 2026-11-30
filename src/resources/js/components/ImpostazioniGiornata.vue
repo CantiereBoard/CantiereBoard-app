@@ -169,7 +169,9 @@ onMounted(carica);
             Serve l'indirizzo <strong>iCal privato</strong>: in Google Calendar è in
             <em>Impostazioni del calendario → Integra calendario → Indirizzo segreto in formato iCal</em>;
             in Outlook in <em>Calendari condivisi → Pubblica un calendario → ICS</em>; in iCloud
-            condividendo il calendario come pubblico. Si legge soltanto, e si rilegge ogni quarto d'ora.
+            condividendo il calendario come pubblico; in Nextcloud <em>⋯ accanto al calendario → Condividi →
+            Condividi link (+)</em>, poi <em>⋯ accanto al link → Copia link di sottoscrizione</em> (non
+            l'indirizzo CalDAV, che chiede la password). Si legge soltanto, e si rilegge ogni quarto d'ora.
         </p>
 
         <ul v-if="calendari.length" class="calendari">

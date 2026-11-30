@@ -71,8 +71,33 @@ class CalendariPersonali
     public static function normalizza(string $url): string
     {
         $url = trim($url);
+        $url = preg_match('#^webcals?://#i', $url) ? preg_replace('#^webcals?://#i', 'https://', $url) : $url;
 
-        return preg_match('#^webcals?://#i', $url) ? preg_replace('#^webcals?://#i', 'https://', $url) : $url;
+        return self::nextcloud($url);
+    }
+
+    /**
+     * Nextcloud offre tre indirizzi per un calendario condiviso con un link, e
+     * solo quello «di sottoscrizione» dà il file .ics. Gli altri due si
+     * ricavano dallo stesso token:
+     * - la pagina pubblica `…/apps/calendar/p/TOKEN[/vista/data]` diventa
+     *   `…/remote.php/dav/public-calendars/TOKEN?export`;
+     * - `public-calendars/TOKEN` senza `?export` risponderebbe all'elenco
+     *   WebDAV, non al calendario: si aggiunge.
+     * Il prefisso prima di `/index.php` o `/apps` resta, per i Nextcloud
+     * installati in una sottocartella.
+     */
+    private static function nextcloud(string $url): string
+    {
+        if (preg_match('#^(https?://.+?)(?:/index\.php)?/apps/calendar/(?:embed|p)/([A-Za-z0-9]+)(?:[/?\#].*)?$#i', $url, $m)) {
+            return "{$m[1]}/remote.php/dav/public-calendars/{$m[2]}?export";
+        }
+
+        if (preg_match('#^(https?://.+?/remote\.php/dav/public-calendars/[A-Za-z0-9]+)/?$#i', $url, $m)) {
+            return "{$m[1]}?export";
+        }
+
+        return $url;
     }
 
     /** Solo http e https, con un host. */
@@ -253,6 +278,12 @@ class CalendariPersonali
                     : self::normalizza($dove);
 
                 continue;
+            }
+
+            // L'indirizzo CalDAV di Nextcloud chiede utente e password: qui
+            // non si danno, serve il link di sottoscrizione pubblico.
+            if ($risposta->status() === 401 && str_contains($url, '/remote.php/dav/calendars/')) {
+                throw new RuntimeException("Questo è l'indirizzo CalDAV di Nextcloud, che chiede utente e password. Serve invece il link di sottoscrizione: nel calendario di Nextcloud, ⋯ accanto al calendario → Condividi → Condividi link (+), poi ⋯ accanto al link → «Copia link di sottoscrizione».");
             }
 
             if ($risposta->status() === 401 || $risposta->status() === 403 || $risposta->status() === 404) {
