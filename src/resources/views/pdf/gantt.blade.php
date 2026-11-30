@@ -100,9 +100,7 @@
                     </table>
                 </td>
                 <td class="cantiere">
-                    <strong>{{ $cantiere->nome }}</strong>@if ($cantiere->codice) <span class="tenue">· {{ $cantiere->codice }}</span>@endif
-                    <br>
-                    {{ collect([$cantiere->indirizzo, $cantiere->comune])->filter()->implode(', ') }}
+                    <strong>{{ $cantiere->denominazione() }}</strong>@if ($cantiere->codice) <span class="tenue">· {{ $cantiere->codice }}</span>@endif
                     @if ($cantiere->committente)
                         <br><span class="tenue">Committente:</span> {{ $cantiere->committente }}
                     @endif

@@ -179,6 +179,19 @@ class Cantiere extends Model
         return $this->nome;
     }
 
+    /**
+     * Come si chiama il cantiere nei documenti ufficiali (piani di sicurezza,
+     * verbali, cronoprogramma): l'indirizzo, se c'è. Il nome è un'etichetta
+     * amichevole per ritrovarlo fra i tanti del portale, e fuori di qui non
+     * dice niente a nessuno.
+     */
+    public function denominazione(): string
+    {
+        $dove = collect([$this->indirizzo, $this->comune])->map(fn ($v) => trim((string) $v))->filter()->implode(', ');
+
+        return $dove !== '' ? $dove : (string) $this->nome;
+    }
+
     public function imprese(): BelongsToMany
     {
         return $this->belongsToMany(Impresa::class, 'cantiere_impresa')

@@ -92,8 +92,8 @@ class StampaPiano
         $sezione->addTextBreak(4);
         $sezione->addText(htmlspecialchars($documento['nome']), ['size' => 22, 'bold' => true, 'color' => $blu], ['alignment' => Jc::CENTER]);
         $sezione->addText('D.Lgs. 81/2008', ['size' => 10, 'color' => '737F8C'], ['alignment' => Jc::CENTER, 'spaceAfter' => 480]);
-        $sezione->addText(htmlspecialchars($documento['cantiere']['nome']), ['size' => 16, 'bold' => true], ['alignment' => Jc::CENTER]);
-        foreach (array_filter([$documento['cantiere']['indirizzo'], $documento['cantiere']['committente'] ? 'Committente: '.$documento['cantiere']['committente'] : null]) as $riga) {
+        $sezione->addText(htmlspecialchars(self::denominazione($documento)), ['size' => 16, 'bold' => true], ['alignment' => Jc::CENTER]);
+        foreach (array_filter([$documento['cantiere']['committente'] ? 'Committente: '.$documento['cantiere']['committente'] : null]) as $riga) {
             $sezione->addText(htmlspecialchars($riga), ['size' => 11], ['alignment' => Jc::CENTER]);
         }
         $sezione->addTextBreak(3);
@@ -187,7 +187,19 @@ class StampaPiano
             ? 'rev. '.$documento['revisione']['numero'].' del '.date('d/m/Y', strtotime($documento['revisione']['data']))
             : 'bozza del '.date('d/m/Y', strtotime($documento['composto_il']));
 
-        return $documento['sigla'].' — '.$documento['cantiere']['nome'].' — '.$revisione;
+        return $documento['sigla'].' — '.self::denominazione($documento).' — '.$revisione;
+    }
+
+    /**
+     * Il cantiere come lo dice il documento: l'indirizzo, o il nome se manca.
+     * Si ricava qui e non nella composizione perché le revisioni già emesse
+     * portano nome e indirizzo separati, e si ristampano con la stessa regola.
+     */
+    public static function denominazione(array $documento): string
+    {
+        $c = $documento['cantiere'];
+
+        return $c['indirizzo'] ?: (string) $c['nome'];
     }
 
     private function testoWord($sezione, string $testo): void

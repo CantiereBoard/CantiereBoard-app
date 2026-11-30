@@ -285,7 +285,9 @@ class ComposizionePiano
         $n = fn (int $i, string $titolo) => $prefisso !== null ? "{$prefisso}.{$i} {$titolo}" : $titolo;
 
         $opera = [
-            ['Cantiere', $cantiere->nome],
+            // Il nome del cantiere è un'etichetta del portale: nel piano il
+            // cantiere è il suo indirizzo, e il nome serve solo se quello manca.
+            $this->indirizzo($cantiere) === null ? ['Cantiere', $cantiere->nome] : null,
             ['Indirizzo', $this->indirizzo($cantiere)],
             ['Natura dell\'opera', $dati['natura_opera'] ?? null],
             ['Appalto', $cantiere->lavoro_pubblico ? 'lavoro pubblico' : null],
@@ -330,7 +332,7 @@ class ComposizionePiano
 
         $blocchi = [
             ['tipo' => 'titolo', 'livello' => 2, 'testo' => $n(1, "Descrizione dell'opera")],
-            ['tipo' => 'campi', 'righe' => $this->compilati($opera)],
+            ['tipo' => 'campi', 'righe' => $this->compilati(array_values(array_filter($opera)))],
         ];
 
         // L'inquadramento dell'area — foto aerea, mappa, CTR — sotto

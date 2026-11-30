@@ -46,8 +46,7 @@
 <div class="copertina">
     <h1>{{ $documento['nome'] }}</h1>
     <div class="norma">D.Lgs. 81/2008</div>
-    <div class="cantiere">{{ $c['nome'] }}</div>
-    @if ($c['indirizzo'])<div class="riga">{{ $c['indirizzo'] }}</div>@endif
+    <div class="cantiere">{{ StampaPiano::denominazione($documento) }}</div>
     @if ($c['committente'])<div class="riga">Committente: {{ $c['committente'] }}</div>@endif
 
     <table class="griglia">

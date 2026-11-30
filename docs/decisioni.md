@@ -2187,3 +2187,23 @@ affidate a un'impresa da definire la tengono, e si possono salvare, ma non se ne
 possono assegnare di nuove. Lo spostamento di un utente e l'eliminazione del
 cantiere non hanno niente da fare: la tabella è figlia del cantiere, con la
 foreign key in cascata, e non punta né a utenti né alla rubrica.
+
+---
+
+## D66 — Nei documenti ufficiali il cantiere è il suo indirizzo
+
+**2026-11-30 · accettata**
+
+Il nome del cantiere («Villa Rossi», «Bagni piano terra») è un'etichetta
+amichevole per ritrovarlo fra i tanti del portale. Fuori dal portale non dice
+niente: un ispettore, un'impresa o l'ASL riconoscono un cantiere dall'indirizzo.
+Per questo ovunque il cantiere compare in un documento che esce — copertina e
+piè di pagina del PSC/POS/fascicolo (PDF e Word), anagrafica dell'opera,
+intestazione del verbale, testata del cronoprogramma stampato — si scrive
+`Cantiere::denominazione()`: indirizzo e comune, e il nome solo se l'indirizzo
+manca. Le schermate, le mail interne e gli appunti restano sul nome, perché lì
+serve a riconoscerlo.
+
+Per i piani la regola si applica in stampa (`StampaPiano::denominazione()`), non
+nella composizione: le revisioni già emesse conservano nome e indirizzo separati
+e si ristampano con la stessa regola.

@@ -55,7 +55,7 @@
 <body>
     <div class="header">
         <h1>{{ $verbale->isDiCantiere() ? 'Verbale di cantiere' : 'Verbale di sopralluogo' }}</h1>
-        <div class="sub">{{ $verbale->cantiere->nome }}@if($verbale->cantiere->codice) · {{ $verbale->cantiere->codice }}@endif</div>
+        <div class="sub">{{ $verbale->cantiere->denominazione() }}@if($verbale->cantiere->codice) · {{ $verbale->cantiere->codice }}@endif</div>
     </div>
 
     <table class="meta">
