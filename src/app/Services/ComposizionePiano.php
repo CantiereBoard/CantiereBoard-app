@@ -290,13 +290,18 @@ class ComposizionePiano
         $dati = $piano->dati ?? [];
         $n = fn (int $i, string $titolo) => $prefisso !== null ? "{$prefisso}.{$i} {$titolo}" : $titolo;
 
-        $opera = [
+        // I tre punti dell'indice del modello: dove si trova il cantiere, chi
+        // ha compiti di sicurezza, cos'è l'opera.
+        $luogo = [
             // Il nome del cantiere è un'etichetta del portale: nel piano il
             // cantiere è il suo indirizzo, e il nome serve solo se quello manca.
             $this->indirizzo($cantiere) === null ? ['Cantiere', $cantiere->nome] : null,
             ['Indirizzo', $this->indirizzo($cantiere)],
+        ];
+
+        $opera = [
             ['Natura dell\'opera', $dati['natura_opera'] ?? null],
-            ['Appalto', $cantiere->lavoro_pubblico ? 'lavoro pubblico' : null],
+            ['Appalto', $cantiere->lavoro_pubblico ? 'lavoro pubblico' : 'lavoro privato'],
             ['Inizio dei lavori', $this->data($cantiere->data_inizio)],
             ['Fine presunta dei lavori', $this->data($cantiere->data_fine_presunta)],
             ['Durata presunta', isset($dati['durata_giorni']) ? $dati['durata_giorni'].' giorni naturali consecutivi' : null],
@@ -337,8 +342,8 @@ class ComposizionePiano
         }
 
         $blocchi = [
-            ['tipo' => 'titolo', 'livello' => 2, 'testo' => $n(1, "Descrizione dell'opera")],
-            ['tipo' => 'campi', 'righe' => $this->compilati(array_values(array_filter($opera)))],
+            ['tipo' => 'titolo', 'livello' => 2, 'testo' => $n(1, 'Indirizzo del cantiere')],
+            ['tipo' => 'campi', 'righe' => $this->compilati(array_values(array_filter($luogo)))],
         ];
 
         // L'inquadramento dell'area — foto aerea, mappa, CTR — sotto
@@ -350,19 +355,23 @@ class ComposizionePiano
             $blocchi[] = ['tipo' => 'immagine', 'percorso' => $immagine['percorso'], 'didascalia' => $immagine['didascalia'] ?? null];
         }
 
+        $blocchi[] = ['tipo' => 'titolo', 'livello' => 2, 'testo' => $n(2, 'Individuazione dei soggetti con compiti di sicurezza')];
+        $blocchi[] = ['tipo' => 'campi', 'righe' => $this->compilati($soggetti, 'da individuare')];
+
+        // Le imprese stanno fra i soggetti, come nel modello, che per i loro
+        // referenti rimanda alle firme di accettazione.
+        $imprese = $this->maestranze($cantiere);
+        $blocchi[] = $imprese !== []
+            ? ['tipo' => 'tabella', 'colonne' => ['Impresa', 'Ruolo'], 'righe' => $imprese, 'larghezze' => [65, 35]]
+            : ['tipo' => 'nota', 'testo' => 'Le imprese non sono ancora individuate: saranno indicate nelle firme di accettazione.'];
+
+        $blocchi[] = ['tipo' => 'titolo', 'livello' => 2, 'testo' => $n(3, "Descrizione sintetica dell'opera")];
+        $blocchi[] = ['tipo' => 'campi', 'righe' => $this->compilati($opera)];
+
         $descrizione = $this->pieno($dati['descrizione'] ?? null) ?? $this->pieno($cantiere->descrizione);
         $blocchi[] = $descrizione !== null
             ? ['tipo' => 'testo', 'testo' => $descrizione]
             : ['tipo' => 'nota', 'testo' => 'Da compilare: descrizione sintetica dei lavori.'];
-
-        $blocchi[] = ['tipo' => 'titolo', 'livello' => 2, 'testo' => $n(2, 'Soggetti con compiti di sicurezza')];
-        $blocchi[] = ['tipo' => 'campi', 'righe' => $this->compilati($soggetti, 'da individuare')];
-
-        $imprese = $this->maestranze($cantiere);
-        $blocchi[] = ['tipo' => 'titolo', 'livello' => 2, 'testo' => $n(3, 'Imprese e lavoratori autonomi')];
-        $blocchi[] = $imprese !== []
-            ? ['tipo' => 'tabella', 'colonne' => ['Impresa', 'Ruolo'], 'righe' => $imprese, 'larghezze' => [65, 35]]
-            : ['tipo' => 'nota', 'testo' => 'Le imprese non sono ancora individuate: saranno indicate nelle firme di accettazione.'];
 
         return $blocchi;
     }
@@ -565,7 +574,7 @@ class ComposizionePiano
         }
 
         return [
-            ['tipo' => 'testo', 'testo' => "I sottoscritti dichiarano di aver preso visione del presente piano e di accettarne i contenuti. I datori di lavoro delle imprese esecutrici dichiarano di averlo messo a disposizione del proprio rappresentante dei lavoratori per la sicurezza almeno dieci giorni prima dell'inizio dei lavori."],
+            ['tipo' => 'testo', 'testo' => "Con la sottoscrizione il presente piano, con le appendici elencate in fondo, si intende letto, compreso e accettato in ogni sua parte. I datori di lavoro delle imprese esecutrici dichiarano di averlo messo a disposizione del proprio rappresentante dei lavoratori per la sicurezza almeno dieci giorni prima dell'inizio dei lavori."],
             ['tipo' => 'tabella', 'colonne' => ['Ruolo', 'Nominativo', 'Data e firma'], 'righe' => $righe, 'larghezze' => [30, 40, 30], 'alte' => true],
         ];
     }
