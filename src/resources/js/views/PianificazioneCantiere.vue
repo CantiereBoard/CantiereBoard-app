@@ -11,8 +11,9 @@ import { formatEuro } from '../lib/format';
 import LavorazioneDialog from '../components/LavorazioneDialog.vue';
 import {
     costruisciFogliPdf, costruisciSvg, costruisciSvgLegenda, costruisciSvgSpezzato, finestreTrimestrali,
-    scaricaPng, scaricaSvg, vociLegenda,
+    scaricaPng, scaricaSvg, vociLegenda, VOCE_INTERFERENZE,
 } from '../lib/ganttImmagine';
+import { rettangoliInterferenze } from '../lib/interferenze';
 
 /**
  * La pianificazione di un cantiere.
@@ -944,12 +945,22 @@ async function rendiRelativo() {
  * stessi dati: vettoriale, stampabile e indipendente da cosa si sta vedendo a
  * schermo. Il PNG è lo stesso SVG rasterizzato.
  */
-const esportazione = ref(null);   // { formato, spezza, legenda: 'inclusa' | 'esclusa' | 'sola' }
+const esportazione = ref(null);   // { formato, spezza, legenda: 'inclusa' | 'esclusa' | 'sola', interferenze }
 const esportando = ref(false);
 
+// Di serie le interferenze si esportano se si stanno guardando: chi le ha
+// accese per vederle le vuole quasi sempre anche sul foglio, e viceversa.
 function apriEsportazione() {
-    esportazione.value = { formato: 'png', spezza: false, legenda: 'inclusa' };
+    esportazione.value = { formato: 'png', spezza: false, legenda: 'inclusa', interferenze: mostraInterferenze.value };
 }
+
+/**
+ * I rettangoli delle interferenze sull'intero programma, per l'immagine e il
+ * PDF. Sull'intero e non foglio per foglio: il PDF spezza le righe, e due
+ * lavorazioni che si incontrano a cavallo di due fogli vanno segnate su tutti
+ * e due.
+ */
+const rettangoliDaEsportare = computed(() => rettangoliInterferenze(righeConPratiche.value));
 
 /**
  * Chi esegue cosa, con il suo colore. Senza, un diagramma a colori stampato
@@ -973,9 +984,14 @@ function nomeFile() {
 }
 
 function opzioniDisegno() {
+    const conInterferenze = esportazione.value?.interferenze && rettangoliDaEsportare.value.length > 0;
+
     return {
         righe: righeConPratiche.value,
-        legenda: esportazione.value?.legenda === 'inclusa' ? legenda.value : null,
+        legenda: esportazione.value?.legenda === 'inclusa'
+            ? [...legenda.value, ...(conInterferenze ? [VOCE_INTERFERENZE] : [])]
+            : null,
+        interferenze: conInterferenze ? rettangoliDaEsportare.value : null,
         pixelPerGiorno: ZOOM[zoom.value].px,
         scala: attivo.value?.scala,
         dataZero: attivo.value?.data_zero,
@@ -1058,8 +1074,11 @@ const stampa = ref(null);   // { carta, tabella, legenda: 'piede' | 'pagina' | '
 const stampando = ref(false);
 
 function apriStampa() {
-    stampa.value = { carta: 'a3', tabella: true, legenda: 'piede' };
+    stampa.value = { carta: 'a3', tabella: true, legenda: 'piede', interferenze: mostraInterferenze.value };
 }
+
+/** Il PDF segna le interferenze: chieste, e ce n'è almeno una. */
+const stampaConInterferenze = computed(() => Boolean(stampa.value?.interferenze) && rettangoliDaEsportare.value.length > 0);
 
 /** Quanti fogli di diagramma verranno, per dirlo prima di premere. */
 const fogliStampa = computed(() => (stampa.value && attivo.value
@@ -1068,6 +1087,7 @@ const fogliStampa = computed(() => (stampa.value && attivo.value
         scala: attivo.value.scala,
         dataZero: attivo.value.data_zero,
         carta: stampa.value.carta,
+        interferenze: stampaConInterferenze.value ? rettangoliDaEsportare.value : null,
     })
     : []));
 
@@ -1082,6 +1102,7 @@ async function eseguiStampa() {
             // «Solo la legenda» è il PDF di una pagina: niente tabella né fogli.
             tabella: soloLegenda ? false : stampa.value.tabella,
             legenda: soloLegenda ? 'pagina' : stampa.value.legenda,
+            interferenze: !soloLegenda && stampaConInterferenze.value,
             fogli: soloLegenda ? [] : fogliStampa.value,
         }, { responseType: 'blob' });
 
@@ -1535,8 +1556,8 @@ async function apriDalCalendario(evento) {
                      sentenza: lo sfasamento spaziale il programma non lo sa. -->
                 <p v-if="mostraInterferenze && righe.length" class="muted suggerimento">
                     <template v-if="conInterferenze">
-                        ⚠ Le fasce rosse segnano i giorni in cui una lavorazione si svolge
-                        insieme ad altre ({{ conInterferenze }}
+                        ⚠ I rettangoli rossi abbracciano le lavorazioni che lavorano negli
+                        stessi giorni ({{ conInterferenze }}
                         {{ conInterferenze === 1 ? 'lavorazione coinvolta' : 'lavorazioni coinvolte' }}):
                         passa sopra una barra per sapere con quali. Le pause non contano,
                         e nemmeno una lavorazione con le sue sotto-lavorazioni. Due lavori
@@ -1825,6 +1846,23 @@ async function apriDalCalendario(evento) {
                     </small>
                 </div>
 
+
+                <!-- Una casella e non due scelte: è un'aggiunta al disegno,
+                     come la tabella del PDF. -->
+                <label v-if="esportazione.legenda !== 'sola'" style="display:flex; gap:8px; align-items:flex-start; margin:4px 0 10px;">
+                    <input v-model="esportazione.interferenze" type="checkbox" style="width:auto; margin-top:3px;" :disabled="!rettangoliDaEsportare.length" />
+                    <span>
+                        Evidenzia le interferenze
+                        <small class="muted" style="display:block;">
+                            <template v-if="rettangoliDaEsportare.length">
+                                Un rettangolo rosso attorno alle lavorazioni che lavorano negli
+                                stessi giorni, come nel diagramma con «⚠ Interferenze» acceso.
+                            </template>
+                            <template v-else>Nessuna lavorazione si svolge negli stessi giorni di un'altra.</template>
+                        </small>
+                    </span>
+                </label>
+
                 <div v-if="esportazione.legenda !== 'sola'" class="form-field">
                     <label>Suddivisione</label>
 
@@ -1909,6 +1947,23 @@ async function apriDalCalendario(evento) {
                     <input v-model="stampa.tabella" type="checkbox" style="width:auto;" />
                     <span>Comincia con la tabella delle lavorazioni</span>
                 </label>
+
+                <!-- Una casella e non due scelte: è un'aggiunta al disegno,
+                     come la tabella del PDF. -->
+                <label v-if="stampa.legenda !== 'sola'" style="display:flex; gap:8px; align-items:flex-start; margin:4px 0 10px;">
+                    <input v-model="stampa.interferenze" type="checkbox" style="width:auto; margin-top:3px;" :disabled="!rettangoliDaEsportare.length" />
+                    <span>
+                        Evidenzia le interferenze
+                        <small class="muted" style="display:block;">
+                            <template v-if="rettangoliDaEsportare.length">
+                                Un rettangolo rosso attorno alle lavorazioni che lavorano negli
+                                stessi giorni, come nel diagramma con «⚠ Interferenze» acceso.
+                            </template>
+                            <template v-else>Nessuna lavorazione si svolge negli stessi giorni di un'altra.</template>
+                        </small>
+                    </span>
+                </label>
+
 
                 <div class="form-field">
                     <label>Legenda delle imprese</label>

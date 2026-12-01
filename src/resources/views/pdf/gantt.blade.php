@@ -55,6 +55,7 @@
         }
         .legenda span.voce { margin-right: 10px; white-space: nowrap; }
         .legenda span.colore { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 3px; }
+        span.colore { box-sizing: border-box; }
 
         h2 { font-size: 12px; color: #0F2231; margin: 0 0 3mm; }
 
@@ -131,7 +132,7 @@
         @if (count($legenda) && ! $legendaAParte)
             <div class="legenda">
                 @foreach ($legenda as $voce)
-                    <span class="voce"><span class="colore" style="background: {{ $voce['colore'] }};"></span>{{ $voce['nome'] }}</span>
+                    <span class="voce"><span class="colore" style="{{ empty($voce['contorno']) ? 'background: '.$voce['colore'] : 'border: 1.5px solid '.$voce['colore'] }};"></span>{{ $voce['nome'] }}</span>
                 @endforeach
             </div>
         @endif
@@ -194,7 +195,7 @@
             <table class="legenda-a-parte">
                 @foreach ($legenda as $voce)
                     <tr>
-                        <td class="colore"><span class="colore" style="background: {{ $voce['colore'] }};"></span></td>
+                        <td class="colore"><span class="colore" style="{{ empty($voce['contorno']) ? 'background: '.$voce['colore'] : 'border: 1.5px solid '.$voce['colore'] }};"></span></td>
                         <td>{{ $voce['nome'] }}</td>
                     </tr>
                 @endforeach

@@ -32,6 +32,8 @@ const COLORE_TENUE = '#6b7280';
 const COLORE_BORDO = '#e2e6ec';
 const COLORE_GRIGLIA = '#f1f4f7';
 const COLORE_FESTIVO = '#fafbfc';
+// Lo stesso rosso del rettangolo a schermo.
+const COLORE_INTERFERENZA = '#d62828';
 
 function aGiorno(valore) {
     const [a, m, g] = String(valore).slice(0, 10).split('-').map(Number);
@@ -79,10 +81,13 @@ function larghezzaStimata(testo, dimensione) {
  * @param {string} opzioni.scala          'reale' | 'relativa'
  * @param {string} opzioni.dataZero       giorno che vale "Giorno 1"
  * @param {string} opzioni.titolo         intestazione dell'immagine
+ * @param {Array}  [opzioni.interferenze] rettangoli di `rettangoliInterferenze`, sull'intero programma
+ * @param {number} [opzioni.rigaIniziale] quale riga del programma è la prima di `righe`
  * @returns {string|null} l'SVG, o null se non c'è niente di collocato nel tempo
  */
 export function costruisciSvg({
     righe, pixelPerGiorno, scala, dataZero, titolo, sottotitolo = null, finestra = null, legenda = null,
+    interferenze = null, rigaIniziale = 0,
 }) {
     const relativa = scala === 'relativa';
     const estremi = finestra ?? estremiDa(righe, relativa, dataZero);
@@ -366,6 +371,31 @@ export function costruisciSvg({
         }
     });
 
+    // --- Interferenze -------------------------------------------------------
+    //
+    // I rettangoli di `rettangoliInterferenze`, calcolati sull'intero programma
+    // e non su questo foglio: un foglio del PDF ha solo una parte delle righe,
+    // e due lavorazioni che si incontrano a cavallo di due fogli vanno segnate
+    // su tutti e due. `rigaIniziale` dice quale riga del programma è la prima
+    // qui; il rettangolo si ritaglia alle righe e ai giorni del foglio.
+
+    (interferenze ?? []).forEach((r) => {
+        const prima = Math.max(r.prima - rigaIniziale, 0);
+        const ultima = Math.min(r.ultima - rigaIniziale, righe.length - 1);
+        const da = Math.max(r.dal, dal);
+        const a = Math.min(r.al, al - GIORNO_MS);
+
+        if (prima > ultima || da > a) return;
+
+        const rx = x0 + ((da - dal) / GIORNO_MS) * pixelPerGiorno;
+        const rw = ((a - da) / GIORNO_MS + 1) * pixelPerGiorno;
+        const ry = y0 + prima * ALTEZZA_RIGA + 2;
+        const rh = (ultima - prima + 1) * ALTEZZA_RIGA - 4;
+
+        parti.push(`<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" rx="2"`
+            + ` fill="${COLORE_INTERFERENZA}" fill-opacity=".07" stroke="${COLORE_INTERFERENZA}" stroke-width="1.6"/>`);
+    });
+
     parti.push(`<line x1="${MARGINE}" y1="${y0 + altezzaCorpo}" x2="${x0 + larghezzaTempo}" y2="${y0 + altezzaCorpo}" stroke="${COLORE_BORDO}" stroke-width="1"/>`);
     parti.push(`<line x1="${x0}" y1="${MARGINE + altezzaTitolo}" x2="${x0}" y2="${y0 + altezzaCorpo}" stroke="${COLORE_BORDO}" stroke-width="1"/>`);
 
@@ -403,6 +433,9 @@ export function vociLegenda(righe) {
     return [...perNome.values()].sort((x, y) => x.nome.localeCompare(y.nome, 'it'));
 }
 
+/** La voce di legenda del rettangolo delle interferenze, in coda alle imprese. */
+export const VOCE_INTERFERENZE = { nome: 'Lavorazioni contemporanee', colore: COLORE_INTERFERENZA, contorno: true };
+
 const LEGENDA_DIMENSIONE = 11;
 const LEGENDA_RIGA = 18;
 const LEGENDA_QUADRATO = 10;
@@ -429,7 +462,7 @@ function disponiLegenda(voci, larghezza) {
             x = 0;
         }
 
-        righe[righe.length - 1].push({ nome, colore: voce.colore, x: rientro + x });
+        righe[righe.length - 1].push({ nome, colore: voce.colore, contorno: voce.contorno, x: rientro + x });
         x += occupa;
     });
 
@@ -445,7 +478,11 @@ function disegnaLegenda({ righe }, x, y) {
         const yRiga = y + r * LEGENDA_RIGA;
 
         riga.forEach((voce) => {
-            parti.push(`<rect x="${x + voce.x}" y="${yRiga + 1}" width="${LEGENDA_QUADRATO}" height="${LEGENDA_QUADRATO}" rx="2" fill="${esc(voce.colore)}"/>`);
+            // Una voce a contorno è un segno sul diagramma e non un'impresa:
+            // il quadrato vuoto dice che si disegna attorno, non che è pieno.
+            parti.push(voce.contorno
+                ? `<rect x="${x + voce.x + 0.8}" y="${yRiga + 1.8}" width="${LEGENDA_QUADRATO - 1.6}" height="${LEGENDA_QUADRATO - 1.6}" rx="2" fill="none" stroke="${esc(voce.colore)}" stroke-width="1.6"/>`
+                : `<rect x="${x + voce.x}" y="${yRiga + 1}" width="${LEGENDA_QUADRATO}" height="${LEGENDA_QUADRATO}" rx="2" fill="${esc(voce.colore)}"/>`);
             parti.push(testo(x + voce.x + LEGENDA_QUADRATO + 5, yRiga + 10, esc(voce.nome), {
                 dimensione: LEGENDA_DIMENSIONE, peso: 400, colore: COLORE_TESTO,
             }));
@@ -699,7 +736,7 @@ const PIXEL_PER_GIORNO_PDF = 14;
  *
  * @returns {Array<{svg:string, etichetta:string, larghezza_mm:number}>}
  */
-export function costruisciFogliPdf({ righe, scala, dataZero, carta = 'a3' }) {
+export function costruisciFogliPdf({ righe, scala, dataZero, carta = 'a3', interferenze = null }) {
     const formato = CARTE[carta] ?? CARTE.a3;
     const relativa = scala === 'relativa';
     const periodi = finestre({ righe, scala, dataZero, mesi: formato.mesi });
@@ -737,6 +774,8 @@ export function costruisciFogliPdf({ righe, scala, dataZero, carta = 'a3' }) {
                 dataZero,
                 titolo: null,
                 finestra: periodo,
+                interferenze,
+                rigaIniziale: da,
             });
 
             if (!svg) return;

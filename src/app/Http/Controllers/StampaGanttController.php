@@ -51,6 +51,9 @@ class StampaGanttController extends Controller
             'carta' => ['required', 'in:'.implode(',', self::CARTE)],
             'tabella' => ['boolean'],
             'legenda' => ['nullable', 'in:'.implode(',', self::LEGENDE)],
+            // I fogli segnano le interferenze: la legenda deve dire cos'è il
+            // rettangolo rosso, o chi riceve il foglio lo legge come un errore.
+            'interferenze' => ['boolean'],
             // Un cronoprogramma di tre anni con cento righe fa una trentina di
             // fogli: duecento sono già un tetto che nessun cantiere tocca, e
             // fermano una richiesta che punti a riempire la memoria del PHP.
@@ -87,7 +90,7 @@ class StampaGanttController extends Controller
             'studio' => $request->user()->organization,
             'logo' => $request->user()->organization?->logoDataUri(),
             'righe' => ($data['tabella'] ?? true) ? $this->righe($gantt, $lavorazioni) : [],
-            'legenda' => ($data['legenda'] ?? 'piede') === 'nessuna' ? [] : $this->legenda($lavorazioni, $colori),
+            'legenda' => ($data['legenda'] ?? 'piede') === 'nessuna' ? [] : $this->legenda($lavorazioni, $colori, $data['interferenze'] ?? false),
             'legendaAParte' => ($data['legenda'] ?? 'piede') === 'pagina',
             'fogli' => array_map(fn (array $f) => [
                 'immagine' => 'data:image/svg+xml;base64,'.base64_encode($f['svg']),
@@ -207,11 +210,15 @@ class StampaGanttController extends Controller
      * Chi fa cosa, con il suo colore: senza, un foglio stampato in bianco e
      * nero si legge ancora, uno a colori senza legenda no.
      *
-     * @return list<array{nome: string, colore: string}>
+     * In coda, se i fogli le segnano, la voce delle interferenze: un quadrato
+     * vuoto, perché sul diagramma il rettangolo si disegna attorno alle barre.
+     * Lo stesso rosso e la stessa parola dell'immagine (`VOCE_INTERFERENZE`).
+     *
+     * @return list<array{nome: string, colore: string, contorno?: bool}>
      */
-    private function legenda($lavorazioni, array $colori): array
+    private function legenda($lavorazioni, array $colori, bool $interferenze = false): array
     {
-        return $lavorazioni
+        $voci = $lavorazioni
             ->filter(fn (Lavorazione $l) => $l->assegnatario !== null)
             ->map(fn (Lavorazione $l) => [
                 'nome' => $l->assegnatario->etichetta(),
@@ -221,5 +228,11 @@ class StampaGanttController extends Controller
             ->sortBy('nome')
             ->values()
             ->all();
+
+        if ($interferenze) {
+            $voci[] = ['nome' => 'Lavorazioni contemporanee', 'colore' => '#d62828', 'contorno' => true];
+        }
+
+        return $voci;
     }
 }
