@@ -138,6 +138,26 @@ export function rettangoliInterferenze(righe, coppie = coppieContemporanee(righe
     return chiusi.sort((x, y) => x.dal - y.dal || x.prima - y.prima);
 }
 
+/**
+ * I periodi in cui c'è almeno un'interferenza, da tingere nella griglia: i
+ * giorni dei rettangoli, fusi quando si toccano o si accavallano.
+ *
+ * @param {Array<{dal: number, al: number}>} rettangoli quelli di `rettangoliInterferenze`
+ * @returns {Array<{dal: number, al: number}>} giorni in ms UTC, estremi compresi
+ */
+export function periodiConInterferenze(rettangoli) {
+    const periodi = [];
+
+    [...rettangoli].sort((x, y) => x.dal - y.dal).forEach(({ dal, al }) => {
+        const ultimo = periodi[periodi.length - 1];
+
+        if (ultimo && dal <= ultimo.al + GIORNO_MS) ultimo.al = Math.max(ultimo.al, al);
+        else periodi.push({ dal, al });
+    });
+
+    return periodi;
+}
+
 /** Le righe di un giorno raccolte in gruppi connessi, ognuno ordinato. */
 function gruppiDelGiorno(coppie) {
     const capo = new Map();

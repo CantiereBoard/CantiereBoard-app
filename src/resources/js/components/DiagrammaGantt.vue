@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { formatData } from '../lib/format';
-import { coppieContemporanee, compagnePerLavorazione, rettangoliInterferenze } from '../lib/interferenze';
+import { coppieContemporanee, compagnePerLavorazione, periodiConInterferenze, rettangoliInterferenze } from '../lib/interferenze';
 import { famigliaDi, larghezzaTesto, stileEtichetta } from '../lib/testo';
 import { avanzamentoPerPezzo, etichettaTratto, geometriaTratti, interruzioni, modificaTratto, tratti } from '../lib/interruzioni';
 
@@ -633,19 +633,35 @@ const compagne = computed(() => compagnePerLavorazione(props.righe, coppie.value
  * riordinano le righe: disegnati sulle posizioni di prima, indicherebbero
  * giorni e righe che non sono più quelli.
  */
-const rettangoli = computed(() => {
+const rettangoliInGiorni = computed(() => {
     if (!props.interferenze || !intervallo.value || trascinamento.value || riordino.value) return [];
 
-    return rettangoliInterferenze(props.righe, coppie.value).map((r) => ({
+    return rettangoliInterferenze(props.righe, coppie.value);
+});
+
+/** Da giorni a pixel, sull'asse del diagramma. */
+function orizzontale({ dal, al }) {
+    return {
+        left: `${((dal - intervallo.value.dal) / GIORNO_MS) * props.pixelPerGiorno}px`,
+        width: `${((al - dal) / GIORNO_MS + 1) * props.pixelPerGiorno}px`,
+    };
+}
+
+/**
+ * Le colonne dei giorni con interferenze, tinte per tutta l'altezza: anche
+ * da lontano, scorrendo il piano, si vede dove cadono i periodi affollati.
+ */
+const colonneInterferenza = computed(() => periodiConInterferenze(rettangoliInGiorni.value)
+    .map((p) => ({ chiave: p.dal, ...orizzontale(p) })));
+
+const rettangoli = computed(() => rettangoliInGiorni.value.map((r) => ({
         chiave: `${r.dal}-${r.prima}-${r.ultima}`,
-        left: `${((r.dal - intervallo.value.dal) / GIORNO_MS) * props.pixelPerGiorno}px`,
-        width: `${((r.al - r.dal) / GIORNO_MS + 1) * props.pixelPerGiorno}px`,
+        ...orizzontale(r),
         // Dal bordo alto della prima barra al bordo basso dell'ultima, con un
         // filo di margine perché il contorno non si confonda con le barre.
         top: `${r.prima * ALTEZZA_RIGA + 3}px`,
         height: `${(r.ultima - r.prima) * ALTEZZA_RIGA + ALTEZZA_RIGA - 6}px`,
-    }));
-});
+    })));
 
 // Quante lavorazioni ne sono toccate: a chi ospita il diagramma serve per dire
 // «nessuna» invece di lasciar credere che l'interruttore non funzioni.
@@ -1214,6 +1230,15 @@ function anteprima(lavorazione) {
                         ></div>
                     </div>
 
+                    <!-- I giorni con interferenze, tinti sotto a tutto: sopra
+                         la griglia, sotto frecce e barre. -->
+                    <div
+                        v-for="c in colonneInterferenza"
+                        :key="`colonna-${c.chiave}`"
+                        class="gantt-giorni-interferenza"
+                        :style="{ left: c.left, width: c.width }"
+                    ></div>
+
                     <div v-if="oggi !== null" class="gantt-oggi" :style="{ left: `${oggi}px` }" title="Oggi"></div>
 
                     <!-- Le frecce stanno sotto le barre: una freccia che passa
@@ -1745,6 +1770,16 @@ function anteprima(lavorazione) {
 .gantt-colonna.festivo { background: #fafbfc; }
 .gantt-colonna.mese { border-right-color: var(--border); }
 
+/* La tinta dei giorni con interferenze: appena un rosa, perché copre tutta
+   l'altezza e deve lasciar leggere festivi, barre e nomi. */
+.gantt-giorni-interferenza {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: rgba(214, 40, 40, .09);
+    pointer-events: none;
+}
+
 .gantt-oggi {
     position: absolute;
     top: 0;
@@ -1836,8 +1871,8 @@ function anteprima(lavorazione) {
 .gantt-interferenza {
     position: absolute;
     z-index: 2;
-    border: 2px solid #d62828;
-    border-radius: 3px;
+    border: 3px solid #d62828;
+    border-radius: 4px;
     background: rgba(214, 40, 40, .07);
     pointer-events: none;
 }

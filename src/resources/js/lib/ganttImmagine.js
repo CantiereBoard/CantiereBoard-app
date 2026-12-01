@@ -16,6 +16,7 @@
  */
 
 import { etichettaTratto, tratti } from './interruzioni';
+import { periodiConInterferenze } from './interferenze';
 
 const GIORNO_MS = 86_400_000;
 
@@ -175,6 +176,20 @@ export function costruisciSvg({
         }
 
         parti.push(`<line x1="${x}" y1="${y0}" x2="${x}" y2="${y0 + altezzaCorpo}" stroke="${COLORE_GRIGLIA}" stroke-width="1"/>`);
+    });
+
+    // I giorni con interferenze, tinti per tutta l'altezza come a schermo:
+    // sotto le barre, ritagliati al foglio.
+    periodiConInterferenze(interferenze ?? []).forEach((p) => {
+        const da = Math.max(p.dal, dal);
+        const a = Math.min(p.al, al - GIORNO_MS);
+
+        if (da > a) return;
+
+        const px = x0 + ((da - dal) / GIORNO_MS) * pixelPerGiorno;
+        const pw = ((a - da) / GIORNO_MS + 1) * pixelPerGiorno;
+
+        parti.push(`<rect x="${px}" y="${y0}" width="${pw}" height="${altezzaCorpo}" fill="${COLORE_INTERFERENZA}" fill-opacity=".09"/>`);
     });
 
     // --- Righe -----------------------------------------------------------
@@ -393,7 +408,7 @@ export function costruisciSvg({
         const rh = (ultima - prima + 1) * ALTEZZA_RIGA - 4;
 
         parti.push(`<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" rx="2"`
-            + ` fill="${COLORE_INTERFERENZA}" fill-opacity=".07" stroke="${COLORE_INTERFERENZA}" stroke-width="1.6"/>`);
+            + ` fill="${COLORE_INTERFERENZA}" fill-opacity=".07" stroke="${COLORE_INTERFERENZA}" stroke-width="2.6"/>`);
     });
 
     parti.push(`<line x1="${MARGINE}" y1="${y0 + altezzaCorpo}" x2="${x0 + larghezzaTempo}" y2="${y0 + altezzaCorpo}" stroke="${COLORE_BORDO}" stroke-width="1"/>`);
