@@ -8,6 +8,7 @@ import { costruisciSvg, VOCE_INTERFERENZE } from '../lib/ganttImmagine';
 import { rettangoliInterferenze } from '../lib/interferenze';
 import CampoEuro from './CampoEuro.vue';
 import InquadramentoArea from './InquadramentoArea.vue';
+import FirmeCoordinatori from './FirmeCoordinatori.vue';
 
 /**
  * Il PSC o il fascicolo dell'opera di un cantiere.
@@ -964,6 +965,12 @@ async function eliminaRevisione(r) {
 
                             <h4>Inquadramento dell'area</h4>
                             <InquadramentoArea :cantiere-id="cantiereId" :valore="piano.inquadramento" sola-lettura />
+
+                            <template v-if="tipo === 'psc'">
+                                <h4>Timbro e firma dei coordinatori</h4>
+                                <FirmeCoordinatori :piano-id="piano.id" :valore="piano.firme" :modificabile="modificabile"
+                                                   @aggiornato="piano.firme = $event" />
+                            </template>
 
                             <template v-if="tipo === 'fascicolo'">
                                 <h4>Scheda II-3 · Misure preventive in dotazione dell'opera</h4>

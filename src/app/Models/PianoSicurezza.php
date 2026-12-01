@@ -33,6 +33,7 @@ class PianoSicurezza extends Model
         'dati',
         'sezioni',
         'testi_rischi',
+        'firme',
         'created_by',
     ];
 
@@ -40,6 +41,8 @@ class PianoSicurezza extends Model
         'dati' => 'array',
         'sezioni' => 'array',
         'testi_rischi' => 'array',
+        // Timbro e firma dei coordinatori: vedi FirmePiano.
+        'firme' => 'array',
     ];
 
     public function cantiere(): BelongsTo

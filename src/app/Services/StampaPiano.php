@@ -267,10 +267,32 @@ class StampaPiano
                 ->addText(htmlspecialchars($colonna), ['bold' => true, 'size' => 9]);
         }
 
-        foreach ($blocco['righe'] as $riga) {
+        foreach ($blocco['righe'] as $r => $riga) {
             $tabella->addRow(! empty($blocco['alte']) ? Converter::cmToTwip(1.2) : null);
             foreach ($riga as $i => $valore) {
-                $tabella->addCell((int) ($larghezza * $larghezze[$i] / 100))->addText(htmlspecialchars((string) $valore), ['size' => 9]);
+                $cella = $tabella->addCell((int) ($larghezza * $larghezze[$i] / 100));
+                $firma = $i === count($riga) - 1 ? ($blocco['firme'][$r] ?? null) : null;
+
+                if ($firma === null) {
+                    $cella->addText(htmlspecialchars((string) $valore), ['size' => 9]);
+
+                    continue;
+                }
+
+                // Timbro e firma del coordinatore: vedi FirmePiano.
+                if ((string) $valore !== '') {
+                    $cella->addText(htmlspecialchars((string) $valore), ['size' => 9]);
+                }
+                if ($misure = FirmePiano::misure($firma, 48, 24)) {
+                    $cella->addImage(Storage::disk('public')->path($firma), [
+                        // Da millimetri a punti.
+                        'width' => (int) round($misure[0] / 25.4 * 72),
+                        'height' => (int) round($misure[1] / 25.4 * 72),
+                        'alignment' => Jc::CENTER,
+                    ]);
+                } else {
+                    $cella->addText('Firma non più disponibile sul server.', ['italic' => true, 'color' => 'B4541A', 'size' => 9]);
+                }
             }
         }
         $sezione->addTextBreak(1, ['size' => 4]);

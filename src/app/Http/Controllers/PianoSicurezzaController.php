@@ -10,6 +10,7 @@ use App\Models\RevisionePiano;
 use App\Models\VoceLibreria;
 use App\Models\VocePiano;
 use App\Services\ComposizionePiano;
+use App\Services\FirmePiano;
 use App\Services\InquadramentoArea;
 use App\Services\StampaPiano;
 use Illuminate\Http\JsonResponse;
@@ -195,6 +196,57 @@ class PianoSicurezzaController extends Controller
         $inquadramento->togli($cantiere);
 
         return response()->json(['inquadramento' => null]);
+    }
+
+    // ------------------------------------------------------------------
+    // Timbro e firma di CSP e CSE
+    //
+    // Un PNG per coordinatore, stampato nella tabella delle firme del PSC:
+    // vedi FirmePiano. {ruolo} è 'csp' o 'cse'.
+    // ------------------------------------------------------------------
+
+    public function caricaFirma(Request $request, PianoSicurezza $piano, string $ruolo, FirmePiano $firme): JsonResponse
+    {
+        $this->assicuraFirma($piano, $ruolo, $request, scrittura: true);
+
+        $request->validate([
+            'immagine' => ['required', 'file', 'mimes:png', 'max:5120', 'dimensions:max_width=4000,max_height=4000'],
+        ], [
+            'immagine.required' => "Scegli l'immagine con timbro e firma.",
+            'immagine.mimes' => 'Carica un PNG: timbro e firma in un\'unica immagine, meglio se con lo sfondo trasparente.',
+            'immagine.max' => "L'immagine è troppo grande: al massimo 5 MB.",
+            'immagine.dimensions' => "L'immagine è troppo grande: al massimo 4000 pixel per lato.",
+        ]);
+
+        $firme->salva($piano, $ruolo, $request->file('immagine'));
+
+        return response()->json(['firme' => FirmePiano::descrizione($piano)]);
+    }
+
+    public function immagineFirma(Request $request, PianoSicurezza $piano, string $ruolo): Response
+    {
+        $this->assicuraFirma($piano, $ruolo, $request);
+
+        $percorso = $piano->firme[$ruolo]['percorso'] ?? null;
+        abort_unless($percorso && Storage::disk('public')->exists($percorso), 404);
+
+        return Storage::disk('public')->response($percorso, null, ['Cache-Control' => 'private, max-age=3600']);
+    }
+
+    public function togliFirma(Request $request, PianoSicurezza $piano, string $ruolo, FirmePiano $firme): JsonResponse
+    {
+        $this->assicuraFirma($piano, $ruolo, $request, scrittura: true);
+        $firme->togli($piano, $ruolo);
+
+        return response()->json(['firme' => FirmePiano::descrizione($piano)]);
+    }
+
+    private function assicuraFirma(PianoSicurezza $piano, string $ruolo, Request $request, bool $scrittura = false): void
+    {
+        $this->assicuraPiano($piano, $request, $scrittura);
+        // Firmano con timbro solo i coordinatori, e solo nel PSC: il
+        // fascicolo non ha la tabella delle firme.
+        abort_unless($piano->tipo === PianoSicurezza::PSC && array_key_exists($ruolo, FirmePiano::RUOLI), 404);
     }
 
     // ------------------------------------------------------------------
@@ -642,6 +694,8 @@ class PianoSicurezzaController extends Controller
         // Un'immagine dell'area sostituita dopo questa emissione era tenuta
         // solo per lei.
         app(InquadramentoArea::class)->pulisci($piano->cantiere);
+        // Lo stesso per timbro e firma dei coordinatori.
+        app(FirmePiano::class)->pulisci($piano);
 
         return response()->json(null, 204);
     }
@@ -661,6 +715,7 @@ class PianoSicurezzaController extends Controller
             // L'immagine dell'area è del cantiere: il piano la mostra e
             // rimanda alla scheda del cantiere per cambiarla.
             'inquadramento' => $piano->cantiere?->inquadramento_area,
+            'firme' => $piano->tipo === PianoSicurezza::PSC ? FirmePiano::descrizione($piano) : null,
             'sezioni' => $this->composizione->sezioni($piano),
             'testi_rischi' => $this->composizione->testiRischi($piano),
             'interferenze_proposte' => $piano->tipo === PianoSicurezza::PSC ? $this->composizione->proposteInterferenze($piano) : [],

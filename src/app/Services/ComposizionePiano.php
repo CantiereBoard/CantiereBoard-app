@@ -277,7 +277,7 @@ class ComposizionePiano
             'anagrafica' => $this->anagrafica($piano, $cantiere, $prefisso),
             'lavorazioni' => $this->lavorazioni($piano, $prefisso),
             'interferenze' => $this->interferenze($piano),
-            'firme' => $this->firme($cantiere),
+            'firme' => $this->firme($piano, $cantiere),
             'interventi' => $this->interventi($piano),
             'dotazioni' => $this->dotazioni($piano),
             'documentazione' => $this->documentazione($piano),
@@ -554,7 +554,7 @@ class ComposizionePiano
         return $righe;
     }
 
-    private function firme(Cantiere $cantiere): array
+    private function firme(PianoSicurezza $piano, Cantiere $cantiere): array
     {
         // Firmano chi ha redatto il piano e chi lo deve applicare: committente
         // e RUP lo ricevono, non lo accettano.
@@ -575,7 +575,17 @@ class ComposizionePiano
 
         return [
             ['tipo' => 'testo', 'testo' => "Con la sottoscrizione il presente piano, con le appendici elencate in fondo, si intende letto, compreso e accettato in ogni sua parte. I datori di lavoro delle imprese esecutrici dichiarano di averlo messo a disposizione del proprio rappresentante dei lavoratori per la sicurezza almeno dieci giorni prima dell'inizio dei lavori."],
-            ['tipo' => 'tabella', 'colonne' => ['Ruolo', 'Nominativo', 'Data e firma'], 'righe' => $righe, 'larghezze' => [30, 40, 30], 'alte' => true],
+            [
+                'tipo' => 'tabella', 'colonne' => ['Ruolo', 'Nominativo', 'Data e firma'], 'righe' => $righe, 'larghezze' => [30, 40, 30], 'alte' => true,
+                // Timbro e firma dei coordinatori, se caricati: per riga, il
+                // percorso del PNG che va nell'ultima colonna. Come per
+                // l'inquadramento il blocco porta il percorso e non
+                // l'immagine (vedi FirmePiano).
+                'firme' => array_filter([
+                    0 => $piano->firme['csp']['percorso'] ?? null,
+                    1 => $piano->firme['cse']['percorso'] ?? null,
+                ]),
+            ],
         ];
     }
 

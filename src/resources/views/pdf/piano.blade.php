@@ -37,6 +37,11 @@
         table.griglia th { background: #eef1f5; text-align: left; }
         table.griglia tr { page-break-inside: avoid; }
         table.griglia.alte td { height: 34px; }
+        /* La tabella delle firme sta intera in una pagina: un'intestazione
+           sola in fondo alla pagina, con le righe nella successiva, non
+           si capisce a cosa si riferisca. */
+        table.griglia.alte { page-break-inside: avoid; }
+        table.griglia td.firma { text-align: center; vertical-align: middle; padding: 2px; }
         table.campi td { padding: 1px 4px 1px 0; vertical-align: top; }
         table.campi td.etichetta { color: #6b7785; width: 38%; font-size: 9px; }
     </style>
@@ -117,8 +122,26 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach ($blocco['righe'] as $riga)
-                        <tr>@foreach ($riga as $valore)<td>{{ $valore }}</td>@endforeach</tr>
+                    @foreach ($blocco['righe'] as $r => $riga)
+                        <tr>
+                            @foreach ($riga as $i => $valore)
+                                @if ($i === count($riga) - 1 && !empty($blocco['firme'][$r]))
+                                    {{-- Timbro e firma del coordinatore: vedi FirmePiano. --}}
+                                    @php($misure = \App\Services\FirmePiano::misure($blocco['firme'][$r], 48, 24))
+                                    @php($uri = $misure ? \App\Services\InquadramentoArea::dataUri($blocco['firme'][$r]) : null)
+                                    <td class="firma">
+                                        @if ($valore !== '')<div>{{ $valore }}</div>@endif
+                                        @if ($uri)
+                                            <img src="{{ $uri }}" alt="Timbro e firma" style="width: {{ $misure[0] }}mm; height: {{ $misure[1] }}mm;">
+                                        @else
+                                            <span class="nota">Firma non più disponibile sul server.</span>
+                                        @endif
+                                    </td>
+                                @else
+                                    <td>{{ $valore }}</td>
+                                @endif
+                            @endforeach
+                        </tr>
                     @endforeach
                 </tbody>
             </table>

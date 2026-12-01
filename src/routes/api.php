@@ -614,6 +614,10 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         Route::post('cantieri/{cantiere}/inquadramento', [PianoSicurezzaController::class, 'caricaInquadramento']);
         Route::get('cantieri/{cantiere}/inquadramento', [PianoSicurezzaController::class, 'immagineInquadramento']);
         Route::delete('cantieri/{cantiere}/inquadramento', [PianoSicurezzaController::class, 'togliInquadramento']);
+        // Timbro e firma di CSP e CSE nella tabella delle firme del PSC.
+        Route::post('piani/{piano}/firme/{ruolo}', [PianoSicurezzaController::class, 'caricaFirma']);
+        Route::get('piani/{piano}/firme/{ruolo}', [PianoSicurezzaController::class, 'immagineFirma']);
+        Route::delete('piani/{piano}/firme/{ruolo}', [PianoSicurezzaController::class, 'togliFirma']);
         Route::post('piani/{piano}/voci', [PianoSicurezzaController::class, 'aggiungiVoce']);
         Route::put('piani/{piano}/ordine', [PianoSicurezzaController::class, 'ordinaVoci']);
         Route::put('voci-piano/{voce}', [PianoSicurezzaController::class, 'aggiornaVoce']);

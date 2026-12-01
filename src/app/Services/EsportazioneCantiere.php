@@ -568,6 +568,13 @@ class EsportazioneCantiere
         }
 
         foreach ($cantiere->pianiSicurezza()->with('revisioni')->get() as $piano) {
+            // Timbro e firma dei coordinatori com'erano stati caricati, per
+            // le stesse ragioni dell'immagine dell'area.
+            foreach (FirmePiano::RUOLI as $ruolo => $etichetta) {
+                if ($firma = $piano->firme[$ruolo]['percorso'] ?? null) {
+                    $this->aggiungiFile($zip, "{$radice}/psc-e-fascicolo", "timbro-e-firma-{$ruolo}.png", $firma, "Timbro e firma — {$etichetta}");
+                }
+            }
 
             $documenti = $piano->revisioni->sortBy('numero')->map(fn (RevisionePiano $r) => [
                 'nome' => "{$piano->sigla()}-rev{$r->numero}-{$r->data->format('Y-m-d')}.pdf",
