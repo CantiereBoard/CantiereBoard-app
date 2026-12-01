@@ -396,6 +396,31 @@ async function salvaEditor() {
     if (fatto) editor.value = null;
 }
 
+/**
+ * Rimanda l'impegno al giorno dopo, alle stesse ore: quello che non si è
+ * fatto oggi si ritrova domattina sul foglio, senza riscriverlo. Porta con sé
+ * anche quello che si è appena cambiato nel pannello — rimandare non deve
+ * voler dire perdere una correzione.
+ */
+async function posticipa() {
+    const e = editor.value;
+    if (!e?.impegno) return;
+
+    if (e.ora_fine <= e.ora_inizio) {
+        avviso.value = { testo: "L'impegno deve finire dopo l'inizio.", tipo: 'errore' };
+        return;
+    }
+
+    const domani = spostaGiorno(giorno.value, 1);
+    const campi = { data: domani, titolo: e.titolo, ora_inizio: e.ora_inizio, ora_fine: e.ora_fine, note: e.note || null, fatto: e.fatto };
+
+    if (!(await salva(e.impegno, campi))) return;
+
+    foglio.value.impegni = foglio.value.impegni.filter((i) => i.id !== e.impegno.id);
+    editor.value = null;
+    avviso.value = { testo: `«${e.titolo}» rimandato a ${eOggi.value ? 'domani' : formatGiorno(domani)}.`, tipo: 'ok' };
+}
+
 // ---------------------------------------------------------------------
 // Trascinare: impegni sul foglio, proposte dal lato
 // ---------------------------------------------------------------------
@@ -837,6 +862,9 @@ onBeforeUnmount(() => {
                 </p>
                 <div class="modal-actions">
                     <button v-if="editor.impegno" type="button" class="btn btn-danger" style="margin-right:auto;" @click="elimina(editor.impegno)">Elimina</button>
+                    <button v-if="editor.impegno" type="button" class="btn btn-light" title="Sposta l'impegno al giorno dopo, alle stesse ore" @click="posticipa">
+                        {{ eOggi ? 'A domani' : 'Al giorno dopo' }} →
+                    </button>
                     <button type="button" class="btn btn-light" @click="editor = null">Annulla</button>
                     <button class="btn">Salva</button>
                 </div>
