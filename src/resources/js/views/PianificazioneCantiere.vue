@@ -1186,7 +1186,11 @@ async function esportaComputo() {
     }
 }
 
-async function computoImportato() {
+async function computoImportato(esito) {
+    // L'importazione accende le imprese da definire sul diagramma quando le
+    // usa: il menu delle impostazioni e il dialogo della lavorazione devono
+    // saperlo senza ricaricare la pagina.
+    if (esito?.imprese_da_definire && attivo.value) attivo.value.imprese_da_definire = true;
     await caricaLavorazioni(false, 'importazione del computo');
 }
 

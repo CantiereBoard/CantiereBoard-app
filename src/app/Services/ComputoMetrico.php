@@ -6,6 +6,7 @@ use App\Models\Artigiano;
 use App\Models\Cantiere;
 use App\Models\Gantt;
 use App\Models\Impresa;
+use App\Models\ImpresaDaDefinire;
 use App\Models\Lavorazione;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
@@ -161,13 +162,26 @@ class ComputoMetrico
         $imprese = Impresa::query()->orderBy('ragione_sociale')->get(['id', 'ragione_sociale']);
         $artigiani = Artigiano::query()->orderBy('cognome')->get(['id', 'nome', 'cognome']);
 
+        // Le imprese da definire che il cantiere ha già, per nome: un
+        // programma reimportato le ritrova con il loro colore invece di
+        // proporre di crearle di nuovo. Il confronto è quello del salvataggio,
+        // spazi pareggiati e maiuscole ignorate.
+        $daDefinire = $cantiere->impreseDaDefinire()->pluck('nome')
+            ->mapWithKeys(fn ($n) => [mb_strtolower($n) => true])->all();
+
         $risultato = [];
 
         foreach ($conteggi as $nome => $quante) {
+            $giaDaDefinire = isset($daDefinire[mb_strtolower(ImpresaDaDefinire::normalizza($nome))]);
+            $suggerimento = $this->piuSomigliante($nome, $imprese, $artigiani);
+
             $risultato[] = [
                 'nome' => $nome,
                 'righe' => $quante,
-                'suggerimento' => $this->piuSomigliante($nome, $imprese, $artigiani),
+                // Un'impresa vera che somiglia vince sul segnaposto: se è già
+                // in rubrica, il nome provvisorio non serve più.
+                'suggerimento' => $suggerimento ?? ($giaDaDefinire ? ['tipo' => 'da-definire'] : null),
+                'da_definire_esistente' => $giaDaDefinire,
             ];
         }
 
@@ -288,21 +302,32 @@ class ComputoMetrico
      * Crea le lavorazioni. Da chiamare dentro una transazione.
      *
      * `$abbinamenti` associa ogni nome trovato nel file a una scelta:
-     * `impresa:12`, `artigiano:3`, `nuova-impresa`, `nuovo-artigiano` oppure
-     * `ignora`. Le anagrafiche scelte o create vengono **associate al
+     * `impresa:12`, `artigiano:3`, `nuova-impresa`, `nuovo-artigiano`,
+     * `da-definire` oppure `ignora`. Le anagrafiche scelte o create vengono **associate al
      * cantiere** se non lo sono già: una lavorazione assegnata a chi non
      * risulta lavorarci sarebbe rifiutata altrove nell'applicazione, e avere
      * due regole diverse sullo stesso fatto è il modo migliore per non
      * accorgersi di un errore.
      *
+     * `da-definire` non tocca la rubrica: il nome del file diventa un'impresa
+     * **da definire** del cantiere (vedi `ImpresaDaDefinire`), la stessa se
+     * ce n'è già una con quel nome. Chi la sceglie sta dicendo che il
+     * programma si scrive anche con le imprese non ancora trovate, quindi
+     * l'opzione del diagramma si accende: spenta, il dialogo della lavorazione
+     * non le proporrebbe e chi la riapre non saprebbe da dove vengono.
+     *
      * @param  array<int, array<string, mixed>>  $righe
      * @param  array<string, string>  $abbinamenti
-     * @return array{creata: int, assegnate: int, anagrafiche: int}
+     * @return array{creata: int, assegnate: int, anagrafiche: int, imprese_da_definire: bool}
      */
     public function importa(Gantt $gantt, array $righe, array $abbinamenti): array
     {
         $cantiere = $gantt->cantiere;
         $risolti = $this->risolviAbbinamenti($cantiere, $righe, $abbinamenti);
+
+        if (! $gantt->imprese_da_definire && in_array('da_definire', array_column($risolti, 'tipo'), true)) {
+            $gantt->update(['imprese_da_definire' => true]);
+        }
 
         $ordine = (int) $gantt->lavorazioni()->max('ordine');
         $creata = 0;
@@ -356,6 +381,7 @@ class ComputoMetrico
                 fn ($s) => "{$s['tipo']}:{$s['id']}",
                 $risolti
             ))),
+            'imprese_da_definire' => (bool) $gantt->imprese_da_definire,
         ];
     }
 
@@ -375,6 +401,14 @@ class ComputoMetrico
             $scelta = trim((string) ($abbinamenti[$nome] ?? 'ignora'));
 
             if ($scelta === '' || $scelta === 'ignora') {
+                continue;
+            }
+
+            if ($scelta === 'da-definire') {
+                // Niente rubrica e niente associazione: il segnaposto sta già
+                // sul cantiere, ed è proprio quello che lo distingue.
+                $risolti[$nome] = ['tipo' => 'da_definire', 'id' => ImpresaDaDefinire::perNome($cantiere, $nome)->id];
+
                 continue;
             }
 

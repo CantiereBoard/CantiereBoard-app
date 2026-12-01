@@ -65,7 +65,7 @@ class ComputoController extends Controller
         $dati = $request->validate([
             'file' => self::REGOLE_FILE,
             // nome nel file => 'impresa:12' | 'artigiano:3' | 'nuova-impresa'
-            //                | 'nuovo-artigiano' | 'ignora'
+            //                | 'nuovo-artigiano' | 'da-definire' | 'ignora'
             'abbinamenti' => ['array'],
             'abbinamenti.*' => ['string', 'max:80'],
         ]);

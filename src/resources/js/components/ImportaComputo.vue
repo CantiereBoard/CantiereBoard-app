@@ -63,9 +63,9 @@ async function analizza() {
         // deve guardare ogni nome almeno una volta.
         abbinamenti.value = {};
         for (const n of data.nomi) {
-            abbinamenti.value[n.nome] = n.suggerimento
-                ? `${n.suggerimento.tipo}:${n.suggerimento.id}`
-                : '';
+            abbinamenti.value[n.nome] = !n.suggerimento ? ''
+                : n.suggerimento.tipo === 'da-definire' ? 'da-definire'
+                : `${n.suggerimento.tipo}:${n.suggerimento.id}`;
         }
 
         passo.value = 'anteprima';
@@ -83,6 +83,11 @@ const abbinamentiCompleti = computed(() => (
 
 const daCreare = computed(() => (
     Object.values(abbinamenti.value).filter((v) => v === 'nuova-impresa' || v === 'nuovo-artigiano').length
+));
+
+/** I nomi che diventano imprese da definire: non entrano in rubrica. */
+const daDefinire = computed(() => (
+    Object.values(abbinamenti.value).filter((v) => v === 'da-definire').length
 ));
 
 const totale = computed(() => (
@@ -104,7 +109,7 @@ async function importa() {
         const { data } = await api.post(`/gantt/${props.ganttId}/computo`, modulo);
         esito.value = data;
         passo.value = 'fatto';
-        emit('importato');
+        emit('importato', data);
     } catch (e) {
         errore.value = messaggioDi(e);
     } finally {
@@ -222,6 +227,11 @@ function messaggioDi(e) {
                             <option value="ignora">Non assegnare a nessuno</option>
                             <option value="nuova-impresa">➕ Crea l'impresa «{{ n.nome }}»</option>
                             <option value="nuovo-artigiano">➕ Crea l'artigiano «{{ n.nome }}»</option>
+                            <option value="da-definire">
+                                {{ n.da_definire_esistente
+                                    ? `◌ Impresa da definire «${n.nome}» (già nel cantiere)`
+                                    : `◌ Crea l'impresa da definire «${n.nome}»` }}
+                            </option>
 
                             <optgroup v-if="analisi.anagrafiche.cantiere.imprese.length" label="Imprese del cantiere">
                                 <option v-for="i in analisi.anagrafiche.cantiere.imprese" :key="`ci${i.id}`" :value="`impresa:${i.id}`">
@@ -249,6 +259,12 @@ function messaggioDi(e) {
                     <p v-if="daCreare" class="muted">
                         {{ daCreare }} {{ daCreare === 1 ? 'anagrafica verrà creata' : 'anagrafiche verranno create' }}
                         e {{ daCreare === 1 ? 'associata' : 'associate' }} a questo cantiere.
+                    </p>
+                    <p v-if="daDefinire" class="muted">
+                        {{ daDefinire === 1 ? 'Un nome resterà' : `${daDefinire} nomi resteranno` }}
+                        un'impresa da definire: un nome e un colore sul cantiere, senza entrare
+                        in rubrica, da sostituire con l'impresa vera quando sarà scelta. Il
+                        diagramma accetterà le imprese da definire, se non lo faceva già.
                     </p>
                 </template>
 
