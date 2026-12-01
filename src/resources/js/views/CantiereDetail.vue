@@ -1591,7 +1591,7 @@ async function salvaCantiere() {
                             title="Colore delle sue voci nel Gantt e nel calendario"
                             @change="salvaColore('tecnici', t, $event.target.value)"
                         />
-                        <NomeAnagrafica class="associato-nome" tipo="tecnico" :id="t.id" :nome="t.nominativo" />
+                        <NomeAnagrafica class="associato-nome" tipo="tecnico" :id="t.id" :nome="t.nominativo_esteso" />
                         <span v-for="f in caricheDi(t)" :key="f" class="pill carica">{{ f }}</span>
                         <span v-if="mostraRuolo(t)" class="pill">{{ t.ruolo }}</span>
                         <span v-if="mostraDescrizione(t)" class="muted">{{ t.pivot.descrizione }}</span>

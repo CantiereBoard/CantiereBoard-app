@@ -215,7 +215,7 @@ const assegnatari = computed(() => {
             tipo: 'artigiano', id: a.id, nome: a.nominativo, colore: a.pivot?.colore || a.colore,
         })),
         ...(cantiere.value.tecnici ?? []).map((t) => ({
-            tipo: 'tecnico', id: t.id, nome: t.nominativo, colore: t.pivot?.colore || t.colore,
+            tipo: 'tecnico', id: t.id, nome: t.nominativo_esteso, colore: t.pivot?.colore || t.colore,
         })),
     ];
 });

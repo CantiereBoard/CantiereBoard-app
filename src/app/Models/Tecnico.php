@@ -83,9 +83,9 @@ class Tecnico extends Model
 
     /**
      * `nominativo` si chiama così anche sull'artigiano, per coerenza: è il nome
-     * della persona. Dove l'anagrafica compare su una riga sola — computo,
-     * esportazione, diagramma — non lo si legge direttamente ma da
-     * `etichetta()`.
+     * della persona, per cognome, come lo si cerca in un elenco. Dove
+     * l'anagrafica compare su una riga sola — computo, esportazione, diagramma,
+     * documenti — non lo si legge direttamente ma da `etichetta()`.
      */
     protected $appends = ['nominativo', 'nominativo_esteso'];
 
@@ -107,10 +107,17 @@ class Tecnico extends Model
         return trim(implode(' ', array_filter([$this->titolo, $this->nome, $this->cognome])));
     }
 
-    /** Come si chiama dove compare una riga sola. Vedi `Impresa::etichetta()`. */
+    /**
+     * Come si chiama dove compare una riga sola. Vedi `Impresa::etichetta()`.
+     *
+     * Col titolo, se in anagrafica c'è: la riga sola è quella che finisce sui
+     * documenti — PSC, Gantt stampato, verbali, mail — e lì «Rossi Mario»
+     * toglieva all'ingegnere il suo «Ing.». Gli elenchi da scorrere leggono
+     * `nominativo`, che resta per cognome.
+     */
     public function etichetta(): string
     {
-        return $this->nominativo;
+        return $this->nominativo_esteso;
     }
 
     /** L'utente del gestionale che è questa persona, se è uno di casa. */

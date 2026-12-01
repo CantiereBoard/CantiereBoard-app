@@ -196,7 +196,7 @@
                     <tr>
                         <td>
                             <span class="pallino" style="background: {{ $t->pivot->colore ?? '#7a8794' }}"></span>
-                            {{ $t->nominativo }}
+                            {{ $t->nominativo_esteso }}
                             @if ($t->studio)
                                 <br><span class="muted">{{ $t->studio }}</span>
                             @endif
