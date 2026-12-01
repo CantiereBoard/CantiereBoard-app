@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Cantiere;
 use App\Models\PuntoFoto;
+use App\Models\RevisionePiano;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -52,7 +53,18 @@ class EliminazioneCantiere
             Storage::disk('public')->deleteDirectory(InquadramentoArea::cartellaPiano($piano));
         }
 
+        // I timbri dei coordinatori sono dei tecnici e restano; se ne vanno
+        // solo quelli già sostituiti che le revisioni di questo cantiere
+        // tenevano in vita (vedi TimbroTecnico).
+        $timbri = RevisionePiano::query()
+            ->whereIn('piano_sicurezza_id', $cantiere->pianiSicurezza()->select('id'))
+            ->get(['contenuto'])
+            ->flatMap(fn (RevisionePiano $r) => TimbroTecnico::citatiDa($r->contenuto))
+            ->unique();
+
         $cantiere->delete();
+
+        app(TimbroTecnico::class)->pulisci($timbri);
     }
 
     /**

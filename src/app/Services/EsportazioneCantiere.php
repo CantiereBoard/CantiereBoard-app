@@ -567,14 +567,17 @@ class EsportazioneCantiere
             );
         }
 
-        foreach ($cantiere->pianiSicurezza()->with('revisioni')->get() as $piano) {
-            // Timbro e firma dei coordinatori com'erano stati caricati, per
-            // le stesse ragioni dell'immagine dell'area.
-            foreach (FirmePiano::RUOLI as $ruolo => $etichetta) {
-                if ($firma = $piano->firme[$ruolo]['percorso'] ?? null) {
-                    $this->aggiungiFile($zip, "{$radice}/psc-e-fascicolo", "timbro-e-firma-{$ruolo}.png", $firma, "Timbro e firma — {$etichetta}");
+        // Timbro e firma di CSP e CSE, per le stesse ragioni: sono dei
+        // tecnici, ma il PSC del cantiere li stampa.
+        if ($cantiere->pianiSicurezza()->where('tipo', 'psc')->exists()) {
+            foreach (['csp' => 'CSP', 'cse' => 'CSE'] as $ruolo => $sigla) {
+                if ($timbro = $cantiere->{$ruolo}?->timbro_path) {
+                    $this->aggiungiFile($zip, "{$radice}/psc-e-fascicolo", "timbro-e-firma-{$ruolo}.png", $timbro, "Timbro e firma del {$sigla}, ".$cantiere->{$ruolo}->etichetta());
                 }
             }
+        }
+
+        foreach ($cantiere->pianiSicurezza()->with('revisioni')->get() as $piano) {
 
             $documenti = $piano->revisioni->sortBy('numero')->map(fn (RevisionePiano $r) => [
                 'nome' => "{$piano->sigla()}-rev{$r->numero}-{$r->data->format('Y-m-d')}.pdf",

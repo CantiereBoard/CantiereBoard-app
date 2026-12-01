@@ -87,7 +87,16 @@ class Tecnico extends Model
      * l'anagrafica compare su una riga sola — computo, esportazione, diagramma,
      * documenti — non lo si legge direttamente ma da `etichetta()`.
      */
-    protected $appends = ['nominativo', 'nominativo_esteso'];
+    protected $appends = ['nominativo', 'nominativo_esteso', 'timbro_versione'];
+
+    // Il PNG di timbro e firma si chiede alla sua rotta: vedi TimbroTecnico.
+    protected $hidden = ['timbro_path'];
+
+    /** Null se non c'è un timbro; altrimenti un'impronta del file, per l'indirizzo. */
+    public function getTimbroVersioneAttribute(): ?string
+    {
+        return $this->timbro_path ? substr(md5($this->timbro_path), 0, 12) : null;
+    }
 
     public function getNominativoAttribute(): string
     {

@@ -279,11 +279,11 @@ class StampaPiano
                     continue;
                 }
 
-                // Timbro e firma del coordinatore: vedi FirmePiano.
+                // Timbro e firma del coordinatore: vedi TimbroTecnico.
                 if ((string) $valore !== '') {
                     $cella->addText(htmlspecialchars((string) $valore), ['size' => 9]);
                 }
-                if ($misure = FirmePiano::misure($firma, 48, 24)) {
+                if ($misure = TimbroTecnico::misure($firma, 48, 24)) {
                     $cella->addImage(Storage::disk('public')->path($firma), [
                         // Da millimetri a punti.
                         'width' => (int) round($misure[0] / 25.4 * 72),

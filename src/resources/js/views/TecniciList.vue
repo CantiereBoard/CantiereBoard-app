@@ -13,6 +13,7 @@ import CampoNomeMaestranza from '../components/CampoNomeMaestranza.vue';
 import AvvisoDoppioni from '../components/AvvisoDoppioni.vue';
 import UnisciMaestranze from '../components/UnisciMaestranze.vue';
 import EliminaMaestranza from '../components/EliminaMaestranza.vue';
+import TimbroTecnico from '../components/TimbroTecnico.vue';
 
 /**
  * L'anagrafica dei tecnici: progettisti, strutturisti, geologi, collaudatori,
@@ -161,6 +162,12 @@ function modifica(t) {
     form.value = { ...blank(), ...t, ...contattiPerModulo(t) };
     errore.value = '';
     showModal.value = true;
+}
+
+function timbroAggiornato(versione) {
+    form.value.timbro_versione = versione;
+    const riga = tutti.value.find((t) => t.id === form.value.id);
+    if (riga) riga.timbro_versione = versione;
 }
 
 async function salva() {
@@ -383,6 +390,14 @@ async function conclusa() {
                 </div>
                 <div class="form-field"><label>Indirizzo</label><input v-model="form.indirizzo" /></div>
                 <div class="form-field"><label>Note</label><textarea v-model="form.note" rows="2"></textarea></div>
+
+                <!-- Si salva subito, non con «Salva»: è un file, e lo stesso
+                     timbro si carica anche dai dati del PSC. -->
+                <div v-if="form.id" class="form-field">
+                    <label>Timbro e firma <span class="muted">(un PNG solo, per i PSC in cui è CSP o CSE)</span></label>
+                    <TimbroTecnico :tecnico-id="form.id" :versione="form.timbro_versione" modificabile @aggiornato="timbroAggiornato" />
+                </div>
+                <small v-else class="muted" style="display:block; margin-bottom:10px;">Timbro e firma si caricano dopo aver salvato la scheda.</small>
 
                 <!-- Di sola lettura: l'incarico su un cantiere si cambia dalla
                      scheda di quel cantiere, dove si vede accanto a chi altro

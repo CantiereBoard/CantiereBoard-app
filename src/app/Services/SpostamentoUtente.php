@@ -677,6 +677,9 @@ class SpostamentoUtente
             } else {
                 $riga['user_id'] = null;
             }
+            // Timbro e firma, file compreso: come per i documenti, due schede
+            // con lo stesso file sotto si toglierebbero il file a vicenda.
+            $riga['timbro_path'] = $this->copiaFile($riga['timbro_path'] ?? null);
         }
 
         $nuovo = (int) DB::table($conf['tabella'])->insertGetId($riga);

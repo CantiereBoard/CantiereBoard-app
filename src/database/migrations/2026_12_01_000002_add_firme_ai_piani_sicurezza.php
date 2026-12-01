@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Timbro e firma di CSP e CSE, un PNG ciascuno, da stampare nell'ultima
- * pagina del PSC. Sul piano solo i percorsi: vedi FirmePiano.
+ * pagina del PSC. Poi passate al tecnico: vedi timbro_sul_tecnico.
  */
 return new class extends Migration
 {

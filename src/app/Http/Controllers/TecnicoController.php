@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\Tecnico;
+use App\Services\TimbroTecnico;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * L'anagrafica dei tecnici.
@@ -118,6 +121,45 @@ class TecnicoController extends Controller
         $tecnico->ripristina();
 
         return response()->json(['archiviato_il' => null]);
+    }
+
+    // --- Timbro e firma -----------------------------------------------------
+    //
+    // Un PNG solo, che il PSC stampa nelle firme dove il tecnico è CSP o CSE:
+    // vedi TimbroTecnico. Lo cambia chi può cambiare la scheda.
+
+    public function caricaTimbro(Request $request, Tecnico $tecnico, TimbroTecnico $timbri): JsonResponse
+    {
+        $this->ensureVisible($tecnico, $request);
+
+        $request->validate([
+            'immagine' => ['required', 'file', 'mimes:png', 'max:5120', 'dimensions:max_width=4000,max_height=4000'],
+        ], [
+            'immagine.required' => "Scegli l'immagine con timbro e firma.",
+            'immagine.mimes' => 'Carica un PNG: timbro e firma in un\'unica immagine, meglio se con lo sfondo trasparente.',
+            'immagine.max' => "L'immagine è troppo grande: al massimo 5 MB.",
+            'immagine.dimensions' => "L'immagine è troppo grande: al massimo 4000 pixel per lato.",
+        ]);
+
+        $timbri->salva($tecnico, $request->file('immagine'));
+
+        return response()->json(['timbro_versione' => $tecnico->timbro_versione]);
+    }
+
+    public function timbro(Request $request, Tecnico $tecnico): Response
+    {
+        $this->ensureVisible($tecnico, $request);
+        abort_unless($tecnico->timbro_path && Storage::disk('public')->exists($tecnico->timbro_path), 404);
+
+        return Storage::disk('public')->response($tecnico->timbro_path, null, ['Cache-Control' => 'private, max-age=3600']);
+    }
+
+    public function togliTimbro(Request $request, Tecnico $tecnico, TimbroTecnico $timbri): JsonResponse
+    {
+        $this->ensureVisible($tecnico, $request);
+        $timbri->togli($tecnico);
+
+        return response()->json(['timbro_versione' => null]);
     }
 
     protected function ensureVisible(Tecnico $tecnico, Request $request): void

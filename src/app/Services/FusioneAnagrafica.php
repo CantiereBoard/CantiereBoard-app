@@ -194,7 +194,13 @@ class FusioneAnagrafica
         }
 
         return DB::transaction(function () use ($tipo, $assorbita, $superstite, $campi) {
-            $superstite->fill($campi)->save();
+            $superstite->fill($campi);
+            // Il timbro della scheda che se ne va passa alla superstite, se lei
+            // non ne ha uno: è la stessa persona, e i suoi PSC lo stampavano.
+            if ($tipo === 'tecnico' && ! $superstite->timbro_path && $assorbita->timbro_path) {
+                $superstite->timbro_path = $assorbita->timbro_path;
+            }
+            $superstite->save();
 
             $this->spostaRiferimenti($tipo, $assorbita, $superstite);
             $this->spostaContatti($assorbita, $superstite);
@@ -421,6 +427,11 @@ class FusioneAnagrafica
         }
 
         $assorbita->delete();
+
+        // Il timbro di un tecnico, se nessun altro e nessuna revisione lo cita.
+        if ($assorbita instanceof Tecnico) {
+            app(TimbroTecnico::class)->pulisci([$assorbita->timbro_path]);
+        }
     }
 
     /** @return list<array{cantiere_id: int, nome: string}> */

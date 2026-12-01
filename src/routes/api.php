@@ -278,6 +278,10 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
     Route::post('artigiani/{artigiano}/archivia', [ArtigianoController::class, 'archivia']);
     Route::delete('artigiani/{artigiano}/archivia', [ArtigianoController::class, 'ripristina']);
     Route::post('tecnici/{tecnico}/archivia', [TecnicoController::class, 'archivia']);
+    // Timbro e firma, un PNG solo: il PSC lo stampa dove il tecnico è CSP o CSE.
+    Route::post('tecnici/{tecnico}/timbro', [TecnicoController::class, 'caricaTimbro']);
+    Route::get('tecnici/{tecnico}/timbro', [TecnicoController::class, 'timbro']);
+    Route::delete('tecnici/{tecnico}/timbro', [TecnicoController::class, 'togliTimbro']);
     Route::delete('tecnici/{tecnico}/archivia', [TecnicoController::class, 'ripristina']);
 
     // Ricerca globale: una casella sola che attraversa i tipi. Rispetta gli
@@ -614,10 +618,6 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         Route::post('cantieri/{cantiere}/inquadramento', [PianoSicurezzaController::class, 'caricaInquadramento']);
         Route::get('cantieri/{cantiere}/inquadramento', [PianoSicurezzaController::class, 'immagineInquadramento']);
         Route::delete('cantieri/{cantiere}/inquadramento', [PianoSicurezzaController::class, 'togliInquadramento']);
-        // Timbro e firma di CSP e CSE nella tabella delle firme del PSC.
-        Route::post('piani/{piano}/firme/{ruolo}', [PianoSicurezzaController::class, 'caricaFirma']);
-        Route::get('piani/{piano}/firme/{ruolo}', [PianoSicurezzaController::class, 'immagineFirma']);
-        Route::delete('piani/{piano}/firme/{ruolo}', [PianoSicurezzaController::class, 'togliFirma']);
         Route::post('piani/{piano}/voci', [PianoSicurezzaController::class, 'aggiungiVoce']);
         Route::put('piani/{piano}/ordine', [PianoSicurezzaController::class, 'ordinaVoci']);
         Route::put('voci-piano/{voce}', [PianoSicurezzaController::class, 'aggiornaVoce']);

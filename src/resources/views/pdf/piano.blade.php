@@ -126,8 +126,8 @@
                         <tr>
                             @foreach ($riga as $i => $valore)
                                 @if ($i === count($riga) - 1 && !empty($blocco['firme'][$r]))
-                                    {{-- Timbro e firma del coordinatore: vedi FirmePiano. --}}
-                                    @php($misure = \App\Services\FirmePiano::misure($blocco['firme'][$r], 48, 24))
+                                    {{-- Timbro e firma del coordinatore: vedi TimbroTecnico. --}}
+                                    @php($misure = \App\Services\TimbroTecnico::misure($blocco['firme'][$r], 48, 24))
                                     @php($uri = $misure ? \App\Services\InquadramentoArea::dataUri($blocco['firme'][$r]) : null)
                                     <td class="firma">
                                         @if ($valore !== '')<div>{{ $valore }}</div>@endif

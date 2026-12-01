@@ -8,7 +8,7 @@ import { costruisciSvg, VOCE_INTERFERENZE } from '../lib/ganttImmagine';
 import { rettangoliInterferenze } from '../lib/interferenze';
 import CampoEuro from './CampoEuro.vue';
 import InquadramentoArea from './InquadramentoArea.vue';
-import FirmeCoordinatori from './FirmeCoordinatori.vue';
+import TimbroTecnico from './TimbroTecnico.vue';
 
 /**
  * Il PSC o il fascicolo dell'opera di un cantiere.
@@ -64,6 +64,15 @@ const parti = computed(() => [
     { chiave: 'dati', etichetta: props.tipo === 'psc' ? "Dati dell'opera" : 'Dati e schede' },
     { chiave: 'revisioni', etichetta: 'Revisioni' },
 ]);
+
+// CSP e CSE possono essere la stessa persona: il timbro è uno, e si
+// aggiorna in tutte e due le righe.
+function timbroAggiornato(ruolo, versione) {
+    const id = piano.value.timbri[ruolo].tecnico_id;
+    for (const t of Object.values(piano.value.timbri)) {
+        if (t?.tecnico_id === id) t.timbro_versione = versione;
+    }
+}
 
 function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
 
@@ -968,8 +977,23 @@ async function eliminaRevisione(r) {
 
                             <template v-if="tipo === 'psc'">
                                 <h4>Timbro e firma dei coordinatori</h4>
-                                <FirmeCoordinatori :piano-id="piano.id" :valore="piano.firme" :modificabile="modificabile"
-                                                   @aggiornato="piano.firme = $event" />
+                                <p class="muted spiega">
+                                    Un PNG per coordinatore con timbro e firma insieme, meglio se con lo sfondo trasparente: il PSC
+                                    lo stampa nella tabella delle firme, nell'ultima pagina. È del tecnico, non del cantiere: caricato
+                                    qui o nella sua scheda fra i <router-link to="/tecnici">tecnici</router-link>, vale per tutti i suoi PSC.
+                                </p>
+                                <div class="timbri-coordinatori">
+                                    <div v-for="(etichetta, ruolo) in { csp: 'CSP', cse: 'CSE' }" :key="ruolo">
+                                        <label>{{ etichetta }}<template v-if="piano.timbri?.[ruolo]"> · {{ piano.timbri[ruolo].nome }}</template></label>
+                                        <TimbroTecnico v-if="piano.timbri?.[ruolo]" :tecnico-id="piano.timbri[ruolo].tecnico_id"
+                                                       :versione="piano.timbri[ruolo].timbro_versione" :modificabile="modificabile"
+                                                       @aggiornato="timbroAggiornato(ruolo, $event)" />
+                                        <p v-else class="muted" style="font-size:.84rem;">
+                                            Nessun {{ etichetta }} indicato: si sceglie nella
+                                            <router-link :to="{ query: { scheda: 'cantiere' } }">scheda del cantiere</router-link>.
+                                        </p>
+                                    </div>
+                                </div>
                             </template>
 
                             <template v-if="tipo === 'fascicolo'">
@@ -1167,6 +1191,8 @@ async function eliminaRevisione(r) {
 .avviso-ok { color: var(--verde); font-size: .9rem; margin: 4px 0; }
 .vuoto { padding: 10px 0; }
 .spiega { font-size: .86rem; margin: 4px 0 12px; max-width: 900px; }
+.timbri-coordinatori { display: flex; gap: 18px; flex-wrap: wrap; }
+.timbri-coordinatori > div { flex: 1; min-width: 240px; }
 
 .parti { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--border); margin: 6px 0 12px; }
 .parti button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 7px 10px; cursor: pointer; font-size: .9rem; color: #44505d; }
