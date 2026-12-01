@@ -110,7 +110,9 @@
                 </td>
                 @endif
                 <td class="cantiere">
-                    <strong>{{ $cantiere->denominazione() }}</strong>@if ($cantiere->codice) <span class="tenue">· {{ $cantiere->codice }}</span>@endif
+                    {{-- Solo l'indirizzo: il codice è un riferimento interno dello
+                         studio, a chi riceve il foglio non dice niente. --}}
+                    <strong>{{ $cantiere->denominazione() }}</strong>
                     @if ($cantiere->committente)
                         <br><span class="tenue">Committente:</span> {{ $cantiere->committente }}
                     @endif
