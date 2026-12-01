@@ -743,6 +743,17 @@ async function eliminaRevisione(r) {
                     </div>
 
                     <button v-if="modificabile" class="btn btn-sm" style="margin-top:8px;" @click="apriScelta">+ Aggiungi {{ catalogo.voce }}</button>
+
+                    <!-- Lo stesso disegno della scheda delle interferenze: le
+                         voci seguono l'ordine del cronoprogramma, e averlo
+                         sotto gli occhi aiuta a ordinarle e a collegarle. -->
+                    <div v-if="tipo === 'psc'" class="anteprima-gantt">
+                        <div class="titoletto">Anteprima del cronoprogramma</div>
+                        <p v-if="!programmiCollegati.length" class="muted" style="font-size:.85rem;">
+                            Nessuna lavorazione del piano è collegata al Gantt: si collega aprendo la lavorazione.
+                        </p>
+                        <div v-for="a in anteprimeGantt" :key="a.nome" class="disegno" v-html="a.svg"></div>
+                    </div>
                 </section>
 
                 <!-- ================== SEZIONI E DOMANDE ================== -->
