@@ -23,9 +23,11 @@ const GIORNO_MS = 86_400_000;
 const ALTEZZA_RIGA = 30;
 const ALTEZZA_MESI = 24;
 const ALTEZZA_SETTIMANE = 20;
-const ALTEZZA_GIORNI = 20;
-// I numeri dei giorni girati in verticale: ci stanno fino a quattro cifre.
-const ALTEZZA_GIORNI_RUOTATI = 30;
+// I numeri dei giorni sono girati in verticale: dal giorno 100 tre cifre non
+// starebbero in orizzontale in una colonna di 14 px, e una riga sempre girata
+// si legge meglio di una che cambia verso da un foglio all'altro. In 30 px ci
+// stanno fino a quattro cifre.
+const ALTEZZA_GIORNI = 30;
 const DIMENSIONE_GIORNI = 9;
 const LARGHEZZA_NOMI = 230;
 const MARGINE = 16;
@@ -107,23 +109,9 @@ export function costruisciSvg({
     // si può ingrandire come lo schermo.
     const mostraGiorni = pixelPerGiorno >= 14;
 
-    const numeroGiorno = (tempo) => (dataZero
-        ? Math.round((tempo - aGiorno(dataZero)) / GIORNO_MS) + 1
-        : 1);
-
-    // Dal giorno 100 in su, nella scala relativa, tre cifre non stanno in una
-    // colonna di 14 px e si toccano con quelle accanto: si girano in verticale.
-    // Vale per tutto il foglio, non per i soli numeri lunghi, o la riga
-    // cambierebbe verso a metà.
-    const cifre = relativa
-        ? Math.max(String(numeroGiorno(dal)).length, String(numeroGiorno(al - GIORNO_MS)).length)
-        : 2;
-    const ruotaGiorni = mostraGiorni && cifre * DIMENSIONE_GIORNI * 0.62 > pixelPerGiorno - 2;
-    const altezzaGiorni = ruotaGiorni ? ALTEZZA_GIORNI_RUOTATI : ALTEZZA_GIORNI;
-
     const altezzaTestata = ALTEZZA_MESI
         + (relativa ? ALTEZZA_SETTIMANE : 0)
-        + (mostraGiorni ? altezzaGiorni : 0);
+        + (mostraGiorni ? ALTEZZA_GIORNI : 0);
 
     const larghezzaTempo = totaleGiorni * pixelPerGiorno;
     const larghezza = LARGHEZZA_NOMI + larghezzaTempo + MARGINE * 2;
@@ -141,6 +129,10 @@ export function costruisciSvg({
 
     const x0 = MARGINE + LARGHEZZA_NOMI;
     const y0 = MARGINE + altezzaTitolo + altezzaTestata;
+
+    const numeroGiorno = (tempo) => (dataZero
+        ? Math.round((tempo - aGiorno(dataZero)) / GIORNO_MS) + 1
+        : 1);
 
     const giorni = Array.from({ length: totaleGiorni }, (_, i) => {
         const tempo = dal + i * GIORNO_MS;
@@ -177,7 +169,7 @@ export function costruisciSvg({
 
     const yTestata = MARGINE + altezzaTitolo;
     parti.push(...intestazione({
-        giorni, relativa, x0, y: yTestata, pixelPerGiorno, mostraGiorni, ruotaGiorni, altezzaGiorni,
+        giorni, relativa, x0, y: yTestata, pixelPerGiorno, mostraGiorni,
     }));
 
     // --- Griglia ---------------------------------------------------------
@@ -777,9 +769,7 @@ export function costruisciFogliPdf({ righe, scala, dataZero, carta = 'a3', inter
     const larghezzaPiena = LARGHEZZA_NOMI + MARGINE * 2 + giorniMassimi * PIXEL_PER_GIORNO_PDF;
     const mmPerPx = formato.larghezza / larghezzaPiena;
 
-    // Nella scala relativa i giorni possono uscire girati, più alti: le righe
-    // per foglio si contano su quella testata, uguale per tutti i fogli.
-    const testata = ALTEZZA_MESI + (relativa ? ALTEZZA_SETTIMANE + ALTEZZA_GIORNI_RUOTATI : ALTEZZA_GIORNI);
+    const testata = ALTEZZA_MESI + (relativa ? ALTEZZA_SETTIMANE : 0) + ALTEZZA_GIORNI;
     const righePerFoglio = Math.max(
         1,
         Math.floor((formato.altezza / mmPerPx - testata - MARGINE * 2) / ALTEZZA_RIGA),
@@ -832,7 +822,7 @@ function testo(x, y, contenuto, { dimensione, peso, colore, ancora = 'start' }) 
 }
 
 /** Le righe dell'intestazione, accorpando i giorni con la stessa etichetta. */
-function intestazione({ giorni, relativa, x0, y, pixelPerGiorno, mostraGiorni, ruotaGiorni, altezzaGiorni }) {
+function intestazione({ giorni, relativa, x0, y, pixelPerGiorno, mostraGiorni }) {
     const parti = [];
 
     const accorpa = (chiaveDi) => {
@@ -893,17 +883,12 @@ function intestazione({ giorni, relativa, x0, y, pixelPerGiorno, mostraGiorni, r
             const x = x0 + g.i * pixelPerGiorno;
             const numero = relativa ? g.relativo : g.data.getUTCDate();
 
-            if (ruotaGiorni) {
-                // Si legge dal basso in alto, come le etichette girate dei
-                // disegni; il centro della colonna resta al centro del testo.
-                const cx = x + pixelPerGiorno / 2 + 3;
-                const cy = corrente + altezzaGiorni / 2;
-                parti.push(`<text x="${cx}" y="${cy}" font-size="${DIMENSIONE_GIORNI}" font-weight="400"`
-                    + ` fill="${COLORE_TENUE}" text-anchor="middle" transform="rotate(-90 ${cx} ${cy})">${numero}</text>`);
-            } else {
-                parti.push(testo(x + pixelPerGiorno / 2, corrente + altezzaGiorni / 2 + 3, numero,
-                    { dimensione: DIMENSIONE_GIORNI, peso: 400, colore: COLORE_TENUE, ancora: 'middle' }));
-            }
+            // Si legge dal basso in alto, come le etichette girate dei disegni;
+            // il centro della colonna resta al centro del testo.
+            const cx = x + pixelPerGiorno / 2 + 3;
+            const cy = corrente + ALTEZZA_GIORNI / 2;
+            parti.push(`<text x="${cx}" y="${cy}" font-size="${DIMENSIONE_GIORNI}" font-weight="400"`
+                + ` fill="${COLORE_TENUE}" text-anchor="middle" transform="rotate(-90 ${cx} ${cy})">${numero}</text>`);
         });
     }
 
