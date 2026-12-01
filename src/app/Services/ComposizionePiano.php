@@ -338,8 +338,9 @@ class ComposizionePiano
         // L'inquadramento dell'area — foto aerea, mappa, CTR — sotto
         // l'indirizzo. Il blocco porta il percorso del file e non l'immagine:
         // una revisione congelata la ritrova finché il file c'è, e il file
-        // resta finché una revisione lo cita (vedi InquadramentoPiano).
-        if (($immagine = $dati['inquadramento'] ?? null) && ! empty($immagine['percorso'])) {
+        // resta finché una revisione lo cita (vedi InquadramentoArea).
+        // È del cantiere, non del piano: PSC e fascicolo mostrano la stessa.
+        if (($immagine = $cantiere->inquadramento) && ! empty($immagine['percorso'])) {
             $blocchi[] = ['tipo' => 'immagine', 'percorso' => $immagine['percorso'], 'didascalia' => $immagine['didascalia'] ?? null];
         }
 

@@ -93,6 +93,8 @@ class Cantiere extends Model
         // Cambia quando cambia la foto: l'interfaccia lo mette nell'indirizzo, e
         // una foto nuova non resta nascosta dietro quella vecchia in cache.
         'foto_versione',
+        // L'immagine dell'area per PSC e fascicolo, senza il percorso sul disco.
+        'inquadramento_area',
         'direttore_lavori_nome',
         'direttore_lavori_email',
         'csp_nome',
@@ -107,6 +109,8 @@ class Cantiere extends Model
         'archiviato_il' => 'datetime',
         'data_inizio' => 'date',
         'data_fine_presunta' => 'date',
+        // L'immagine dell'area di PSC e fascicolo: vedi InquadramentoArea.
+        'inquadramento' => 'array',
         // null = tutti i moduli disponibili; un elenco limita a quelli.
         'moduli' => 'array',
         'gestione_economica' => 'boolean',
@@ -248,12 +252,30 @@ class Cantiere extends Model
      * Il percorso della foto sul disco non esce mai: la foto si chiede alla sua
      * rotta, che controlla chi la chiede.
      */
-    protected $hidden = ['foto_path'];
+    protected $hidden = ['foto_path', 'inquadramento'];
 
     /** Null se il cantiere non ha una foto; altrimenti un'impronta del file. */
     public function getFotoVersioneAttribute(): ?string
     {
         return $this->foto_path ? substr(md5($this->foto_path), 0, 12) : null;
+    }
+
+    /**
+     * L'immagine dell'area come la vede l'interfaccia: didascalia, nome del
+     * file e una versione da mettere nell'indirizzo, come per la foto. Il
+     * percorso resta dentro: l'immagine si chiede alla sua rotta.
+     *
+     * @return array{didascalia: ?string, nome: ?string, versione: string}|null
+     */
+    public function getInquadramentoAreaAttribute(): ?array
+    {
+        $i = $this->inquadramento;
+
+        return empty($i['percorso']) ? null : [
+            'didascalia' => $i['didascalia'] ?? null,
+            'nome' => $i['nome'] ?? null,
+            'versione' => substr(md5($i['percorso']), 0, 12),
+        ];
     }
 
     public function getDirettoreLavoriNomeAttribute(): ?string

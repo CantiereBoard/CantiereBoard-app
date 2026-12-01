@@ -45,9 +45,11 @@ class EliminazioneCantiere
         // La foto dell'elenco: una miniatura sola, ma un file come gli altri.
         $this->cancella($cantiere->foto_path);
         // L'immagine dell'area di PSC e fascicolo, con quelle sostituite che
-        // le revisioni emesse tenevano in vita: una cartella per piano.
+        // le revisioni emesse tenevano in vita: la cartella del cantiere, e
+        // quelle dei piani di quando l'immagine era di ciascun piano.
+        Storage::disk('public')->deleteDirectory(InquadramentoArea::cartella($cantiere));
         foreach ($cantiere->pianiSicurezza()->pluck('id') as $piano) {
-            Storage::disk('public')->deleteDirectory(InquadramentoPiano::cartella($piano));
+            Storage::disk('public')->deleteDirectory(InquadramentoArea::cartellaPiano($piano));
         }
 
         $cantiere->delete();

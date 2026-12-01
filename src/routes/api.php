@@ -610,10 +610,10 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
 
         Route::put('piani/{piano}', [PianoSicurezzaController::class, 'update']);
         Route::delete('piani/{piano}', [PianoSicurezzaController::class, 'destroy']);
-        // L'immagine dell'area (foto aerea, mappa, CTR) dell'anagrafica.
-        Route::post('piani/{piano}/inquadramento', [PianoSicurezzaController::class, 'caricaInquadramento']);
-        Route::get('piani/{piano}/inquadramento', [PianoSicurezzaController::class, 'immagineInquadramento']);
-        Route::delete('piani/{piano}/inquadramento', [PianoSicurezzaController::class, 'togliInquadramento']);
+        // L'immagine dell'area: una per cantiere, la stampano PSC e fascicolo.
+        Route::post('cantieri/{cantiere}/inquadramento', [PianoSicurezzaController::class, 'caricaInquadramento']);
+        Route::get('cantieri/{cantiere}/inquadramento', [PianoSicurezzaController::class, 'immagineInquadramento']);
+        Route::delete('cantieri/{cantiere}/inquadramento', [PianoSicurezzaController::class, 'togliInquadramento']);
         Route::post('piani/{piano}/voci', [PianoSicurezzaController::class, 'aggiungiVoce']);
         Route::put('piani/{piano}/ordine', [PianoSicurezzaController::class, 'ordinaVoci']);
         Route::put('voci-piano/{voce}', [PianoSicurezzaController::class, 'aggiornaVoce']);

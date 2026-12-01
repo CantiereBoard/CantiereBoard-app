@@ -554,18 +554,20 @@ class EsportazioneCantiere
         $composizione = app(ComposizionePiano::class);
         $stampa = app(StampaPiano::class);
 
+        // L'immagine dell'area com'è stata caricata: nel PDF c'è già, ma chi
+        // riceve l'archivio deve poterla riusare. Una sola, perché è del
+        // cantiere e PSC e fascicolo la condividono.
+        if ($inquadramento = $cantiere->inquadramento['percorso'] ?? null) {
+            $this->aggiungiFile(
+                $zip,
+                "{$radice}/psc-e-fascicolo",
+                'inquadramento-area.'.pathinfo($inquadramento, PATHINFO_EXTENSION),
+                $inquadramento,
+                "Inquadramento dell'area".(($d = $cantiere->inquadramento['didascalia'] ?? null) ? " — {$d}" : ''),
+            );
+        }
+
         foreach ($cantiere->pianiSicurezza()->with('revisioni')->get() as $piano) {
-            // L'immagine dell'area com'è stata caricata: nel PDF c'è già, ma
-            // chi riceve l'archivio deve poterla riusare.
-            if ($inquadramento = $piano->dati['inquadramento']['percorso'] ?? null) {
-                $this->aggiungiFile(
-                    $zip,
-                    "{$radice}/psc-e-fascicolo",
-                    "{$piano->sigla()}-inquadramento-area.".pathinfo($inquadramento, PATHINFO_EXTENSION),
-                    $inquadramento,
-                    "{$piano->nome()}, inquadramento dell'area".(($d = $piano->dati['inquadramento']['didascalia'] ?? null) ? " — {$d}" : ''),
-                );
-            }
 
             $documenti = $piano->revisioni->sortBy('numero')->map(fn (RevisionePiano $r) => [
                 'nome' => "{$piano->sigla()}-rev{$r->numero}-{$r->data->format('Y-m-d')}.pdf",

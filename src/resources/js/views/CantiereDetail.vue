@@ -24,6 +24,7 @@ import StellinaPreferito from '../components/StellinaPreferito.vue';
 import CoseDaFare from '../components/CoseDaFare.vue';
 import Verbali from '../components/Verbali.vue';
 import PianoSicurezza from '../components/PianoSicurezza.vue';
+import InquadramentoArea from '../components/InquadramentoArea.vue';
 import VerificheRicorrenti from '../components/VerificheRicorrenti.vue';
 import NoteCantiere from '../components/NoteCantiere.vue';
 
@@ -1322,6 +1323,19 @@ async function salvaCantiere() {
                         <dt>Descrizione</dt><dd class="testo">{{ cantiere.descrizione }}</dd>
                     </div>
                 </dl>
+
+                <!-- L'immagine dell'area per PSC e fascicolo: è una sola, quindi
+                     sta con i dati del cantiere e non dentro ciascun documento.
+                     Solo dove i due documenti sono in uso, perché serve a loro. -->
+                <template v-if="usa('psc')">
+                    <h4 style="margin:16px 0 6px;">Inquadramento dell'area</h4>
+                    <InquadramentoArea
+                        :cantiere-id="cantiere.id"
+                        :valore="cantiere.inquadramento_area"
+                        :modificabile="puoSicurezza"
+                        @aggiornato="(v) => (cantiere.inquadramento_area = v)"
+                    />
+                </template>
             </div>
 
             <!-- Il fascicolo amministrativo. In ordine di data crescente: le

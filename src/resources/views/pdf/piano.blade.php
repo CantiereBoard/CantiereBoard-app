@@ -86,7 +86,7 @@
             @break
 
         @case('immagine')
-            @php($uri = \App\Services\InquadramentoPiano::dataUri($blocco['percorso']))
+            @php($uri = \App\Services\InquadramentoArea::dataUri($blocco['percorso']))
             <div class="immagine">
                 @if ($uri)
                     <img src="{{ $uri }}" alt="{{ $blocco['didascalia'] ?? 'Inquadramento dell\'area' }}">

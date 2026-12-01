@@ -10,7 +10,7 @@ use App\Models\RevisionePiano;
 use App\Models\VoceLibreria;
 use App\Models\VocePiano;
 use App\Services\ComposizionePiano;
-use App\Services\InquadramentoPiano;
+use App\Services\InquadramentoArea;
 use App\Services\StampaPiano;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -84,8 +84,7 @@ class PianoSicurezzaController extends Controller
         if (array_key_exists('dati', $data)) {
             // La tabella delle interferenze ha un salvataggio suo: i dati
             // dell'opera mandati dal loro modulo non la toccano.
-            // Lo stesso l'immagine dell'area, che si carica a parte.
-            $aParte = array_intersect_key($piano->dati ?? [], ['interferenze' => 1, 'inquadramento' => 1]);
+            $aParte = array_intersect_key($piano->dati ?? [], ['interferenze' => 1]);
             $piano->dati = $this->datiValidi($piano->tipo, $data['dati']) + $aParte;
         }
 
@@ -139,19 +138,26 @@ class PianoSicurezzaController extends Controller
         $this->assicuraPiano($piano, $request, scrittura: true);
         $id = $piano->id;
         $piano->delete();
-        Storage::disk('public')->deleteDirectory(InquadramentoPiano::cartella($id));
+        // Le immagini dell'area di quando erano del piano, che solo le sue
+        // revisioni tenevano in vita.
+        Storage::disk('public')->deleteDirectory(InquadramentoArea::cartellaPiano($id));
 
         return response()->json(null, 204);
     }
 
     // ------------------------------------------------------------------
     // Inquadramento dell'area: foto aerea, mappa, CTR
+    //
+    // Una per cantiere, per PSC e fascicolo insieme: vedi InquadramentoArea.
+    // Sta qui e non con la foto del cantiere perché ne decide chi scrive la
+    // sicurezza, e serve solo dove PSC e fascicolo sono in uso.
     // ------------------------------------------------------------------
 
     /** Carica l'immagine (al posto di quella che c'era) o ne cambia la didascalia. */
-    public function caricaInquadramento(Request $request, PianoSicurezza $piano, InquadramentoPiano $inquadramento): JsonResponse
+    public function caricaInquadramento(Request $request, Cantiere $cantiere, InquadramentoArea $inquadramento): JsonResponse
     {
-        $this->assicuraPiano($piano, $request, scrittura: true);
+        $this->assicuraAccesso($cantiere, $request);
+        $this->assicuraScrittura($cantiere, $request);
 
         $data = $request->validate([
             'immagine' => ['nullable', 'image', 'mimes:jpeg,png,webp', 'max:20480'],
@@ -163,31 +169,32 @@ class PianoSicurezzaController extends Controller
         ]);
 
         if ($request->hasFile('immagine')) {
-            $inquadramento->salva($piano, $request->file('immagine'), $data['didascalia'] ?? null);
+            $inquadramento->salva($cantiere, $request->file('immagine'), $data['didascalia'] ?? null);
         } else {
-            abort_unless(isset($piano->dati['inquadramento']), 422, "Scegli un'immagine da caricare.");
-            $inquadramento->cambiaDidascalia($piano, $data['didascalia'] ?? null);
+            abort_unless(isset($cantiere->inquadramento['percorso']), 422, "Scegli un'immagine da caricare.");
+            $inquadramento->cambiaDidascalia($cantiere, $data['didascalia'] ?? null);
         }
 
-        return response()->json(['piano' => $this->descrizione($piano->fresh())]);
+        return response()->json(['inquadramento' => $cantiere->fresh()->inquadramento_area]);
     }
 
-    public function immagineInquadramento(Request $request, PianoSicurezza $piano): Response
+    public function immagineInquadramento(Request $request, Cantiere $cantiere): Response
     {
-        $this->assicuraPiano($piano, $request);
+        $this->assicuraAccesso($cantiere, $request);
 
-        $percorso = $piano->dati['inquadramento']['percorso'] ?? null;
+        $percorso = $cantiere->inquadramento['percorso'] ?? null;
         abort_unless($percorso && Storage::disk('public')->exists($percorso), 404);
 
         return Storage::disk('public')->response($percorso, null, ['Cache-Control' => 'private, max-age=3600']);
     }
 
-    public function togliInquadramento(Request $request, PianoSicurezza $piano, InquadramentoPiano $inquadramento): JsonResponse
+    public function togliInquadramento(Request $request, Cantiere $cantiere, InquadramentoArea $inquadramento): JsonResponse
     {
-        $this->assicuraPiano($piano, $request, scrittura: true);
-        $inquadramento->togli($piano);
+        $this->assicuraAccesso($cantiere, $request);
+        $this->assicuraScrittura($cantiere, $request);
+        $inquadramento->togli($cantiere);
 
-        return response()->json(['piano' => $this->descrizione($piano->fresh())]);
+        return response()->json(['inquadramento' => null]);
     }
 
     // ------------------------------------------------------------------
@@ -634,7 +641,7 @@ class PianoSicurezzaController extends Controller
         $revisione->delete();
         // Un'immagine dell'area sostituita dopo questa emissione era tenuta
         // solo per lei.
-        app(InquadramentoPiano::class)->pulisci($piano);
+        app(InquadramentoArea::class)->pulisci($piano->cantiere);
 
         return response()->json(null, 204);
     }
@@ -651,6 +658,9 @@ class PianoSicurezzaController extends Controller
             'id' => $piano->id,
             'tipo' => $piano->tipo,
             'dati' => $piano->dati ?? (object) [],
+            // L'immagine dell'area è del cantiere: il piano la mostra e
+            // rimanda alla scheda del cantiere per cambiarla.
+            'inquadramento' => $piano->cantiere?->inquadramento_area,
             'sezioni' => $this->composizione->sezioni($piano),
             'testi_rischi' => $this->composizione->testiRischi($piano),
             'interferenze_proposte' => $piano->tipo === PianoSicurezza::PSC ? $this->composizione->proposteInterferenze($piano) : [],
