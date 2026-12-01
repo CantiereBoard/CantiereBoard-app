@@ -1,8 +1,9 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { formatData } from '../lib/format';
+import { coppieContemporanee, compagnePerLavorazione, rettangoliInterferenze } from '../lib/interferenze';
 import { famigliaDi, larghezzaTesto, stileEtichetta } from '../lib/testo';
-import { aGiorno, avanzamentoPerPezzo, etichettaTratto, geometriaTratti, interruzioni, modificaTratto, tratti } from '../lib/interruzioni';
+import { avanzamentoPerPezzo, etichettaTratto, geometriaTratti, interruzioni, modificaTratto, tratti } from '../lib/interruzioni';
 
 /**
  * Diagramma di Gantt disegnato a mano, senza librerie esterne.
@@ -618,107 +619,47 @@ function stileBarra(riga) {
 
 // --- Interferenze ------------------------------------------------------------
 //
-// Due lavorazioni interferiscono, qui, quando lavorano negli stessi giorni: si
-// incrociano i tratti e non le barre intere, come fa la proposta del PSC sul
-// server, perché due lavorazioni che si danno il cambio durante una pausa non
-// sono contemporanee. Restano fuori le milestone, che non durano, e la coppia
-// padre-figlia: il padre contiene le sue sotto-lavorazioni per costruzione.
-//
-// È un aiuto e non un giudizio: due lavorazioni nello stesso periodo possono
-// stare in zone diverse del cantiere, e questo lo sa solo chi pianifica.
+// I giorni in cui più lavorazioni lavorano insieme, segnati da un rettangolo
+// rosso che le abbraccia tutte: si vede a colpo d'occhio chi incontra chi, e
+// quando. Il criterio sta in lib/interferenze.js, lo stesso dell'immagine, del
+// PDF e della proposta del PSC.
 
-/** Per lavorazione: i giorni in comune con altre, in pixel, e con chi. */
-const sovrapposizioni = computed(() => {
-    const mappa = new Map();
+const coppie = computed(() => (props.interferenze ? coppieContemporanee(props.righe) : []));
 
-    if (!props.interferenze || !intervallo.value) return mappa;
+const compagne = computed(() => compagnePerLavorazione(props.righe, coppie.value));
 
-    const padreDi = new Map();
-    const candidate = [];
-    let padre = null;
+/**
+ * I rettangoli in pixel. Spariscono mentre si trascina una barra o si
+ * riordinano le righe: disegnati sulle posizioni di prima, indicherebbero
+ * giorni e righe che non sono più quelli.
+ */
+const rettangoli = computed(() => {
+    if (!props.interferenze || !intervallo.value || trascinamento.value || riordino.value) return [];
 
-    for (const riga of props.righe) {
-        const l = riga.lavorazione;
-
-        if (riga.livello === 0) padre = l.id;
-        else padreDi.set(l.id, padre);
-
-        if (!l.data_inizio || !l.data_fine || isMilestone(l)) continue;
-
-        candidate.push({ l, tratti: tratti(l).map((t) => [aGiorno(t.dal), aGiorno(t.al)]) });
-    }
-
-    const segna = (l, altra, dal, al) => {
-        if (!mappa.has(l.id)) mappa.set(l.id, { giorni: [], compagne: new Set() });
-
-        const voce = mappa.get(l.id);
-        voce.giorni.push([dal, al]);
-        voce.compagne.add(altra.nome);
-    };
-
-    for (let a = 0; a < candidate.length; a++) {
-        for (let b = a + 1; b < candidate.length; b++) {
-            const A = candidate[a];
-            const B = candidate[b];
-
-            if (padreDi.get(A.l.id) === B.l.id || padreDi.get(B.l.id) === A.l.id) continue;
-
-            for (const [da, aa] of A.tratti) {
-                for (const [db, ab] of B.tratti) {
-                    const dal = Math.max(da, db);
-                    const al = Math.min(aa, ab);
-
-                    if (dal > al) continue;
-
-                    segna(A.l, B.l, dal, al);
-                    segna(B.l, A.l, dal, al);
-                }
-            }
-        }
-    }
-
-    // I giorni in comune con più lavorazioni si fondono in una fascia sola:
-    // conta dove si è in compagnia, il con chi lo dice il suggerimento.
-    for (const voce of mappa.values()) {
-        const fusi = [];
-
-        for (const [dal, al] of voce.giorni.sort((x, y) => x[0] - y[0])) {
-            const ultimo = fusi[fusi.length - 1];
-
-            if (ultimo && dal <= ultimo[1] + GIORNO_MS) ultimo[1] = Math.max(ultimo[1], al);
-            else fusi.push([dal, al]);
-        }
-
-        voce.fasce = fusi.map(([dal, al]) => ({
-            x: ((dal - intervallo.value.dal) / GIORNO_MS) * props.pixelPerGiorno,
-            w: ((al - dal) / GIORNO_MS + 1) * props.pixelPerGiorno,
-        }));
-        voce.compagne = [...voce.compagne];
-    }
-
-    return mappa;
+    return rettangoliInterferenze(props.righe, coppie.value).map((r) => ({
+        chiave: `${r.dal}-${r.prima}-${r.ultima}`,
+        left: `${((r.dal - intervallo.value.dal) / GIORNO_MS) * props.pixelPerGiorno}px`,
+        width: `${((r.al - r.dal) / GIORNO_MS + 1) * props.pixelPerGiorno}px`,
+        // Dal bordo alto della prima barra al bordo basso dell'ultima, con un
+        // filo di margine perché il contorno non si confonda con le barre.
+        top: `${r.prima * ALTEZZA_RIGA + 3}px`,
+        height: `${(r.ultima - r.prima) * ALTEZZA_RIGA + ALTEZZA_RIGA - 6}px`,
+    }));
 });
 
 // Quante lavorazioni ne sono toccate: a chi ospita il diagramma serve per dire
 // «nessuna» invece di lasciar credere che l'interruttore non funzioni.
 watch(
-    () => (props.interferenze ? sovrapposizioni.value.size : null),
+    () => (props.interferenze ? compagne.value.size : null),
     (quante) => emit('interferenze', quante),
     { immediate: true },
 );
 
-/** Le fasce di una barra, nascoste mentre la si trascina: sarebbero di prima. */
-function fasceInterferenza(riga) {
-    if (trascinamento.value?.id === riga.lavorazione.id) return [];
-
-    return sovrapposizioni.value.get(riga.lavorazione.id)?.fasce ?? [];
-}
-
 /** Con chi lavora insieme, in coda al suggerimento della barra. */
 function etichettaInterferenze(lavorazione) {
-    const compagne = sovrapposizioni.value.get(lavorazione.id)?.compagne;
+    const nomi = compagne.value.get(lavorazione.id);
 
-    return compagne?.length ? `\nContemporanea a: ${compagne.join(', ')}` : '';
+    return nomi?.length ? `\nContemporanea a: ${nomi.join(', ')}` : '';
 }
 
 /** Posizione verticale del centro di una barra: serve alle frecce. */
@@ -1325,17 +1266,6 @@ function anteprima(lavorazione) {
                             <span v-if="riga.lavorazione.da_programmare" class="gantt-stato da-programmare">da programmare</span>
                         </div>
 
-                        <!-- Le fasce delle interferenze stanno sotto la barra
-                             e ne sporgono sopra e sotto: segnano i giorni senza
-                             coprire il nome scritto dentro. -->
-                        <span
-                            v-for="(fascia, f) in fasceInterferenza(riga)"
-                            :key="`interferenza-${f}`"
-                            class="gantt-interferenza"
-                            :class="{ figlia: riga.livello > 0 }"
-                            :style="{ left: `${fascia.x}px`, width: `${fascia.w}px` }"
-                        ></span>
-
                         <!-- Una milestone non è una barra corta: è un
                              istante, e si disegna come tale. -->
                         <div
@@ -1479,6 +1409,17 @@ function anteprima(lavorazione) {
                             :title="titoloPratica(pratica)"
                         ></div>
                     </div>
+
+                    <!-- Le interferenze, sopra le barre: un rettangolo per ogni
+                     gruppo di lavorazioni che lavorano negli stessi giorni.
+                     Non prende il puntatore, così le barre sotto si aprono e
+                     si trascinano come sempre. -->
+                    <div
+                        v-for="r in rettangoli"
+                        :key="r.chiave"
+                        class="gantt-interferenza"
+                        :style="{ left: r.left, width: r.width, top: r.top, height: r.height }"
+                    ></div>
                 </div>
             </div>
         </div>
@@ -1888,19 +1829,18 @@ function anteprima(lavorazione) {
    guardando solo il diagramma, senza leggere i nomi. */
 .gantt-barra.figlia { top: 10px; height: 14px; font-size: 10.5px; }
 
-/* I giorni in compagnia di altre lavorazioni: una fascia rossa rigata dietro
-   la barra, che la supera di qualche pixel sopra e sotto. Rossa perché è un
-   avviso, rigata perché non si confonda con il colore di un'impresa. */
+/* Le interferenze: un contorno rosso attorno ai giorni in cui più lavorazioni
+   lavorano insieme, con appena un velo dentro perché si veda anche dove cade
+   su righe vuote. Allo stesso livello delle corsie ma dopo di loro, quindi
+   sopra le barre; non di più, o coprirebbe la testata che resta in cima. */
 .gantt-interferenza {
     position: absolute;
-    top: 2px;
-    height: 30px;
-    border-top: 2px solid #d64545;
-    border-bottom: 2px solid #d64545;
-    background: repeating-linear-gradient(-45deg, rgba(214, 69, 69, .28) 0 4px, rgba(214, 69, 69, .1) 4px 8px);
+    z-index: 2;
+    border: 2px solid #d62828;
+    border-radius: 3px;
+    background: rgba(214, 40, 40, .07);
     pointer-events: none;
 }
-.gantt-interferenza.figlia { top: 6px; height: 22px; }
 
 .gantt-barra.provvisoria { border-style: dashed; }
 
