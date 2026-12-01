@@ -446,80 +446,209 @@ return [
                 ],
                 [
                     'titolo' => 'D. Organizzazione del cantiere',
+                    // I punti e i titoli dell'indice del modello, D.1-D.10 coi
+                    // loro sottopunti. Le chiavi che c'erano prima restano (sono
+                    // nel database) e cambiano solo titolo e posto; le condizioni
+                    // climatiche, che il modello non ha, seguono come D.11 per
+                    // non spostare la numerazione dei punti che ha.
+                    'gruppi' => [
+                        'aree_deposito' => ['titolo' => 'Aree di deposito', 'numerati' => true],
+                        'servizi_logistici' => ['titolo' => 'Servizi logistici ed igienico-assistenziali', 'numerati' => true],
+                        'macchine' => ['titolo' => 'Macchine e attrezzature', 'numerati' => true],
+                        'impianti_cantiere' => ['titolo' => 'Impianti di cantiere', 'numerati' => true],
+                        'sostanze_pericolose' => ['titolo' => 'Sostanze e preparati pericolosi', 'numerati' => true],
+                        'emergenze' => ['titolo' => "Gestione dell'emergenza", 'numerati' => true],
+                    ],
                     'sezioni' => [
                         'recinzione' => [
-                            'titolo' => 'Recinzione, accessi e segnaletica',
+                            'titolo' => 'Recinzioni/delimitazioni, accessi e segnalazioni',
                             'tipo' => 'standard',
-                            'testo' => "L'area di cantiere è delimitata da una recinzione stabile, alta almeno 2 m, che impedisce l'accesso agli estranei. Gli accessi sono chiusi fuori dall'orario di lavoro.\n\nAll'ingresso è esposto il cartello di cantiere con gli estremi del titolo edilizio, i nominativi del committente, dei progettisti, del direttore dei lavori, dei coordinatori e delle imprese, e copia della notifica preliminare.\n\nLa segnaletica di sicurezza è conforme al Titolo V del D.Lgs. 81/2008 ed è collocata in corrispondenza dei rischi che segnala.",
+                            'testo' => "L'area di cantiere è delimitata da una recinzione stabile, alta almeno 2 m, che impedisce l'accesso agli estranei. Gli accessi sono chiusi fuori dall'orario di lavoro. È proibito l'accesso all'area di cantiere ai non addetti ai lavori.\n\nAll'ingresso è esposto il cartello di cantiere con gli estremi del titolo edilizio, i nominativi del committente, dei progettisti, del direttore dei lavori e dei coordinatori, la denominazione di ogni impresa con il nome del relativo referente, e copia della notifica preliminare.\n\nSi veda la planimetria di cantiere.",
                         ],
                         'viabilita' => [
-                            'titolo' => 'Viabilità di cantiere e forniture',
+                            'titolo' => 'Viabilità di cantiere',
                             'tipo' => 'standard',
-                            'testo' => "La viabilità interna è tenuta sgombra e transitabile. I mezzi procedono a passo d'uomo; le manovre in spazi ristretti avvengono con un moviere.\n\nLe forniture di materiali sono programmate dall'impresa affidataria in modo da non sovrapporsi alle lavorazioni nelle stesse aree; il personale dei fornitori segue le indicazioni del preposto dell'impresa affidataria.",
+                            'testo' => "La viabilità interna è tenuta sgombra e transitabile. I mezzi procedono a passo d'uomo; le manovre in spazi ristretti avvengono con un moviere. I percorsi pedonali sono separati da quelli dei mezzi dove lo spazio lo consente.\n\nL'impresa affidataria garantisce che la circolazione dei pedoni e dei veicoli avvenga in modo sicuro e riporta nel proprio POS la viabilità di cantiere nelle diverse fasi.",
+                        ],
+                        'forniture' => [
+                            'titolo' => 'Modalità di accesso dei mezzi e fornitura materiali',
+                            'tipo' => 'standard',
+                            'testo' => "Le forniture di materiali sono programmate dall'impresa affidataria in modo da non sovrapporsi alle lavorazioni nelle stesse aree; il personale dei fornitori segue le indicazioni del preposto dell'impresa affidataria. I mezzi in ingresso e in uscita dal cantiere sono assistiti da un moviere quando la visibilità è ridotta o è presente traffico.\n\nPer la movimentazione dei materiali dai mezzi alle aree di lavoro si possono usare carrelli gommati o transpallet, lungo percorsi sgombri e in piano.",
+                        ],
+                        'carico_scarico' => [
+                            'titolo' => 'Aree di carico e scarico',
+                            'gruppo' => 'aree_deposito',
+                            'tipo' => 'standard',
+                            'testo' => "Durante il carico e lo scarico di materiali e attrezzature, e l'allontanamento dei rifiuti, la zona interessata è delimitata e segnalata, in particolare quando il mezzo resta all'esterno dell'area di cantiere, per evitare interferenze con i terzi. Nessuno sosta nel raggio d'azione degli apparecchi di sollevamento.\n\nÈ vietato depositare materiale lungo le vie di transito e davanti alle uscite. Tempi e modi delle consegne sono concordati fra il fornitore e l'impresa affidataria. Si veda la planimetria di cantiere.",
                         ],
                         'depositi' => [
-                            'titolo' => 'Aree di deposito e rifiuti',
+                            'titolo' => 'Deposito materiali ed attrezzature',
+                            'gruppo' => 'aree_deposito',
                             'tipo' => 'standard',
-                            'testo' => "I materiali e le attrezzature sono depositati nelle aree indicate dall'impresa affidataria, in modo stabile e lontano dai cigli degli scavi e dai percorsi.\n\nI rifiuti sono raccolti per tipologia in contenitori dedicati e allontanati periodicamente secondo la normativa ambientale; non si bruciano rifiuti in cantiere.",
+                            'testo' => "I materiali e le attrezzature sono depositati nelle aree indicate dall'impresa affidataria, disposti o accatastati in modo stabile da evitare crolli e ribaltamenti, lontano dai cigli degli scavi e dai percorsi; spigoli vivi e bordi taglienti sono protetti. Non si depositano materiali lungo le vie di esodo.\n\nLe imprese portano in cantiere i quantitativi di materiale necessari a breve termine. Ulteriori o diverse aree di deposito, in funzione dell'avanzamento dei lavori, sono concordate dall'impresa affidataria con il committente e il CSE.\n\nI POS delle imprese indicano le modalità corrette di stoccaggio e deposito.",
                         ],
-                        'clima' => [
-                            'titolo' => 'Condizioni climatiche',
+                        'depositi_incendio' => [
+                            'titolo' => "Deposito materiali con rischio d'incendio o esplosione",
+                            'gruppo' => 'aree_deposito',
                             'tipo' => 'standard',
-                            'testo' => "Nei periodi di caldo intenso le lavorazioni più gravose e quelle esposte al sole (coperture, facciate, opere esterne) si programmano nelle ore più fresche. L'impresa affidataria garantisce acqua potabile, zone d'ombra o un locale per il riposo, pause e rotazione degli addetti, e segue i bollettini di allerta caldo e le ordinanze che limitano il lavoro all'aperto nelle ore centrali della giornata.\n\nNei periodi di freddo intenso gli addetti dispongono di indumenti protettivi e di un locale riscaldato per le pause. Con ghiaccio o neve i percorsi si liberano e si rendono antiscivolo prima dell'uso.\n\nCon vento forte, temporali o allerta meteo si sospendono i lavori in quota e i sollevamenti, e si fissano o si ritirano i materiali e le attrezzature che il vento può spostare.",
+                            'testo' => "Si evita di accatastare in cantiere materiali con rischio d'incendio, che sono posti in opera man mano che vengono forniti. Se un deposito di materiali infiammabili si rende necessario, l'impresa affidataria lo colloca lontano da fonti di calore e da impianti a rischio d'incendio, lo segnala con i cartelli di pericolo, divieto e indicazione dei prodotti presenti, e vi tiene accanto estintori adeguati.\n\nLe bombole dei gas tecnici sono conservate in luoghi sicuri, protette dalle cadute e dai raggi solari; quelle vuote sono distinte da quelle piene e riportate nell'area di deposito a fine turno. I locali in cui possono formarsi atmosfere esplosive sono aerati.",
+                        ],
+                        'rifiuti' => [
+                            'titolo' => 'Stoccaggio e smaltimento dei rifiuti',
+                            'gruppo' => 'aree_deposito',
+                            'tipo' => 'standard',
+                            'testo' => "I materiali rimossi e quelli di risulta sono raccolti per tipologia in contenitori dedicati e allontanati dal cantiere il prima possibile, a cura delle imprese che li producono, verso discariche autorizzate o centri di stoccaggio. In particolare:\n- i rifiuti assimilabili agli urbani sono raccolti in sacchi e conferiti al servizio di raccolta;\n- i rifiuti non pericolosi propri di demolizione, costruzione e scavo sono trasportati con il formulario di identificazione;\n- i rifiuti pericolosi sono rimossi e smaltiti da ditte specializzate e autorizzate, con formulario e registro di carico e scarico.\n\nNon si bruciano rifiuti in cantiere. I POS delle imprese contengono le procedure di gestione dei rifiuti prodotti, in particolare per i materiali pericolosi.",
+                        ],
+                        // Quello che mette a disposizione il committente è del
+                        // cantiere: lasciato vuoto, il piano dice che non c'è.
+                        'servizi_committente' => [
+                            'titolo' => 'Servizi messi a disposizione dal committente',
+                            'gruppo' => 'servizi_logistici',
+                            'tipo' => 'specifico',
+                            'traccia' => "Locali, servizi igienici o altro che il committente mette a disposizione delle imprese, e a quali condizioni.",
+                            'assente' => 'Non si prevedono servizi messi a disposizione dal committente.',
                         ],
                         'servizi' => [
-                            'titolo' => 'Servizi igienico-assistenziali',
+                            'titolo' => "Servizi da allestire a cura dell'impresa affidataria",
+                            'gruppo' => 'servizi_logistici',
                             'tipo' => 'standard',
-                            'testo' => "L'impresa affidataria allestisce prima dell'inizio dei lavori i servizi igienico-assistenziali previsti dall'Allegato XIII del D.Lgs. 81/2008, dimensionati sul numero massimo di lavoratori presenti: almeno un servizio igienico, un locale per il ricovero e il consumo dei pasti, uno spogliatoio.\n\nI servizi sono a disposizione di tutte le imprese e dei lavoratori autonomi; l'impresa affidataria ne cura la pulizia e la manutenzione.",
+                            'testo' => "L'impresa affidataria allestisce prima dell'inizio dei lavori i servizi igienico-assistenziali previsti dall'Allegato XIII del D.Lgs. 81/2008, dimensionati sul numero massimo di lavoratori presenti in ogni turno e in ogni area di cantiere, con almeno:\n- spogliatoi: 1,5 mq per lavoratore fino a 10, 1 mq per ogni lavoratore in più;\n- lavabi: 1 ogni 5 lavoratori, con detergenti e mezzi per asciugarsi;\n- latrine: 1 fino a 10 lavoratori, 1 in più ogni ulteriori 30;\n- un locale di ricovero per il riposo, la protezione dalle intemperie e il consumo dei pasti, riscaldato nei mesi freddi;\n- docce: 1 ogni 5 lavoratori, dove le lavorazioni lo richiedono.\n\nI servizi sono a disposizione di tutte le imprese e dei lavoratori autonomi; l'impresa affidataria ne cura la pulizia e la manutenzione.",
+                        ],
+                        'macchine_committente' => [
+                            'titolo' => 'Macchine ed attrezzature messe a disposizione dal committente',
+                            'gruppo' => 'macchine',
+                            'tipo' => 'specifico',
+                            'traccia' => 'Macchine e attrezzature del committente che le imprese possono usare, e a quali condizioni.',
+                            'assente' => 'Non sono previste macchine ed attrezzature messe a disposizione dal committente.',
+                        ],
+                        'macchine_imprese' => [
+                            'titolo' => 'Macchine ed attrezzature delle imprese previste in cantiere',
+                            'gruppo' => 'macchine',
+                            'tipo' => 'standard',
+                            'testo' => "Le macchine e le attrezzature impiegate rispettano le norme vigenti, sono usate e mantenute secondo le istruzioni del fabbricante e affidate a personale formato e, dove richiesto, abilitato. Gli apparecchi di sollevamento e le macchine movimento terra lavorano con l'area di manovra delimitata e interdetta a chi non partecipa all'operazione.\n\nI POS delle imprese elencano le macchine e le attrezzature usate per le loro lavorazioni, con le relative misure di sicurezza.",
+                        ],
+                        'macchine_uso_comune' => [
+                            'titolo' => 'Macchine, attrezzature di uso comune',
+                            'gruppo' => 'macchine',
+                            'tipo' => 'standard',
+                            'testo' => "Ogni impresa esecutrice porta in cantiere le macchine, le attrezzature e le opere provvisionali necessarie alle proprie lavorazioni, e i datori di lavoro informano i propri addetti del divieto di usare quelle di altre imprese o di lavoratori autonomi.\n\nL'uso in comune di un'attrezzatura è ammesso solo con affidamento scritto; in tal caso tutte le imprese utilizzatrici formano prima i propri addetti al suo uso corretto.",
+                        ],
+                        'impianti_committente' => [
+                            'titolo' => 'Impianti messi a disposizione dal committente',
+                            'gruppo' => 'impianti_cantiere',
+                            'tipo' => 'specifico',
+                            'traccia' => "Forniture di energia elettrica o acqua del committente, e a quali condizioni le imprese possono derivarle.",
+                            'assente' => 'Non sono previsti impianti messi a disposizione dal committente.',
                         ],
                         'impianti' => [
-                            'titolo' => 'Impianti di cantiere',
+                            'titolo' => "Impianti da allestire a cura dell'impresa affidataria",
+                            'gruppo' => 'impianti_cantiere',
                             'tipo' => 'standard',
-                            'testo' => "L'impianto elettrico di cantiere e l'impianto di terra sono realizzati da impresa abilitata, che ne rilascia la dichiarazione di conformità prima dell'uso; l'impianto di terra è denunciato secondo il DPR 462/2001.\n\nL'impresa affidataria verifica prima dell'inizio dei lavori la necessità della protezione contro le scariche atmosferiche per ponteggi, gru e strutture metalliche.",
+                            'testo' => "L'impianto elettrico di cantiere e l'impianto di terra sono progettati e realizzati a regola d'arte (CEI 64-8 e guida CEI 64-17) da impresa abilitata, che ne rilascia la dichiarazione di conformità prima dell'uso; l'impianto di terra è denunciato secondo il DPR 462/2001. In mancanza dell'impianto di terra è vietato l'uso di qualsiasi macchina o attrezzatura elettrica.\n\nLe attrezzature elettriche si collegano a quadri secondari derivati dal quadro generale di cantiere. L'impresa affidataria assicura che i luoghi di lavoro siano adeguatamente illuminati, con un'illuminazione di sicurezza dove un guasto di quella artificiale crea un rischio, ed è responsabile della manutenzione degli impianti.\n\nL'impresa affidataria verifica prima dell'inizio dei lavori la necessità della protezione contro le scariche atmosferiche per ponteggi, gru e strutture metalliche.",
                         ],
                         'uso_comune' => [
-                            'titolo' => 'Apprestamenti, attrezzature e impianti di uso comune',
+                            'titolo' => 'Impianti di uso comune',
+                            'gruppo' => 'impianti_cantiere',
                             'tipo' => 'standard',
-                            'testo' => "Sono di uso comune a tutte le imprese: la recinzione, la viabilità, i servizi igienico-assistenziali, l'impianto elettrico di cantiere, i ponteggi e le altre opere provvisionali.\n\nL'impresa affidataria li allestisce, ne cura la manutenzione e ne verifica l'efficienza. Le altre imprese e i lavoratori autonomi li usano senza modificarli; ogni modifica è concordata con l'impresa affidataria e comunicata al CSE. L'uso comune è regolato nella riunione di coordinamento e risulta dal relativo verbale.",
+                            'testo' => "Sono di uso comune a tutte le imprese: la recinzione, la viabilità, i servizi igienico-assistenziali, l'impianto elettrico di cantiere, i ponteggi e le altre opere provvisionali.\n\nL'impresa affidataria li allestisce, ne cura la manutenzione e ne verifica l'efficienza. Le altre imprese e i lavoratori autonomi li usano senza modificarli; ogni modifica è concordata con l'impresa affidataria e comunicata al CSE. Tutte le imprese esecutrici formano prima i propri lavoratori all'uso corretto degli impianti di uso comune, che è regolato nella riunione di coordinamento e risulta dal relativo verbale.",
+                        ],
+                        'segnaletica' => [
+                            'titolo' => 'Segnaletica',
+                            'tipo' => 'standard',
+                            'testo' => "La segnaletica di sicurezza è conforme agli allegati da XXIV a XXXII del D.Lgs. 81/2008, per tipo e dimensioni, ed è collocata in corrispondenza dei rischi che segnala: agli accessi al cantiere, nelle aree interdette a chi non partecipa alle lavorazioni, sotto le lavorazioni in quota, nel raggio d'azione degli apparecchi di sollevamento.\n\nAnche i segnali gestuali seguono il D.Lgs. 81/2008. Una formazione particolare è impartita sulla segnaletica gestuale e ai lavoratori che non conoscono la lingua italiana.",
+                        ],
+                        'sostanze_committente' => [
+                            'titolo' => 'Sostanze e preparati messi a disposizione dal committente',
+                            'gruppo' => 'sostanze_pericolose',
+                            'tipo' => 'specifico',
+                            'traccia' => 'Sostanze o preparati pericolosi del committente presenti o forniti in cantiere.',
+                            'assente' => 'Non sono presenti sostanze e preparati messi a disposizione dal committente.',
                         ],
                         'sostanze' => [
-                            'titolo' => 'Sostanze e preparati pericolosi',
+                            'titolo' => 'Sostanze e preparati delle imprese previste in cantiere',
+                            'gruppo' => 'sostanze_pericolose',
                             'tipo' => 'standard',
-                            'testo' => "Ogni impresa indica nel proprio POS le sostanze pericolose che intende usare e ne tiene in cantiere le schede di sicurezza. I prodotti sono conservati nei contenitori originali, in aree dedicate e lontano da fonti di calore.",
+                            'testo' => "Le sostanze sono usate secondo le norme di buona tecnica e le indicazioni delle schede di sicurezza; le più significative sono tenute sotto controllo dai referenti delle imprese. I prodotti sono conservati nei contenitori originali etichettati, in aree dedicate e lontano da fonti di calore, nelle quantità necessarie a breve termine.\n\nIl POS di ogni impresa indica le sostanze pericolose che intende usare, le modalità di gestione e di utilizzo, e ne allega le schede di sicurezza, che sono tenute anche in cantiere. Per le sostanze cancerogene il POS riporta la valutazione dei rischi e le misure adottate.",
                         ],
                         'emergenza' => [
-                            'titolo' => 'Gestione delle emergenze',
+                            'titolo' => 'Indicazioni generali',
+                            'gruppo' => 'emergenze',
                             'tipo' => 'standard',
-                            'testo' => "La gestione delle emergenze (primo soccorso, prevenzione incendi, evacuazione) è affidata all'impresa affidataria, che designa gli addetti e ne comunica i nominativi al CSE. Le altre imprese vi si coordinano.\n\nIn cantiere sono presenti la cassetta di pronto soccorso (D.M. 388/2003), gli estintori e un telefono per chiamare i soccorsi. All'ingresso del cantiere e nei locali comuni sono esposti i numeri utili:\n- Emergenza: 112\n- Vigili del fuoco: 115\n- Soccorso sanitario: 118\n\nIn caso di emergenza i lavoratori interrompono le attività, mettono in sicurezza le attrezzature e raggiungono il punto di raccolta indicato dall'impresa affidataria.",
+                            'testo' => "La gestione delle emergenze (primo soccorso, prevenzione incendi, evacuazione) è affidata all'impresa affidataria, che la organizza e la mantiene operativa con personale addetto e ne comunica i nominativi al CSE. Le altre imprese vi si coordinano.\n\nL'impresa affidataria informa tutti i lavoratori presenti dei nominativi degli addetti e delle procedure di emergenza, ed espone in posizione visibile le procedure con i numeri telefonici dei soccorsi esterni:\n- Emergenza: 112\n- Vigili del fuoco: 115\n- Soccorso sanitario: 118\n\nIn caso di emergenza i lavoratori interrompono le attività, mettono in sicurezza le attrezzature e raggiungono il punto di raccolta indicato dall'impresa affidataria.",
+                        ],
+                        'pronto_soccorso' => [
+                            'titolo' => 'Assistenza sanitaria e pronto soccorso',
+                            'gruppo' => 'emergenze',
+                            'tipo' => 'standard',
+                            'testo' => "Il datore di lavoro dell'impresa affidataria, sentito il medico competente, individua il gruppo di appartenenza dell'impresa (A, B o C) secondo il D.M. 388/2003 e garantisce le attrezzature di primo soccorso corrispondenti: cassetta di pronto soccorso per i gruppi A e B, pacchetto di medicazione per il gruppo C, e in ogni caso un mezzo di comunicazione per attivare rapidamente il sistema di emergenza del Servizio Sanitario Nazionale.\n\nLa cassetta è tenuta in un luogo facilmente accessibile e segnalato. Per tutta la durata dei lavori è presente un addetto al primo soccorso dell'impresa affidataria, formato secondo il D.M. 388/2003, cui fanno riferimento tutte le imprese; il POS ne indica il nominativo con l'attestato del corso.\n\nChi chiama il 118 mantiene la calma e dice chi è e da dove chiama, il luogo dell'evento e come raggiungerlo, quante persone sono coinvolte e in che condizioni (coscienti o no, emorragie, persone incastrate), se ci sono incendi o fughe di gas.",
+                        ],
+                        'incendi' => [
+                            'titolo' => 'Prevenzione incendi',
+                            'gruppo' => 'emergenze',
+                            'tipo' => 'standard',
+                            'testo' => "Le principali fonti di rischio d'incendio in cantiere sono le lavorazioni con fiamme libere o che producono scintille, gli impianti elettrici provvisori e i depositi di materiali infiammabili e combustibili (vernici, guaine, legname, imballaggi, bombole).\n\nL'impresa affidataria predispone estintori a polvere adeguati, in luoghi facilmente accessibili e segnalati, nella zona logistica e nelle aree di lavoro, e uno presso ogni lavorazione con fiamme libere. Per tutta la durata dei lavori è presente un addetto antincendio, formato secondo il D.M. 2 settembre 2021, cui fanno riferimento tutte le imprese.\n\nChi chiama il 115 descrive con calma natura ed entità dell'incendio, dà l'indirizzo con i riferimenti per trovarlo, segnala le difficoltà di accesso e, se serve, manda qualcuno incontro ai soccorsi.",
+                        ],
+                        'evacuazione' => [
+                            'titolo' => 'Evacuazione',
+                            'gruppo' => 'emergenze',
+                            'tipo' => 'standard',
+                            'testo' => "L'impresa affidataria definisce, segnala e mantiene sgombre le vie e le uscite di emergenza e il punto di raccolta, e ne informa tutti i lavoratori all'ingresso in cantiere.\n\nÈ vietato depositare, anche provvisoriamente, materiali o attrezzature lungo le vie di esodo. Tutte le imprese verificano periodicamente che vie di fuga e uscite siano libere.",
                         ],
                         // Senza `assente`: finché non è scritta resta «Da
                         // compilare», perché dove sta il pronto soccorso più
                         // vicino il piano non può non dirlo.
                         'presidi' => [
                             'titolo' => 'Presidi e numeri utili del territorio',
+                            'gruppo' => 'emergenze',
                             'tipo' => 'specifico',
-                            'traccia' => "Il pronto soccorso più vicino e come raggiungerlo; i numeri della polizia locale, dell'organo di vigilanza (SPISAL o servizio dell'ASL), dell'Ispettorato del lavoro e dei gestori di acqua, gas ed elettricità per i guasti.",
+                            'traccia' => "Il pronto soccorso più vicino e come raggiungerlo; il comando dei vigili del fuoco; i numeri della polizia locale, dell'organo di vigilanza (SPISAL o servizio dell'ASL), dell'Ispettorato del lavoro e dei gestori di acqua, gas ed elettricità per i guasti.",
+                        ],
+                        'clima' => [
+                            'titolo' => 'Condizioni climatiche',
+                            'tipo' => 'standard',
+                            'testo' => "Nei periodi di caldo intenso le lavorazioni più gravose e quelle esposte al sole (coperture, facciate, opere esterne) si programmano nelle ore più fresche. L'impresa affidataria garantisce acqua potabile, zone d'ombra o un locale per il riposo, pause e rotazione degli addetti, e segue i bollettini di allerta caldo e le ordinanze che limitano il lavoro all'aperto nelle ore centrali della giornata.\n\nNei periodi di freddo intenso gli addetti dispongono di indumenti protettivi e di un locale riscaldato per le pause. Con ghiaccio o neve i percorsi si liberano e si rendono antiscivolo prima dell'uso.\n\nCon vento forte, temporali o allerta meteo si sospendono i lavori in quota e i sollevamenti, e si fissano o si ritirano i materiali e le attrezzature che il vento può spostare.",
                         ],
                     ],
                 ],
                 [
                     'titolo' => 'E. Interferenze tra lavorazioni',
+                    // E.1 dice come si separano le lavorazioni, E.2 le misure
+                    // quando non si può; la tabella scritta nella linguetta
+                    // delle interferenze si stampa in coda all'E.2.
+                    // L'introduzione, fuori dai gruppi, sta sotto il titolo del
+                    // capitolo senza numero, prima dell'E.1.
                     'automatico' => 'interferenze',
                     'sezioni' => [
+                        'interferenze_premessa' => [
+                            'titolo' => 'Premessa al capitolo',
+                            'introduzione' => true,
+                            'tipo' => 'standard',
+                            'testo' => "Il punto 2.3 dell'Allegato XV del D.Lgs. 81/2008 descrive i contenuti minimi del PSC in riferimento alle interferenze tra le lavorazioni e al loro coordinamento. In questo capitolo sono riassunte le misure di prevenzione e protezione più significative per i rischi derivanti da situazioni di interferenza.",
+                        ],
                         'interferenze' => [
                             'titolo' => 'Sfasamento spaziale e temporale delle lavorazioni',
                             'tipo' => 'standard',
-                            'testo' => "Le interferenze fra lavorazioni sono eliminate in primo luogo con lo sfasamento temporale (le lavorazioni non si svolgono contemporaneamente) o spaziale (si svolgono in aree separate). Dove questo non è possibile, le misure di prevenzione e protezione e i DPI necessari sono stabiliti nella riunione di coordinamento e riportati nel verbale.\n\nIl cronoprogramma dei lavori è parte del presente piano: ogni variazione che produca sovrapposizioni non previste è comunicata dall'impresa affidataria al CSE prima che avvenga.\n\nInoltre:\n- le lavorazioni non previste nel piano e l'ingresso di nuovi subappaltatori sono comunicati per iscritto al CSE, tramite l'impresa affidataria, almeno una settimana prima;\n- macchine e attrezzature si usano solo dall'impresa che le ha portate in cantiere, salvo affidamento scritto;\n- i quadri elettrici delle singole imprese si derivano solo dal quadro generale di cantiere;\n- gli impiantisti non posano tubazioni e linee in zone occupate o sottostanti a quelle in cui lavorano altre imprese, e a fine giornata non lasciano cavi e tubi sui percorsi;\n- durante le demolizioni nelle zone interessate lavora solo l'impresa che demolisce.",
+                            'testo' => "Le interferenze fra lavorazioni sono eliminate in primo luogo con lo sfasamento temporale (le lavorazioni non si svolgono contemporaneamente) o spaziale (si svolgono in aree separate). Dove questo non è possibile, le misure di prevenzione e protezione e i DPI necessari sono quelli del punto seguente, integrati nella riunione di coordinamento e riportati nel verbale.\n\nIl cronoprogramma dei lavori è parte del presente piano e si aggiorna con l'andamento del cantiere, anche con verbali del CSE sottoscritti dal referente dell'impresa, che per la parte relativa al programma dei lavori lo aggiornano a tutti gli effetti. Ogni variazione che produca sovrapposizioni non previste è comunicata dall'impresa affidataria al CSE prima che avvenga, insieme alle misure che le imprese intendono adottare.",
+                        ],
+                        'misure_interferenze' => [
+                            'titolo' => 'Misure di prevenzione e protezione e/o DPI per la riduzione delle interferenze',
+                            'tipo' => 'standard',
+                            'testo' => "Le lavorazioni sono organizzate in modo da evitare la compresenza di più attività nella stessa zona; l'impresa affidataria informa i subappaltatori di questa prescrizione e ne vigila il rispetto. In particolare:\n- le lavorazioni non previste nel piano e l'ingresso di nuovi subappaltatori sono comunicati per iscritto al CSE, tramite l'impresa affidataria, almeno una settimana prima;\n- macchine e attrezzature si usano solo dall'impresa che le ha portate in cantiere, salvo affidamento scritto;\n- i quadri elettrici delle singole imprese si derivano solo dal quadro generale di cantiere;\n- nessuno transita o lavora in zone prossime o sottostanti a quelle in cui altre imprese lavorano in quota;\n- nessuno accede al raggio d'azione dei mezzi operativi e alle aree dei sollevamenti;\n- durante le demolizioni nelle zone interessate lavora solo l'impresa che demolisce;\n- dove un'impresa usa sostanze pericolose o fiamme libere non lavorano altre imprese o lavoratori autonomi;\n- gli impiantisti non posano tubazioni e linee in zone occupate o sottostanti a quelle in cui lavorano altre imprese, e a fine giornata non lasciano cavi e tubi sui percorsi;\n- le aree a terra esposte alla caduta di materiale dall'alto e gli scavi non richiusi sono delimitati.",
                         ],
                     ],
                 ],
                 [
                     'titolo' => 'F. Costi della sicurezza',
                     'sezioni' => [
+                        'criteri_costi' => [
+                            'titolo' => 'Criteri per la definizione e la valutazione dei costi',
+                            'tipo' => 'standard',
+                            'testo' => "Per la definizione dei costi della sicurezza si sono considerati gli elementi elencati al punto 4 dell'Allegato XV del D.Lgs. 81/2008. Per la loro stima sono stati adottati i seguenti criteri:\n- per le opere provvisionali è stato considerato addebitabile alla sicurezza l'intero costo;\n- le dotazioni di sicurezza delle macchine sono escluse dal costo della sicurezza, perché si deve ricorrere ad attrezzature rispondenti ai requisiti di legge;\n- per la riutilizzabilità di materiali e attrezzature si è fatto ricorso ai noli e, quando non è stato possibile, i costi sono stati riportati pro quota in relazione ai possibili riutilizzi.",
+                        ],
                         'costi' => [
                             'titolo' => 'Stima dei costi',
                             'tipo' => 'standard',
-                            'testo' => "La stima dei costi della sicurezza, redatta secondo il punto 4 dell'Allegato XV del D.Lgs. 81/2008, è allegata al presente piano. I costi della sicurezza non sono soggetti a ribasso d'asta.",
+                            'testo' => "Nei costi della sicurezza sono stimati, per tutta la durata delle lavorazioni previste, gli oneri:\n- degli apprestamenti previsti nel PSC;\n- delle misure di prevenzione e protezione e dei dispositivi di protezione individuale eventualmente previsti nel PSC per lavorazioni interferenti;\n- degli impianti di terra e di protezione contro le scariche atmosferiche, degli impianti antincendio e di evacuazione fumi;\n- dei mezzi e servizi di protezione collettiva;\n- delle procedure contenute nel PSC e previste per specifici motivi di sicurezza;\n- degli eventuali interventi finalizzati alla sicurezza e richiesti per lo sfasamento spaziale o temporale delle lavorazioni interferenti;\n- delle misure di coordinamento relative all'uso comune di apprestamenti, attrezzature, infrastrutture e servizi di protezione collettiva.\n\nLa stima è redatta in modo analitico per voci singole, a corpo o a misura, con i prezzi del prezzario regionale vigente o, dove non applicabile, con analisi dei prezzi desunte da indagini di mercato. La stima è allegata al presente piano. I costi della sicurezza non sono soggetti a ribasso d'asta.",
                         ],
                     ],
                 ],

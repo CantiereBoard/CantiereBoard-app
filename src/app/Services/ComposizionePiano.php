@@ -55,10 +55,8 @@ class ComposizionePiano
         foreach (config("psc.documenti.{$piano->tipo}.capitoli", []) as $capitolo) {
             $blocchi[] = ['tipo' => 'titolo', 'livello' => 1, 'testo' => $capitolo['titolo']];
             $prefisso = $this->prefisso($capitolo['titolo']);
-            $numero = 0;
 
             foreach ($this->scheletro($capitolo) as $chiave => $posto) {
-                $numero = $posto['paragrafo'];
                 if ($posto['gruppo'] !== null) {
                     $blocchi[] = ['tipo' => 'titolo', 'livello' => 2, 'testo' => $posto['gruppo']];
                 }
@@ -69,7 +67,7 @@ class ComposizionePiano
             }
 
             if (isset($capitolo['automatico'])) {
-                array_push($blocchi, ...$this->automatico($capitolo['automatico'], $piano, $cantiere, $prefisso, $numero));
+                array_push($blocchi, ...$this->automatico($capitolo['automatico'], $piano, $cantiere, $prefisso));
             }
         }
 
@@ -227,6 +225,14 @@ class ComposizionePiano
                 }
             }
 
+            // Un'introduzione fuori dai gruppi si stampa sotto il titolo del
+            // capitolo, prima del primo punto, senza un numero suo.
+            if ($g === null && ! empty($sezione['introduzione'])) {
+                $posti[$chiave] = ['titolo' => null, 'livello' => 2, 'gruppo' => null, 'nome_gruppo' => null, 'paragrafo' => $paragrafo];
+
+                continue;
+            }
+
             if ($g === null) {
                 $paragrafo++;
                 $posti[$chiave] = ['titolo' => $n((string) $paragrafo, $sezione['titolo']), 'livello' => 2, 'gruppo' => null, 'nome_gruppo' => null, 'paragrafo' => $paragrafo];
@@ -265,12 +271,12 @@ class ComposizionePiano
     // Capitoli composti dai dati
     // ------------------------------------------------------------------
 
-    private function automatico(string $quale, PianoSicurezza $piano, Cantiere $cantiere, ?string $prefisso, int $numero): array
+    private function automatico(string $quale, PianoSicurezza $piano, Cantiere $cantiere, ?string $prefisso): array
     {
         return match ($quale) {
             'anagrafica' => $this->anagrafica($piano, $cantiere, $prefisso),
             'lavorazioni' => $this->lavorazioni($piano, $prefisso),
-            'interferenze' => $this->interferenze($piano, $prefisso, $numero),
+            'interferenze' => $this->interferenze($piano),
             'firme' => $this->firme($cantiere),
             'interventi' => $this->interventi($piano),
             'dotazioni' => $this->dotazioni($piano),
@@ -447,11 +453,14 @@ class ComposizionePiano
      *
      * Le date non ci sono: il piano dice quali lavorazioni si incontrano e
      * come le si coordina, il quando lo tiene il cronoprogramma.
+     *
+     * Non ha un titolo suo: sta in coda all'E.2, dopo le misure generali,
+     * come nel modello.
      */
-    private function interferenze(PianoSicurezza $piano, ?string $prefisso, int $numero): array
+    private function interferenze(PianoSicurezza $piano): array
     {
-        $titolo = ($prefisso !== null ? "{$prefisso}.".($numero + 1).' ' : '').'Misure di prevenzione e protezione e/o DPI per la riduzione delle interferenze';
-        $blocchi = [['tipo' => 'titolo', 'livello' => 2, 'testo' => $titolo]];
+        $blocchi = [];
+        $imprevisto = ['tipo' => 'testo', 'testo' => "Qualora in corso d'opera si presentino interferenze non previste, le stesse sono comunicate preventivamente al CSE e da lui autorizzate."];
 
         $scritte = $piano->dati['interferenze'] ?? null;
         $righe = is_array($scritte) ? $scritte : $this->proposteInterferenze($piano);
@@ -459,6 +468,7 @@ class ComposizionePiano
 
         if ($righe === []) {
             $blocchi[] = ['tipo' => 'testo', 'testo' => 'Non sono previste lavorazioni contemporanee che richiedano azioni di coordinamento.'];
+            $blocchi[] = $imprevisto;
 
             return $blocchi;
         }
@@ -476,6 +486,7 @@ class ComposizionePiano
             ], $righe),
             'larghezze' => [20, 20, 16, 30, 14],
         ];
+        $blocchi[] = $imprevisto;
 
         return $blocchi;
     }
