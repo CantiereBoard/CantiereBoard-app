@@ -620,6 +620,8 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         Route::delete('cantieri/{cantiere}/inquadramento', [PianoSicurezzaController::class, 'togliInquadramento']);
         Route::post('piani/{piano}/voci', [PianoSicurezzaController::class, 'aggiungiVoce']);
         Route::put('piani/{piano}/ordine', [PianoSicurezzaController::class, 'ordinaVoci']);
+        Route::get('piani/{piano}/da-gantt', [PianoSicurezzaController::class, 'daGantt']);
+        Route::post('piani/{piano}/da-gantt', [PianoSicurezzaController::class, 'importaDaGantt']);
         Route::put('voci-piano/{voce}', [PianoSicurezzaController::class, 'aggiornaVoce']);
         Route::delete('voci-piano/{voce}', [PianoSicurezzaController::class, 'eliminaVoce']);
         Route::post('voci-piano/{voce}/in-libreria', [PianoSicurezzaController::class, 'salvaInLibreria']);

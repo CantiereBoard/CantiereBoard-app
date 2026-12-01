@@ -365,6 +365,212 @@ class PianoSicurezzaController extends Controller
     }
 
     // ------------------------------------------------------------------
+    // Importare le lavorazioni di un Gantt del cantiere
+    // ------------------------------------------------------------------
+
+    /**
+     * Le lavorazioni di un diagramma del cantiere come le vede chi le importa
+     * nel PSC, ciascuna con la proposta di che cosa farne.
+     *
+     * Si chiede quali, invece di importare tutto, perché il piano spesso ha già
+     * delle lavorazioni scritte a mano e il Gantt ne ha alcune che nel PSC non
+     * servono. La proposta tiene conto di quello che c'è:
+     *
+     * - una lavorazione **già collegata** a una voce del piano non si importa
+     *   di nuovo: così importare due volte aggiunge solo quelle nuove del Gantt;
+     * - una voce scritta a mano, non collegata e **con lo stesso nome**, si
+     *   propone di collegarla invece di crearne una copia: guadagna date e
+     *   impresa per le interferenze e non si raddoppia;
+     * - per le altre si propone la voce della **libreria** con lo stesso nome,
+     *   da cui prendere rischi e misure.
+     *
+     * Le milestone non compaiono: sono istanti, non lavorazioni con dei rischi.
+     * Delle lavorazioni con sotto-lavorazioni si propongono le figlie e non il
+     * padre, che nel Gantt è il contenitore che le raggruppa.
+     */
+    public function daGantt(Request $request, PianoSicurezza $piano): JsonResponse
+    {
+        $this->assicuraPiano($piano, $request, scrittura: true);
+        abort_unless($piano->tipo === PianoSicurezza::PSC, 404);
+
+        $cantiere = $piano->cantiere;
+        abort_unless($cantiere->usaModulo('gantt'), 403, 'Il Gantt non è in uso su questo cantiere.');
+
+        $diagrammi = $cantiere->gantt()->orderBy('nome')->orderBy('id')
+            ->withCount(['lavorazioni' => fn ($q) => $q->where('tipo', '!=', Lavorazione::MILESTONE)])
+            ->get()
+            ->map(fn (Gantt $g) => ['id' => $g->id, 'nome' => $g->nome, 'quante' => $g->lavorazioni_count]);
+
+        $id = $request->integer('gantt') ?: ($diagrammi->count() === 1 ? $diagrammi->first()['id'] : null);
+        $gantt = $id ? $cantiere->gantt()->find($id) : null;
+
+        if ($gantt === null) {
+            return response()->json(['gantt' => $diagrammi, 'scelto' => null, 'lavorazioni' => [], 'libreria' => []]);
+        }
+
+        $libreria = $this->libreriaDi($cantiere)->where('tipo', $piano->tipo)
+            ->orderBy('categoria')->orderBy('nome')
+            ->get(['id', 'categoria', 'nome']);
+        $libreriaPerNome = [];
+        foreach ($libreria as $v) {
+            $libreriaPerNome[self::chiaveNome($v->nome)] ??= $v->id;
+        }
+
+        $voci = $piano->voci()->get(['id', 'nome', 'lavorazione_id']);
+        $collegate = $voci->whereNotNull('lavorazione_id')->keyBy('lavorazione_id');
+        // Le voci scritte a mano, per nome: ognuna si propone a una sola
+        // lavorazione, la prima che la trova.
+        $libere = [];
+        foreach ($voci->whereNull('lavorazione_id') as $v) {
+            $libere[self::chiaveNome($v->nome)] ??= $v->id;
+        }
+
+        $righe = [];
+        foreach ($this->lavorazioniInOrdine($gantt) as [$l, $haFiglie]) {
+            $chiave = self::chiaveNome($l->nome);
+            $gia = $collegate->get($l->id);
+            $simile = $gia ? null : ($libere[$chiave] ?? null);
+            if ($simile !== null) {
+                unset($libere[$chiave]);
+            }
+
+            $righe[] = $this->rigaLavorazione($l) + [
+                'figlia' => $l->parent_id !== null,
+                'padre' => $haFiglie,
+                'voce_presente' => $gia?->id,
+                'voce_simile' => $simile,
+                'libreria_simile' => $gia ? null : ($libreriaPerNome[$chiave] ?? null),
+            ];
+        }
+
+        return response()->json([
+            'gantt' => $diagrammi,
+            'scelto' => $gantt->id,
+            'lavorazioni' => $righe,
+            'libreria' => $libreria,
+        ]);
+    }
+
+    /**
+     * Importa nel piano le lavorazioni scelte di un Gantt del cantiere.
+     *
+     * Ogni riga o **collega** una voce già scritta (`voce_id`), che resta com'è
+     * e guadagna solo il collegamento, o **crea** una voce nuova col nome del
+     * Gantt, presa dalla libreria se è indicata (`libreria_id`). Le voci nuove
+     * vanno in coda, nell'ordine in cui arrivano. Una lavorazione già collegata
+     * a una voce del piano si salta: l'importazione si può ripetere.
+     */
+    public function importaDaGantt(Request $request, PianoSicurezza $piano): JsonResponse
+    {
+        $this->assicuraPiano($piano, $request, scrittura: true);
+        abort_unless($piano->tipo === PianoSicurezza::PSC, 404);
+
+        $cantiere = $piano->cantiere;
+        abort_unless($cantiere->usaModulo('gantt'), 403, 'Il Gantt non è in uso su questo cantiere.');
+
+        $data = $request->validate([
+            'righe' => ['required', 'array', 'min:1'],
+            'righe.*.lavorazione_id' => ['required', 'integer', 'distinct'],
+            'righe.*.voce_id' => ['nullable', 'integer', 'distinct'],
+            'righe.*.libreria_id' => ['nullable', 'integer'],
+        ]);
+        $righe = collect($data['righe']);
+
+        $lavorazioni = Lavorazione::query()
+            ->whereKey($righe->pluck('lavorazione_id'))
+            ->whereIn('gantt_id', $cantiere->gantt()->select('id'))
+            ->where('tipo', '!=', Lavorazione::MILESTONE)
+            ->get()->keyBy('id');
+        abort_unless($lavorazioni->count() === $righe->count(), 422, 'Alcune lavorazioni non sono di questo cantiere.');
+
+        // Prima di guardare le voci: una riga già importata (la stessa
+        // finestra confermata due volte, o un collega più svelto) si salta,
+        // non fa fallire le altre perché la sua voce ora risulta collegata.
+        $gia = $piano->voci()->whereNotNull('lavorazione_id')->pluck('lavorazione_id')->flip();
+        $saltate = $righe->filter(fn ($r) => $gia->has($r['lavorazione_id']))->count();
+        $righe = $righe->reject(fn ($r) => $gia->has($r['lavorazione_id']))->values();
+
+        $voci = $piano->voci()->whereKey($righe->pluck('voce_id')->filter())->get()->keyBy('id');
+        abort_unless($voci->count() === $righe->pluck('voce_id')->filter()->count(), 422, 'Alcune voci non sono di questo piano.');
+        abort_if($voci->whereNotNull('lavorazione_id')->isNotEmpty(), 422, 'Una voce è già collegata a una lavorazione: si cambia aprendola.');
+
+        $libreria = $this->libreriaDi($cantiere)->where('tipo', $piano->tipo)
+            ->whereKey($righe->pluck('libreria_id')->filter())->get()->keyBy('id');
+
+        $esito = DB::transaction(function () use ($piano, $righe, $lavorazioni, $voci, $libreria, $saltate) {
+            $ordine = (int) $piano->voci()->max('ordine');
+            $esito = ['create' => 0, 'collegate' => 0, 'saltate' => $saltate];
+
+            foreach ($righe as $r) {
+                $l = $lavorazioni[$r['lavorazione_id']];
+
+                if (! empty($r['voce_id'])) {
+                    $voci[$r['voce_id']]->update(['lavorazione_id' => $l->id]);
+                    $esito['collegate']++;
+                    continue;
+                }
+
+                $origine = ! empty($r['libreria_id']) ? $libreria->get($r['libreria_id']) : null;
+                $contenuto = $origine?->contenuto() ?? [];
+                // L'impresa la dice il Gantt: quella scritta nella libreria è
+                // del cantiere da cui la voce era stata salvata.
+                if (isset($contenuto['campi']['impresa'])) {
+                    unset($contenuto['campi']['impresa']);
+                    $contenuto['campi'] = $contenuto['campi'] ?: null;
+                }
+
+                $piano->voci()->create(['nome' => $l->nome] + $contenuto + [
+                    'ordine' => ++$ordine,
+                    'lavorazione_id' => $l->id,
+                    'voce_libreria_id' => $origine?->id,
+                ]);
+                $esito['create']++;
+            }
+
+            return $esito;
+        });
+
+        return response()->json($esito + [
+            'voci' => $piano->voci()->with(['lavorazione.assegnatario', 'lavorazione.gantt'])->get()->map(fn ($v) => $this->rigaVoce($v)),
+        ]);
+    }
+
+    /**
+     * Le lavorazioni di un diagramma nell'ordine del suo elenco, ciascuna
+     * figlia subito sotto il padre, senza le milestone.
+     *
+     * @return list<array{0: Lavorazione, 1: bool}> la lavorazione e se ha figlie
+     */
+    private function lavorazioniInOrdine(Gantt $gantt): array
+    {
+        $tutte = $gantt->lavorazioni()
+            ->where('tipo', '!=', Lavorazione::MILESTONE)
+            ->with(['assegnatario', 'gantt'])
+            ->get();
+        $figlie = $tutte->whereNotNull('parent_id')->groupBy('parent_id');
+
+        $ordinate = [];
+        foreach ($tutte->whereNull('parent_id') as $l) {
+            $sue = $figlie->get($l->id, collect());
+            $ordinate[] = [$l, $sue->isNotEmpty()];
+            foreach ($sue as $f) {
+                $ordinate[] = [$f, false];
+            }
+        }
+
+        return $ordinate;
+    }
+
+    /**
+     * Un nome ridotto a quello che conta per riconoscerlo: «Scavi di
+     * sbancamento» e «scavi  di sbancamento.» sono la stessa lavorazione.
+     */
+    private static function chiaveNome(?string $nome): string
+    {
+        return Str::of((string) $nome)->ascii()->lower()->replaceMatches('/[^a-z0-9]+/', ' ')->trim()->value();
+    }
+
+    // ------------------------------------------------------------------
     // Copiare un piano da un altro cantiere dello studio
     // ------------------------------------------------------------------
 

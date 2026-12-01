@@ -277,6 +277,89 @@ const libreriaPerCategoria = computed(() => {
     return ordinaCategorie(gruppi);
 });
 
+// --- Importare le lavorazioni di un Gantt del cantiere (solo PSC) --------
+//
+// Il server propone che cosa fare di ciascuna: saltarla se è già nel piano,
+// collegarla alla voce scritta a mano con lo stesso nome, crearla prendendo
+// rischi e misure dalla voce di libreria omonima. Qui si spunta e si corregge.
+
+const puoImportareGantt = computed(() => props.tipo === 'psc' && lavorazioniGantt.value.length > 0);
+
+async function apriGantt(ganttId = null) {
+    scelta.value.da = 'gantt';
+    // Riletto dal proxy: l'oggetto appena creato non è reattivo.
+    scelta.value.gantt ??= { diagrammi: [], scelto: null, righe: [], libreria: [], caricamento: false, importando: false };
+    const g = scelta.value.gantt;
+    if (ganttId === null && g.scelto !== null) return;
+    g.caricamento = true;
+    try {
+        const { data } = await api.get(`/piani/${piano.value.id}/da-gantt`, { params: ganttId ? { gantt: ganttId } : {} });
+        g.diagrammi = data.gantt;
+        g.scelto = data.scelto;
+        g.libreria = data.libreria;
+        g.righe = data.lavorazioni.map((l) => ({
+            ...l,
+            // Il padre è il contenitore delle figlie: si propongono loro.
+            spunta: !l.voce_presente && !l.padre,
+            destinazione: l.voce_simile ?? '',
+            libreria_id: l.libreria_simile ?? '',
+        }));
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+    } finally {
+        g.caricamento = false;
+    }
+}
+
+/** Le voci scritte a mano a cui si può collegare una lavorazione. */
+const vociLibere = computed(() => (piano.value?.voci ?? []).filter((v) => !v.lavorazione_id));
+
+/** Una voce si collega a una sola lavorazione: le altre righe non la offrono. */
+function vocePresaAltrove(riga, voceId) {
+    return scelta.value.gantt.righe.some((r) => r !== riga && r.spunta && r.destinazione === voceId);
+}
+
+const libreriaGanttPerCategoria = computed(() => {
+    const gruppi = {};
+    for (const v of scelta.value?.gantt?.libreria ?? []) {
+        (gruppi[v.categoria || 'Senza categoria'] ??= []).push(v);
+    }
+    return ordinaCategorie(gruppi);
+});
+
+const righeDaImportare = computed(() => (scelta.value?.gantt?.righe ?? []).filter((r) => r.spunta && !r.voce_presente));
+
+function spuntaTutte(valore) {
+    for (const r of scelta.value.gantt.righe) {
+        if (!r.voce_presente) r.spunta = valore && !r.padre;
+    }
+}
+
+async function importaGantt() {
+    const g = scelta.value.gantt;
+    g.importando = true;
+    errore.value = '';
+    try {
+        const { data } = await api.post(`/piani/${piano.value.id}/da-gantt`, {
+            righe: righeDaImportare.value.map((r) => ({
+                lavorazione_id: r.id,
+                voce_id: r.destinazione || null,
+                libreria_id: r.destinazione ? null : (r.libreria_id || null),
+            })),
+        });
+        piano.value.voci = data.voci;
+        scelta.value = null;
+        avviso.value = [
+            data.create && `${data.create} ${data.create === 1 ? catalogo.value.voce + ' aggiunta' : catalogo.value.voci + ' aggiunte'} dal Gantt`,
+            data.collegate && `${data.collegate} ${data.collegate === 1 ? 'voce collegata' : 'voci collegate'} al Gantt`,
+            data.saltate && `${data.saltate} già nel piano`,
+        ].filter(Boolean).join(', ') + '.';
+    } catch (e) {
+        errore.value = await messaggioDi(e);
+        g.importando = false;
+    }
+}
+
 async function aggiungi(corpo) {
     try {
         const { data } = await api.post(`/piani/${piano.value.id}/voci`, corpo);
@@ -1077,14 +1160,58 @@ async function eliminaRevisione(r) {
     <div v-if="scelta" class="modal-backdrop" @click.self="scelta = null">
         <div class="modal" style="max-width:760px;">
             <h3>Aggiungi {{ catalogo.voce }}</h3>
-            <input v-model="scelta.q" placeholder="Cerca per nome…" style="width:100%; box-sizing:border-box; margin-bottom:10px;" @input="cercaPiuTardi" />
+            <input v-if="scelta.da !== 'gantt'" v-model="scelta.q" placeholder="Cerca per nome…" style="width:100%; box-sizing:border-box; margin-bottom:10px;" @input="cercaPiuTardi" />
 
             <nav class="parti" style="margin-bottom:8px;">
                 <button type="button" :class="{ attiva: scelta.da === 'libreria' }" @click="scelta.da = 'libreria'">Libreria dello studio <span class="conta">{{ scelta.libreria.length }}</span></button>
                 <button type="button" :class="{ attiva: scelta.da === 'cantieri' }" @click="scelta.da = 'cantieri'">Da altri cantieri <span class="conta">{{ scelta.cantieri.length }}</span></button>
+                <button v-if="puoImportareGantt" type="button" :class="{ attiva: scelta.da === 'gantt' }" @click="apriGantt()">📅 Dal Gantt</button>
             </nav>
 
-            <div class="origini">
+            <div v-if="scelta.da === 'gantt'" class="da-gantt">
+                <div v-if="scelta.gantt.diagrammi.length > 1" class="form-field">
+                    <label>Quale Gantt</label>
+                    <select :value="scelta.gantt.scelto ?? ''" @change="apriGantt(Number($event.target.value))">
+                        <option value="" disabled>Scegli un diagramma…</option>
+                        <option v-for="d in scelta.gantt.diagrammi" :key="d.id" :value="d.id">{{ d.nome }} ({{ d.quante }})</option>
+                    </select>
+                </div>
+
+                <div v-if="scelta.gantt.caricamento" class="muted">Cerco…</div>
+                <div v-else-if="scelta.gantt.scelto && !scelta.gantt.righe.length" class="muted">Questo Gantt non ha lavorazioni.</div>
+                <template v-else-if="scelta.gantt.scelto">
+                    <p class="muted" style="font-size:.82rem; margin:0 0 6px;">
+                        Quelle già nel piano non si importano di nuovo. Una voce scritta a mano si può collegare alla
+                        lavorazione invece di crearne un'altra; le nuove prendono rischi e misure dalla libreria, se scelta.
+                        <a href="#" @click.prevent="spuntaTutte(true)">Tutte</a> · <a href="#" @click.prevent="spuntaTutte(false)">nessuna</a>
+                    </p>
+                    <div class="origini">
+                        <div v-for="r in scelta.gantt.righe" :key="r.id" class="riga-gantt" :class="{ figlia: r.figlia, presente: r.voce_presente, spenta: !r.spunta }">
+                            <label class="spunta">
+                                <input type="checkbox" v-model="r.spunta" :disabled="!!r.voce_presente" />
+                                <strong>{{ r.nome }}</strong>
+                                <span v-if="r.voce_presente" class="pill">già nel piano</span>
+                                <span v-else-if="r.padre" class="pill" title="Raggruppa le sotto-lavorazioni qui sotto">contenitore</span>
+                            </label>
+                            <span class="muted dettaglio">{{ [r.periodo, r.assegnatario].filter(Boolean).join(' · ') }}</span>
+                            <div v-if="r.spunta && !r.voce_presente" class="scelte-riga">
+                                <select v-if="vociLibere.length" v-model="r.destinazione">
+                                    <option value="">Nuova {{ catalogo.voce }}</option>
+                                    <option v-for="v in vociLibere" :key="v.id" :value="v.id" :disabled="vocePresaAltrove(r, v.id)">Collega a «{{ v.nome }}»</option>
+                                </select>
+                                <select v-if="!r.destinazione" v-model="r.libreria_id">
+                                    <option value="">Senza voce di libreria</option>
+                                    <optgroup v-for="(voci, categoria) in libreriaGanttPerCategoria" :key="categoria" :label="categoria">
+                                        <option v-for="v in voci" :key="v.id" :value="v.id">📚 {{ v.nome }}</option>
+                                    </optgroup>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            <div v-else class="origini">
                 <div v-if="scelta.caricamento" class="muted">Cerco…</div>
                 <template v-else-if="scelta.da === 'libreria'">
                     <div v-if="!scelta.libreria.length" class="muted">Niente in libreria{{ scelta.q ? ' con questo nome' : '' }}.</div>
@@ -1107,7 +1234,10 @@ async function eliminaRevisione(r) {
 
             <div class="modal-actions">
                 <button class="btn btn-light" @click="scelta = null">Annulla</button>
-                <button class="btn" @click="aggiungi({ nome: scelta.q })">Crea da zero{{ scelta.q ? ` «${scelta.q}»` : '' }}</button>
+                <button v-if="scelta.da === 'gantt'" class="btn" :disabled="!righeDaImportare.length || scelta.gantt.importando" @click="importaGantt">
+                    {{ scelta.gantt.importando ? 'Importo…' : `Importa ${righeDaImportare.length}` }}
+                </button>
+                <button v-else class="btn" @click="aggiungi({ nome: scelta.q })">Crea da zero{{ scelta.q ? ` «${scelta.q}»` : '' }}</button>
             </div>
         </div>
     </div>
@@ -1268,6 +1398,15 @@ async function eliminaRevisione(r) {
 .parte-copia .spunta { font-weight: normal; display: flex; gap: 6px; align-items: center; }
 .parte-copia input { width: auto; flex: 0 0 auto; }
 .origine-voce .muted { display: block; font-size: .78rem; margin-top: 2px; }
+.riga-gantt { border: 1px solid var(--border); border-radius: 6px; padding: 5px 9px; margin-bottom: 4px; background: #fff; }
+.riga-gantt.figlia { margin-left: 22px; }
+.riga-gantt.presente, .riga-gantt.spenta { background: #fafbfc; }
+.riga-gantt.presente strong, .riga-gantt.spenta strong { font-weight: normal; color: #6b7785; }
+.riga-gantt .spunta { font-weight: normal; display: flex; gap: 6px; align-items: center; margin: 0; }
+.riga-gantt .spunta input { width: auto; flex: 0 0 auto; }
+.riga-gantt .dettaglio { display: block; font-size: .76rem; margin-left: 22px; }
+.scelte-riga { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 0 22px; }
+.scelte-riga select { font-size: .82rem; width: auto; max-width: 320px; }
 label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: 4px; }
 .form-row input, .form-row textarea { width: 100%; box-sizing: border-box; }
 </style>

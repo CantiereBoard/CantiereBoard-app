@@ -87,6 +87,29 @@ collegamento al Gantt e senza l'impresa esecutrice, che sono dell'altro
 cantiere; `voce_libreria_id` resta, perché la libreria è la stessa. Le revisioni
 non si copiano mai.
 
+## Lavorazioni dal Gantt
+
+Nella finestra «Aggiungi lavorazione» del PSC la linguetta **Dal Gantt** importa
+le lavorazioni di un diagramma del cantiere (se ce n'è più d'uno, si sceglie
+quale). Non si importa tutto in blocco: si spuntano le righe, perché il piano
+può avere già delle lavorazioni scritte a mano e il Gantt ne ha alcune che nel
+PSC non servono. La proposta di partenza:
+
+| Lavorazione del Gantt | Proposta |
+|---|---|
+| già collegata a una voce del piano | non si importa di nuovo («già nel piano») |
+| con lo stesso nome di una voce scritta a mano non collegata | si collega a quella voce, che resta com'è |
+| con lo stesso nome di una voce della libreria | voce nuova con rischi e misure presi da lì |
+| con sotto-lavorazioni | non spuntata: si propongono le figlie |
+| milestone | non compare |
+
+Il nome si confronta senza maiuscole, accenti e punteggiatura. Ogni proposta si
+cambia riga per riga: collegare a un'altra voce scritta a mano, scegliere
+un'altra voce di libreria o nessuna. Le voci nuove prendono il nome del Gantt,
+il collegamento alla lavorazione e vanno in coda; dalla libreria non prendono
+l'impresa esecutrice, che dice il Gantt. Importare di nuovo più tardi aggiunge
+solo le lavorazioni che nel frattempo sono comparse nel Gantt.
+
 ## Lavori pubblici e RUP
 
 Un cantiere segnato come **lavoro pubblico** (finestra «Modifica cantiere») ha
