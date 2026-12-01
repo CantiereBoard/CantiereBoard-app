@@ -89,7 +89,10 @@
             <tr>
                 {{-- Logo, nome e sottotitolo vanno sempre insieme: il logo da
                      solo non dice il nome a chi non lo conosce, il nome da solo
-                     non è come lo studio si presenta. --}}
+                     non è come lo studio si presenta. Per lo stesso motivo
+                     si tolgono insieme, quando il foglio va a chi non deve
+                     vedere lo studio (un'impresa che lo gira ai suoi). --}}
+                @if ($intestazione)
                 <td class="studio">
                     <table>
                         <tr>
@@ -105,6 +108,7 @@
                         </tr>
                     </table>
                 </td>
+                @endif
                 <td class="cantiere">
                     <strong>{{ $cantiere->denominazione() }}</strong>@if ($cantiere->codice) <span class="tenue">· {{ $cantiere->codice }}</span>@endif
                     @if ($cantiere->committente)
@@ -116,13 +120,10 @@
                 </td>
                 <td class="documento">
                     <span class="tenue">Cronoprogramma dei lavori</span><br>
-                    <strong>{{ $gantt->nome }}</strong><br>
-                    <span class="tenue">
-                        @if ($relativa)
-                            a giorni dall'inizio lavori ·
-                        @endif
-                        stampato il {{ $quando->format('d/m/Y') }} da {{ $utente->name }}
-                    </span>
+                    <strong>{{ $gantt->nome }}</strong>
+                    @if ($firmaStampa)
+                        <br><span class="tenue">stampato il {{ $quando->format('d/m/Y') }} da {{ $utente->name }}</span>
+                    @endif
                 </td>
             </tr>
         </table>

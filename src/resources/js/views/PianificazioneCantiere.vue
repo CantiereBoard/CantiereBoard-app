@@ -1070,11 +1070,14 @@ async function esegui() {
  * lo impagina con il cartiglio, la tabella delle lavorazioni e la legenda.
  * Vedi `costruisciFogliPdf` e `StampaGanttController`.
  */
-const stampa = ref(null);   // { carta, tabella, legenda: 'piede' | 'pagina' | 'nessuna' | 'sola' }
+const stampa = ref(null);   // { carta, tabella, legenda: 'piede' | 'pagina' | 'nessuna' | 'sola', interferenze, intestazione, firmaStampa }
 const stampando = ref(false);
 
 function apriStampa() {
-    stampa.value = { carta: 'a3', tabella: true, legenda: 'piede', interferenze: mostraInterferenze.value };
+    stampa.value = {
+        carta: 'a3', tabella: true, legenda: 'piede', interferenze: mostraInterferenze.value,
+        intestazione: true, firmaStampa: true,
+    };
 }
 
 /** Il PDF segna le interferenze: chieste, e ce n'è almeno una. */
@@ -1103,6 +1106,8 @@ async function eseguiStampa() {
             tabella: soloLegenda ? false : stampa.value.tabella,
             legenda: soloLegenda ? 'pagina' : stampa.value.legenda,
             interferenze: !soloLegenda && stampaConInterferenze.value,
+            intestazione: stampa.value.intestazione,
+            firma_stampa: stampa.value.firmaStampa,
             fogli: soloLegenda ? [] : fogliStampa.value,
         }, { responseType: 'blob' });
 
@@ -1913,8 +1918,7 @@ async function apriDalCalendario(evento) {
 
                 <p class="muted" style="margin-top:-6px;">
                     In testa la tabella delle lavorazioni, poi il diagramma a fogli.
-                    Ogni pagina porta il cartiglio con cantiere, programma e data di
-                    stampa.
+                    Ogni pagina porta il cartiglio con cantiere e programma.
                 </p>
 
                 <div class="form-field">
@@ -1946,6 +1950,25 @@ async function apriDalCalendario(evento) {
                 <label v-if="stampa.legenda !== 'sola'" style="display:flex; gap:8px; align-items:center; margin:4px 0 10px;">
                     <input v-model="stampa.tabella" type="checkbox" style="width:auto;" />
                     <span>Comincia con la tabella delle lavorazioni</span>
+                </label>
+
+                <!-- Il cartiglio resta su ogni pagina (cantiere e programma);
+                     queste due righe si tolgono quando il foglio va a chi non
+                     deve vedere lo studio o chi l'ha stampato. -->
+                <label style="display:flex; gap:8px; align-items:flex-start; margin:4px 0 10px;">
+                    <input v-model="stampa.intestazione" type="checkbox" style="width:auto; margin-top:3px;" />
+                    <span>
+                        Intestazione dello studio
+                        <small class="muted" style="display:block;">Logo, nome e sottotitolo nel cartiglio.</small>
+                    </span>
+                </label>
+
+                <label style="display:flex; gap:8px; align-items:flex-start; margin:4px 0 10px;">
+                    <input v-model="stampa.firmaStampa" type="checkbox" style="width:auto; margin-top:3px;" />
+                    <span>
+                        Data e autore della stampa
+                        <small class="muted" style="display:block;">La riga «stampato il … da …» nel cartiglio.</small>
+                    </span>
                 </label>
 
                 <!-- Una casella e non due scelte: è un'aggiunta al disegno,

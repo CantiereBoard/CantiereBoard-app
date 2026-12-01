@@ -50,6 +50,10 @@ class StampaGanttController extends Controller
         $data = $request->validate([
             'carta' => ['required', 'in:'.implode(',', self::CARTE)],
             'tabella' => ['boolean'],
+            // Logo, nome e sottotitolo dello studio nel cartiglio, e la riga
+            // «stampato il … da …»: di serie ci sono, chi non le dice le trova.
+            'intestazione' => ['boolean'],
+            'firma_stampa' => ['boolean'],
             'legenda' => ['nullable', 'in:'.implode(',', self::LEGENDE)],
             // I fogli segnano le interferenze: la legenda deve dire cos'è il
             // rettangolo rosso, o chi riceve il foglio lo legge come un errore.
@@ -98,6 +102,8 @@ class StampaGanttController extends Controller
                 'larghezza' => (float) $f['larghezza_mm'],
             ], $data['fogli']),
             'relativa' => $relativa,
+            'intestazione' => $data['intestazione'] ?? true,
+            'firmaStampa' => $data['firma_stampa'] ?? true,
             'utente' => $request->user(),
             'quando' => now(),
             'carta' => $data['carta'],
