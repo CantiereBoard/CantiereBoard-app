@@ -4,7 +4,8 @@ import api from '../lib/api';
 import { formatData } from '../lib/format';
 import { ordinaCategorie, messaggioDi, scaricaFile, classeStima, ORIGINI } from '../lib/sicurezza';
 import EditorVoceSicurezza from './EditorVoceSicurezza.vue';
-import { costruisciSvg } from '../lib/ganttImmagine';
+import { costruisciSvg, VOCE_INTERFERENZE } from '../lib/ganttImmagine';
+import { rettangoliInterferenze } from '../lib/interferenze';
 import CampoEuro from './CampoEuro.vue';
 import InquadramentoArea from './InquadramentoArea.vue';
 
@@ -444,19 +445,37 @@ watch(() => programmiCollegati.value.map((p) => p.id).join(','), async () => {
     programmiGantt.value = caricati.filter(Boolean);
 }, { immediate: true });
 
-const anteprimeGantt = computed(() => programmiGantt.value.map((p) => {
-    const collocate = p.righe.filter((r) => r.lavorazione.data_inizio && r.lavorazione.data_fine);
-    if (!collocate.length) return null;
-    const dal = Math.min(...collocate.map((r) => Date.parse(r.lavorazione.data_inizio)));
-    const al = Math.max(...collocate.map((r) => Date.parse(r.lavorazione.data_fine)));
-    const giorni = Math.max(1, (al - dal) / GIORNO_MS + 1);
-    // Tutto nella larghezza della pagina, colonna dei nomi compresa, ma non
-    // sotto i 2 pixel al giorno: oltre, il disegno scorre di lato.
-    const pixelPerGiorno = Math.max(2, Math.min(18, 820 / giorni));
-    const titolo = programmiGantt.value.length > 1 ? p.nome : null;
+/*
+ * Nella scheda delle interferenze il disegno le segna da subito, con lo
+ * stesso rettangolo del Gantt e la sua voce di legenda: lì si guarda il
+ * programma proprio per trovarle. Fra le lavorazioni resta pulito.
+ */
+function disegniGantt(conInterferenze) {
+    return programmiGantt.value.map((p) => {
+        const collocate = p.righe.filter((r) => r.lavorazione.data_inizio && r.lavorazione.data_fine);
+        if (!collocate.length) return null;
+        const dal = Math.min(...collocate.map((r) => Date.parse(r.lavorazione.data_inizio)));
+        const al = Math.max(...collocate.map((r) => Date.parse(r.lavorazione.data_fine)));
+        const giorni = Math.max(1, (al - dal) / GIORNO_MS + 1);
+        // Tutto nella larghezza della pagina, colonna dei nomi compresa, ma non
+        // sotto i 2 pixel al giorno: oltre, il disegno scorre di lato.
+        const pixelPerGiorno = Math.max(2, Math.min(18, 820 / giorni));
+        const titolo = programmiGantt.value.length > 1 ? p.nome : null;
+        const interferenze = conInterferenze ? rettangoliInterferenze(p.righe) : [];
 
-    return { nome: p.nome, svg: costruisciSvg({ righe: p.righe, pixelPerGiorno, scala: p.scala, dataZero: p.dataZero, titolo }) };
-}).filter((a) => a?.svg));
+        return {
+            nome: p.nome,
+            svg: costruisciSvg({
+                righe: p.righe, pixelPerGiorno, scala: p.scala, dataZero: p.dataZero, titolo,
+                interferenze: interferenze.length ? interferenze : null,
+                legenda: interferenze.length ? [VOCE_INTERFERENZE] : null,
+            }),
+        };
+    }).filter((a) => a?.svg);
+}
+
+const anteprimeGantt = computed(() => disegniGantt(false));
+const anteprimeConInterferenze = computed(() => disegniGantt(true));
 
 /** Una riga nuova con la lavorazione già scritta: dal riepilogo a sinistra. */
 function nuovaInterferenzaDa(voce) {
@@ -914,7 +933,7 @@ async function eliminaRevisione(r) {
                         <p v-if="!programmiCollegati.length" class="muted" style="font-size:.85rem;">
                             Nessuna lavorazione del piano è collegata al Gantt: si collega aprendo la lavorazione.
                         </p>
-                        <div v-for="a in anteprimeGantt" :key="a.nome" class="disegno" v-html="a.svg"></div>
+                        <div v-for="a in anteprimeConInterferenze" :key="a.nome" class="disegno" v-html="a.svg"></div>
                     </div>
                 </section>
 
