@@ -236,7 +236,7 @@ class StampaGanttController extends Controller
             ->all();
 
         if ($interferenze) {
-            $voci[] = ['nome' => 'Lavorazioni contemporanee', 'colore' => '#d62828', 'contorno' => true];
+            $voci[] = ['nome' => 'Lavorazioni contemporanee (interferenze)', 'colore' => '#d62828', 'contorno' => true];
         }
 
         return $voci;

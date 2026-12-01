@@ -449,7 +449,7 @@ export function vociLegenda(righe) {
 }
 
 /** La voce di legenda del rettangolo delle interferenze, in coda alle imprese. */
-export const VOCE_INTERFERENZE = { nome: 'Lavorazioni contemporanee', colore: COLORE_INTERFERENZA, contorno: true };
+export const VOCE_INTERFERENZE = { nome: 'Lavorazioni contemporanee (interferenze)', colore: COLORE_INTERFERENZA, contorno: true };
 
 const LEGENDA_DIMENSIONE = 11;
 const LEGENDA_RIGA = 18;
