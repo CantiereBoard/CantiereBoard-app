@@ -184,6 +184,8 @@ class EsportazioneCantiere
 
         $zip->addFromString("{$radice}/cantiere.html", View::make('esportazione.cantiere', [
             'cantiere' => $cantiere,
+            // Lo studio o il proprietario: vedi `Cantiere::intestazione()`.
+            'intestazione' => $cantiere->intestazione(),
             'diagrammi' => $diagrammi,
             // Divise per categoria, nell'ordine dello studio, come a schermo.
             'note' => $cantiere->note

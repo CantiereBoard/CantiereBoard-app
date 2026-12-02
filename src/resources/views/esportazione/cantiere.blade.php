@@ -72,11 +72,39 @@
             .numero { text-align: left; }
         }
         .miniatura-tavola { display: block; width: 160px; max-height: 120px; object-fit: contain; object-position: left; border: 1px solid #e3e8ee; border-radius: 6px; background: #fff; margin-bottom: 4px; }
+        /* Chi consegna il fascicolo: lo studio, o il proprietario quando il
+           cantiere è personale. Sopra la scheda e non dentro, come la carta
+           intestata sopra la lettera. */
+        .intestazione { display: flex; align-items: center; gap: 14px; margin: 0 0 14px; }
+        .intestazione img { max-height: 52px; max-width: 180px; }
+        .intestazione .nome { font-weight: 700; font-size: 1.05rem; color: #0F2231; }
+        .intestazione .sottotitolo { font-size: .82rem; color: #6b7280; }
         .foto-cantiere { float: right; width: 120px; height: 120px; object-fit: cover; border-radius: 10px; margin: 0 0 12px 16px; }
     </style>
 </head>
 <body>
 <main>
+    {{-- Il logo dentro al file come `data:` URI: l'archivio non deve aver
+         bisogno della rete, e un'immagine in più nello ZIP solo per la testata
+         sarebbe un file da spiegare. Come nelle mail, lo studio che si chiama
+         come il prodotto (l'installazione self-hosted mai configurata) non si
+         intesta: «CantiereBoard» in testa al fascicolo non dice chi lo consegna. --}}
+    @if ($intestazione->nome && ($intestazione->personale || $intestazione->nome !== config('app.name')))
+        @php
+            $logoIntestazione = $intestazione->logoDataUri();
+        @endphp
+        <header class="intestazione">
+            @if ($logoIntestazione)
+                <img src="{{ $logoIntestazione }}" alt="{{ $intestazione->nome }}">
+            @endif
+            <div>
+                <div class="nome">{{ $intestazione->nome }}</div>
+                @if ($intestazione->sottotitolo)
+                    <div class="sottotitolo">{{ $intestazione->sottotitolo }}</div>
+                @endif
+            </div>
+        </header>
+    @endif
 
     <div class="scheda">
         {{-- La foto è nella stessa cartella della scheda: il percorso relativo
