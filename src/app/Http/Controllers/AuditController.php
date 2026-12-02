@@ -130,7 +130,7 @@ class AuditController extends Controller
             'id' => $u->id,
             'nome' => $u->name,
             'email' => $u->email,
-            'ruolo' => $u->ruolo()->etichetta(),
+            'ruolo' => $u->ruoloVistoDa($richiedente)->etichetta(),
             'ultima_attivita_il' => $u->ultima_attivita_il?->toIso8601String(),
             'organizzazione' => $richiedente->isSuperadmin() ? $u->organization?->nome : null,
         ])->values());

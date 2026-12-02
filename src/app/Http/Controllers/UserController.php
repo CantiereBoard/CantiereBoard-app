@@ -300,10 +300,12 @@ class UserController extends Controller
             'id' => $user->id,
             'name' => $user->name,
             'email' => $user->email,
-            'role' => $user->ruolo()->value,
-            'role_label' => $user->ruolo()->etichetta(),
+            // Il superadmin, a chi non lo è, si presenta come amministratore
+            // dello studio: vedi User::ruoloVistoDa().
+            'role' => $user->ruoloVistoDa($richiedente)->value,
+            'role_label' => $user->ruoloVistoDa($richiedente)->etichetta(),
             'is_admin' => $user->amministra(),
-            'moduli' => $user->moduliAttivi(),
+            'moduli' => $this->moduliVisti($user, $richiedente),
             // Serve al superadmin, che vede utenti di organizzazioni diverse
             // nello stesso elenco.
             'organizzazione' => $user->organization?->only(['id', 'nome']),
@@ -315,5 +317,25 @@ class UserController extends Controller
                 'quota' => $user->quota_spazio,
             ] : null,
         ];
+    }
+
+    /**
+     * I moduli del superadmin sono tutti quelli dell'installazione, anche
+     * quelli che lo studio non ha: a un collega mostrarli direbbe quello che
+     * l'etichetta tace. Gli si mostrano quelli che avrebbe un amministratore.
+     *
+     * @return list<string>
+     */
+    private function moduliVisti(User $user, User $richiedente): array
+    {
+        $moduli = $user->moduliAttivi();
+
+        if ($user->ruoloVistoDa($richiedente) === $user->ruoloReale()) {
+            return $moduli;
+        }
+
+        $delloStudio = [...Moduli::chiaviCore(), ...($user->organization?->moduliAttivi() ?? [])];
+
+        return array_values(array_intersect($moduli, $delloStudio));
     }
 }

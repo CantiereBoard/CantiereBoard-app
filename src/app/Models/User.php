@@ -360,6 +360,19 @@ class User extends Authenticatable
         ));
     }
 
+    /**
+     * Come appare il ruolo a un collega. Il superadmin governa
+     * l'installazione, non lo studio: a chi sta nello studio si presenta come
+     * il suo amministratore, e solo un altro superadmin lo vede per quello
+     * che è.
+     */
+    public function ruoloVistoDa(self $chiGuarda): Ruolo
+    {
+        $reale = $this->ruoloReale();
+
+        return $reale === Ruolo::Superadmin && ! $chiGuarda->isSuperadmin() ? Ruolo::Admin : $reale;
+    }
+
     public function isSuperadmin(): bool
     {
         return $this->ruolo() === Ruolo::Superadmin;
