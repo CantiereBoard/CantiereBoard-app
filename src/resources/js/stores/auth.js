@@ -4,9 +4,10 @@ import api from '../lib/api';
 // Chiave storica: cambiarla scollegherebbe tutte le sessioni già aperte.
 const TOKEN_KEY = 'bcse_token';
 
-// La modalità editor dell'amministratore. Nel browser e non sul server: è una
-// scelta di come lavorare su questo dispositivo, e la legge anche api.js per
-// mandare l'intestazione X-Modalita a ogni richiesta.
+// Il ruolo con cui l'amministratore sta lavorando ('admin' o 'editor'; niente
+// per il suo ruolo vero). Nel browser e non sul server: è una scelta di come
+// lavorare su questo dispositivo, e la legge anche api.js per mandare
+// l'intestazione X-Modalita a ogni richiesta.
 export const MODALITA_KEY = 'cb_modalita';
 
 export const useAuthStore = defineStore('auth', {
@@ -34,12 +35,15 @@ export const useAuthStore = defineStore('auth', {
          */
         hasModule: (state) => (chiave) => (state.user?.moduli ?? []).includes(chiave),
 
-        // L'interruttore fra amministratore ed editor: lo vede solo chi è
-        // davvero admin o superadmin. Quando è acceso il server risponde come
-        // a un editor, e il profilo dice già is_admin falso: il resto
-        // dell'interfaccia si adegua da sé.
-        puoCambiareModalita: (state) => !!state.user?.modalita_editor_disponibile,
-        inModalitaEditor: (state) => !!state.user?.modalita_editor,
+        // L'interruttore dei ruoli: lo vede solo chi è davvero admin o
+        // superadmin. In un ruolo più basso il server risponde come a quel
+        // ruolo, e il profilo dice già is_admin e is_superadmin di
+        // conseguenza: il resto dell'interfaccia si adegua da sé.
+        modalita: (state) => state.user?.modalita ?? [],
+        puoCambiareModalita: (state) => (state.user?.modalita ?? []).length > 1,
+        modalitaAttiva: (state) => state.user?.modalita_attiva ?? null,
+        // Lavora con un ruolo più basso del suo.
+        inModalitaRidotta: (state) => !!state.user && state.user.modalita_attiva !== state.user.ruolo_reale,
         ruoloRealeLabel: (state) => state.user?.ruolo_reale_label ?? '',
     },
     actions: {
@@ -57,19 +61,20 @@ export const useAuthStore = defineStore('auth', {
 
             // Il login sta fuori dalle rotte autenticate e non conosce la
             // modalità: se era accesa, il profilo giusto è quello di /me.
-            if (localStorage.getItem(MODALITA_KEY) === 'editor' && data.user?.modalita_editor_disponibile) {
+            if (localStorage.getItem(MODALITA_KEY) && (data.user?.modalita ?? []).length > 1) {
                 await this.fetchUser();
             }
         },
         /**
-         * Passa fra amministratore ed editor e ricarica la pagina: ogni
-         * elenco già in pagina è stato chiesto con l'altro ruolo, e rifarli
-         * uno per uno vorrebbe dire toccare tutte le pagine.
+         * Passa a un altro ruolo e ricarica la pagina: ogni elenco già in
+         * pagina è stato chiesto con il ruolo di prima, e rifarli uno per uno
+         * vorrebbe dire toccare tutte le pagine. Il ruolo vero non si salva:
+         * è quello che vale senza intestazione.
          */
-        cambiaModalita(editor) {
+        cambiaModalita(ruolo) {
             try {
-                if (editor) {
-                    localStorage.setItem(MODALITA_KEY, 'editor');
+                if (ruolo && ruolo !== this.user?.ruolo_reale) {
+                    localStorage.setItem(MODALITA_KEY, ruolo);
                 } else {
                     localStorage.removeItem(MODALITA_KEY);
                 }

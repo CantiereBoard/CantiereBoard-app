@@ -10,6 +10,12 @@ import api from './lib/api';
 import { formatDimensione } from './lib/format';
 
 const auth = useAuthStore();
+
+// Nell'interruttore le etichette corte: tre posizioni nella larghezza della barra.
+const CORTE = { superadmin: 'Super admin', admin: 'Admin', editor: 'Editor' };
+function etichettaModalita(m) {
+    return CORTE[m.valore] ?? m.etichetta;
+}
 const router = useRouter();
 const route = useRoute();
 
@@ -274,21 +280,16 @@ async function logout() {
                     <span class="pill">{{ auth.roleLabel }}</span>
                 </span>
             </div>
-            <!-- Admin e superadmin scelgono come lavorare: con tutti i comandi,
-                 o con l'interfaccia di un editor per il lavoro di tutti i
-                 giorni. Il ruolo vero non cambia, si torna indietro qui. -->
-            <div v-if="auth.puoCambiareModalita" class="modalita" role="group" aria-label="Modalità di lavoro">
-                <button type="button" :class="{ attiva: !auth.inModalitaEditor }"
-                        :aria-pressed="!auth.inModalitaEditor"
-                        :title="`Tutti i comandi da ${auth.ruoloRealeLabel.toLowerCase()}`"
-                        @click="auth.inModalitaEditor && auth.cambiaModalita(false)">
-                    {{ auth.ruoloRealeLabel === 'Super amministratore' ? 'Super admin' : 'Admin' }}
-                </button>
-                <button type="button" :class="{ attiva: auth.inModalitaEditor }"
-                        :aria-pressed="auth.inModalitaEditor"
-                        title="Solo i tuoi cantieri, senza i comandi di amministrazione"
-                        @click="!auth.inModalitaEditor && auth.cambiaModalita(true)">
-                    Editor
+            <!-- Admin e superadmin scelgono con che ruolo lavorare: il loro, o
+                 uno più basso — il superadmin anche da amministratore dello
+                 studio. Il ruolo vero non cambia, si torna indietro qui. -->
+            <div v-if="auth.puoCambiareModalita" class="modalita" role="group" aria-label="Ruolo con cui lavorare">
+                <button v-for="m in auth.modalita" :key="m.valore" type="button"
+                        :class="{ attiva: auth.modalitaAttiva === m.valore }"
+                        :aria-pressed="auth.modalitaAttiva === m.valore"
+                        :title="`${m.etichetta}: ${m.descrizione}`"
+                        @click="auth.modalitaAttiva !== m.valore && auth.cambiaModalita(m.valore)">
+                    {{ etichettaModalita(m) }}
                 </button>
             </div>
             <button class="logout" @click="logout">Esci</button>
@@ -429,7 +430,7 @@ async function logout() {
 
 .user-nome .pill { margin-left: 4px; }
 
-/* Interruttore a due posizioni sotto il nome, sul fondo scuro della barra. */
+/* Interruttore a due o tre posizioni sotto il nome, sul fondo scuro della barra. */
 .modalita {
     display: flex;
     margin: 2px 12px 6px;

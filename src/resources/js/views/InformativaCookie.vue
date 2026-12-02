@@ -86,7 +86,7 @@ function durata(minuti) {
                     </tr>
                     <tr>
                         <td><code>cb_modalita</code></td>
-                        <td>Solo per gli amministratori: ricorda se stavano lavorando in modalità editor.</td>
+                        <td>Solo per gli amministratori: ricorda con che ruolo stavano lavorando (amministratore o editor).</td>
                         <td>Finché non si cambia modalità</td>
                     </tr>
                     <tr>

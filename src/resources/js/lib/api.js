@@ -15,8 +15,9 @@ api.interceptors.request.use((config) => {
     }
     // L'amministratore che lavora da editor (vedi stores/auth.js). Il server
     // la ignora per chi non amministra: non serve sapere qui chi è collegato.
-    if (localStorage.getItem('cb_modalita') === 'editor') {
-        config.headers['X-Modalita'] = 'editor';
+    const modalita = localStorage.getItem('cb_modalita');
+    if (modalita) {
+        config.headers['X-Modalita'] = modalita;
     }
     return config;
 });

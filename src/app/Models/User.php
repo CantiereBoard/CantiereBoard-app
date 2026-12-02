@@ -306,20 +306,20 @@ class User extends Authenticatable
     /**
      * Ruolo dell'utente, con fallback al livello meno privilegiato: un valore
      * sconosciuto in colonna non deve mai tradursi in permessi in più.
+     *
+     * Se la richiesta è in una modalità ridotta (vedi `$modalita`) vale
+     * quella: è l'unico punto da cui passano i permessi, e così la riduzione
+     * arriva ovunque senza che nessun altro debba saperne.
      */
     public function ruolo(): Ruolo
     {
-        if ($this->modalitaEditor) {
-            return Ruolo::Editor;
-        }
-
-        return $this->ruoloReale();
+        return $this->modalita ?? $this->ruoloReale();
     }
 
     /**
-     * Il ruolo scritto in colonna, ignorando la modalità editor. Serve dove
-     * conta chi la persona è davvero: per offrirle l'interruttore e per i
-     * moduli, che la modalità non deve togliere.
+     * Il ruolo scritto in colonna, ignorando la modalità. Serve dove conta chi
+     * la persona è davvero: per offrirle l'interruttore e per i moduli, che la
+     * modalità non deve togliere.
      */
     public function ruoloReale(): Ruolo
     {
@@ -327,21 +327,37 @@ class User extends Authenticatable
     }
 
     /**
-     * Un amministratore che lavora «da editor»: vede i cantieri di cui è
-     * membro e non i comandi di amministrazione. Vive solo nella richiesta,
-     * acceso da `ModalitaEditor` quando l'interfaccia lo chiede; non è un
-     * attributo, così un save() dell'utente non lo scrive mai in colonna.
+     * Il ruolo con cui sta lavorando in questa richiesta, se ne ha scelto uno
+     * più basso del suo: un amministratore «da editor», o il superadmin che
+     * guarda lo studio da amministratore o i suoi cantieri da editor. Vive
+     * solo nella richiesta, acceso da `ModalitaEditor` quando l'interfaccia
+     * lo chiede; non è un attributo, così un save() dell'utente non lo scrive
+     * mai in colonna.
      */
-    public bool $modalitaEditor = false;
+    public ?Ruolo $modalita = null;
 
     /**
-     * Può passare alla modalità editor: un admin o un superadmin, purché stia
-     * in uno studio. Un superadmin senza organizzazione, ridotto a editor,
-     * non vedrebbe niente di nessuno.
+     * I ruoli che può impersonare, dal più alto: quelli sotto il suo fra
+     * amministratore ed editor. Il viewer no: per vedere senza toccare basta
+     * non toccare, e un interruttore in più è solo un posto dove perdersi.
+     *
+     * Serve uno studio: un superadmin senza organizzazione, ridotto ad admin
+     * o editor, non vedrebbe niente di nessuno.
+     *
+     * @return list<Ruolo>
      */
-    public function puoUsareModalitaEditor(): bool
+    public function modalitaDisponibili(): array
     {
-        return $this->ruoloReale()->amministra() && $this->organization_id !== null;
+        if ($this->organization_id === null) {
+            return [];
+        }
+
+        $reale = $this->ruoloReale()->livello();
+
+        return array_values(array_filter(
+            [Ruolo::Admin, Ruolo::Editor],
+            fn (Ruolo $r) => $r->livello() < $reale,
+        ));
     }
 
     public function isSuperadmin(): bool
