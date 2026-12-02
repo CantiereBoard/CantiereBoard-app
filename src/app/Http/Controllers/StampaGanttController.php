@@ -91,8 +91,9 @@ class StampaGanttController extends Controller
         $pdf = Pdf::loadView('pdf.gantt', [
             'gantt' => $gantt,
             'cantiere' => $cantiere,
-            'studio' => $request->user()->organization,
-            'logo' => $request->user()->organization?->logoDataUri(),
+            // Lo studio, o il proprietario se il cantiere è personale: lo
+            // decide il cantiere e non chi stampa. Vedi `Cantiere::intestazione()`.
+            'studio' => $cantiere->intestazione(),
             'righe' => ($data['tabella'] ?? true) ? $this->righe($gantt, $lavorazioni) : [],
             'legenda' => ($data['legenda'] ?? 'piede') === 'nessuna' ? [] : $this->legenda($lavorazioni, $colori, $data['interferenze'] ?? false),
             'legendaAParte' => ($data['legenda'] ?? 'piede') === 'pagina',

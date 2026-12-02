@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\Archiviabile;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\HaAllegati;
+use App\Support\Intestazione;
 use App\Support\Moduli;
 use App\Models\Concerns\BelongsToUsers;
 use Illuminate\Database\Eloquent\Builder;
@@ -114,6 +115,8 @@ class Cantiere extends Model
         // null = tutti i moduli disponibili; un elenco limita a quelli.
         'moduli' => 'array',
         'gestione_economica' => 'boolean',
+        // Vedi `intestazione()`.
+        'intestazione_personale' => 'boolean',
         'lavoro_pubblico' => 'boolean',
         // Numeri, non le stringhe che il tipo decimal darebbe: chi le legge
         // ci fa dei conti.
@@ -189,6 +192,38 @@ class Cantiere extends Model
      * amichevole per ritrovarlo fra i tanti del portale, e fuori di qui non
      * dice niente a nessuno.
      */
+    /**
+     * Chi si presenta in testa ai documenti del cantiere: lo studio, o il
+     * proprietario quando il cantiere è segnato come personale.
+     *
+     * È il posto **unico** della scelta: cronoprogramma stampato, mail di
+     * verbali, solleciti e promemoria, scheda esportata lo chiedono qui. La
+     * persona è il proprietario e non chi preme «stampa»: un verbale scritto
+     * da un collaboratore su un incarico dell'ing. Rossi è dell'ing. Rossi.
+     * Passata la proprietà, passa l'intestazione — il cantiere è dell'altro.
+     *
+     * Un cantiere personale rimasto senza proprietario (l'accesso è stato
+     * eliminato) torna allo studio: è comunque dello studio che lo conserva,
+     * e un'intestazione vuota non direbbe di chi è il documento.
+     */
+    public function intestazione(): Intestazione
+    {
+        if ($this->intestazione_personale && ($proprietario = $this->proprietario()) !== null) {
+            return $proprietario->intestazionePersonale();
+        }
+
+        // `organization` e non lo studio di chi guarda: il superadmin che
+        // stampa il cantiere di un altro studio deve vederlo come lo vedono loro.
+        return $this->organization?->intestazione()
+            ?? new Intestazione(nome: null, sottotitolo: null, sitoWeb: null, logo: null);
+    }
+
+    /** Il proprietario del cantiere, se ne ha ancora uno. */
+    public function proprietario(): ?User
+    {
+        return $this->utenti()->wherePivot('role', 'owner')->first();
+    }
+
     public function denominazione(): string
     {
         $dove = collect([$this->indirizzo, $this->comune])->map(fn ($v) => trim((string) $v))->filter()->implode(', ');

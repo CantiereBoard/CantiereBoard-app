@@ -51,7 +51,7 @@ class AccessoUtente extends Mailable
                 'utente' => $this->utente,
                 // Lo studio in cui è stato creato l'accesso: chi riceve
                 // l'invito riconosce quello, non il nome del gestionale.
-                'organizzazione' => $this->utente->organization,
+                'intestazione' => $this->utente->organization?->intestazione(),
                 'invito' => $this->invito(),
                 'url' => $this->url(),
                 // Il token scade: dirlo evita che qualcuno apra il link fra una

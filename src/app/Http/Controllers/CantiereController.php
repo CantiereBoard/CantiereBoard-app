@@ -146,6 +146,10 @@ class CantiereController extends Controller
             // figura: al coordinatore la sicurezza, al direttore lavori la
             // pianificazione. Gli altri ricevono tutte e due le aree.
             'capacita_suggerite' => $this->capacitaSuggerite($cantiere),
+            // Con chi si presenta sui documenti, già risolto: l'interfaccia
+            // mostra nome e logo che usciranno davvero, invece di indovinare
+            // chi è il proprietario e come si chiama.
+            'intestazione' => $this->anteprimaIntestazione($cantiere),
             'permessi' => [
                 'eliminare' => $this->puoEliminare($cantiere, $request->user()),
                 'configurare' => $this->puoEliminare($cantiere, $request->user()),
@@ -385,6 +389,53 @@ class CantiereController extends Controller
             )),
             'gestione_economica' => $cantiere->usaGestioneEconomica(),
         ]);
+    }
+
+    /**
+     * Dice se il cantiere è dello studio o personale del proprietario: da qui
+     * dipende chi compare in testa a cronoprogramma, mail e scheda esportata.
+     *
+     * Lo decide chi decide i moduli — il proprietario, o chi amministra —
+     * perché cambia quello che ricevono committente e imprese da chiunque
+     * mandi il documento.
+     */
+    public function intestazione(Request $request, Cantiere $cantiere): JsonResponse
+    {
+        $this->ensureVisible($cantiere, $request);
+
+        abort_unless(
+            $this->puoEliminare($cantiere, $request->user()),
+            403,
+            'Solo il proprietario del cantiere può scegliere con che intestazione si presenta.'
+        );
+
+        $data = $request->validate([
+            'personale' => ['required', 'boolean'],
+        ]);
+
+        $cantiere->intestazione_personale = $data['personale'];
+        $cantiere->save();
+
+        return response()->json([
+            'intestazione_personale' => $cantiere->intestazione_personale,
+            'intestazione' => $this->anteprimaIntestazione($cantiere),
+        ]);
+    }
+
+    /** Nome, sottotitolo e logo che usciranno sui documenti del cantiere. */
+    private function anteprimaIntestazione(Cantiere $cantiere): array
+    {
+        $intestazione = $cantiere->intestazione();
+
+        return [
+            'personale' => $intestazione->personale,
+            'nome' => $intestazione->nome,
+            'sottotitolo' => $intestazione->sottotitolo,
+            'logo' => $intestazione->logoDataUri(),
+            // Di chi è, quando è personale: il proprietario, che chi guarda
+            // può non essere.
+            'proprietario' => $cantiere->proprietario()?->name,
+        ];
     }
 
     public function checklist(Request $request, Cantiere $cantiere, DocumentChecklistService $service): JsonResponse

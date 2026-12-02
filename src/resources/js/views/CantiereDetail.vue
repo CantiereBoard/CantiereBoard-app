@@ -198,6 +198,31 @@ const salvandoModuli = ref(false);
  */
 const conEconomia = computed(() => cantiere.value?.gestione_economica !== false);
 
+// --- Con che intestazione si presenta il cantiere ----------------------
+
+/**
+ * Dello studio o personale del proprietario: decide chi compare in testa alle
+ * mail, al cronoprogramma stampato e alla scheda esportata. L'anteprima la
+ * manda il server già risolta, con il nome e il logo che usciranno davvero.
+ */
+const salvandoIntestazione = ref(false);
+
+async function scegliIntestazione(personale) {
+    if (cantiere.value.intestazione_personale === personale) return;
+
+    salvandoIntestazione.value = true;
+
+    try {
+        const { data } = await api.put(`/cantieri/${props.id}/intestazione`, { personale });
+        cantiere.value.intestazione_personale = data.intestazione_personale;
+        cantiere.value.intestazione = data.intestazione;
+    } catch (e) {
+        alert(e.response?.data?.message || 'Salvataggio non riuscito.');
+    } finally {
+        salvandoIntestazione.value = false;
+    }
+}
+
 /** Solo i moduli che chi sta guardando ha davvero: non si accende l'invisibile. */
 const moduliScegliibili = computed(
     () => auth.moduliDettaglio.filter((m) => !m.core)
@@ -1822,6 +1847,56 @@ async function salvaCantiere() {
                 </template>
             </div>
 
+            <!-- Di chi è il cantiere sui documenti: scelta del proprietario,
+                 come i moduli, perché cambia quello che ricevono committente e
+                 imprese chiunque mandi il documento. -->
+            <div v-if="puoConfigurare" class="card">
+                <h3 style="margin-top:0;">Intestazione dei documenti</h3>
+                <p class="muted" style="margin-top:0;">
+                    Chi compare in testa alle mail di verbali, solleciti e promemoria, nel
+                    cartiglio del cronoprogramma stampato e nella scheda del cantiere
+                    esportato. Un incarico personale porta logo e nome del proprietario
+                    del cantiere invece di quelli dello studio.
+                </p>
+
+                <div class="scelte-intestazione">
+                    <label class="scelta-modulo">
+                        <input type="radio" name="intestazione" :checked="!cantiere.intestazione_personale"
+                               :disabled="salvandoIntestazione" @change="scegliIntestazione(false)" />
+                        <span>
+                            <strong>Dello studio</strong>
+                            <small class="muted">Logo e nome impostati per tutto lo studio.</small>
+                        </span>
+                    </label>
+                    <label class="scelta-modulo">
+                        <input type="radio" name="intestazione" :checked="cantiere.intestazione_personale"
+                               :disabled="salvandoIntestazione" @change="scegliIntestazione(true)" />
+                        <span>
+                            <strong>Personale</strong>
+                            <small class="muted">
+                                L'intestazione di {{ cantiere.intestazione?.proprietario ?? 'chi possiede il cantiere' }},
+                                che ciascuno imposta nelle proprie Impostazioni.
+                            </small>
+                        </span>
+                    </label>
+                </div>
+
+                <div v-if="cantiere.intestazione?.nome" class="anteprima-intestazione">
+                    <small class="muted">Sui documenti esce così:</small>
+                    <div class="riga">
+                        <img v-if="cantiere.intestazione.logo" :src="cantiere.intestazione.logo" alt="" />
+                        <div>
+                            <strong>{{ cantiere.intestazione.nome }}</strong>
+                            <div v-if="cantiere.intestazione.sottotitolo" class="muted">{{ cantiere.intestazione.sottotitolo }}</div>
+                        </div>
+                    </div>
+                </div>
+                <p v-if="cantiere.intestazione_personale && !cantiere.intestazione?.personale" class="muted">
+                    Il cantiere non ha più un proprietario: finché non ne ha uno, esce con
+                    l'intestazione dello studio.
+                </p>
+            </div>
+
             <!-- Prima di archiviare o eliminare: portarsi via tutto. -->
             <div class="card">
                 <h3 style="margin-top:0;">Scarica tutto il cantiere</h3>
@@ -2748,6 +2823,9 @@ async function salvaCantiere() {
 
 .scelta-modulo input { width: auto; margin-top: 3px; }
 .scelta-modulo small { display: block; font-size: 12.5px; }
+.anteprima-intestazione { margin-top: 12px; padding: 10px 12px; border: 1px solid #e2e6ec; border-radius: 8px; background: #fafbfc; }
+.anteprima-intestazione .riga { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+.anteprima-intestazione img { max-height: 44px; max-width: 160px; }
 
 .elenco-perdite {
     margin: 0 0 12px;

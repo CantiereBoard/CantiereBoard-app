@@ -24,6 +24,7 @@ use App\Http\Controllers\ImpresaController;
 use App\Http\Controllers\ImpresaDaDefinireController;
 use App\Http\Controllers\InCantiereController;
 use App\Http\Controllers\InformativaController;
+use App\Http\Controllers\IntestazionePersonaleController;
 use App\Http\Controllers\SostegnoController;
 use App\Http\Controllers\KanbanController;
 use App\Http\Controllers\LavorazioneController;
@@ -152,6 +153,13 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
     // dove è andato, e a chi amministra anche di chi.
     Route::get('profilo/spazio', [SpazioController::class, 'mio']);
     Route::get('spazio', [SpazioController::class, 'riepilogo']);
+
+    // Come ci si presenta sui cantieri personali: nome, sottotitolo, sito e
+    // logo. Lo cambia ciascuno per sé, anche chi ha la sola lettura.
+    Route::get('profilo/intestazione', [IntestazionePersonaleController::class, 'index']);
+    Route::put('profilo/intestazione', [IntestazionePersonaleController::class, 'update']);
+    Route::post('profilo/intestazione/logo', [IntestazionePersonaleController::class, 'caricaLogo']);
+    Route::delete('profilo/intestazione/logo', [IntestazionePersonaleController::class, 'eliminaLogo']);
 
     Route::get('profilo/preferenze', [PreferenzeController::class, 'index']);
     Route::put('profilo/preferenze', [PreferenzeController::class, 'update']);
@@ -394,6 +402,8 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
     // Quali moduli si usano su questo cantiere: scelta del proprietario, non
     // una concessione. Sta nella base perché riguarda tutti i moduli insieme.
     Route::put('cantieri/{cantiere}/moduli', [CantiereController::class, 'moduli']);
+    // Di chi è il cantiere sui documenti: dello studio o del proprietario.
+    Route::put('cantieri/{cantiere}/intestazione', [CantiereController::class, 'intestazione']);
 
     // La foto che fa riconoscere il cantiere nell'elenco. Vederla è una
     // lettura come le altre; caricarla e toglierla passano dal middleware

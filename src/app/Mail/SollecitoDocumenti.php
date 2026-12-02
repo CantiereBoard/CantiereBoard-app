@@ -47,7 +47,8 @@ class SollecitoDocumenti extends Mailable
             view: 'emails.sollecito-documenti',
             with: [
                 'corpo' => $this->corpo,
-                'organizzazione' => $this->cantiere->organization,
+                // Lo studio o il proprietario: vedi `Cantiere::intestazione()`.
+                'intestazione' => $this->cantiere->intestazione(),
             ],
         );
     }

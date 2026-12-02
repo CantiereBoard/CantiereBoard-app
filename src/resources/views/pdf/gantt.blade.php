@@ -89,20 +89,25 @@
             <tr>
                 {{-- Logo, nome e sottotitolo vanno sempre insieme: il logo da
                      solo non dice il nome a chi non lo conosce, il nome da solo
-                     non è come lo studio si presenta. Per lo stesso motivo
+                     non è come lo studio si presenta. `$studio` è
+                     un'`Intestazione`: lo studio, o il proprietario quando il
+                     cantiere è personale. Per lo stesso motivo
                      si tolgono insieme, quando il foglio va a chi non deve
                      vedere lo studio (un'impresa che lo gira ai suoi). --}}
                 @if ($intestazione)
+                @php
+                    $logo = $studio->logoDataUri();
+                @endphp
                 <td class="studio">
                     <table>
                         <tr>
                             @if ($logo)
-                                <td class="logo"><img src="{{ $logo }}" alt="{{ $studio?->nome }}"></td>
+                                <td class="logo"><img src="{{ $logo }}" alt="{{ $studio->nome }}"></td>
                             @endif
                             <td>
-                                <div class="nome">{{ $studio?->nome }}</div>
-                                @if ($studio?->sottotitolo())
-                                    <div class="sottotitolo">{{ $studio->sottotitolo() }}</div>
+                                <div class="nome">{{ $studio->nome }}</div>
+                                @if ($studio->sottotitolo)
+                                    <div class="sottotitolo">{{ $studio->sottotitolo }}</div>
                                 @endif
                             </td>
                         </tr>

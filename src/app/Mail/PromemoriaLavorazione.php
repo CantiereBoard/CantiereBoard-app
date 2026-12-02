@@ -42,8 +42,9 @@ class PromemoriaLavorazione extends Mailable
                 'lavorazione' => $lavorazione,
                 'gantt' => $gantt,
                 'cantiere' => $gantt?->cantiere,
-                // Lo studio in testa alla mail, come in quella dei verbali.
-                'organizzazione' => $gantt?->cantiere?->organization,
+                // Lo studio in testa alla mail, come in quella dei verbali —
+                // o il proprietario, se il cantiere è personale.
+                'intestazione' => $gantt?->cantiere?->intestazione(),
             ],
         );
     }

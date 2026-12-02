@@ -19,9 +19,11 @@
 
     ## Il logo e il sottotitolo dello studio
 
-    Si caricano dalle impostazioni dello studio e arrivano qui da
-    `Organization::logoPath()` e `Organization::sottotitolo()`. Accompagnano il
-    nome: il sottotitolo sta sotto, in tono più tenue.
+    Arrivano come `App\Support\Intestazione`: lo studio, con quello che ha
+    caricato nelle sue impostazioni, o il proprietario del cantiere quando il
+    cantiere è personale (vedi `Cantiere::intestazione()`). Qui non si sa quale
+    dei due, ed è voluto. Accompagnano il nome: il sottotitolo sta sotto, in
+    tono più tenue.
 
     ## I link
 
@@ -31,16 +33,16 @@
     un invito a cliccare, e un nome blu sottolineato sulla fascia scura si
     leggerebbe peggio.
 
-    @param \App\Models\Organization|null $organizzazione
+    @param \App\Support\Intestazione|null $intestazione
 --}}
 @php
-    $logoStudio = $organizzazione?->logoPath();
+    $logoStudio = $intestazione?->logoPath();
     // Sull'installazione self-hosted l'organizzazione si chiama come il
     // prodotto: scriverlo accanto al marchio sarebbe la stessa parola due
     // volte.
-    $nomeStudio = $organizzazione?->nome === config('app.name') ? null : $organizzazione?->nome;
-    $sitoStudio = $organizzazione?->sitoWeb();
-    $sottotitoloStudio = $organizzazione?->sottotitolo();
+    $nomeStudio = $intestazione?->nome === config('app.name') ? null : $intestazione?->nome;
+    $sitoStudio = $intestazione?->sitoWeb;
+    $sottotitoloStudio = $intestazione?->sottotitolo;
 @endphp
 
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
@@ -49,7 +51,7 @@
         <td style="padding:14px 22px; vertical-align:middle;">
             @if($logoStudio)
                 @if($sitoStudio)<a href="{{ $sitoStudio }}" target="_blank" style="text-decoration:none;">@endif
-                <img src="{{ $message->embed($logoStudio) }}" alt="{{ $organizzazione->nome }}"
+                <img src="{{ $message->embed($logoStudio) }}" alt="{{ $intestazione->nome }}"
                      style="display:block; max-height:40px; border:0;">
                 @if($sitoStudio)</a>@endif
             @endif

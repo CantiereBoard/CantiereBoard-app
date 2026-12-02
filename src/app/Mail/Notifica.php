@@ -44,7 +44,9 @@ class Notifica extends Mailable
             'titolo' => $this->titolo,
             'testo' => $this->testo,
             'link' => $this->link,
-            'organizzazione' => $this->organizzazione,
+            // Una notifica va a un collega, non a un committente: in testa c'è
+            // sempre lo studio, anche quando parla di un cantiere personale.
+            'intestazione' => $this->organizzazione?->intestazione(),
         ]);
     }
 }

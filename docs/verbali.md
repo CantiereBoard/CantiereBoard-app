@@ -285,11 +285,13 @@ Due dettagli tecnici che sembrano cavilli:
   un'installazione raggiungibile solo dalla rete dell'ufficio non si
   caricherebbe affatto.
 
-**Il logo dello studio non si può ancora caricare**, e per adesso a sinistra
-c'è il solo nome. Il posto dove andrà a finire però è già deciso e c'è un
-metodo solo che lo sa, `Organization::logoPath()`: il giorno in cui si potrà
-caricare, le mail non cambiano di una riga. Sull'installazione self-hosted,
-dove l'organizzazione si chiama come il prodotto, il nome non si ripete.
+Il logo e il sottotitolo si caricano dalle impostazioni dello studio. La vista
+però non chiede all'organizzazione ma a un'`Intestazione`
+([`App\Support\Intestazione`](../src/app/Support/Intestazione.php)), che il
+cantiere risolve in `Cantiere::intestazione()`: **lo studio**, oppure **il
+proprietario del cantiere** quando il cantiere è segnato come personale (vedi
+D67). Sull'installazione self-hosted, dove l'organizzazione si chiama come il
+prodotto, il nome non si ripete.
 
 In fondo alla mail, al posto di «documento di sola lettura generato
 automaticamente dal gestionale», c'è **«Documento generato da CantiereBoard,

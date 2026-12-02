@@ -2217,3 +2217,37 @@ serve a riconoscerlo.
 Per i piani la regola si applica in stampa (`StampaPiano::denominazione()`), non
 nella composizione: le revisioni già emesse conservano nome e indirizzo separati
 e si ristampano con la stessa regola.
+
+## D67 — Un cantiere si intesta allo studio o al suo proprietario
+
+**2026-12-02 · accettata**
+
+Chi lavora in uno studio segue anche incarichi suoi, e li tiene nello stesso
+gestionale. Su quei cantieri verbali, solleciti, promemoria, cronoprogramma
+stampato e scheda esportata devono portare il suo nome e il suo logo, non
+quelli dello studio. Ogni cantiere ha quindi un sì/no,
+`intestazione_personale`, e ogni persona un'intestazione sua (nome,
+sottotitolo, sito, logo) nelle proprie impostazioni.
+
+- **La persona è il proprietario del cantiere**, non chi stampa o manda: un
+  verbale scritto da un collaboratore su un incarico dell'ing. Rossi è
+  dell'ing. Rossi. Per questo è un sì/no e non la scelta di un intestatario:
+  passata la proprietà passa l'intestazione, e un nome scelto a parte
+  resterebbe indietro.
+- **Un cantiere personale senza proprietario torna allo studio**: è lo studio
+  che lo conserva, e un'intestazione vuota non direbbe di chi è il documento.
+- **La scelta è un posto solo**, `Cantiere::intestazione()`, che restituisce un
+  `Intestazione`: chi disegna — fascia delle mail, cartiglio del Gantt, scheda
+  esportata — non sa se sta stampando uno studio o una persona.
+- **Le mail che non parlano a un committente restano dello studio**: inviti,
+  recupero password e notifiche vanno a colleghi.
+- Il nome personale lasciato vuoto vale quello da documento della scheda in
+  anagrafica («Ing. Mario Rossi»): l'intestazione funziona anche per chi non
+  è mai passato dalle impostazioni.
+- Il logo personale sta sotto `utenti/{id}` e non sotto l'organizzazione:
+  spostando la persona fra studi va con lei, e lo spostamento non deve
+  saperlo. Si cancella con l'utente.
+
+Scartato: un intestatario libero per cantiere (qualunque utente o un testo
+scritto a mano). Avrebbe permesso di intestare un cantiere a chi non ne
+risponde, e si sarebbe scollato dalla proprietà al primo passaggio di mano.

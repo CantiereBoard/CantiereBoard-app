@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Intestazione;
 use App\Support\Moduli;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -53,7 +54,7 @@ class Organization extends Model
     public const LOGO = 'logo_path';
 
     /** I formati del logo: quelli che sia dompdf sia i client di posta disegnano. */
-    public const LOGO_MIME = ['image/png' => 'png', 'image/jpeg' => 'jpg'];
+    public const LOGO_MIME = Intestazione::LOGO_MIME;
 
     /**
      * Il file del logo dello studio, se ce n'è uno.
@@ -68,37 +69,24 @@ class Organization extends Model
      */
     public function logoPath(): ?string
     {
-        $percorso = $this->impostazione(self::LOGO);
+        return Intestazione::fileSulDisco($this->impostazione(self::LOGO));
+    }
 
-        if (! is_string($percorso) || $percorso === '') {
-            return null;
-        }
-
-        $assoluto = Storage::disk('public')->path($percorso);
-
-        return is_file($assoluto) ? $assoluto : null;
+    /** Il logo come `data:` URI: vedi `Intestazione::logoDataUri()`. */
+    public function logoDataUri(): ?string
+    {
+        return Intestazione::dataUri($this->logoPath());
     }
 
     /**
-     * Il logo come `data:` URI, per i PDF e per l'anteprima nelle impostazioni.
-     *
-     * Dentro al documento invece che come percorso: dompdf apre solo i file
-     * sotto la sua radice, e un disco montato altrove resterebbe un riquadro
-     * vuoto senza che nessuno se ne accorga.
+     * Lo studio come intestazione di un documento. Di solito non lo si chiede
+     * qui ma al cantiere (`Cantiere::intestazione()`), che sa se il documento è
+     * dello studio o di una persona; qui passano solo le mail che non
+     * riguardano un cantiere, come l'invito a un accesso.
      */
-    public function logoDataUri(): ?string
+    public function intestazione(): Intestazione
     {
-        $file = $this->logoPath();
-
-        if ($file === null) {
-            return null;
-        }
-
-        $mime = mime_content_type($file) ?: 'image/png';
-
-        return isset(self::LOGO_MIME[$mime])
-            ? 'data:'.$mime.';base64,'.base64_encode((string) file_get_contents($file))
-            : null;
+        return Intestazione::diStudio($this);
     }
 
     /** Toglie il logo: il file dal disco e il percorso dalle impostazioni. */
@@ -157,9 +145,7 @@ class Organization extends Model
      */
     public function sitoWeb(): ?string
     {
-        $sito = $this->profilo()['sito_web'];
-
-        return preg_match('#^https?://#i', $sito) ? $sito : null;
+        return Intestazione::sitoValido($this->profilo()['sito_web']);
     }
 
     /** Cambia una sola impostazione lasciando le altre dove sono. */

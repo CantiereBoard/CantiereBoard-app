@@ -1958,7 +1958,7 @@ async function apriDalCalendario(evento) {
                 <label style="display:flex; gap:8px; align-items:flex-start; margin:4px 0 10px;">
                     <input v-model="stampa.intestazione" type="checkbox" style="width:auto; margin-top:3px;" />
                     <span>
-                        Intestazione dello studio
+                        {{ cantiere?.intestazione_personale ? 'Intestazione personale' : 'Intestazione dello studio' }}
                         <small class="muted" style="display:block;">Logo, nome e sottotitolo nel cartiglio.</small>
                     </span>
                 </label>

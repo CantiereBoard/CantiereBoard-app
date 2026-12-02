@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\Ruolo;
 use App\Mail\AccessoUtente;
+use App\Support\Intestazione;
 use App\Support\Moduli;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -32,6 +33,9 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        // Ha la sua rotta (`profilo/intestazione`), che lo restituisce con il
+        // logo già pronto da mostrare invece del percorso sul disco.
+        'profilo_personale',
     ];
 
     protected $casts = [
@@ -39,6 +43,9 @@ class User extends Authenticatable
         'password' => 'hashed',
         'role' => Ruolo::class,
         'preferenze' => 'array',
+        // Come si presenta quando un cantiere è suo e non dello studio: vedi
+        // `profiloPersonale()`.
+        'profilo_personale' => 'array',
         'deve_cambiare_password' => 'boolean',
         // In byte; null vuol dire nessun limite oltre a quello dello studio.
         'quota_spazio' => 'integer',
@@ -85,6 +92,10 @@ class User extends Authenticatable
             if ($percorsi !== []) {
                 Storage::disk('public')->delete($percorsi);
             }
+
+            // Il logo personale: anche lui è un file, e senza la persona non
+            // lo intesta più nessuno.
+            $utente->eliminaLogoPersonale(salva: false);
         });
 
         static::updated(function (self $utente): void {
@@ -149,6 +160,85 @@ class User extends Authenticatable
         ]);
 
         $this->save();
+    }
+
+    // --- Intestazione personale -------------------------------------------
+
+    /** I campi dell'intestazione personale, oltre al logo che è un file. */
+    public const CAMPI_PROFILO_PERSONALE = ['nome', 'sottotitolo', 'sito_web'];
+
+    /**
+     * Come la persona si presenta in testa ai documenti dei cantieri che sono
+     * suoi e non dello studio (`Cantiere::intestazione()`).
+     *
+     * Il nome, se non l'ha scritto, è quello da documento della sua scheda in
+     * anagrafica — «Ing. Mario Rossi» — e in mancanza il nome dell'accesso:
+     * l'intestazione personale deve funzionare anche per chi non è mai passato
+     * dalle impostazioni, e un cantiere personale senza nome non dice di chi è.
+     *
+     * Sempre tutte le chiavi, vuote quando mancano, come `Organization::profilo()`.
+     *
+     * @return array{nome: string, sottotitolo: string, sito_web: string}
+     */
+    public function profiloPersonale(): array
+    {
+        $salvato = is_array($this->profilo_personale) ? $this->profilo_personale : [];
+
+        $profilo = collect(self::CAMPI_PROFILO_PERSONALE)
+            ->mapWithKeys(fn (string $campo) => [$campo => trim((string) ($salvato[$campo] ?? ''))])
+            ->all();
+
+        if ($profilo['nome'] === '') {
+            $profilo['nome'] = $this->nomeDaDocumento();
+        }
+
+        return $profilo;
+    }
+
+    /** Il nome con il titolo, dalla sua scheda in anagrafica se ce l'ha. */
+    public function nomeDaDocumento(): string
+    {
+        $tecnico = Tecnico::withoutGlobalScopes()
+            ->where('organization_id', $this->organization_id)
+            ->where('user_id', $this->getKey())
+            ->first();
+
+        return $tecnico?->nominativo_esteso ?: (string) $this->name;
+    }
+
+    /** Il file del logo personale, se c'è ancora sul disco. */
+    public function logoPersonalePath(): ?string
+    {
+        return Intestazione::fileSulDisco(($this->profilo_personale ?? [])['logo_path'] ?? null);
+    }
+
+    public function intestazionePersonale(): Intestazione
+    {
+        return Intestazione::diPersona($this);
+    }
+
+    /** Cambia i campi del profilo personale lasciando il logo dov'è. */
+    public function impostaProfiloPersonale(array $campi): void
+    {
+        $this->profilo_personale = array_filter(
+            array_merge($this->profilo_personale ?? [], $campi),
+            fn ($valore) => $valore !== null && $valore !== '',
+        ) ?: null;
+        $this->save();
+    }
+
+    /** Toglie il logo personale: il file dal disco e il percorso dal profilo. */
+    public function eliminaLogoPersonale(bool $salva = true): void
+    {
+        $percorso = ($this->profilo_personale ?? [])['logo_path'] ?? null;
+
+        if (is_string($percorso) && $percorso !== '') {
+            Storage::disk('public')->delete($percorso);
+        }
+
+        if ($salva) {
+            $this->impostaProfiloPersonale(['logo_path' => null]);
+        }
     }
 
     // --- Relazioni ---------------------------------------------------------

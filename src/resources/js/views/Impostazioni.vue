@@ -98,6 +98,97 @@ async function togliLogo() {
     }
 }
 
+// --- L'intestazione personale -------------------------------------------
+
+/**
+ * Come ci si presenta sui cantieri segnati come personali invece che dello
+ * studio: nome, sottotitolo, sito e logo. La cambia ciascuno per sé.
+ *
+ * Il nome lasciato vuoto vale quello da documento della propria scheda in
+ * anagrafica: si mostra come segnaposto, così si vede cosa uscirà.
+ */
+const personale = ref(null);
+const bozzaPersonale = ref({});
+const salvandoPersonale = ref(false);
+const erroriPersonale = ref({});
+const inputLogoPersonale = ref(null);
+const caricandoLogoPersonale = ref(false);
+const erroreLogoPersonale = ref('');
+
+function riceviPersonale(data) {
+    personale.value = data;
+    bozzaPersonale.value = {
+        nome: data.nome_scritto ? data.nome : '',
+        sottotitolo: data.sottotitolo,
+        sito_web: data.sito_web,
+    };
+}
+
+async function caricaPersonale() {
+    try {
+        const { data } = await api.get('/profilo/intestazione');
+        riceviPersonale(data);
+    } catch (e) {
+        personale.value = null;
+    }
+}
+
+async function salvaPersonale() {
+    salvandoPersonale.value = true;
+    erroriPersonale.value = {};
+
+    try {
+        const { data } = await api.put('/profilo/intestazione', bozzaPersonale.value);
+        riceviPersonale(data);
+        avviso.value = { testo: 'Intestazione personale salvata.', tipo: 'ok' };
+    } catch (e) {
+        erroriPersonale.value = e.response?.data?.errors ?? {};
+        avviso.value = { testo: e.response?.data?.message || 'Non riesco a salvare l\'intestazione.', tipo: 'errore' };
+    } finally {
+        salvandoPersonale.value = false;
+    }
+}
+
+async function caricaLogoPersonale(evento) {
+    const file = evento.target.files?.[0];
+    evento.target.value = '';
+    if (!file) return;
+
+    caricandoLogoPersonale.value = true;
+    erroreLogoPersonale.value = '';
+
+    try {
+        const corpo = new FormData();
+        corpo.append('logo', file);
+        const { data } = await api.post('/profilo/intestazione/logo', corpo, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+        });
+        personale.value = { ...personale.value, logo: data.logo };
+        avviso.value = { testo: 'Logo personale aggiornato.', tipo: 'ok' };
+    } catch (e) {
+        erroreLogoPersonale.value = e.response?.data?.errors?.logo?.[0] || e.response?.data?.message || 'Non riesco a caricare il logo.';
+    } finally {
+        caricandoLogoPersonale.value = false;
+    }
+}
+
+async function togliLogoPersonale() {
+    if (!confirm('Togliere il logo personale?')) return;
+
+    caricandoLogoPersonale.value = true;
+    erroreLogoPersonale.value = '';
+
+    try {
+        const { data } = await api.delete('/profilo/intestazione/logo');
+        personale.value = { ...personale.value, logo: data.logo };
+        avviso.value = { testo: 'Logo personale tolto.', tipo: 'ok' };
+    } catch (e) {
+        erroreLogoPersonale.value = e.response?.data?.message || 'Non riesco a togliere il logo.';
+    } finally {
+        caricandoLogoPersonale.value = false;
+    }
+}
+
 // --- Lo spazio occupato --------------------------------------------------
 
 /**
@@ -242,6 +333,7 @@ async function scegliPaginaIniziale(pagina) {
 onMounted(() => {
     carica();
     caricaStudio();
+    caricaPersonale();
     caricaSpazio();
     caricaTestiVerbale();
 });
@@ -350,8 +442,10 @@ function quando(iso) {
             <h2 style="margin-top:0;">Studio</h2>
             <p class="muted" style="margin-top:0;">
                 Come si presenta lo studio. Logo, nome e sottotitolo compaiono insieme
-                in testa alle mail e nel cartiglio del cronoprogramma stampato; nelle
-                mail il nome porta al sito web, se è indicato.
+                in testa alle mail, nel cartiglio del cronoprogramma stampato e nella
+                scheda del cantiere esportato; nelle mail il nome porta al sito web, se
+                è indicato. Sui cantieri segnati come personali compare invece
+                l'intestazione del proprietario.
             </p>
 
             <div class="form-field">
@@ -406,6 +500,59 @@ function quando(iso) {
                     </template>
                 </template>
             </dl>
+        </div>
+
+        <!-- ============ L'intestazione personale ============ -->
+        <div v-if="personale" class="card" style="max-width:680px;">
+            <h2 style="margin-top:0;">La tua intestazione</h2>
+            <p class="muted" style="margin-top:0;">
+                Come ti presenti sui cantieri che segni come <strong>personali</strong>
+                invece che dello studio: al posto di logo e nome dello studio, in testa
+                alle mail di verbali e solleciti, nel cartiglio del cronoprogramma
+                stampato e nella scheda del cantiere esportato. Si sceglie in ogni
+                cantiere, dalla linguetta Impostazioni.
+            </p>
+
+            <div class="form-field">
+                <label>Logo</label>
+                <div class="logo-studio">
+                    <img v-if="personale.logo" :src="personale.logo" alt="Il tuo logo" />
+                    <span v-else class="muted">Nessun logo</span>
+                    <input ref="inputLogoPersonale" type="file" accept="image/png,image/jpeg" hidden @change="caricaLogoPersonale" />
+                    <button class="btn btn-light" type="button" :disabled="caricandoLogoPersonale" @click="inputLogoPersonale.click()">
+                        {{ caricandoLogoPersonale ? 'Caricamento…' : (personale.logo ? 'Cambia' : 'Carica') }}
+                    </button>
+                    <button v-if="personale.logo" class="btn btn-light" type="button" :disabled="caricandoLogoPersonale" @click="togliLogoPersonale">
+                        Togli
+                    </button>
+                </div>
+                <small class="muted">PNG o JPEG, al massimo 2 MB. Meglio su fondo trasparente.</small>
+                <small v-if="erroreLogoPersonale" class="errore-campo">{{ erroreLogoPersonale }}</small>
+            </div>
+
+            <form @submit.prevent="salvaPersonale">
+                <div class="form-field">
+                    <label for="personale-nome">Nome</label>
+                    <input id="personale-nome" v-model="bozzaPersonale.nome" maxlength="255" :placeholder="personale.nome_predefinito" />
+                    <small class="muted">Vuoto, vale quello della tua scheda fra i tecnici.</small>
+                    <small v-if="erroriPersonale.nome" class="errore-campo">{{ erroriPersonale.nome[0] }}</small>
+                </div>
+                <div class="form-field">
+                    <label for="personale-sottotitolo">Sottotitolo</label>
+                    <input id="personale-sottotitolo" v-model="bozzaPersonale.sottotitolo" maxlength="255" placeholder="Coordinatore della sicurezza" />
+                    <small v-if="erroriPersonale.sottotitolo" class="errore-campo">{{ erroriPersonale.sottotitolo[0] }}</small>
+                </div>
+                <div class="form-field">
+                    <label for="personale-sito">Sito web</label>
+                    <input id="personale-sito" v-model="bozzaPersonale.sito_web" type="text" inputmode="url" maxlength="255" placeholder="https://www.mionome.it" />
+                    <small v-if="erroriPersonale.sito_web" class="errore-campo">{{ erroriPersonale.sito_web[0] }}</small>
+                </div>
+                <div class="modal-actions" style="justify-content:flex-start;">
+                    <button class="btn" type="submit" :disabled="salvandoPersonale">
+                        {{ salvandoPersonale ? 'Salvataggio…' : 'Salva' }}
+                    </button>
+                </div>
+            </form>
         </div>
 
         <!-- ============ Lo spazio occupato dai file ============ -->
