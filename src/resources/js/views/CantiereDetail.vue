@@ -1239,8 +1239,8 @@ async function salvaCantiere() {
                         {{ conteggioStato(checklist.riepilogo.in_scadenza, 'in_scadenza') }}
                     </span>
                 </template>
-                <button class="btn btn-light btn-sm" @click="apriModificaCantiere">Modifica cantiere</button>
-                <button class="btn btn-light btn-sm" @click="condividi = true">Condividi cantiere</button>
+                <button v-if="auth.canWrite" class="btn btn-light btn-sm" @click="apriModificaCantiere">Modifica cantiere</button>
+                <button v-if="auth.canWrite" class="btn btn-light btn-sm" @click="condividi = true">Condividi cantiere</button>
             </div>
         </div>
 
@@ -1266,7 +1266,7 @@ async function salvaCantiere() {
             <div class="card">
                 <div class="toolbar" style="margin-bottom:6px;">
                     <h3 style="margin:0;">Dati del cantiere</h3>
-                    <button class="btn btn-light btn-sm" @click="apriModificaCantiere">Modifica</button>
+                    <button v-if="auth.canWrite" class="btn btn-light btn-sm" @click="apriModificaCantiere">Modifica</button>
                 </div>
 
                 <!-- La foto che fa riconoscere il cantiere nell'elenco: si
@@ -1545,7 +1545,7 @@ async function salvaCantiere() {
             <div class="card">
                 <div class="toolbar" style="margin-bottom:6px;">
                     <h3 style="margin:0;">Condiviso con</h3>
-                    <button class="btn btn-light btn-sm" @click="condividi = true">Gestisci</button>
+                    <button v-if="auth.canWrite" class="btn btn-light btn-sm" @click="condividi = true">Gestisci</button>
                 </div>
                 <p v-if="!(cantiere.utenti || []).length" class="muted" style="margin:0;">
                     Solo tu. Condividilo per far lavorare qualcun altro su questo cantiere.
@@ -1581,6 +1581,7 @@ async function salvaCantiere() {
                         <input
                             type="color"
                             class="colore"
+                            :disabled="!auth.canWrite"
                             :value="coloreDi(i)"
                             title="Colore delle sue lavorazioni nel Gantt e nel calendario"
                             @change="salvaColore('imprese', i, $event.target.value)"
@@ -1588,12 +1589,13 @@ async function salvaCantiere() {
                         <NomeAnagrafica class="associato-nome" tipo="impresa" :id="i.id" :nome="i.ragione_sociale" />
                         <span v-if="i.pivot?.ruolo" class="pill">{{ i.pivot.ruolo }}</span>
                         <span v-if="i.pivot?.descrizione" class="muted">{{ i.pivot.descrizione }}</span>
-                        <button class="btn btn-danger btn-sm" @click="rimuoviImpresa(i.id)">Rimuovi</button>
+                        <button v-if="auth.canWrite" class="btn btn-danger btn-sm" @click="rimuoviImpresa(i.id)">Rimuovi</button>
                     </li>
                     <li v-for="a in artigianiAssociate" :key="`artigiano-${a.id}`">
                         <input
                             type="color"
                             class="colore"
+                            :disabled="!auth.canWrite"
                             :value="coloreDi(a)"
                             title="Colore delle sue lavorazioni nel Gantt e nel calendario"
                             @change="salvaColore('artigiani', a, $event.target.value)"
@@ -1601,7 +1603,7 @@ async function salvaCantiere() {
                         <NomeAnagrafica class="associato-nome" tipo="artigiano" :id="a.id" :nome="a.nominativo" />
                         <span class="pill">artigiano</span>
                         <span v-if="a.pivot?.descrizione" class="muted">{{ a.pivot.descrizione }}</span>
-                        <button class="btn btn-danger btn-sm" @click="rimuoviArtigiano(a.id)">Rimuovi</button>
+                        <button v-if="auth.canWrite" class="btn btn-danger btn-sm" @click="rimuoviArtigiano(a.id)">Rimuovi</button>
                     </li>
                     <!-- I tecnici: nell'elenco la pastiglia dice il loro
                          incarico e non la parola «tecnico», perché fra un
@@ -1612,6 +1614,7 @@ async function salvaCantiere() {
                         <input
                             type="color"
                             class="colore"
+                            :disabled="!auth.canWrite"
                             :value="coloreDi(t)"
                             title="Colore delle sue voci nel Gantt e nel calendario"
                             @change="salvaColore('tecnici', t, $event.target.value)"
@@ -1627,13 +1630,13 @@ async function salvaCantiere() {
                         <span v-if="caricheDi(t).length" class="muted nota-figura">
                             si cambia dai dati del cantiere
                         </span>
-                        <button v-else class="btn btn-danger btn-sm" @click="rimuoviTecnico(t.id)">Rimuovi</button>
+                        <button v-else-if="auth.canWrite" class="btn btn-danger btn-sm" @click="rimuoviTecnico(t.id)">Rimuovi</button>
                     </li>
                 </ul>
             </div>
 
         <!-- Associazione anagrafiche -->
-        <div class="card">
+        <div v-if="auth.canWrite" class="card">
             <h3 style="margin-top:0;">Associa imprese, artigiani e tecnici</h3>
             <div class="form-row">
                 <div>
@@ -1761,6 +1764,7 @@ async function salvaCantiere() {
             tipo="cantiere"
             :cantiere-id="props.id"
             :cantiere="cantiere"
+            :modificabile="auth.canWrite"
             :da-aprire="route.query.verbale ?? null"
             @aperto="dimenticaVerbaleChiesto"
         />
@@ -2052,10 +2056,11 @@ async function salvaCantiere() {
                             <a href="#" @click.prevent="salvaDescr(sezione)" style="font-size:.82rem;">Salva</a>
                             <a href="#" @click.prevent="annullaDescr" class="muted" style="font-size:.82rem;">✕</a>
                         </span>
-                        <span v-else @click="iniziaDescr(sezione)" style="cursor:pointer;" title="Clicca per modificare la descrizione">
+                        <span v-else-if="auth.canWrite" @click="iniziaDescr(sezione)" style="cursor:pointer;" title="Clicca per modificare la descrizione">
                             <span v-if="sezione.entita.descrizione" class="muted" style="font-size:.9rem;">{{ sezione.entita.descrizione }}</span>
                             <span v-else class="muted" style="font-size:.82rem; font-style:italic;">+ aggiungi descrizione</span>
                         </span>
+                        <span v-else-if="sezione.entita.descrizione" class="muted" style="font-size:.9rem;">{{ sezione.entita.descrizione }}</span>
                     </div>
                 </div>
                 <div class="azioni-sezione">
@@ -2075,11 +2080,11 @@ async function salvaCantiere() {
                            :title="sezione.attivo
                                ? 'Le sue scadenze compaiono nella dashboard e nei conti del cantiere'
                                : 'Resta sul cantiere, ma le sue scadenze non compaiono più'">
-                        <input type="checkbox" :checked="sezione.attivo" @change="commutaAttivo(sezione)" />
+                        <input type="checkbox" :checked="sezione.attivo" :disabled="!auth.canWrite" @change="commutaAttivo(sezione)" />
                         <span>Attivo in cantiere</span>
                     </label>
-                    <button v-if="sezione.tipo === 'impresa'" class="btn btn-light btn-sm" @click="rimuoviImpresa(sezione.entita.id)">Rimuovi dal cantiere</button>
-                    <button v-else-if="sezione.tipo === 'artigiano'" class="btn btn-light btn-sm" @click="rimuoviArtigiano(sezione.entita.id)">Rimuovi dal cantiere</button>
+                    <button v-if="auth.canWrite && sezione.tipo === 'impresa'" class="btn btn-light btn-sm" @click="rimuoviImpresa(sezione.entita.id)">Rimuovi dal cantiere</button>
+                    <button v-else-if="auth.canWrite && sezione.tipo === 'artigiano'" class="btn btn-light btn-sm" @click="rimuoviArtigiano(sezione.entita.id)">Rimuovi dal cantiere</button>
                 </div>
             </div>
 

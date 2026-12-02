@@ -253,7 +253,7 @@ async function eliminaAggiornamento(nota, aggiornamento) {
             sbagliata si elimina e se ne scrive un'altra.
         </p>
 
-        <form class="nuova-nota" @submit.prevent="aggiungi">
+        <form v-if="auth.canWrite" class="nuova-nota" @submit.prevent="aggiungi">
             <div class="form-field" style="margin-bottom:8px;">
                 <label>Di che nota si tratta? *</label>
                 <div v-if="categorie.length" class="categorie" role="radiogroup" aria-label="Categoria della nota">
@@ -347,7 +347,7 @@ async function eliminaAggiornamento(nota, aggiornamento) {
                                 <template v-if="scrittaIl(n.creata_il, n.data)"> · {{ scrittaIl(n.creata_il, n.data) }}</template>
                             </small>
                             <span class="azioni">
-                                <button v-if="!bozze[n.id]" type="button" class="btn btn-light btn-sm" @click="apriAggiornamento(n)">
+                                <button v-if="auth.canWrite && !bozze[n.id]" type="button" class="btn btn-light btn-sm" @click="apriAggiornamento(n)">
                                     Aggiorna
                                 </button>
                                 <button v-if="n.eliminabile" type="button" class="btn btn-danger btn-sm" @click="elimina(n)">

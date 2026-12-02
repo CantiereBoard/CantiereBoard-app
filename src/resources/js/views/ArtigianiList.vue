@@ -225,7 +225,7 @@ async function conclusa() {
                     dello studio, non la tua.
                 </p>
             </div>
-            <button class="btn" @click="nuovo">+ Nuovo artigiano</button>
+            <button v-if="auth.canWrite" class="btn" @click="nuovo">+ Nuovo artigiano</button>
         </div>
 
         <FiltriElenco
@@ -263,6 +263,7 @@ async function conclusa() {
                         <td data-label="P. IVA">{{ a.partita_iva || '—' }}</td>
                         <td data-label="Contatti"><RiassuntoContatti :entita="a" /></td>
                         <td class="azioni">
+                            <template v-if="auth.canWrite">
                             <button class="btn btn-light btn-sm" @click="modifica(a)">Modifica</button>
                             <button class="btn btn-light btn-sm" @click="archivia(a)">Archivia</button>
                             <!-- Inserita nel posto sbagliato, o cambiata:
@@ -272,6 +273,7 @@ async function conclusa() {
                                  uniscono invece di eliminarne uno. -->
                             <button class="btn btn-light btn-sm" @click="unione = a">Unisci</button>
                             <button class="btn btn-danger btn-sm" @click="eliminazione = a">Elimina</button>
+                            </template>
                         </td>
                     </tr>
                     <tr v-if="!visibili.length && !archiviatiVisibili.length"><td colspan="5" class="empty">Nessun artigiano corrisponde ai filtri.</td></tr>
@@ -301,9 +303,11 @@ async function conclusa() {
                         <td data-label="P. IVA">{{ a.partita_iva || '—' }}</td>
                         <td data-label="Contatti"><RiassuntoContatti :entita="a" /></td>
                         <td class="azioni">
+                            <template v-if="auth.canWrite">
                             <button class="btn btn-light btn-sm" @click="ripristina(a)">Ripristina</button>
                             <button class="btn btn-light btn-sm" @click="unione = a">Unisci</button>
                             <button class="btn btn-danger btn-sm" @click="eliminazione = a">Elimina</button>
+                            </template>
                         </td>
                     </tr>
                 </tbody>

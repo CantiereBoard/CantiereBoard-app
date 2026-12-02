@@ -162,7 +162,7 @@ async function salva() {
                     </template>
                 </p>
             </div>
-            <button class="btn" @click="apri">+ Nuovo cantiere</button>
+            <button v-if="auth.canWrite" class="btn" @click="apri">+ Nuovo cantiere</button>
         </div>
 
         <FiltriElenco

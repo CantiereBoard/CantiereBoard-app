@@ -309,7 +309,7 @@ function messaggioDi(e) {
             <h3 style="margin-top:0;">{{ ambito.titolo }}</h3>
             <p class="muted" style="margin-top:0;">{{ ambito.spiegazione }}</p>
 
-            <form class="nuova" @submit.prevent="aggiungi(ambito.chiave)">
+            <form v-if="auth.canWrite" class="nuova" @submit.prevent="aggiungi(ambito.chiave)">
                 <h4 v-if="elencoPrima" class="titolo-nuova">＋ Aggiungi una voce</h4>
                 <input v-model="nuovo[ambito.chiave]" v-citazioni="cantiereId" maxlength="500" :placeholder="ambito.invito" />
 

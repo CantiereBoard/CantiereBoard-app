@@ -1,10 +1,13 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import api from '../lib/api';
+import { useAuthStore } from '../stores/auth';
 import { formatData } from '../lib/format';
 import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
 import { filtraPerOrganizzazione } from '../lib/filtroSuperadmin';
 import NomeAnagrafica from '../components/NomeAnagrafica.vue';
+
+const auth = useAuthStore();
 
 /**
  * Quello che è stato messo da parte: cantieri chiusi, imprese con cui non si
@@ -135,7 +138,7 @@ async function ripristina(chiave, riga) {
                                     <td data-label="Dettagli" class="muted">{{ dettaglio(riga, s.chiave) || '—' }}</td>
                                     <td data-label="Archiviato il">{{ formatData(riga.archiviato_il) }}</td>
                                     <td style="text-align:right; white-space:nowrap;">
-                                        <button class="btn btn-light btn-sm" @click="ripristina(s.chiave, riga)">
+                                        <button v-if="auth.canWrite" class="btn btn-light btn-sm" @click="ripristina(s.chiave, riga)">
                                             Ripristina
                                         </button>
                                     </td>

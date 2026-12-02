@@ -235,7 +235,7 @@ async function conclusa() {
                     essere un altro</strong>, e si indica dalla scheda del cantiere.
                 </p>
             </div>
-            <button class="btn" @click="nuovo">+ Nuovo tecnico esterno</button>
+            <button v-if="auth.canWrite" class="btn" @click="nuovo">+ Nuovo tecnico esterno</button>
         </div>
 
         <FiltriElenco
@@ -288,6 +288,7 @@ async function conclusa() {
                         <td data-label="Studio" :class="{ vuota: !t.studio }">{{ t.studio || '—' }}</td>
                         <td data-label="Contatti"><RiassuntoContatti :entita="t" /></td>
                         <td class="azioni">
+                            <template v-if="auth.canWrite">
                             <button class="btn btn-light btn-sm" @click="modifica(t)">Modifica</button>
                             <button class="btn btn-light btn-sm" @click="archivia(t)">Archivia</button>
                             <!-- Chi è dello studio non si elimina da qui: la sua
@@ -302,6 +303,7 @@ async function conclusa() {
                             <button v-if="!t.user_id" class="btn btn-danger btn-sm" @click="eliminazione = t">
                                 Elimina
                             </button>
+                            </template>
                         </td>
                     </tr>
                     <tr v-if="!tecniciOrdinati.length && !archiviatiVisibili.length"><td colspan="5" class="empty">Nessun tecnico corrisponde ai filtri.</td></tr>
@@ -328,9 +330,11 @@ async function conclusa() {
                         <td data-label="Studio" :class="{ vuota: !t.studio }">{{ t.studio || '—' }}</td>
                         <td data-label="Contatti"><RiassuntoContatti :entita="t" /></td>
                         <td class="azioni">
+                            <template v-if="auth.canWrite">
                             <button class="btn btn-light btn-sm" @click="ripristina(t)">Ripristina</button>
                             <button class="btn btn-light btn-sm" @click="unione = t">Unisci</button>
                             <button v-if="!t.user_id" class="btn btn-danger btn-sm" @click="eliminazione = t">Elimina</button>
+                            </template>
                         </td>
                     </tr>
                 </tbody>

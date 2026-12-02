@@ -247,7 +247,7 @@ async function conclusa() {
                     dello studio, non la tua.
                 </p>
             </div>
-            <button class="btn" @click="nuovo">+ Nuova impresa</button>
+            <button v-if="auth.canWrite" class="btn" @click="nuovo">+ Nuova impresa</button>
         </div>
 
         <FiltriElenco
@@ -298,6 +298,7 @@ async function conclusa() {
                         </td>
                         <td data-label="Contatti"><RiassuntoContatti :entita="i" /></td>
                         <td class="azioni">
+                            <template v-if="auth.canWrite">
                             <button class="btn btn-light btn-sm" @click="modifica(i)">Modifica</button>
                             <button class="btn btn-light btn-sm" @click="archivia(i)">Archivia</button>
                             <!-- Inserita nel posto sbagliato, o cambiata:
@@ -308,6 +309,7 @@ async function conclusa() {
                                  delle due andrebbero persi. -->
                             <button class="btn btn-light btn-sm" @click="unione = i">Unisci</button>
                             <button class="btn btn-danger btn-sm" @click="eliminazione = i">Elimina</button>
+                            </template>
                         </td>
                     </tr>
                     <tr v-if="!visibili.length && !archiviateVisibili.length"><td colspan="6" class="empty">Nessuna impresa corrisponde ai filtri.</td></tr>
@@ -342,9 +344,11 @@ async function conclusa() {
                         </td>
                         <td data-label="Contatti"><RiassuntoContatti :entita="i" /></td>
                         <td class="azioni">
+                            <template v-if="auth.canWrite">
                             <button class="btn btn-light btn-sm" @click="ripristina(i)">Ripristina</button>
                             <button class="btn btn-light btn-sm" @click="unione = i">Unisci</button>
                             <button class="btn btn-danger btn-sm" @click="eliminazione = i">Elimina</button>
+                            </template>
                         </td>
                     </tr>
                 </tbody>

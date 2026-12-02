@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import api from '../lib/api';
+import { useAuthStore } from '../stores/auth';
 import { PRIORITA, priorita as descrivi } from '../lib/priorita';
 import TestoConLink from './TestoConLink.vue';
 import SceltaFile from './SceltaFile.vue';
@@ -13,6 +14,10 @@ import ElencoAllegati from './ElencoAllegati.vue';
  * quello dopo dice a che punto è. Ognuno porta la sua data, il suo autore e —
  * se serve — le sue foto: quelle di quel giorno, non le ultime.
  */
+// Chi ha la sola lettura vede la voce e la sua storia, senza i comandi: il
+// server rifiuterebbe ogni modifica.
+const auth = useAuthStore();
+
 const props = defineProps({
     voce: { type: Object, required: true },
     cantiereId: { type: [Number, String], required: true },
@@ -281,7 +286,7 @@ async function annullaRinvio() {
 <template>
     <li :class="suaPriorita ? `con-priorita bordo-${suaPriorita.chiave}` : null">
         <label class="riga">
-            <input type="checkbox" :checked="voce.fatta" @change="emit('commuta', voce)" />
+            <input type="checkbox" :checked="voce.fatta" :disabled="!auth.canWrite" @change="emit('commuta', voce)" />
             <span class="testo">
                 <!-- Prima del testo, non dopo: quanto conta è la cosa che
                      decide se leggere il resto adesso o dopo. -->
@@ -342,36 +347,36 @@ async function annullaRinvio() {
                  contava» non è più una domanda. -->
             <label v-if="!voce.fatta && voce.ambito === 'studio'" class="incarico">
                 <span class="muted">❗</span>
-                <select :value="voce.priorita ?? 'media'" @change="cambiaPriorita">
+                <select :value="voce.priorita ?? 'media'" :disabled="!auth.canWrite" @change="cambiaPriorita">
                     <option v-for="p in PRIORITA" :key="p.chiave" :value="p.chiave">{{ p.nome }}</option>
                 </select>
             </label>
 
             <label v-if="!voce.fatta" class="incarico">
                 <span class="muted">👤</span>
-                <select :value="voce.assegnato_a ?? ''" @change="assegna">
+                <select :value="voce.assegnato_a ?? ''" :disabled="!auth.canWrite" @change="assegna">
                     <option value="">nessuno</option>
                     <option v-for="u in utenti" :key="u.id" :value="u.id">{{ u.name }}</option>
                 </select>
             </label>
 
             <div class="azioni">
-                <button class="btn btn-light btn-sm" @click="apertaDiscussione = !apertaDiscussione">
+                <button v-if="auth.canWrite || voce.commenti.length" class="btn btn-light btn-sm" @click="apertaDiscussione = !apertaDiscussione">
                     💬 {{ voce.commenti.length || '' }}
                     {{ apertaDiscussione ? 'chiudi' : (voce.commenti.length ? '' : 'commenta') }}
                 </button>
 
-                <label class="btn btn-light btn-sm come-pulsante" :class="{ disabilitato: caricandoFoto }">
+                <label v-if="auth.canWrite" class="btn btn-light btn-sm come-pulsante" :class="{ disabilitato: caricandoFoto }">
                     {{ caricandoFoto ? 'Carico…' : (voce.foto.length ? '📷 Aggiungi foto' : '📷 Foto') }}
                     <input type="file" accept="image/*" multiple class="nascosto" :disabled="caricandoFoto" @change="fotoDellaVoce" />
                 </label>
 
-                <button v-if="!voce.fatta && descrizioneInModifica === null"
+                <button v-if="auth.canWrite && !voce.fatta && descrizioneInModifica === null"
                         class="btn btn-light btn-sm" @click="apriDescrizione">
                     📄 {{ voce.descrizione ? 'Modifica descrizione' : 'Descrizione' }}
                 </button>
 
-                <button v-if="voce.ambito === 'studio' && etichette.length"
+                <button v-if="auth.canWrite && voce.ambito === 'studio' && etichette.length"
                         class="btn btn-light btn-sm"
                         @click="aperteEtichette = !aperteEtichette">
                     🏷 {{ aperteEtichette ? 'chiudi' : 'Etichette' }}
@@ -379,11 +384,11 @@ async function annullaRinvio() {
 
                 <!-- Solo su quelle aperte: su una fatta «aspetto una risposta»
                      non vuol dire più niente. -->
-                <button v-if="!voce.fatta" class="btn btn-light btn-sm" @click="commutaAttesa">
+                <button v-if="auth.canWrite && !voce.fatta" class="btn btn-light btn-sm" @click="commutaAttesa">
                     {{ voce.in_attesa ? '✅ Riscontro arrivato' : '⏳ In attesa di riscontro' }}
                 </button>
 
-                <button v-if="!voce.fatta && dataRinvio === null" class="btn btn-light btn-sm" @click="apriRinvio">
+                <button v-if="auth.canWrite && !voce.fatta && dataRinvio === null" class="btn btn-light btn-sm" @click="apriRinvio">
                     🕐 {{ voce.nascosta_fino_al ? 'Cambia la data' : 'Nascondi fino al…' }}
                 </button>
 
@@ -441,7 +446,7 @@ async function annullaRinvio() {
                 <ElencoAllegati v-if="c.foto.length" class="foto" :allegati="c.foto" />
             </div>
 
-            <form class="nuovo-commento" @submit.prevent="commenta">
+            <form v-if="auth.canWrite" class="nuovo-commento" @submit.prevent="commenta">
                 <textarea
                     v-model="nuovoCommento"
                     v-citazioni="cantiereId"
