@@ -435,6 +435,11 @@ function quando(iso) {
         <h1>Impostazioni</h1>
         <p class="subtitle" style="margin-top:0;">
             {{ auth.user?.name }} · {{ auth.roleLabel }}<template v-if="auth.organization"> · {{ auth.organization.nome }}</template>
+            <!-- L'indirizzo con cui si entra: è anche quello a cui arrivano
+                 inviti, recupero password e notifiche via mail, e qui è il
+                 primo posto dove lo si cerca. Su una riga sua, perché è
+                 quello che si copia. -->
+            <span v-if="auth.user?.email" class="email-account">{{ auth.user.email }}</span>
         </p>
 
         <!-- ============ Le informazioni di base dello studio ============ -->
@@ -833,6 +838,7 @@ function quando(iso) {
 </template>
 
 <style scoped>
+.email-account { display: block; margin-top: 2px; overflow-wrap: anywhere; }
 .dati-studio { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
 .dati-studio dt { font-weight: 600; color: #6b7683; }
 .dati-studio dd { margin: 0; overflow-wrap: anywhere; }
