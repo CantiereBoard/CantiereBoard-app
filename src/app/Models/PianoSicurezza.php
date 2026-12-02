@@ -47,6 +47,12 @@ class PianoSicurezza extends Model
         return $this->belongsTo(Cantiere::class);
     }
 
+    /** Chi l'ha creato: lui, o un amministratore, può eliminarlo. */
+    public function autore(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
     /** Le voci nell'ordine di stampa: è quello del cronoprogramma. */
     public function voci(): HasMany
     {

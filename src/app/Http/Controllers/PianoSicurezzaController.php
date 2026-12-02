@@ -136,7 +136,12 @@ class PianoSicurezzaController extends Controller
 
     public function destroy(Request $request, PianoSicurezza $piano): JsonResponse
     {
-        $this->assicuraPiano($piano, $request, scrittura: true);
+        $this->assicuraPiano($piano, $request);
+        abort_unless(
+            $this->puoEliminare($piano, $request),
+            403,
+            "Il {$piano->sigla()} lo elimina solo chi l'ha creato o un amministratore dello studio.",
+        );
         $id = $piano->id;
         // I timbri dei coordinatori sostituiti nel frattempo, che solo le
         // revisioni di questo piano tenevano in vita.
@@ -866,7 +871,7 @@ class PianoSicurezzaController extends Controller
 
     private function descrizione(PianoSicurezza $piano): array
     {
-        $piano->loadMissing(['voci.lavorazione.assegnatario', 'voci.lavorazione.gantt', 'revisioni.autore:id,name']);
+        $piano->loadMissing(['voci.lavorazione.assegnatario', 'voci.lavorazione.gantt', 'revisioni.autore:id,name', 'autore:id,name']);
 
         return [
             'id' => $piano->id,
@@ -883,6 +888,10 @@ class PianoSicurezzaController extends Controller
             'interferenze_proposte' => $piano->tipo === PianoSicurezza::PSC ? $this->composizione->proposteInterferenze($piano) : [],
             'voci' => $piano->voci->map(fn ($v) => $this->rigaVoce($v))->values(),
             'revisioni' => $piano->revisioni->values(),
+            'creato_da' => $piano->autore?->name,
+            // Nel piano e non accanto: lo porta ogni risposta che lo restituisce,
+            // anche la copia che l'ha appena creato.
+            'eliminabile' => $this->puoEliminare($piano, request()),
         ];
     }
 
@@ -1165,6 +1174,20 @@ class PianoSicurezzaController extends Controller
     private function puoScrivere(Cantiere $cantiere, Request $request): bool
     {
         return $request->user()->puoScrivere() && $cantiere->puoModificare($request->user(), Cantiere::SICUREZZA);
+    }
+
+    /**
+     * Eliminare il piano porta via voci e revisioni emesse, che sono documenti
+     * già consegnati: non basta poter scrivere la sicurezza del cantiere,
+     * serve averlo creato o amministrare lo studio. Un viewer no, anche se
+     * l'ha creato prima di essere declassato.
+     */
+    private function puoEliminare(PianoSicurezza $piano, Request $request): bool
+    {
+        $utente = $request->user();
+
+        return $utente->puoScrivere()
+            && (($piano->created_by !== null && (int) $piano->created_by === $utente->id) || $utente->amministra());
     }
 
     private function assicuraScrittura(Cantiere $cantiere, Request $request): void

@@ -87,7 +87,20 @@ async function inizia() {
 }
 
 async function eliminaPiano() {
-    if (!confirm(`Eliminare il ${catalogo.value.sigla} di questo cantiere, con le sue ${catalogo.value.voci} e le revisioni emesse? Non si può annullare.`)) return;
+    const sigla = catalogo.value.sigla;
+    const voci = piano.value.voci.length;
+    const revisioni = piano.value.revisioni.length;
+    const perdite = [
+        `${voci} ${voci === 1 ? catalogo.value.voce : catalogo.value.voci}`,
+        revisioni ? `${revisioni} ${revisioni === 1 ? 'revisione emessa' : 'revisioni emesse'}, che non si potranno più riscaricare` : null,
+        'i testi e i dati scritti per questo cantiere',
+    ].filter(Boolean);
+    const avviso = `ATTENZIONE: stai per eliminare il ${sigla} di questo cantiere.\n\n`
+        + `Si perdono per sempre:\n- ${perdite.join('\n- ')}\n\n`
+        + `L'operazione non si può annullare. Eliminare il ${sigla}?`;
+    if (!confirm(avviso)) return;
+    // Una seconda domanda, perché il primo OK si dà per abitudine.
+    if (!confirm(`Confermi l'eliminazione definitiva del ${sigla}?`)) return;
     try {
         await api.delete(`/piani/${piano.value.id}`);
         piano.value = null;
@@ -1146,8 +1159,12 @@ async function eliminaRevisione(r) {
                         </tbody>
                     </table>
 
-                    <div v-if="modificabile" style="margin-top:24px; border-top:1px solid var(--border); padding-top:12px;">
+                    <div v-if="piano.eliminabile" style="margin-top:24px; border-top:1px solid var(--border); padding-top:12px;">
                         <button class="btn btn-danger btn-sm" @click="eliminaPiano">Elimina il {{ catalogo.sigla }} di questo cantiere</button>
+                        <p class="muted spiega" style="margin-top:6px;">
+                            Lo può eliminare solo chi l'ha creato<template v-if="piano.creato_da"> ({{ piano.creato_da }})</template>
+                            o un amministratore dello studio.
+                        </p>
                     </div>
                 </section>
             </template>
