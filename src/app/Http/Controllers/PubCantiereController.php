@@ -162,6 +162,15 @@ class PubCantiereController extends Controller
      */
     protected function soloDocumentiDisponibili(array $checklist): array
     {
+        // Le imprese e gli artigiani spenti sul cantiere non ci lavorano più,
+        // o non ancora: chi apre il link non deve trovarli fra quelli in
+        // cantiere, né scaricarne o cercarne i documenti. Stare qui li toglie
+        // insieme dalla pagina, dalla ricerca e dal download.
+        $checklist['sezioni'] = array_values(array_filter(
+            $checklist['sezioni'],
+            fn ($sezione) => ($sezione['attivo'] ?? true) !== false
+        ));
+
         foreach ($checklist['sezioni'] as &$sezione) {
             // Tiene solo le caselle con un documento caricato; scarta i tipi vuoti.
             $sezione['documenti'] = array_values(array_filter(
