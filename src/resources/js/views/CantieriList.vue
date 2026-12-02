@@ -223,6 +223,17 @@ async function salva() {
                                                   :title="`Il cantiere è di ${proprietarioAltrui(c)}`">
                                                 di {{ proprietarioAltrui(c) }}
                                             </span>
+                                            <!-- Di chi è sui documenti: lo studio o il
+                                                 proprietario (vedi D67). Su ogni riga e
+                                                 non solo sui personali, così «Studio» si
+                                                 legge come una scelta fatta e non come
+                                                 un'etichetta mancante. -->
+                                            <span class="pill intestazione" :class="{ personale: c.intestazione_personale }"
+                                                  :title="c.intestazione_personale
+                                                      ? 'Cantiere personale: i documenti escono con l\'intestazione del proprietario'
+                                                      : 'Cantiere dello studio: i documenti escono con l\'intestazione dello studio'">
+                                                {{ c.intestazione_personale ? 'Personale' : 'Studio' }}
+                                            </span>
                                             <div class="muted" v-if="c.codice">{{ c.codice }}</div>
                                         </div>
                                     </div>
@@ -348,6 +359,16 @@ async function salva() {
     white-space: nowrap;
     vertical-align: middle;
 }
+
+/* Studio o personale: piccola e tenue, perché si guarda quando serve e non
+   deve competere con il nome. Il personale ha un suo colore — è l'eccezione,
+   quella che cambia cosa riceve il committente. */
+.pill.intestazione {
+    margin-left: 6px;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+.pill.intestazione.personale { background: #e6eefb; color: #1f4f9c; font-weight: 600; }
 
 /* Le tre figure del cantiere stanno in fila su uno schermo largo e in colonna
    su un telefono: sono tre riquadri di tre campi, e affiancarli a forza li
