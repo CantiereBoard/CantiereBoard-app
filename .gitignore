@@ -8,6 +8,7 @@ src/.env.*
 
 # ===== Dati persistenti (DB + documenti caricati) =====
 /data/
+/backup/
 
 # ===== Dipendenze =====
 /src/vendor/

@@ -202,9 +202,16 @@ Tutti i dati persistenti risiedono nella cartella **`data/`** del progetto, **es
 | Percorso | Contenuto |
 |----------|-----------|
 | `data/db/` | Dati del database MariaDB (bind mount su `/var/lib/mysql`) |
-| `data/documenti/` | File dei documenti/allegati caricati |
+| `data/file/` | Tutti i file caricati: documenti, disegni, fotografie, allegati, loghi (bind mount su `storage/app/public`) |
 
-Per un backup completo è sufficiente copiare la cartella `data/` (a stack fermo, `docker compose down`).
+Backup e ripristino sono un comando ciascuno, a stack acceso:
+
+```bash
+bash docker/dati/backup.sh                                   # in backup/, tiene gli ultimi 14
+bash docker/dati/ripristino.sh backup/cantiereboard-AAAAMMGG-HHMMSS
+```
+
+Dettagli in [docs/operazioni.md](docs/operazioni.md#backup-e-ripristino).
 
 ## Comandi utili
 

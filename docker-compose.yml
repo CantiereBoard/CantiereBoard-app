@@ -84,8 +84,12 @@ services:
     volumes:
       - ./src:/var/www/html
       - ./docker/php/local.ini:/usr/local/etc/php/conf.d/local.ini:ro
-      # Documenti caricati persistiti in una cartella del progetto (gitignored)
-      - ./data/documenti:/var/www/html/storage/app/public/documenti
+      # Tutti i file caricati, in una cartella sola fuori dal codice: il disco
+      # `public` di Laravel per intero, non solo i documenti. Prima qui c'era
+      # soltanto `data/documenti`, e disegni, foto e allegati restavano dentro
+      # `src/` dove un backup di `data/` non li prendeva. Per spostare quelli di
+      # un'installazione esistente: docker/dati/riordina.sh.
+      - ./data/file:/var/www/html/storage/app/public
     depends_on:
       db:
         condition: service_healthy
@@ -136,7 +140,7 @@ services:
       - ./src:/var/www/html
       - ./docker/php/local.ini:/usr/local/etc/php/conf.d/local.ini:ro
       - ./docker/php/scheduler.sh:/usr/local/bin/scheduler.sh:ro
-      - ./data/documenti:/var/www/html/storage/app/public/documenti
+      - ./data/file:/var/www/html/storage/app/public
     depends_on:
       db:
         condition: service_healthy

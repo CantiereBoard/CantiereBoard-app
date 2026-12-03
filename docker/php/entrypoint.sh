@@ -42,6 +42,21 @@ echo "==> database raggiungibile"
 echo "==> php artisan migrate --seed"
 php artisan migrate --force --seed
 
+# I file caricati stanno in data/file, montata su storage/app/public. Su
+# un'installazione di prima, finché non si lancia docker/dati/riordina.sh, la
+# cartella è vuota mentre il database cita centinaia di file: il programma
+# parte lo stesso e risponde «file non trovato» a ogni download. Non lo si
+# ferma, perché i dati non corrono rischi (sono ancora al posto vecchio), ma
+# lo si dice in modo che si veda nei log.
+if [ -z "$(find storage/app/public -mindepth 1 -maxdepth 1 ! -name .gitignore -print -quit)" ]; then
+    citati=$(php -r "try { \$p = new PDO('mysql:host='.getenv('DB_HOST').';port='.getenv('DB_PORT').';dbname='.getenv('DB_DATABASE'), getenv('DB_USERNAME'), getenv('DB_PASSWORD')); echo (int) \$p->query('SELECT (SELECT COUNT(*) FROM documents) + (SELECT COUNT(*) FROM allegati) + (SELECT COUNT(*) FROM disegni)')->fetchColumn(); } catch (Exception \$e) { echo 0; }" 2>/dev/null || echo 0)
+    if [ "${citati:-0}" -gt 0 ]; then
+        echo "!!! ATTENZIONE: il database cita $citati file, ma data/file è vuota."
+        echo "!!! I file di un'installazione precedente vanno spostati una volta sola:"
+        echo "!!!   docker compose down && bash docker/dati/riordina.sh && docker compose up -d"
+    fi
+fi
+
 # Cache clear (dev friendly)
 php artisan optimize:clear || true
 

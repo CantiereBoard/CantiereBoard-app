@@ -453,16 +453,77 @@ dentro la pagina porterebbe i loro cookie e l'obbligo di un banner del
 consenso, e l'informativa cookie oggi dice — e deve restare vero — che di terze
 parti non ce ne sono.
 
-## Backup
+## Backup e ripristino
 
-Tutti i dati persistenti stanno nella cartella `data/`, esclusa da git:
+Tutti i dati stanno in due posti, entrambi esclusi da git:
 
 | Percorso | Contenuto |
 |----------|-----------|
 | `data/db/` | Database MariaDB |
-| `data/documenti/` | File caricati |
+| `data/file/` | **Tutti** i file caricati: il disco `public` di Laravel per intero |
+| `src/.env` | La `APP_KEY`, con cui sono cifrati alcuni campi del database |
 
-Per un backup completo copia `data/` a stack fermo (`docker compose down`).
+### Fare un backup
+
+```bash
+bash docker/dati/backup.sh                    # in backup/, tiene gli ultimi 14
+bash docker/dati/backup.sh /mnt/esterno 30    # altrove, tiene gli ultimi 30
+```
+
+Gira **a stack acceso**, senza fermare nessuno: il database si esporta in una
+transazione sola, i file si archiviano dal container. Ne esce una cartella
+`cantiereboard-AAAAMMGG-HHMMSS/` con `database.sql.gz`, `file.tar`, `env` e
+`versione` (il commit del codice). Contiene la `APP_KEY` e le password: nasce
+leggibile solo da chi la crea, e va custodita come tale.
+
+Ogni notte, con il cron dell'utente (che è nel gruppo `docker`, quindi senza
+sudo):
+
+```bash
+crontab -e
+# 30 2 * * * cd /percorso/di/CantiereBoard && bash docker/dati/backup.sh >> backup/backup.log 2>&1
+```
+
+Un backup sulla stessa macchina protegge dagli errori, non dalla perdita del
+disco: la cartella `backup/` va copiata anche altrove (`rsync`, `rclone` verso
+uno spazio esterno).
+
+### Ripristinare
+
+```bash
+bash docker/dati/ripristino.sh backup/cantiereboard-20261203-023000
+```
+
+Chiede conferma, ferma applicazione e scheduler, **sostituisce** database e
+file con quelli del backup e riaccende tutto. Un backup più vecchio del codice
+va bene: all'avvio le migrazioni lo portano alla versione di adesso.
+
+Se la `APP_KEY` di `src/.env` non è quella del backup, si ferma e chiede di
+scegliere: `--env` rimette anche `src/.env` dal backup, `--tieni-env` lo tiene
+(e i campi cifrati andranno reinseriti).
+
+**Su una macchina nuova**: si clona il repository, si scrive il `.env` della
+radice con le password del database, si copia lì la cartella del backup e si
+lancia lo stesso comando. Lo script accende da sé quello che serve e, se manca
+`src/.env`, lo prende dal backup.
+
+### Da `data/documenti` a `data/file`
+
+Fino a dicembre 2026 solo i documenti stavano in `data/`, in
+`data/documenti/`; disegni, fotografie, allegati, foto dei verbali, loghi e
+timbri finivano in `src/storage/app/public/`, dentro la cartella del codice,
+dove un backup di `data/` non li prendeva. Un'installazione di prima va
+riordinata **una volta sola**:
+
+```bash
+docker compose down
+bash docker/dati/riordina.sh
+docker compose up -d
+```
+
+Finché non lo si fa, il programma parte ma non trova i file, e all'avvio il log
+di `app` lo dice con tre righe che cominciano per `!!!`. I file non corrono
+rischi: sono ancora al posto vecchio, e lo script li sposta anche dopo.
 
 ## Deploy in produzione
 
