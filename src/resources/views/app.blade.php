@@ -36,6 +36,14 @@
     <meta name="apple-mobile-web-app-title" content="CantiereBoard">
     <meta name="description" content="CantiereBoard — L'ERP per i tuoi cantieri.">
 
+    {{-- Le statistiche di visita, se l'installazione le ha accese (vedi
+         config/statistiche.php). Qui solo i dati: lo script lo aggiunge
+         lib/statistiche.js, dopo aver preparato il filtro che toglie i token
+         dagli indirizzi. Uno <script> scritto qui partirebbe senza filtro. --}}
+    @if (config('statistiche.umami.attive'))
+        <meta name="cb-statistiche" data-script="{{ config('statistiche.umami.script') }}" data-sito="{{ config('statistiche.umami.sito') }}">
+    @endif
+
     @vite(['resources/js/app.js'])
 </head>
 <body>

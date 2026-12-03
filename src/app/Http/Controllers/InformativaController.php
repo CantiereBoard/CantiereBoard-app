@@ -32,6 +32,13 @@ class InformativaController extends Controller
             'cookie_sessione' => config('session.cookie'),
             'durata_sessione_minuti' => (int) config('session.lifetime'),
             'inattivita_token_giorni' => (int) config('sanctum.inattivita_giorni'),
+            // Le statistiche di visita, se accese: le due pagine aggiungono
+            // allora il paragrafo su Umami. Spente, non ne parlano, perché un
+            // trattamento che non avviene non va descritto.
+            'statistiche' => config('statistiche.umami.attive') ? [
+                'servizio' => 'Umami',
+                'origine' => config('statistiche.umami.origine'),
+            ] : null,
         ]);
     }
 

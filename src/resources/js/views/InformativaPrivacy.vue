@@ -138,6 +138,22 @@ import PaginaInformativa from '../components/PaginaInformativa.vue';
             </li>
         </ul>
 
+        <template v-if="info.statistiche">
+            <h3>Statistiche di visita</h3>
+            <p>
+                Per sapere quante persone usano {{ info.applicazione }} e quali pagine aprono, il
+                gestore usa {{ info.statistiche.servizio }}, un programma di statistica che installa
+                sui propri server ({{ info.statistiche.origine }}). Per ogni pagina vista registra
+                l'indirizzo della pagina (senza i parametri e senza i codici dei collegamenti
+                pubblici, tolti prima dell'invio), il sito da cui arrivi, il tipo di browser, di
+                sistema operativo e di dispositivo, la lingua, la dimensione dello schermo e il
+                paese, ricavato dall'indirizzo IP. L'indirizzo IP non si conserva, e il browser non
+                salva niente: le visite di una stessa persona si riconoscono solo con un codice
+                calcolato dal server, che cambia ogni mese e non permette di risalire a chi sei.
+                Se nel browser hai attivato «Non tracciare», non vieni contato.
+            </p>
+        </template>
+
         <h3>Se apri una pagina pubblica</h3>
         <p>
             Le pagine pubbliche (un cantiere o un programma dei lavori condiviso con un collegamento)
@@ -167,6 +183,10 @@ import PaginaInformativa from '../components/PaginaInformativa.vue';
                     <tr>
                         <td>Proteggere il servizio: registro delle attività, limiti ai tentativi, registri del server</td>
                         <td>Legittimo interesse dello studio e del gestore alla sicurezza dei dati (art. 6.1.f e art. 32 GDPR)</td>
+                    </tr>
+                    <tr v-if="info.statistiche">
+                        <td>Contare le visite e capire quali pagine si usano, in forma aggregata</td>
+                        <td>Legittimo interesse del gestore a migliorare il servizio (art. 6.1.f), con strumenti che non identificano chi visita</td>
                     </tr>
                     <tr>
                         <td>Rispondere alle segnalazioni e migliorare il programma</td>
@@ -235,6 +255,11 @@ import PaginaInformativa from '../components/PaginaInformativa.vue';
             con una sola eccezione che scegli tu: la mappa per indicare dove sta un cantiere, le cui
             immagini arrivano da OpenStreetMap (OpenStreetMap Foundation, Regno Unito, paese che la
             Commissione europea riconosce come adeguato alla protezione dei dati).
+            <template v-if="info.statistiche">
+                Il browser scarica inoltre lo script delle statistiche di visita, e gli manda i dati
+                descritti sopra, da {{ info.statistiche.origine }}: un servizio del gestore e non di
+                terzi.
+            </template>
         </p>
         <p>
             I dati possono uscire dall'Unione europea solo se attivi un canale di notifica che li
@@ -271,6 +296,11 @@ import PaginaInformativa from '../components/PaginaInformativa.vue';
             </li>
             <li>
                 <strong>Contatori contro gli abusi</strong>: pochi minuti.
+            </li>
+            <li v-if="info.statistiche">
+                <strong>Statistiche di visita</strong>: in forma aggregata, per il tempo che serve
+                a confrontare l'uso nel tempo; il codice che riconosce le visite di una stessa
+                persona cambia ogni mese.
             </li>
         </ul>
 

@@ -27,6 +27,7 @@ const info = ref({
     cookie_sessione: 'cantiereboard_session',
     durata_sessione_minuti: 120,
     inattivita_token_giorni: 30,
+    statistiche: null,
 });
 
 onMounted(async () => {

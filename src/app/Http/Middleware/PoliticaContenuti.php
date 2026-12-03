@@ -51,13 +51,18 @@ class PoliticaContenuti
         $vite = $this->origineVite();
         $viteWs = $vite ? preg_replace('/^http/', 'ws', $vite) : null;
 
+        // L'istanza Umami, se le statistiche sono accese: lo script si scarica
+        // da lì e lì manda le visite. Spente, l'origine è null e sparisce come
+        // quella di Vite fuori dallo sviluppo.
+        $statistiche = config('statistiche.umami.attive') ? config('statistiche.umami.origine') : null;
+
         $direttive = [
             'default-src' => ["'self'"],
 
             // 'wasm-unsafe-eval' lascia compilare WebAssembly e nient'altro:
             // eval() e new Function() restano bloccati. Serve a pdf.js, che
             // decodifica in WebAssembly le immagini JPEG 2000 delle planimetrie.
-            'script-src' => ["'self'", "'wasm-unsafe-eval'", $vite],
+            'script-src' => ["'self'", "'wasm-unsafe-eval'", $vite, $statistiche],
 
             // I worker del visualizzatore DWG e di pdf.js sono file serviti da
             // qui; blob: perche' pdf.js, se non riesce a caricare il suo,
@@ -83,7 +88,7 @@ class PoliticaContenuti
             // sta il cantiere (CampoPosizione): MapLibre le scarica con fetch()
             // dai suoi worker, e il browser le chiede solo quando quella mappa
             // si apre.
-            'connect-src' => ["'self'", 'blob:', 'data:', 'https://tile.openstreetmap.org', $vite, $viteWs],
+            'connect-src' => ["'self'", 'blob:', 'data:', 'https://tile.openstreetmap.org', $vite, $viteWs, $statistiche],
 
             'media-src' => ["'self'", 'blob:'],
             'manifest-src' => ["'self'"],

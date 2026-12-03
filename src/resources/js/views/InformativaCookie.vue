@@ -7,9 +7,13 @@
  * nuova (`localStorage.setItem` da qualche parte) va aggiunta anche qui.
  *
  * Sono tutti strumenti tecnici: per le Linee guida del Garante del 10 giugno
- * 2021 non chiedono consenso, ed è per questo che non c'è un banner. Se un
- * giorno entrasse uno strumento di statistica o di terze parti, il banner
- * servirebbe davvero, e questa pagina andrebbe riscritta prima.
+ * 2021 non chiedono consenso, ed è per questo che non c'è un banner. Le
+ * statistiche con Umami, dove un'installazione le accende (config/
+ * statistiche.php), restano in questo perimetro perché sono di prima parte,
+ * aggregate e senza niente salvato nel browser; la pagina allora le nomina.
+ * Uno strumento di terze parti, o uno che salva un identificativo nel
+ * browser, il banner lo richiederebbe davvero: questa pagina andrebbe
+ * riscritta prima di accenderlo.
  */
 import PaginaInformativa from '../components/PaginaInformativa.vue';
 
@@ -32,7 +36,8 @@ function durata(minuti) {
             <p>
                 <strong>{{ info.applicazione }} usa solo strumenti tecnici</strong>, necessari a
                 tenerti collegato, a proteggere i tuoi dati e a ricordare alcune scelte. Nessun
-                cookie di profilazione, nessuna statistica di visita, nessun cookie di terze parti.
+                cookie di profilazione, nessun cookie di terze parti<template v-if="!info.statistiche">,
+                nessuna statistica di visita</template>.
                 Per questo non ti chiediamo un consenso e non vedi un banner (art. 122 del Codice
                 privacy e Linee guida del Garante del 10 giugno 2021).
             </p>
@@ -125,6 +130,20 @@ function durata(minuti) {
                 </tbody>
             </table>
         </div>
+
+        <template v-if="info.statistiche">
+            <h2>Statistiche di visita</h2>
+            <p>
+                Le visite si contano con {{ info.statistiche.servizio }}, installato dal gestore sui
+                propri server ({{ info.statistiche.origine }}). Non usa cookie e non salva niente nel
+                browser: il conteggio si fa sul server, in forma aggregata, senza conservare
+                l'indirizzo IP. Per questo è uno strumento assimilato a quelli tecnici, che non
+                richiede consenso (Linee guida del Garante del 10 giugno 2021, punto 7.2). Se nel
+                browser hai attivato «Non tracciare», non vieni contato. Il dettaglio di cosa
+                registra è nell'<router-link :to="{ name: 'privacy' }">informativa sulla
+                privacy</router-link>.
+            </p>
+        </template>
 
         <h2>Pagine pubbliche</h2>
         <p>

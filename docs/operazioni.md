@@ -433,6 +433,43 @@ qualcosa di nuovo nel browser o manda dati a un servizio esterno va aggiunta in
 non nel `.env` perché il testo sta nel codice: letta dal `.env`, ogni
 installazione la teneva ferma al giorno in cui l'aveva copiata.
 
+## Statistiche di visita (Umami)
+
+Spente per impostazione predefinita. Nel gestionale non servono: chi lo usa ha
+un account, e quello che fa lo dice il registro attività. Hanno senso dove
+arrivano persone senza account, come la [demo](demo.md).
+
+Si accendono in `src/.env` con lo script di un'istanza Umami, di norma la
+propria, e l'id del sito registrato lì:
+
+```dotenv
+UMAMI_SCRIPT_URL=https://statistiche.tuodominio.it/script.js
+UMAMI_WEBSITE_ID=…
+```
+
+Poi `php artisan optimize:clear`. Non serve ricompilare il frontend: lo script
+lo aggiunge `lib/statistiche.js` solo se la pagina porta il `<meta>` con i due
+valori.
+
+Cosa succede quando sono accese:
+
+- la **Content Security Policy** lascia caricare lo script da quell'origine e
+  gli lascia mandare i dati lì;
+- prima di ogni invio, il filtro toglie le **query string** (che possono
+  portare il token per reimpostare una password) e i **token dei collegamenti
+  pubblici** (`/pub/…`). A Umami non deve arrivare un indirizzo che apre un
+  cantiere. Il filtro usa `data-before-send` ed esclude anche hash e query
+  string (`data-exclude-search` e `data-exclude-hash`): serve **Umami 2.14 o
+  successivo**, con uno più vecchio le opzioni vengono ignorate in silenzio;
+- chi ha attivato «Non tracciare» nel browser non viene contato;
+- `/privacy` e `/cookie` aggiungono il paragrafo su Umami, e la base giuridica
+  diventa legittimo interesse. Niente banner: Umami non mette cookie e non
+  salva niente nel browser, quindi resta fra gli strumenti tecnici.
+
+Con le statistiche accese conviene scrivere in `INFORMATIVA_AGGIORNATA_IL` il
+giorno in cui le si è accese: per chi legge l'informativa è cambiata quel
+giorno.
+
 ## Sostieni il progetto
 
 La pagina pubblica `/sostieni` elenca i modi per fare una donazione al progetto:

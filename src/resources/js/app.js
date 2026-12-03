@@ -5,6 +5,7 @@ import router from './router';
 import { useAuthStore } from './stores/auth';
 import cresce from './lib/cresce';
 import { vCitazioni } from './lib/citazioni';
+import { avviaStatistiche } from './lib/statistiche';
 // Prima di tutto il resto: Chrome annuncia l'installazione mentre l'app carica.
 import './lib/installazione';
 import './bootstrap.css';
@@ -25,6 +26,9 @@ auth.restore();
 
 app.use(router);
 app.mount('#app');
+
+// Umami, solo se l'installazione l'ha acceso: vedi lib/statistiche.js.
+avviaStatistiche();
 
 // Registra il service worker (PWA installabile su Android).
 // L'invito a installarla dal telefono e' InvitoInstallazione.vue.
