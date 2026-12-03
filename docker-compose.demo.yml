@@ -18,22 +18,67 @@
 #   `buntcse`, `cantiereboard-app`) le due copie si scontrerebbero, e un build
 #   della demo sostituirebbe l'immagine della produzione;
 # - **la rete**: i container della demo non vedono quelli della produzione, e
-#   quindi nemmeno il suo database. L'unico ponte è il reverse proxy, che si
-#   attacca a tutte e due;
+#   quindi nemmeno il suo database. Il reverse proxy raggiunge soltanto
+#   `demo_web`, e PHP non raggiunge il reverse proxy: vedi «Due reti» qui
+#   sotto;
 # - **i dati**: database, file e `.env` stanno nella cartella della seconda
 #   copia, e il ripristino notturno non può raggiungere altro;
 # - **le risorse**: memoria, processi e CPU hanno un tetto. Chi carica file a
 #   raffica o lancia dieci esportazioni insieme rallenta la demo, non la
 #   produzione;
 # - **i privilegi**: `no-new-privileges` impedisce a un processo nel container
-#   di guadagnarne di nuovi (setuid e simili).
+#   di guadagnarne di nuovi (setuid e simili);
+# - **i log dei container**: Docker li tiene in un file JSON che di suo non
+#   ruota mai, e l'access log di nginx scrive una riga per ogni richiesta di
+#   chiunque. Qui hanno un tetto di 3 × 10 MB per container, perché il disco
+#   è lo stesso della produzione.
 #
 # Il file principale non cambia: la produzione non sa che la demo esiste.
+#
+# ## Due reti, e PHP sta solo in quella chiusa
+#
+# Chiunque entra nella demo carica file che il server apre con programmi
+# scritti in C: DWG per LibreDWG, PDF per poppler, immagini per GD. Sono il
+# punto in cui un file costruito apposta può far eseguire codice, e LibreDWG
+# di difetti del genere ne ha avuti molti. Il caso da cui difendersi è quindi
+# «qualcuno esegue comandi come www-data dentro demo_app», e la domanda è cosa
+# raggiunge da lì.
+#
+# Con una rete sola raggiungeva tutto quello che raggiunge NPM: il pannello di
+# amministrazione sulla porta 81, che governa i domini di tutto il server
+# produzione compresa; la porta 80 di NPM con l'Host di qualunque altro
+# servizio pubblicato, compresi quelli che si fidano degli indirizzi interni;
+# le porte dell'host aperte su 0.0.0.0 attraverso il gateway della rete;
+# Internet, a nome dell'IP del server. Adesso:
+#
+# - `bcse` (cioè `cantiereboard_demo_interna`) è `internal`: niente uscita né
+#   verso Internet né verso l'host. Ci stanno db, app, scheduler e web, e si
+#   parlano come prima;
+# - `bordo` (`cantiereboard_demo`, quella a cui si attacca NPM) ha **solo
+#   `demo_web`**, cioè un nginx con una configurazione fissa che non esegue
+#   niente. NPM lo raggiunge, PHP non vede NPM;
+# - `uscita` serve agli attrezzi che scaricano dipendenze, `node` e
+#   `composer`, che si lanciano a mano e si spengono.
+#
+# La demo non perde niente: in modalità demo il programma non fa richieste
+# HTTP verso l'esterno (Http::preventStrayRequests) e la posta non parte, e il
+# seeder chiama le API dentro il processo, non attraverso la rete.
+#
+# `bordo` è `external`: la si crea una volta (`docker network create
+# cantiereboard_demo`, vedi docs/demo.md) e la demo la trova. Così un `docker
+# compose down` della demo non la toglie e NPM non perde il collegamento; e
+# Compose non pretende che porti le sue etichette, che su un'installazione di
+# prima dicono ancora `bcse`.
 
 x-limiti: &limiti
   security_opt:
     - no-new-privileges:true
   restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
 
 services:
   db:
@@ -68,10 +113,48 @@ services:
     mem_limit: 128m
     cpus: 0.5
     pids_limit: 100
+    # Si aggiunge a `bcse`, non la sostituisce: Compose unisce le reti dei due
+    # file. È l'unico container che NPM vede.
+    networks:
+      - bordo
 
   node:
     container_name: demo_node
+    # `npm ci` scarica dal registro, e `bcse` qui non esce.
+    networks:
+      - uscita
+
+  # Le dipendenze PHP. Nel file principale le installa l'entrypoint di `app`
+  # al primo avvio, e un aggiornamento le fa con `exec app composer install`;
+  # qui `app` non esce dalla sua rete, e scaricare da Packagist non può.
+  # Stessa immagine (stesso PHP, stesse estensioni, quindi lo stesso esito
+  # dei controlli di piattaforma), rete diversa, e si spegne finito il
+  # lavoro:
+  #
+  #   docker compose run --rm composer install --no-interaction --prefer-dist --optimize-autoloader
+  #
+  # Da root come `exec app composer`, che è quello che faceva prima: vendor/
+  # l'ha creato l'entrypoint, da root, e un altro utente non potrebbe
+  # aggiornarlo.
+  composer:
+    image: cantiereboard-demo-app
+    container_name: demo_composer
+    profiles: ["attrezzi"]
+    working_dir: /var/www/html
+    entrypoint: ["composer"]
+    environment:
+      COMPOSER_HOME: /tmp/composer
+    volumes:
+      - ./src:/var/www/html
+    networks:
+      - uscita
 
 networks:
   bcse:
+    name: cantiereboard_demo_interna
+    internal: true
+  bordo:
     name: cantiereboard_demo
+    external: true
+  uscita:
+    name: cantiereboard_demo_uscita

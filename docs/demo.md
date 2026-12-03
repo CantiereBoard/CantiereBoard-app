@@ -56,11 +56,15 @@ farebbe con il programma vero, **tranne**
 | canali di notifica, calendari esterni | il server farebbe richieste verso indirizzi scelti da chiunque |
 | segnalazioni | finirebbero nel Redmine del progetto |
 
-In più la **posta va solo nel log** (un verbale «inviato» si può provare, ma non
-parte) e **ogni richiesta HTTP del server si ferma** prima di partire. Il freno
-per singola email del login non vale per i due account pubblici: sbagliando
-apposta la password si chiuderebbero fuori tutti gli altri. Resta quello per
-indirizzo IP.
+In più la **posta si scarta** (un verbale «inviato» si può provare, ma non
+parte e non si scrive da nessuna parte) e **ogni richiesta HTTP del server si
+ferma** prima di partire. Il freno per singola email del login non vale per i
+due account pubblici: sbagliando apposta la password si chiuderebbero fuori
+tutti gli altri. Resta quello per indirizzo IP.
+
+Ogni indirizzo IP può fare al massimo **120 modifiche al minuto** (le letture
+non contano): una persona non ci arriva, uno script che crea note a raffica per
+riempire il database sì, e si ferma lì.
 
 Cancellare cantieri, creare utenti, caricare file: tutto permesso, perché è
 quello che chi prova vuole fare, e la notte rimette a posto.
@@ -99,15 +103,28 @@ vedono e non si contendono niente:
 |---|---|---|
 | cartella | `~/FoscoDocker/CantiereBoard` | `~/CantiereBoard-demo` |
 | container | `bcse_*` | `demo_*` |
-| rete | `buntcse` | `cantiereboard_demo` |
+| rete | `buntcse` | `cantiereboard_demo_interna`, chiusa; `cantiereboard_demo` solo per `demo_web` e NPM |
 | immagine | `cantiereboard-app` | `cantiereboard-demo-app` |
 | database e file | `data/` della produzione | `data/` della demo |
 | memoria | senza limiti | 1 GB app, 768 MB scheduler, 512 MB database |
 
 I container della demo non raggiungono quelli della produzione, e quindi
-nemmeno il suo database. L'unico ponte è il reverse proxy, che si attacca a
-tutte e due le reti. Il file principale non cambia: la produzione non sa che la
-demo esiste.
+nemmeno il suo database. Il file principale non cambia: la produzione non sa che
+la demo esiste.
+
+**PHP sta su una rete chiusa.** Chi prova la demo carica file che il server apre
+con programmi scritti in C (LibreDWG, poppler, GD), ed è lì che un file costruito
+apposta potrebbe far eseguire comandi. Per questo `demo_app`, `demo_scheduler` e
+`demo_db` stanno su `cantiereboard_demo_interna`, che non esce: niente Internet,
+niente porte dell'host, niente NPM e quindi niente pannello sulla porta 81 né
+gli altri siti del server. Il reverse proxy vede soltanto `demo_web`, l'nginx,
+che sta su tutte e due le reti. I dettagli sono in testa a
+[`docker-compose.demo.yml`](../docker-compose.demo.yml).
+
+Una conseguenza pratica: le dipendenze (Composer e npm) non si scaricano da
+`app`, ma dai servizi `composer` e `node`, che si lanciano a mano su una terza
+rete che esce. E la porta del database sull'host (`DB_PORT`) non risponde: al
+database si arriva con `docker compose exec db mariadb ...`.
 
 ### 1. La copia e il `.env` della radice
 
@@ -170,13 +187,36 @@ INFORMATIVA_AGGIORNATA_IL=<il giorno in cui accendi la demo>
 ### 3. Avvio e primo ripristino
 
 ```bash
-docker compose up -d --build
+docker network create cantiereboard_demo
+docker compose build app
+docker compose run --rm composer install --no-interaction --prefer-dist --optimize-autoloader
+docker compose up -d
 docker compose run --rm --no-deps node sh -c "npm ci && npm run build"
 docker compose exec app php artisan demo:ripristina --forza
 ```
 
-Il primo `up` costruisce l'immagine (qualche minuto, per LibreDWG) e prepara il
-database vuoto. Il ripristino lo riempie.
+La rete `cantiereboard_demo` è quella che la demo condivide con NPM, e si crea a
+mano una volta sola: così un `docker compose down` della demo non la toglie, e
+NPM non perde il collegamento. Il `build` costruisce l'immagine (qualche
+minuto, per LibreDWG). Le dipendenze PHP vanno installate **prima** dell'`up`:
+l'entrypoint di `app` le installerebbe da sé, ma dalla sua rete Packagist non
+si raggiunge, e il container si fermerebbe. L'`up` prepara il database vuoto, il
+ripristino lo riempie.
+
+#### Una demo installata prima delle due reti
+
+Se la demo girava già con la rete unica, basta:
+
+```bash
+cd ~/CantiereBoard-demo
+git pull
+docker compose up -d
+docker exec npm nginx -s reload
+```
+
+La rete `cantiereboard_demo` esiste già e NPM ci è già attaccato; l'`up` crea
+quella chiusa e ci sposta i container. Il `reload` serve perché `demo_web`,
+ricreato, può aver cambiato indirizzo.
 
 ### 4. Il reverse proxy
 
@@ -185,6 +225,8 @@ Nginx Proxy Manager deve raggiungere `demo_web`, che sta sulla rete della demo:
 ```bash
 docker network connect cantiereboard_demo npm
 ```
+
+(la rete l'ha creata il passo 3).
 
 Il collegamento si perde se il container di NPM viene ricreato. Per renderlo
 stabile, nel `docker-compose.yml` di NPM si aggiunge la rete come esterna, in
@@ -297,9 +339,10 @@ Aprendo la pagina nel browser compaiono le credenziali dei due account. Se
 invece si apre la produzione, il forward punta a `bcse_web` e non a
 `demo_web`.
 
-> Il pannello di NPM (porta 81) è raggiungibile dalla rete della demo, come da
-> quella della produzione. Va protetto con una password forte, e la porta 81
-> non va pubblicata su Internet.
+> Il pannello di NPM (porta 81) **non** è raggiungibile da PHP della demo, che
+> sta sulla rete chiusa; da `demo_web` sì, come dalla rete della produzione.
+> Va comunque protetto con una password forte, e la porta 81 non va pubblicata
+> su Internet.
 
 ### 5. Gli aggiornamenti
 
@@ -375,7 +418,43 @@ dati (`data/logs/proxy-host-<n>_access.log`).
   malevoli.
 
 Dentro l'applicazione restano i freni di sempre: tentativi di accesso per IP,
-aperture delle pagine pubbliche, quota di spazio dello studio.
+aperture delle pagine pubbliche, quota di spazio dello studio, e in più quello
+della demo sulle modifiche.
+
+### Il disco
+
+La demo sta sullo stesso disco della produzione, quindi quello che la demo
+scrive senza limite è un rischio anche per l'altra. I tetti che ci sono:
+
+- **file caricati**: la quota dello studio (300 MB), e la notte li cancella;
+- **database**: 120 modifiche al minuto per indirizzo, e la notte lo rifà da
+  zero;
+- **laravel.log**: la posta non ci finisce più, e il ripristino notturno lo
+  sposta in `laravel.log.1` buttando quello di due giorni prima;
+- **log dei container**: 3 × 10 MB ciascuno (`docker-compose.demo.yml`).
+
+Quello che nessuno di questi copre è chi riuscisse a eseguire comandi dentro
+`demo_app`: potrebbe scrivere in `storage/`, in `data/` e in `/tmp` finché c'è
+posto. Il rimedio è dare alla demo un disco suo, di dimensione fissa: un file
+montato come filesystem, su cui sta tutta la cartella. Si fa una volta, con
+`sudo`, a demo spenta:
+
+```bash
+cd ~/CantiereBoard-demo && docker compose down && cd ~
+sudo fallocate -l 10G /srv/cantiereboard-demo.img
+sudo mkfs.ext4 -q /srv/cantiereboard-demo.img
+mv ~/CantiereBoard-demo ~/CantiereBoard-demo.vecchia && mkdir ~/CantiereBoard-demo
+echo "/srv/cantiereboard-demo.img $HOME/CantiereBoard-demo ext4 loop,nodev,nosuid 0 2" | sudo tee -a /etc/fstab
+sudo mount ~/CantiereBoard-demo && sudo chown $USER: ~/CantiereBoard-demo
+sudo cp -a ~/CantiereBoard-demo.vecchia/. ~/CantiereBoard-demo/
+cd ~/CantiereBoard-demo && docker compose up -d
+```
+
+`cp -a` da `sudo` tiene i proprietari, che per il database non sono i propri.
+Vista la demo funzionare, `CantiereBoard-demo.vecchia` si cancella (con `sudo`,
+per lo stesso motivo). Riempito quel disco si ferma la demo, non il server. Il `/tmp` dentro i
+container resta fuori (sta nel disco di Docker), ma se ne va a ogni riavvio del
+container.
 
 ## E se un giorno la si vuole su un altro server
 

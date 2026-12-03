@@ -45,7 +45,9 @@ docker compose up -d
 
 if [ "$prima" != "$dopo" ] && git diff --name-only "$prima" "$dopo" | grep -qE '^src/composer\.(json|lock)$'; then
     echo "==> dipendenze PHP"
-    docker compose exec app composer install --no-interaction --prefer-dist --optimize-autoloader
+    # Da un container a parte: `app` sta su una rete senza uscita e Packagist
+    # non lo raggiunge (vedi «Due reti» in docker-compose.demo.yml).
+    docker compose run --rm composer install --no-interaction --prefer-dist --optimize-autoloader
 fi
 
 docker compose exec app php artisan migrate --force
