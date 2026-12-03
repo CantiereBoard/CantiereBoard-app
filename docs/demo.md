@@ -205,18 +205,34 @@ ripristino lo riempie.
 
 #### Una demo installata prima delle due reti
 
-Se la demo girava già con la rete unica, basta:
+Lì la rete `cantiereboard_demo` l'aveva creata Compose, e ne porta le
+etichette. Adesso è dichiarata `external`, e un semplice `up -d` prova a
+toglierla per ricrearla: si ferma con «network cantiereboard_demo has active
+endpoints», perché NPM ci è attaccato, e lascia la demo spenta. Va rifatta a
+mano, una volta sola:
 
 ```bash
 cd ~/CantiereBoard-demo
 git pull
+docker compose down
+docker network disconnect cantiereboard_demo npm
+docker network rm cantiereboard_demo
+docker network create cantiereboard_demo
+docker network connect cantiereboard_demo npm
 docker compose up -d
 docker exec npm nginx -s reload
 ```
 
-La rete `cantiereboard_demo` esiste già e NPM ci è già attaccato; l'`up` crea
-quella chiusa e ci sposta i container. Il `reload` serve perché `demo_web`,
-ricreato, può aver cambiato indirizzo.
+Il `down` ferma solo i container: database e file stanno in `data/` e restano.
+La produzione non se ne accorge, perché NPM resta attaccato a `buntcse`. Il
+`reload` serve perché `demo_web`, ricreato, può aver cambiato indirizzo.
+
+Che l'isolamento funzioni lo dicono due righe:
+
+```bash
+docker exec demo_app getent hosts npm   # niente: PHP non vede NPM
+docker exec demo_web getent hosts npm   # un indirizzo: nginx sì
+```
 
 ### 4. Il reverse proxy
 
