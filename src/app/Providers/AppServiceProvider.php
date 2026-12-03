@@ -40,14 +40,22 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // In demo niente esce dal server: la posta va nel log, e ogni
+        // In demo niente esce dal server: la posta si scarta, e ogni
         // richiesta HTTP fatta dal programma (Telegram, ntfy, calendari, il
         // controllo delle password compromesse) si ferma prima di partire. Le
         // rotte che le farebbero partire sono già bloccate da ProtezioneDemo;
         // questo è il secondo cancello, per quelle che nessuno ha pensato di
         // elencare. Il controllo sulle password lo prevede e lascia passare.
+        //
+        // La posta va nel mailer `array`, che la tiene in memoria fino a fine
+        // richiesta, e non in `log`. Il log scrive il messaggio intero, PDF
+        // allegati compresi in base64, in laravel.log, che nessuno ruota: un
+        // verbale con le foto pesa qualche megabyte, e chi premeva «invia» a
+        // raffica riempiva il disco, che è lo stesso della produzione e degli
+        // altri servizi del server. Per chi prova non cambia niente: l'invio
+        // riesce e il verbale risulta inviato.
         if (Demo::attiva()) {
-            config(['mail.default' => 'log']);
+            config(['mail.default' => 'array']);
             Http::preventStrayRequests();
         }
 

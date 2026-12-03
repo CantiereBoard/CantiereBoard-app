@@ -57,6 +57,7 @@ class DemoRipristina extends Command
         try {
             $this->info('==> file');
             $this->svuotaFile();
+            $this->giraLog();
 
             $this->info('==> database');
             Artisan::call('migrate:fresh', ['--force' => true]);
@@ -107,6 +108,29 @@ class DemoRipristina extends Command
             foreach (glob($esportazioni.'/*') ?: [] as $file) {
                 is_dir($file) ? $this->rimuovi($file) : @unlink($file);
             }
+        }
+    }
+
+    /**
+     * Il log del giorno prima diventa laravel.log.1, e quello di due giorni fa
+     * se ne va.
+     *
+     * Il canale `single` non ruota mai, e sulla demo chiunque può far
+     * scrivere righe al log (un errore provocato apposta porta con sé la sua
+     * traccia). Senza un taglio cresce per sempre su un disco che è lo stesso
+     * della produzione. Un giorno resta, perché è quello che serve per capire
+     * chi ha fatto cosa la notte che qualcosa è andato storto; il registro
+     * attività, nel database, si azzera comunque qui sotto.
+     *
+     * Dopo lo svuotamento dei file e prima del database: se il ripristino
+     * fallisce, il perché finisce nel log nuovo e si legge subito.
+     */
+    private function giraLog(): void
+    {
+        $log = storage_path('logs/laravel.log');
+
+        if (is_file($log)) {
+            @rename($log, $log.'.1');
         }
     }
 
