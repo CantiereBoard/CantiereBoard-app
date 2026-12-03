@@ -36,6 +36,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // terminate(), dopo che la risposta è partita.
         $middleware->api(append: [
             \App\Http\Middleware\RegistraAttivita::class,
+            // Dopo il registro, così un tentativo bloccato resta scritto: in
+            // demo è il modo di riconoscere chi ci prova. Fuori dalla demo non
+            // fa niente.
+            \App\Http\Middleware\ProtezioneDemo::class,
         ]);
 
         $middleware->alias([

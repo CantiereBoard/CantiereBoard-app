@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Demo;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -35,6 +36,9 @@ class InformativaController extends Controller
             // Le statistiche di visita, se accese: le due pagine aggiungono
             // allora il paragrafo su Umami. Spente, non ne parlano, perché un
             // trattamento che non avviene non va descritto.
+            // Nella demo l'informativa sulla privacy apre con un riquadro che
+            // dice come funziona: account condivisi, azzeramento notturno.
+            'demo' => Demo::attiva() ? ['ora_ripristino' => config('demo.ora_ripristino')] : null,
             'statistiche' => config('statistiche.umami.attive') ? [
                 'servizio' => 'Umami',
                 'origine' => config('statistiche.umami.origine'),

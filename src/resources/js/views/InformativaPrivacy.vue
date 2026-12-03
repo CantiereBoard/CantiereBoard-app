@@ -23,6 +23,28 @@ import PaginaInformativa from '../components/PaginaInformativa.vue';
             e chi visita una pagina pubblica ricevuta con un collegamento.
         </p>
 
+        <div v-if="info.demo" class="riquadro avviso">
+            <p><strong>Questa è una demo pubblica.</strong></p>
+            <p>
+                Gli account con cui si entra sono pubblici e li usano tutti i visitatori: quello che
+                scrivi o carichi lo vede chiunque entri dopo di te, finché ogni notte alle
+                {{ info.demo.ora_ripristino }} tutto si cancella e la demo torna com'era. Non
+                inserire dati personali veri, tuoi o di altri. Qui le email e le notifiche non
+                partono davvero, e i collegamenti pubblici sono spenti.
+            </p>
+            <p>
+                Lo studio, le imprese e le persone che trovi dentro sono inventati. Di tutto quello
+                che succede nella demo risponde il gestore indicato qui sotto, che ne è titolare:
+                quello che questa pagina dice dello studio, qui vale per lui.
+            </p>
+            <p>
+                Per riconoscere chi usa la demo in modo scorretto il registro delle attività
+                conserva, per ogni operazione, l'indirizzo IP e il browser fino all'azzeramento
+                notturno; i registri del server li conservano più a lungo, per proteggere il
+                servizio. Gli indirizzi da cui arrivano abusi possono essere bloccati.
+            </p>
+        </div>
+
         <h2>1. Chi tratta i dati</h2>
         <p>Sui dati di {{ info.applicazione }} lavorano due soggetti, con ruoli diversi.</p>
         <ul>

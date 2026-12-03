@@ -1,7 +1,8 @@
 <script setup>
-import { ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
+import api from '../lib/api';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -10,6 +11,25 @@ const email = ref('');
 const password = ref('');
 const error = ref('');
 const loading = ref(false);
+
+// Nella demo pubblica le credenziali stanno qui, con un pulsante per entrare
+// con ciascun account: chi arriva vuole provare, non copiare una password.
+// Fuori dalla demo `/api/demo` risponde null e la pagina resta quella di
+// sempre (vedi config/demo.php).
+const demo = ref(null);
+onMounted(async () => {
+    try {
+        demo.value = (await api.get('/demo')).data || null;
+    } catch (e) {
+        demo.value = null;
+    }
+});
+
+function entraCome(account) {
+    email.value = account.email;
+    password.value = account.password;
+    submit();
+}
 
 async function submit() {
     error.value = '';
@@ -38,6 +58,22 @@ async function submit() {
             <h1 class="marchio">
                 <img src="/brand/logo-full.svg" alt="CantiereBoard — L'ERP per i tuoi cantieri" />
             </h1>
+            <div v-if="demo" class="login-demo">
+                <p class="login-demo-titolo">Demo pubblica</p>
+                <p class="login-demo-testo">
+                    Prova CantiereBoard con uno di questi account. Li usano tutti i visitatori:
+                    non inserire dati veri. Ogni notte alle {{ demo.ora_ripristino }} tutto torna
+                    come prima.
+                </p>
+                <div v-for="a in demo.account" :key="a.email" class="login-demo-account">
+                    <div>
+                        <strong>{{ a.etichetta }}</strong> · {{ a.nome }}
+                        <span class="login-demo-descrizione">{{ a.descrizione }}</span>
+                        <code>{{ a.email }}</code> / <code>{{ a.password }}</code>
+                    </div>
+                    <button type="button" class="btn" :disabled="loading" @click="entraCome(a)">Entra</button>
+                </div>
+            </div>
             <div class="form-field">
                 <label>Email</label>
                 <input v-model="email" type="email" required autofocus />
@@ -65,3 +101,28 @@ async function submit() {
         </form>
     </div>
 </template>
+
+<style scoped>
+.login-demo {
+    margin: 0 0 18px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: #eef6ff;
+    border: 1px solid #c6dcf5;
+    font-size: .88rem;
+    line-height: 1.45;
+}
+.login-demo-titolo { margin: 0 0 4px; font-weight: 700; color: var(--primary); }
+.login-demo-testo { margin: 0 0 10px; color: #3d4955; }
+.login-demo-account {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-top: 1px solid #d5e4f4;
+}
+.login-demo-account > div { flex: 1; min-width: 0; }
+.login-demo-descrizione { display: block; color: #55606d; font-size: .82rem; }
+.login-demo-account code { font-size: .8rem; word-break: break-all; }
+.login-demo-account .btn { flex: 0 0 auto; }
+</style>

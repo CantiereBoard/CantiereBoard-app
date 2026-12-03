@@ -305,6 +305,15 @@ async function logout() {
             </div>
         </aside>
         <main class="content">
+            <!-- Nella demo pubblica, sempre: chi entra deve sapere che gli
+                 account sono di tutti e che stanotte si azzera. Non si chiude,
+                 perché vale per ogni pagina e chi arriva su una pagina interna
+                 da un collegamento non è passato dalla pagina di accesso. -->
+            <div v-if="auth.user?.demo" class="avviso-demo" role="note">
+                <strong>Demo pubblica.</strong>
+                Questi account li usano tutti i visitatori: non inserire dati veri. Ogni notte
+                alle {{ auth.user.demo.ora_ripristino }} tutto torna com'era.
+            </div>
             <div v-if="mostraAvvisoSpazio" class="avviso-spazio" :class="{ finito: avvisoSpazio.finito }" role="alert">
                 <span class="avviso-spazio-icona">⚠</span>
                 <span class="avviso-spazio-testo">
@@ -359,6 +368,18 @@ async function logout() {
 .nav-spazio-pieno { display: block; height: 100%; border-radius: 3px; background: #4ade80; }
 .nav-spazio-pieno.quasi { background: #fbbf24; }
 .nav-spazio-pieno.pieno { background: #f87171; }
+
+/* La fascia della demo pubblica: sottile, perché c'è su ogni pagina. */
+.avviso-demo {
+    margin-bottom: 14px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: #eef6ff;
+    border: 1px solid #c6dcf5;
+    color: #1d3f63;
+    font-size: 13.5px;
+    line-height: 1.45;
+}
 
 /* In cima al contenuto, quando lo spazio supera il 90%. */
 .avviso-spazio {

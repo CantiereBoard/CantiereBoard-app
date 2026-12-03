@@ -1,0 +1,626 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Enums\Ruolo;
+use App\Models\Allegato;
+use App\Models\AuditEvento;
+use App\Models\CategoriaNota;
+use App\Models\CosaDaFare;
+use App\Models\DocumentType;
+use App\Models\Mansione;
+use App\Models\NotaCantiere;
+use App\Models\Organization;
+use App\Models\Tecnico;
+use App\Models\User;
+use App\Support\Moduli;
+use Carbon\CarbonImmutable;
+use Database\Seeders\Demo\MaterialeDemo;
+use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Database\Seeder;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\PersonalAccessToken;
+use RuntimeException;
+
+/**
+ * I dati della demo: uno studio, due persone, tre cantieri.
+ *
+ * ## Le date si contano da oggi
+ *
+ * Una copia salvata del database invecchierebbe: dopo un mese il Gantt sarebbe
+ * tutto nel passato e i DURC tutti scaduti, e la demo mostrerebbe un programma
+ * in cui non succede niente. Qui ogni data è «fra tanti giorni» o «tanti
+ * giorni fa», e ogni mattina la demo racconta un cantiere a metà: lavorazioni
+ * finite, una in corso, le prossime in calendario, un DURC che scade fra
+ * qualche giorno e uno già scaduto, la nota di ieri.
+ *
+ * ## Si passa dalle API
+ *
+ * Cantieri, imprese, disegni, foto, note e il resto si creano chiamando le
+ * stesse rotte che usa il browser, con il token di uno dei due utenti. Così i
+ * file passano dalle stesse elaborazioni di un caricamento vero (il DXF
+ * normalizzato, le foto ridotte e le miniature), le regole di validazione
+ * valgono anche qui, e il proprietario di ogni cosa è chi l'ha creata. Se
+ * un'API cambia in modo incompatibile, il ripristino notturno fallisce e lo
+ * dice: la demo fa anche da prova del rilascio.
+ *
+ * Direttamente sul database si fa solo quello che le API non permettono,
+ * oppure che in demo è bloccato: lo studio, gli utenti con la loro password
+ * pubblica, i moduli concessi, le date di creazione retrodatate.
+ *
+ * I nomi sono inventati, le partite IVA mancano, le email usano il dominio
+ * riservato `.example`: niente di quello che si vede deve poter corrispondere
+ * a qualcuno.
+ */
+class DemoSeeder extends Seeder
+{
+    private MaterialeDemo $materiale;
+
+    private CarbonImmutable $oggi;
+
+    /** id utente => token in chiaro, per le chiamate alle API. */
+    private array $token = [];
+
+    private User $admin;
+
+    private User $editor;
+
+    public function run(): void
+    {
+        $this->oggi = CarbonImmutable::today();
+        $this->materiale = new MaterialeDemo;
+
+        try {
+            $this->studio();
+            $tecnici = $this->tecnici();
+            $anagrafiche = $this->anagrafiche();
+
+            $this->villaAurora($tecnici, $anagrafiche);
+            $this->palazzina($tecnici, $anagrafiche);
+            $this->scuola($tecnici, $anagrafiche);
+            $this->coseDelloStudio();
+        } finally {
+            $this->materiale->pulisci();
+            // I token usati qui non devono restare validi, e il registro delle
+            // attività non deve aprirsi con duecento righe scritte alle tre di
+            // notte: il primo evento che il visitatore vede deve essere il suo.
+            PersonalAccessToken::query()->delete();
+            AuditEvento::query()->delete();
+        }
+    }
+
+    // --- Lo studio e le persone ---------------------------------------------
+
+    private function studio(): void
+    {
+        $studio = Organization::orderBy('id')->firstOrFail();
+        $studio->update([
+            'nome' => 'Studio Tecnico Ferri',
+            'quota_spazio' => max(1, (int) config('demo.quota_mb')) * 1024 * 1024,
+        ]);
+
+        // Tutti i moduli tranne le segnalazioni, che in demo sono spente.
+        $moduli = array_values(array_diff(array_keys(Moduli::assegnabili()), ['segnalazioni']));
+        DB::table('module_organization')->where('organization_id', $studio->id)->delete();
+        DB::table('module_organization')->insert(array_map(fn (string $m) => [
+            'organization_id' => $studio->id,
+            'module' => $m,
+            'attivo' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ], $moduli));
+
+        $account = config('demo.account');
+        $this->admin = $this->utente($studio, $account['admin'], $moduli);
+        // Il registro attività è dell'amministrazione: all'utente non serve.
+        $this->editor = $this->utente($studio, $account['editor'], array_values(array_diff($moduli, ['audit'])));
+
+        $superadmin = config('demo.superadmin');
+        if (! empty($superadmin['email']) && ! empty($superadmin['password'])) {
+            $this->utente($studio, ['nome' => 'Gestore della demo', 'email' => $superadmin['email'], 'ruolo' => Ruolo::Superadmin->value], $moduli, $superadmin['password']);
+        }
+    }
+
+    private function utente(Organization $studio, array $dati, array $moduli, ?string $password = null): User
+    {
+        $utente = new User;
+        $utente->organization_id = $studio->id;
+        $utente->name = $dati['nome'];
+        $utente->email = $dati['email'];
+        $utente->password = Hash::make($password ?? config('demo.password'));
+        $utente->role = $dati['ruolo'];
+        $utente->save();
+        $utente->sincronizzaModuli($moduli);
+
+        return $utente;
+    }
+
+    /** @return array<string, int> */
+    private function tecnici(): array
+    {
+        // I due colleghi hanno già la propria scheda di tecnico, legata
+        // all'account: la si completa.
+        $giulia = Tecnico::perUtente($this->admin);
+        $giulia->update(['titolo' => 'Arch.', 'ruolo' => 'Direttore dei lavori', 'albo' => 'Ordine degli Architetti, n. 0000', 'colore' => '#1f6feb']);
+        $marco = Tecnico::perUtente($this->editor);
+        $marco->update(['titolo' => 'Geom.', 'ruolo' => 'Assistente alla direzione lavori', 'albo' => 'Collegio dei Geometri, n. 0000', 'colore' => '#8250df']);
+
+        $paolo = $this->api($this->admin, 'POST', 'tecnici', [
+            'titolo' => 'Ing.', 'nome' => 'Paolo', 'cognome' => 'Neri',
+            'ruolo' => 'Coordinatore per la sicurezza', 'studio' => 'Neri Ingegneria (esterno)',
+            'pec' => 'paolo.neri@pec.example', 'colore' => '#bf3989',
+            'indirizzi_email' => [['email' => 'paolo.neri@example.com', 'etichetta' => 'Studio']],
+            'referenti' => [['nome' => 'Paolo Neri', 'ruolo' => 'CSP/CSE', 'telefono' => '+39 333 000 0101']],
+        ]);
+
+        return ['giulia' => $giulia->id, 'marco' => $marco->id, 'paolo' => $paolo['id']];
+    }
+
+    /** @return array{imprese: array<string, int>, artigiani: array<string, int>} */
+    private function anagrafiche(): array
+    {
+        $mansione = fn (string $parola) => Mansione::withoutGlobalScopes()
+            ->where('organization_id', $this->admin->organization_id)
+            ->where('nome', 'like', "%{$parola}%")->value('id');
+
+        $imprese = [];
+        foreach ([
+            'edil' => ['Edil Costruzioni Demo S.r.l.', 'Via dell\'Industria 5', 'Bologna', 'edilcostruzioni', [$mansione('Edile')], 'Mario Galli', 'Capocantiere'],
+            'lumen' => ['Impianti Elettrici Lumen S.n.c.', 'Via Volta 22', 'Casalecchio di Reno', 'lumen-impianti', [$mansione('Elettric')], 'Anna Riva', 'Titolare'],
+            'termo' => ['Termoidraulica Esempio & Figli', 'Via Fermi 9', 'San Lazzaro di Savena', 'termoidraulica', [$mansione('Idraulic')], 'Franco Testa', 'Titolare'],
+            'ponteggi' => ['Ponteggi Alto Sicuro S.r.l.', 'Via del Lavoro 41', 'Modena', 'altosicuro', [$mansione('Ponteggi')], 'Elena Sarti', 'Preposto'],
+        ] as $chiave => [$nome, $indirizzo, $comune, $dominio, $mansioni, $referente, $ruolo]) {
+            $imprese[$chiave] = $this->api($this->admin, 'POST', 'imprese', [
+                'ragione_sociale' => $nome,
+                'indirizzo' => $indirizzo,
+                'comune' => $comune,
+                'pec' => "{$dominio}@pec.example",
+                'indirizzi_email' => [['email' => "ufficio@{$dominio}.example", 'etichetta' => 'Ufficio']],
+                'referenti' => [['nome' => $referente, 'ruolo' => $ruolo, 'telefono' => '+39 333 000 0'.str_pad((string) (200 + count($imprese)), 3, '0', STR_PAD_LEFT)]],
+                'mansioni' => array_values(array_filter($mansioni)),
+            ])['id'];
+        }
+
+        $artigiani = [];
+        foreach ([
+            'moretti' => ['Luca', 'Moretti', 'Cartongesso', 'Bologna'],
+            'conti' => ['Sara', 'Conti', 'Pitture', 'Imola'],
+        ] as $chiave => [$nome, $cognome, $parola, $comune]) {
+            $artigiani[$chiave] = $this->api($this->admin, 'POST', 'artigiani', [
+                'nome' => $nome,
+                'cognome' => $cognome,
+                'comune' => $comune,
+                'indirizzi_email' => [['email' => strtolower("{$nome}.{$cognome}@example.com")]],
+                'referenti' => [['nome' => "{$nome} {$cognome}", 'telefono' => '+39 333 000 03'.(10 + count($artigiani))]],
+                'mansioni' => array_values(array_filter([$mansione($parola)])),
+            ])['id'];
+        }
+
+        // I documenti dell'anagrafica, con scadenze scelte per far vedere i
+        // tre stati: a posto, in scadenza, scaduto.
+        $durc = $this->tipoDocumento('DURC', 'impresa');
+        foreach (['edil' => 75, 'lumen' => 6, 'termo' => -4, 'ponteggi' => 120] as $chiave => $giorni) {
+            $this->documento('impresa', $imprese[$chiave], $durc, "DURC {$chiave}", $giorni, null);
+        }
+        $this->documento('impresa', $imprese['edil'], $this->tipoDocumento('Visura camerale', 'impresa'), 'Visura camerale', null, null);
+        $this->documento('artigiano', $artigiani['moretti'], $this->tipoDocumento('DURC', 'artigiano'), 'DURC Moretti', 40, null);
+
+        return ['imprese' => $imprese, 'artigiani' => $artigiani];
+    }
+
+    // --- I cantieri ---------------------------------------------------------
+
+    /**
+     * Il cantiere a metà strada: ristrutturazione in corso da un mese e mezzo,
+     * con tutto quello che si può guardare.
+     */
+    private function villaAurora(array $tecnici, array $anagrafiche): void
+    {
+        ['imprese' => $imp, 'artigiani' => $art] = $anagrafiche;
+
+        $c = $this->api($this->admin, 'POST', 'cantieri', [
+            'nome' => 'Ristrutturazione Villa Aurora',
+            'codice' => 'C-'.$this->oggi->format('y').'-014',
+            'indirizzo' => 'Via dei Tigli 14',
+            'comune' => 'Bologna',
+            'latitudine' => 44.4890,
+            'longitudine' => 11.3260,
+            'committente' => 'Famiglia Bianchi',
+            'committente_email' => 'famiglia.bianchi@example.com',
+            'direttore_lavori_tecnico_id' => $tecnici['giulia'],
+            'csp_tecnico_id' => $tecnici['paolo'],
+            'cse_tecnico_id' => $tecnici['paolo'],
+            'descrizione' => 'Ristrutturazione completa di una villetta a due piani: demolizioni interne, nuovi impianti, cappotto termico e finiture.',
+            'data_inizio' => $this->giorno(-45),
+            'data_fine_presunta' => $this->giorno(75),
+            'stato' => 'esecuzione',
+        ])['id'];
+
+        $this->collega($c, $tecnici, $imp, $art, ['edil' => 'affidataria', 'lumen' => 'esecutrice', 'termo' => 'esecutrice', 'ponteggi' => 'subappaltatrice'], ['moretti', 'conti'], ['giulia', 'paolo', 'marco']);
+        $this->condividi($c, $this->editor);
+
+        $this->api($this->admin, 'POST', "cantieri/{$c}/foto", [], [
+            'foto' => $this->materiale->foto('copertina-villa-aurora.jpg', 'Villa Aurora - fronte su strada', 2),
+        ]);
+
+        // Documenti del cantiere e dell'impresa per questo cantiere.
+        $this->documento('cantiere', $c, $this->tipoDocumento('Notifica preliminare', 'cantiere'), 'Notifica preliminare', null, $c);
+        $this->documento('cantiere', $c, $this->tipoDocumento('PSC - Piano di Sicurezza e Coordinamento', 'cantiere'), 'PSC rev. 0', null, $c);
+        $this->documento('impresa', $imp['edil'], $this->tipoDocumento('POS - Piano Operativo di Sicurezza', 'impresa'), 'POS Edil Costruzioni', null, $c);
+
+        $this->gantt($c, 'Programma lavori', [
+            ['Allestimento cantiere e ponteggi', -45, -41, 100, 'impresa', $imp['ponteggi']],
+            ['Demolizioni interne e sgomberi', -40, -29, 100, 'impresa', $imp['edil']],
+            ['Impianto elettrico sottotraccia', -26, -6, 100, 'impresa', $imp['lumen']],
+            ['Impianto idrico e riscaldamento', -20, 3, 75, 'impresa', $imp['termo']],
+            ['Massetti e sottofondi', 4, 12, 0, 'impresa', $imp['edil']],
+            ['Cappotto termico', 6, 24, 0, 'impresa', $imp['edil']],
+            ['Pareti e controsoffitti in cartongesso', 13, 27, 0, 'artigiano', $art['moretti']],
+            ['Pavimenti e rivestimenti', 28, 44, 0, 'da_definire', 'Posatore da scegliere'],
+            ['Tinteggiature', 45, 55, 0, 'artigiano', $art['conti']],
+            ['Smontaggio ponteggi', 58, 60, 0, 'impresa', $imp['ponteggi']],
+            ['Fine lavori', 75, 75, 0, null, null, 'milestone'],
+        ]);
+
+        // La tavola, con tre punti fotografati sopra.
+        $tavola = $this->api($this->admin, 'POST', "cantieri/{$c}/disegni", [
+            'nome' => 'Pianta piano terra - stato di progetto',
+            'descrizione' => 'Tavola A.02, scala 1:100',
+        ], ['file' => $this->materiale->piantaDxf('A02-pianta-piano-terra.dxf')]);
+
+        // I punti stanno accanto ai nomi dei locali, non sopra: il segnaposto li
+        // coprirebbe.
+        foreach ([
+            [1.4, 6.2, 'Soggiorno: tracce impianto elettrico', 0, -22],
+            [4.6, 1.7, 'Cucina: predisposizione scarichi', 1, -13],
+            [8.0, 7.3, 'Bagno: collettore e prove di tenuta', 2, -2],
+        ] as $i => [$x, $y, $titolo, $variante, $giorni]) {
+            $punto = $this->api($this->editor, 'POST', "disegni/{$tavola['id']}/punti-foto", [
+                'x' => $x, 'y' => $y, 'titolo' => $titolo, 'etichette' => ['impianti'],
+            ], ['foto' => [
+                $this->materiale->foto("punto-{$i}-a.jpg", $titolo, $variante),
+                $this->materiale->foto("punto-{$i}-b.jpg", $titolo.' (dettaglio)', $variante + 1),
+            ]]);
+
+            $this->retrodata('punto_foto', $punto['id'], $giorni);
+        }
+
+        // La cronologia delle foto del cantiere, distribuite nelle settimane.
+        $didascalie = [
+            [-44, 'Allestimento: recinzione e baracca'],
+            [-38, 'Demolizione tramezzi al piano terra'],
+            [-30, 'Sgombero macerie'],
+            [-21, 'Tracce per impianto elettrico'],
+            [-12, 'Posa tubazioni riscaldamento'],
+            [-3, 'Ponteggio sul fronte nord'],
+        ];
+        foreach ($didascalie as $i => [$giorni, $didascalia]) {
+            $risposta = $this->api($this->editor, 'POST', "cantieri/{$c}/fotografie", [
+                'etichette' => [$i < 3 ? 'demolizioni' : 'impianti'],
+            ], ['foto' => [$this->materiale->foto("cantiere-{$i}.jpg", $didascalia, $i)]]);
+
+            foreach ($risposta['foto'] ?? [] as $foto) {
+                Allegato::whereKey($foto['id'])->update([
+                    'scattata_il' => $this->oggi->addDays($giorni)->setTime(10 + $i % 6, 15),
+                    'created_at' => $this->oggi->addDays($giorni)->setTime(17, 40),
+                ]);
+            }
+        }
+
+        // Le note: il diario del cantiere, l'ultima di ieri.
+        $appunto = $this->categoria('Appunto');
+        $rilievo = $this->categoria('Rilievo');
+        $this->nota($this->admin, $c, $appunto, -40, 'Consegna lavori fatta con il committente. Chiavi del cancello consegnate a Galli (Edil Costruzioni).');
+        $this->nota($this->editor, $c, $rilievo, -27, 'Rilevato un architrave lesionato sulla porta tra cucina e soggiorno: da verificare con lo strutturista prima di procedere.');
+        $this->nota($this->admin, $c, $appunto, -9, 'Il committente chiede di spostare il punto luce del soggiorno di 50 cm verso la finestra. Concordato con Lumen, nessun costo aggiuntivo.');
+        $this->nota($this->editor, $c, $rilievo, -1, 'Prova di tenuta dell\'impianto idrico superata: 6 bar per 24 ore senza cali di pressione.', [
+            $this->materiale->foto('prova-tenuta.jpg', 'Manometro: prova di tenuta a 6 bar', 1),
+        ]);
+
+        // Le cose da fare, fra studio e cantiere, alcune già chiuse.
+        $this->cosa($this->admin, $c, 'Verificare il DURC della termoidraulica (scaduto)', $this->editor, -4);
+        $this->cosa($this->admin, $c, 'Ordinare i campioni dei pavimenti da far scegliere al committente', $this->editor, -6);
+        $this->cosa($this->editor, $c, 'Chiedere allo strutturista il dettaglio del nuovo architrave', $this->admin, -26, true);
+        $this->cosa($this->editor, $c, 'Foto dello stato dei massetti prima della posa', null, -2);
+        $this->cosa($this->admin, $c, 'Programmare il sopralluogo del CSE per il cappotto', $this->admin, -1);
+
+        // I verbali: uno di sicurezza in bozza, uno di cantiere.
+        $this->api($this->admin, 'POST', "cantieri/{$c}/verbali", [
+            'tipo' => 'sicurezza',
+            'titolo' => 'Sopralluogo CSE n. 4',
+            'data_verbale' => $this->giorno(-7),
+            'contenuto' => "Presenti in cantiere Edil Costruzioni e Lumen.\n\nPonteggio sul fronte nord: verificati ancoraggi e parapetti, conforme al PiMUS.\n\nSi ricorda alla Termoidraulica di trasmettere il DURC aggiornato entro la settimana: senza, non potrà accedere al cantiere.\n\nProssimo sopralluogo previsto all'avvio del cappotto termico.",
+            'imprese_presenti' => [$imp['edil'], $imp['lumen']],
+        ]);
+        $this->api($this->admin, 'POST', "cantieri/{$c}/verbali", [
+            'tipo' => 'cantiere',
+            'titolo' => 'Riunione di avanzamento',
+            'data_verbale' => $this->giorno(-14),
+            'contenuto' => "Avanzamento in linea con il programma, con un ritardo di tre giorni sugli impianti idraulici recuperabile durante i massetti.\n\nIl committente conferma la scelta degli infissi presentata la settimana scorsa.",
+            'imprese_presenti' => [$imp['edil'], $imp['termo']],
+            'artigiani_presenti' => [$art['moretti']],
+        ]);
+    }
+
+    /** Il cantiere che sta per cominciare: progetto, planimetria, programma. */
+    private function palazzina(array $tecnici, array $anagrafiche): void
+    {
+        ['imprese' => $imp] = $anagrafiche;
+
+        $c = $this->api($this->admin, 'POST', 'cantieri', [
+            'nome' => 'Nuova palazzina Via Roma',
+            'codice' => 'C-'.$this->oggi->format('y').'-021',
+            'indirizzo' => 'Via Roma 88',
+            'comune' => 'Modena',
+            'latitudine' => 44.6440,
+            'longitudine' => 10.9280,
+            'committente' => 'Immobiliare Esempio S.r.l.',
+            'committente_email' => 'ufficiotecnico@immobiliare.example',
+            'direttore_lavori_tecnico_id' => $tecnici['giulia'],
+            'csp_tecnico_id' => $tecnici['paolo'],
+            'cse_tecnico_id' => $tecnici['paolo'],
+            'descrizione' => 'Nuova costruzione di una palazzina di sei alloggi su tre piani, con autorimesse interrate.',
+            'data_inizio' => $this->giorno(20),
+            'data_fine_presunta' => $this->giorno(400),
+            'stato' => 'progettazione',
+        ])['id'];
+
+        $this->collega($c, $tecnici, $imp, [], ['edil' => 'affidataria', 'ponteggi' => 'subappaltatrice'], [], ['giulia', 'paolo']);
+        $this->condividi($c, $this->editor, ['pianificazione']);
+
+        $this->api($this->admin, 'POST', "cantieri/{$c}/disegni", [
+            'nome' => 'Planimetria generale di cantiere',
+            'descrizione' => 'Layout con baracca, gru e accesso carrabile',
+        ], ['file' => $this->materiale->planimetriaPdf('planimetria-cantiere.pdf', 'Nuova palazzina Via Roma - planimetria di cantiere')]);
+
+        $this->gantt($c, 'Cronoprogramma preliminare', [
+            ['Allestimento area e recinzione', 20, 26, 0, 'impresa', $imp['edil']],
+            ['Scavi e sbancamenti', 27, 45, 0, 'impresa', $imp['edil']],
+            ['Fondazioni e interrato', 46, 95, 0, 'impresa', $imp['edil']],
+            ['Strutture in elevazione', 96, 200, 0, 'impresa', $imp['edil']],
+            ['Ponteggi di facciata', 150, 330, 0, 'impresa', $imp['ponteggi']],
+            ['Copertura', 201, 230, 0, 'da_definire', 'Impresa coperture'],
+        ]);
+
+        $this->nota($this->admin, $c, $this->categoria('Appunto'), -5, 'Il comune ha rilasciato il permesso di costruire. In attesa della notifica preliminare per fissare la data di inizio lavori.');
+        $this->cosa($this->admin, $c, 'Inviare la notifica preliminare all\'ASL e all\'Ispettorato', $this->admin, -3);
+        $this->cosa($this->editor, $c, 'Raccogliere i POS delle imprese prima dell\'inizio lavori', $this->editor, -2);
+    }
+
+    /** Il cantiere di Marco, piccolo e pubblico: un editor ha anche i suoi. */
+    private function scuola(array $tecnici, array $anagrafiche): void
+    {
+        ['imprese' => $imp, 'artigiani' => $art] = $anagrafiche;
+
+        $c = $this->api($this->editor, 'POST', 'cantieri', [
+            'nome' => 'Manutenzione scuola primaria Collodi',
+            'codice' => 'LP-'.$this->oggi->format('y').'-003',
+            'indirizzo' => 'Via Collodi 3',
+            'comune' => 'Imola',
+            'latitudine' => 44.3530,
+            'longitudine' => 11.7140,
+            'committente' => 'Comune (esempio)',
+            'lavoro_pubblico' => true,
+            'rup_tecnico_id' => $tecnici['paolo'],
+            'direttore_lavori_tecnico_id' => $tecnici['marco'],
+            'descrizione' => 'Rifacimento dei servizi igienici del primo piano, da completare durante la chiusura estiva.',
+            'data_inizio' => $this->giorno(-10),
+            'data_fine_presunta' => $this->giorno(25),
+            'stato' => 'esecuzione',
+        ])['id'];
+
+        $this->collega($c, $tecnici, $imp, $art, ['termo' => 'affidataria'], ['conti'], ['marco', 'paolo'], $this->editor);
+
+        $this->gantt($c, 'Lavori servizi igienici', [
+            ['Rimozione sanitari e rivestimenti', -10, -6, 100, 'impresa', $imp['termo']],
+            ['Nuovi scarichi e adduzioni', -5, 8, 40, 'impresa', $imp['termo']],
+            ['Rivestimenti e sanitari', 9, 18, 0, 'impresa', $imp['termo']],
+            ['Tinteggiatura', 19, 23, 0, 'artigiano', $art['conti']],
+        ], $this->editor);
+
+        $this->nota($this->editor, $c, $this->categoria('Rilievo'), -8, 'Trovata una tubazione in ferro corrosa sotto il pavimento del bagno maschile: sostituita in giornata, documentato con foto.');
+        $this->cosa($this->editor, $c, 'Verbale di sospensione per il collaudo dell\'impianto', $this->editor, -1);
+    }
+
+    /** Le cose dello studio, che non appartengono a nessun cantiere. */
+    private function coseDelloStudio(): void
+    {
+        $qualunque = DB::table('cantieri')->orderBy('id')->value('id');
+
+        $this->api($this->admin, 'POST', "cantieri/{$qualunque}/cose-da-fare", [
+            'testo' => 'Rinnovare la polizza RC professionale dello studio',
+            'ambito' => CosaDaFare::STUDIO,
+            'priorita' => 'media',
+        ]);
+    }
+
+    // --- Pezzi riusati ------------------------------------------------------
+
+    private function collega(int $cantiere, array $tecnici, array $imprese, array $artigiani, array $qualiImprese, array $qualiArtigiani, array $qualiTecnici, ?User $chi = null): void
+    {
+        $chi ??= $this->admin;
+
+        foreach ($qualiImprese as $chiave => $ruolo) {
+            $this->api($chi, 'POST', "cantieri/{$cantiere}/imprese", ['impresa_id' => $imprese[$chiave], 'ruolo' => $ruolo]);
+        }
+        foreach ($qualiArtigiani as $chiave) {
+            $this->api($chi, 'POST', "cantieri/{$cantiere}/artigiani", ['artigiano_id' => $artigiani[$chiave]]);
+        }
+        foreach ($qualiTecnici as $chiave) {
+            $this->api($chi, 'POST', "cantieri/{$cantiere}/tecnici", ['tecnico_id' => $tecnici[$chiave]]);
+        }
+    }
+
+    private function condividi(int $cantiere, User $con, array $capacita = ['pianificazione', 'sicurezza']): void
+    {
+        $this->api($this->admin, 'POST', "cantieri/{$cantiere}/utenti", ['user_id' => $con->id, 'capabilities' => $capacita]);
+    }
+
+    /**
+     * Un diagramma a date reali. Ogni riga: nome, inizio e fine in giorni da
+     * oggi, avanzamento, tipo e id dell'assegnatario (o il nome, per una
+     * impresa da definire), e facoltativo il tipo di voce.
+     */
+    private function gantt(int $cantiere, string $nome, array $righe, ?User $chi = null): void
+    {
+        $chi ??= $this->admin;
+        $gantt = $this->api($chi, 'POST', "cantieri/{$cantiere}/gantt", ['nome' => $nome, 'mostra_in_calendario' => true]);
+
+        // Le imprese da definire sono un'opzione del diagramma, spenta alla
+        // nascita: si accende solo dove una riga ne ha bisogno.
+        if (in_array('da_definire', array_column($righe, 4), true)) {
+            $this->api($chi, 'PUT', "gantt/{$gantt['id']}", ['nome' => $nome, 'mostra_in_calendario' => true, 'imprese_da_definire' => true]);
+        }
+
+        foreach ($righe as $riga) {
+            [$voce, $da, $a, $avanzamento, $tipoAssegnatario, $assegnatario] = $riga;
+            $milestone = ($riga[6] ?? null) === 'milestone';
+
+            $dati = [
+                'nome' => $voce,
+                'tipo' => $milestone ? 'milestone' : 'lavorazione',
+                'data_inizio' => $this->giorno($da),
+                'data_fine' => $this->giorno($a),
+                'avanzamento' => $avanzamento,
+                // Quello che è già cominciato è confermato; il futuro lontano no.
+                'confermata' => $da <= 14,
+            ];
+
+            if ($tipoAssegnatario === 'da_definire') {
+                $dati += ['assegnatario_type' => 'da_definire', 'assegnatario_nome' => $assegnatario];
+            } elseif ($tipoAssegnatario !== null) {
+                $dati += ['assegnatario_type' => $tipoAssegnatario, 'assegnatario_id' => $assegnatario];
+            }
+
+            $this->api($chi, 'POST', "gantt/{$gantt['id']}/lavorazioni", $dati);
+        }
+    }
+
+    private function documento(string $tipo, int $id, ?int $tipoDocumento, string $titolo, ?int $scadeFraGiorni, ?int $cantiere): void
+    {
+        $nomeFile = strtolower(preg_replace('/[^a-z0-9]+/i', '-', $titolo)).'.pdf';
+
+        $righe = [
+            'Documento' => $titolo,
+            'Intestatario' => match ($tipo) {
+                'cantiere' => 'Cantiere',
+                'impresa' => 'Impresa esecutrice',
+                default => 'Lavoratore autonomo',
+            },
+            'Data di emissione' => $this->oggi->subDays(30)->format('d/m/Y'),
+        ];
+        if ($scadeFraGiorni !== null) {
+            $righe['Valido fino al'] = $this->oggi->addDays($scadeFraGiorni)->format('d/m/Y');
+        }
+
+        $this->api($this->admin, 'POST', 'documents', array_filter([
+            'document_type_id' => $tipoDocumento,
+            'titolo' => $titolo,
+            'documentable_type' => $tipo,
+            'documentable_id' => $id,
+            'cantiere_id' => $cantiere,
+            'data_scadenza' => $scadeFraGiorni !== null ? $this->giorno($scadeFraGiorni) : null,
+        ], fn ($v) => $v !== null), ['file' => $this->materiale->pdf($nomeFile, $titolo, $righe)]);
+    }
+
+    private function nota(User $chi, int $cantiere, int $categoria, int $giorni, string $testo, array $allegati = []): void
+    {
+        $nota = $this->api($chi, 'POST', "cantieri/{$cantiere}/note", [
+            'categoria_nota_id' => $categoria,
+            'testo' => $testo,
+            'data' => $this->giorno($giorni),
+        ], $allegati === [] ? [] : ['allegati' => $allegati]);
+
+        NotaCantiere::whereKey($nota['id'])->update(['created_at' => $this->oggi->addDays($giorni)->setTime(18, 5)]);
+        $this->retrodata('nota', $nota['id'], $giorni);
+    }
+
+    /**
+     * Le foto generate non hanno EXIF, e senza la data di scatto vale il
+     * momento del caricamento: tutte «stanotte». Si riportano al giorno della
+     * cosa a cui sono attaccate, così la cronologia racconta le settimane.
+     */
+    private function retrodata(string $tipo, int $id, int $giorni): void
+    {
+        Allegato::where('allegabile_type', $tipo)->where('allegabile_id', $id)->update([
+            'scattata_il' => $this->oggi->addDays($giorni)->setTime(11, 20),
+            'created_at' => $this->oggi->addDays($giorni)->setTime(17, 10),
+        ]);
+    }
+
+    /** Una cosa da fare del cantiere: la priorità no, vale solo per quelle dello studio. */
+    private function cosa(User $chi, int $cantiere, string $testo, ?User $incaricato, int $giorni, bool $fatta = false): void
+    {
+        $cosa = $this->api($chi, 'POST', "cantieri/{$cantiere}/cose-da-fare", array_filter([
+            'testo' => $testo,
+            'ambito' => CosaDaFare::CANTIERE,
+            'assegnato_a' => $incaricato?->id,
+        ], fn ($v) => $v !== null));
+
+        if ($fatta) {
+            $this->api($chi, 'PUT', "cantieri/{$cantiere}/cose-da-fare/{$cosa['id']}/fatto", ['fatto' => true]);
+        }
+
+        CosaDaFare::whereKey($cosa['id'])->update(['created_at' => $this->oggi->addDays($giorni)->setTime(9, 30)]);
+    }
+
+    private function tipoDocumento(string $nome, string $ambito): ?int
+    {
+        return DocumentType::withoutGlobalScopes()
+            ->where('organization_id', $this->admin->organization_id)
+            ->where('nome', $nome)->where('scope', $ambito)
+            ->value('id');
+    }
+
+    private function categoria(string $nome): int
+    {
+        return (int) CategoriaNota::withoutGlobalScopes()
+            ->where('organization_id', $this->admin->organization_id)
+            ->where('nome', $nome)->value('id');
+    }
+
+    private function giorno(int $daOggi): string
+    {
+        return $this->oggi->addDays($daOggi)->toDateString();
+    }
+
+    // --- La chiamata alle API -----------------------------------------------
+
+    /**
+     * Una richiesta alle API come se arrivasse dal browser di `$chi`.
+     *
+     * Passa dal kernel HTTP con tutti i middleware, l'autenticazione compresa:
+     * il token è vero, creato qui e cancellato alla fine. Una risposta d'errore
+     * ferma il seeder con il messaggio dell'API, così nel log del ripristino si
+     * legge che cosa non è andato.
+     *
+     * @param  array<string, UploadedFile|list<UploadedFile>>  $file
+     */
+    private function api(User $chi, string $metodo, string $percorso, array $dati = [], array $file = []): array
+    {
+        $this->token[$chi->id] ??= $chi->createToken('demo-seeder')->plainTextToken;
+
+        $richiesta = Request::create('/api/'.$percorso, $metodo, $dati, [], $file, [
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer '.$this->token[$chi->id],
+            'REMOTE_ADDR' => '127.0.0.1',
+        ]);
+
+        // Le guardie si ricordano l'utente della richiesta precedente: senza
+        // dimenticarle, una chiamata «come Marco» dopo una «come Giulia»
+        // risulterebbe di Giulia.
+        app('auth')->forgetGuards();
+
+        $risposta = app(Kernel::class)->handle($richiesta);
+        $corpo = json_decode((string) $risposta->getContent(), true);
+
+        if ($risposta->getStatusCode() >= 300) {
+            throw new RuntimeException("{$metodo} /api/{$percorso} ha risposto {$risposta->getStatusCode()}: ".mb_substr((string) $risposta->getContent(), 0, 600));
+        }
+
+        return is_array($corpo) ? $corpo : [];
+    }
+}

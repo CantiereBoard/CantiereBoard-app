@@ -23,6 +23,7 @@ use App\Http\Controllers\GiornataController;
 use App\Http\Controllers\ImpresaController;
 use App\Http\Controllers\ImpresaDaDefinireController;
 use App\Http\Controllers\InCantiereController;
+use App\Http\Controllers\DemoController;
 use App\Http\Controllers\InformativaController;
 use App\Http\Controllers\IntestazionePersonaleController;
 use App\Http\Controllers\SostegnoController;
@@ -91,6 +92,10 @@ Route::middleware('throttle:ricerca-pubblica')
 // I recapiti del gestore e i parametri che le pagine /privacy e /cookie
 // riportano. Senza login: l'informativa si legge prima di avere un account.
 Route::middleware('throttle:60,1')->get('/informativa', InformativaController::class);
+
+// Le credenziali pubbliche della demo, per la pagina di accesso: null fuori
+// dalla demo. Vedi config/demo.php.
+Route::middleware('throttle:60,1')->get('/demo', DemoController::class);
 
 // I canali per le donazioni della pagina «Sostieni il progetto». Senza login
 // come l'informativa: la pagina si linka dal README e dal sito.

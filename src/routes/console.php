@@ -75,3 +75,13 @@ Schedule::call(fn () => PersonalAccessToken::query()
     ->name('token:pulisci-inattivi')
     ->dailyAt('03:30')
     ->withoutOverlapping();
+
+// Solo nella demo: ogni notte tutto torna com'era, con le date di oggi. Il
+// comando si rifiuta da sé dove la demo non è configurata per intero (vedi
+// config/demo.php); la condizione qui evita solo di vederlo nell'elenco
+// delle attività di un'installazione vera.
+if (config('demo.attiva')) {
+    Schedule::command('demo:ripristina --forza')
+        ->dailyAt(config('demo.ora_ripristino'))
+        ->withoutOverlapping();
+}

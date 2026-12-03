@@ -12,9 +12,11 @@ use App\Models\NotaCantiere;
 use App\Models\PuntoFoto;
 use App\Models\Tecnico;
 use App\Notifiche\Registro;
+use App\Support\Demo;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -38,6 +40,17 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // In demo niente esce dal server: la posta va nel log, e ogni
+        // richiesta HTTP fatta dal programma (Telegram, ntfy, calendari, il
+        // controllo delle password compromesse) si ferma prima di partire. Le
+        // rotte che le farebbero partire sono già bloccate da ProtezioneDemo;
+        // questo è il secondo cancello, per quelle che nessuno ha pensato di
+        // elencare. Il controllo sulle password lo prevede e lascia passare.
+        if (Demo::attiva()) {
+            config(['mail.default' => 'log']);
+            Http::preventStrayRequests();
+        }
+
         // Alias stabili per i campi documentable_type dei documenti.
         // morphMap (non enforceMorphMap) per non obbligare a mappare anche
         // i modelli usati da pacchetti terzi (es. User dei token Sanctum).

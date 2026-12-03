@@ -1,0 +1,83 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Models\User;
+use App\Support\Demo;
+use Closure;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Nella demo, le poche operazioni che un visitatore non deve poter fare.
+ *
+ * Gli account sono pubblici e condivisi da chiunque passi, quindi la regola è:
+ * si può fare tutto quello che si farebbe con il programma vero, tranne due
+ * famiglie di cose.
+ *
+ * 1. **Rovinare la demo agli altri fino alla notte.** Cambiare la password di
+ *    un account pubblico, o eliminarlo, o toglierlo dall'amministrazione,
+ *    lascerebbe fuori tutti quelli che arrivano dopo.
+ * 2. **Portare qualcosa fuori dal server.** Un collegamento pubblico farebbe
+ *    della demo un posto dove pubblicare file a nome del dominio; i canali di
+ *    notifica e i calendari esterni farebbero partire richieste verso
+ *    indirizzi scelti da chiunque; le segnalazioni finirebbero nel Redmine del
+ *    progetto. La posta non è in elenco perché in demo va comunque solo nel
+ *    log (vedi AppServiceProvider): un verbale «inviato» si può provare.
+ *
+ * Tutto il resto, compreso cancellare cantieri o creare utenti, resta
+ * permesso: lo rimette a posto il ripristino notturno, ed è proprio quello
+ * che un visitatore vuole provare.
+ *
+ * Fuori dalla demo questo middleware non fa niente.
+ */
+class ProtezioneDemo
+{
+    /** [metodi, percorso, motivo]: il percorso è un'espressione sul path della richiesta. */
+    private const BLOCCATE = [
+        [['PUT'], '#^api/profilo/password$#', 'Nella demo la password degli account non si cambia: la usano tutti i visitatori.'],
+        [['POST'], '#^api/password/(richiedi|imposta)$#', 'Nella demo le password non si reimpostano: sono quelle scritte nella pagina di accesso.'],
+        [['POST', 'PUT', 'PATCH', 'DELETE'], '#^api/profilo/canali(/|$)#', 'Nella demo le notifiche non escono dal server: niente email, Telegram, ntfy o notifiche push.'],
+        [['POST', 'PUT', 'PATCH'], '#^api/profilo/giornata/calendari(/|$)#', 'Nella demo non ci si iscrive a calendari esterni.'],
+        [['POST'], '#^api/segnalazioni(/|$)#', 'Nella demo le segnalazioni sono spente: per un problema scrivi sul repository del progetto.'],
+        [['POST'], '#^api/cantieri/\d+/token-pubblico$#', 'Nella demo i collegamenti pubblici sono spenti: renderebbero i file caricati raggiungibili da chiunque.'],
+        [['POST'], '#^api/gantt/\d+/pubblica$#', 'Nella demo i collegamenti pubblici sono spenti: renderebbero i dati raggiungibili da chiunque.'],
+    ];
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        if (! Demo::attiva() || $request->isMethodSafe()) {
+            return $next($request);
+        }
+
+        $percorso = $request->path();
+        $metodo = $request->method();
+
+        foreach (self::BLOCCATE as [$metodi, $schema, $motivo]) {
+            if (in_array($metodo, $metodi, true) && preg_match($schema, $percorso)) {
+                return $this->rifiuta($motivo);
+            }
+        }
+
+        // Gli account pubblici, e il superadmin di chi gestisce la demo, non si
+        // modificano, non si eliminano e non si reinvitano (l'invito
+        // reimposterebbe la password).
+        if (preg_match('#^api/users/[^/]+(/reinvita)?$#', $percorso) && in_array($metodo, ['PUT', 'PATCH', 'DELETE', 'POST'], true)) {
+            $bersaglio = $request->route('user');
+            if (! $bersaglio instanceof User) {
+                $bersaglio = User::find($bersaglio);
+            }
+
+            if (Demo::protetto($bersaglio)) {
+                return $this->rifiuta('Nella demo gli account pubblici non si modificano e non si eliminano: puoi crearne di nuovi e provare su quelli.');
+            }
+        }
+
+        return $next($request);
+    }
+
+    private function rifiuta(string $motivo): Response
+    {
+        return response()->json(['message' => $motivo, 'demo' => true], 403);
+    }
+}

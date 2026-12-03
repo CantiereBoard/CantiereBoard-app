@@ -8,6 +8,7 @@ use App\Http\Controllers\SostegnoController;
 use App\Models\AuditEvento;
 use App\Models\User;
 use App\Regole\PasswordSicura;
+use App\Support\Demo;
 use App\Support\Moduli;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -32,8 +33,14 @@ class AuthController extends Controller
         // errori di fila bloccano quell'email per un minuto: abbastanza per
         // rendere inutile un attacco, poco per farne un modo di chiudere fuori
         // qualcuno.
+        //
+        // Non per gli account pubblici della demo: lì la password è scritta
+        // sulla pagina, e il freno per email diventerebbe proprio il modo di
+        // chiudere fuori tutti gli altri visitatori sbagliandola apposta.
+        // Resta quello per indirizzo IP, sulla rotta.
+        $frenoPerEmail = ! Demo::emailPubblica($credentials['email']);
         $chiave = 'login:'.Str::lower($credentials['email']);
-        if (RateLimiter::tooManyAttempts($chiave, 10)) {
+        if ($frenoPerEmail && RateLimiter::tooManyAttempts($chiave, 10)) {
             throw ValidationException::withMessages([
                 'email' => ['Troppi tentativi con questa email. Riprova fra '
                     .RateLimiter::availableIn($chiave).' secondi.'],
@@ -43,7 +50,9 @@ class AuthController extends Controller
         $user = User::where('email', $credentials['email'])->first();
 
         if (! $user || ! Hash::check($credentials['password'], $user->password)) {
-            RateLimiter::hit($chiave, 60);
+            if ($frenoPerEmail) {
+                RateLimiter::hit($chiave, 60);
+            }
 
             throw ValidationException::withMessages([
                 'email' => ['Le credenziali inserite non sono corrette.'],
@@ -146,6 +155,8 @@ class AuthController extends Controller
             // Se mostrare la voce «Sostieni il progetto»: senza canali
             // configurati porterebbe a una pagina vuota.
             'sostegno_attivo' => SostegnoController::attivo(),
+            // In demo, la fascia in cima a ogni pagina: quando si azzera.
+            'demo' => Demo::attiva() ? ['ora_ripristino' => config('demo.ora_ripristino')] : null,
         ];
     }
 }
