@@ -29,7 +29,8 @@ documentazione da correggere nello stesso commit.
 | [citazioni.md](citazioni.md) | Le citazioni con @ in note, cose da fare e verbali: chi si cita, come sta scritta, dove si legge |
 | [aggiornamento.md](aggiornamento.md) | I crediti di aggiornamento del CSP/CSE: la finestra di cinque anni, la linea del tempo, gli avvisi |
 | [email-in-ingresso.md](email-in-ingresso.md) | *In sospeso:* le possibilità per ricevere la posta e collegarla a note e cose da fare, con la raccomandazione |
-| [collaborazione-fra-organizzazioni.md](collaborazione-fra-organizzazioni.md) | *In sospeso:* condividere un cantiere con un altro studio, sulla stessa installazione (l'ospite) o fra installazioni diverse (l'accesso federato) |
+| [collaborazione-fra-organizzazioni.md](collaborazione-fra-organizzazioni.md) | Condividere un cantiere con un altro studio: l'ospite sulla stessa installazione è fatto, l'accesso federato fra installazioni diverse è *in sospeso* |
+| [ospiti.md](ospiti.md) | L'ospite: un cantiere aperto, su invito, a una persona di un altro studio. Cosa può fare, come è fatto il varco nello scope, `amministraStudio`, le prove |
 | [port-buntgant.md](port-buntgant.md) | Il port di BuntGant nel modulo pianificazione: mappatura, stato, cosa manca |
 | [spazio.md](spazio.md) | Le foto ridotte al caricamento, i contatori dello spazio e le quote di studio e persone |
 | [demo.md](demo.md) | La demo pubblica: cosa contiene, cosa blocca, il ripristino notturno, come installarla accanto alla produzione, statistiche e blocco degli abusi |

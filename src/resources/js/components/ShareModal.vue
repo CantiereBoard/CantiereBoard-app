@@ -47,15 +47,35 @@ const selezionato = ref('');
 const nuoveCapacita = ref([]); // capability per il nuovo utente
 const loading = ref(true);
 const errore = ref('');
+// I permessi li dice il server, con il cantiere: chi amministra il proprio
+// studio, su un cantiere di cui è ospite, non gestisce niente (docs/ospiti.md).
+const permessi = ref(null);
+const studioTitolare = ref(null);
+
+// Gli inviti per le persone di un altro studio: l'email scritta, in attesa
+// finché non accettano. Solo per i cantieri.
+const inviti = ref([]);
+const emailInvito = ref('');
+const capacitaInvito = ref(['pianificazione', 'sicurezza']);
+const invitoInviato = ref('');
 
 async function load() {
-    const [usersRes, entityRes] = await Promise.all([
-        api.get('/users'),
-        api.get(`/${props.resource}/${props.id}`),
-    ]);
-    tuttiUtenti.value = usersRes.data;
+    const entityRes = await api.get(`/${props.resource}/${props.id}`);
     condivisi.value = entityRes.data.utenti || [];
     suggerite.value = entityRes.data.capacita_suggerite || {};
+    permessi.value = entityRes.data.permessi || null;
+    studioTitolare.value = entityRes.data.studio || null;
+
+    // I colleghi e gli inviti servono solo a chi può far entrare qualcuno:
+    // a un ospite la lista dei colleghi del suo studio non serve a niente.
+    if (possoCondividere.value) {
+        const [usersRes, invitiRes] = await Promise.all([
+            api.get('/users'),
+            props.withCapabilities ? api.get(`/${props.resource}/${props.id}/inviti`) : Promise.resolve({ data: [] }),
+        ]);
+        tuttiUtenti.value = usersRes.data;
+        inviti.value = invitiRes.data;
+    }
     loading.value = false;
 }
 onMounted(load);
@@ -78,14 +98,25 @@ const motivoProposta = computed(() => {
 });
 
 const me = computed(() => condivisi.value.find((u) => u.id === auth.user?.id));
-const sonoOwner = computed(() => auth.isAdmin || me.value?.pivot?.role === 'owner');
+const sonoOwner = computed(() => permessi.value
+    ? !!permessi.value.gestire
+    : (auth.isAdmin || me.value?.pivot?.role === 'owner'));
 const possoCondividere = computed(() => {
     // Un utente di sola lettura non condivide nulla: il backend lo bloccherebbe
     // comunque, ma mostrargli i comandi sarebbe solo una promessa mancata.
     if (!auth.canWrite) return false;
     if (!props.withCapabilities) return true; // imprese/artigiani: chiunque abbia accesso
+    if (permessi.value) return !!permessi.value.condividere;
     return sonoOwner.value || (me.value?.pivot?.capabilities || []).includes('condividi');
 });
+
+/** Chi amministra lo studio titolare vede il cantiere anche senza esserci dentro. */
+const amministroLoStudio = computed(() => auth.isAdmin && !permessi.value?.ospite);
+
+/** Le capacità da mostrare su una riga: a un ospite «condividi» non si dà. */
+function capsPer(u) {
+    return u.studio ? CAPS.filter((c) => c.key !== 'condividi') : CAPS;
+}
 
 const disponibili = computed(() =>
     tuttiUtenti.value.filter((u) => !condivisi.value.some((c) => c.id === u.id))
@@ -108,7 +139,8 @@ function possoRevocare(u) {
 
 /** Passare la proprietà spetta al proprietario, o a chi amministra. */
 function possoCedereA(u) {
-    return props.withCapabilities && auth.canWrite && sonoOwner.value && !sonoProprietario(u);
+    // Una persona di un altro studio lavora sul cantiere, non lo prende.
+    return props.withCapabilities && auth.canWrite && sonoOwner.value && !sonoProprietario(u) && !u.studio;
 }
 
 function haCap(u, key) {
@@ -158,12 +190,28 @@ async function rimuovi(u) {
 
     // Chi amministra vede il cantiere anche senza esserci dentro: per lui
     // uscire è solo una riga in meno.
-    if (ioStesso && !auth.isAdmin) {
+    if (ioStesso && !amministroLoStudio.value) {
         emit('uscito');
         return;
     }
 
     emit('changed');
+    await load();
+}
+
+async function invita() {
+    const email = emailInvito.value.trim();
+    if (!email) return;
+    invitoInviato.value = '';
+    if (!await esegui(() => api.post(`/${props.resource}/${props.id}/inviti`, { email, capabilities: [...capacitaInvito.value] }))) return;
+    emailInvito.value = '';
+    invitoInviato.value = email;
+    await load();
+}
+
+async function ritiraInvito(i) {
+    if (!confirm(`Ritirare l'invito a ${i.email}?`)) return;
+    if (!await esegui(() => api.delete(`/${props.resource}/${props.id}/inviti/${i.id}`))) return;
     await load();
 }
 
@@ -191,12 +239,13 @@ async function cediA(u) {
                         <div>
                             {{ u.name }} <span class="muted"><Recapito tipo="email" :valore="u.email" /></span>
                             <span v-if="withCapabilities && u.pivot?.role === 'owner'" class="badge badge-verde" style="margin-left:6px;">Proprietario</span>
+                            <span v-else-if="withCapabilities && u.studio" class="badge badge-arancione" style="margin-left:6px;" :title="`Di un altro studio: vede solo questo cantiere`">Ospite · {{ u.studio }}</span>
                             <span v-else-if="withCapabilities" class="badge badge-grigio" style="margin-left:6px;">Membro</span>
                             <span v-else-if="u.is_admin" class="pill" style="margin-left:6px;">admin</span>
 
                             <!-- Capabilities del membro (modificabili dal proprietario) -->
                             <div v-if="withCapabilities && u.pivot?.role !== 'owner'" class="caps">
-                                <label v-for="c in CAPS" :key="c.key" class="cap-line">
+                                <label v-for="c in capsPer(u)" :key="c.key" class="cap-line">
                                     <input type="checkbox"
                                            :checked="haCap(u, c.key)"
                                            :disabled="!sonoOwner"
@@ -240,7 +289,44 @@ async function cediA(u) {
                         </div>
                     </div>
                 </template>
-                <p v-else class="muted">Non hai il permesso di condividere questa risorsa.</p>
+                <template v-if="possoCondividere && withCapabilities">
+                    <label style="margin-top:16px;">Invita una persona di un altro studio</label>
+                    <p class="muted aiuto-invito">
+                        Scrivi la sua email. Se ha un account su questa installazione riceve un avviso,
+                        e il cantiere entra fra i suoi quando accetta. Vedrà solo questo cantiere, con le
+                        imprese e i tecnici collegati, mai il resto dello studio.
+                    </p>
+                    <form style="display:flex; gap:8px;" @submit.prevent="invita">
+                        <input v-model="emailInvito" type="email" placeholder="nome@altrostudio.it" style="flex:1;" />
+                        <button class="btn" type="submit">Invita</button>
+                    </form>
+                    <div class="caps" style="margin-top:8px;">
+                        <label v-for="c in CAPS.filter((c) => c.key !== 'condividi')" :key="c.key" class="cap-line">
+                            <input type="checkbox" :value="c.key" v-model="capacitaInvito" />
+                            {{ c.label }}
+                            <span v-if="c.aiuto" class="muted cap-aiuto">— {{ c.aiuto }}</span>
+                        </label>
+                    </div>
+                    <p v-if="invitoInviato" class="muted" style="font-size:.85rem;">
+                        Invito registrato per {{ invitoInviato }}. Per riservatezza non ti diciamo se l'indirizzo
+                        ha un account: se non entra, chiedigli di controllare l'email con cui accede.
+                    </p>
+                    <div v-if="inviti.length" class="card" style="padding:8px; margin-top:8px;">
+                        <div v-for="i in inviti" :key="i.id" class="share-row">
+                            <div>
+                                {{ i.email }}
+                                <span class="badge badge-grigio" style="margin-left:6px;">In attesa</span>
+                            </div>
+                            <div class="azioni">
+                                <button class="btn btn-light btn-sm" @click="ritiraInvito(i)">Ritira</button>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+                <p v-else-if="permessi?.ospite" class="muted">
+                    Questo cantiere è di {{ studioTitolare || 'un altro studio' }}: chi ci entra lo decide lo studio titolare.
+                </p>
+                <p v-else-if="!possoCondividere" class="muted">Non hai il permesso di condividere questa risorsa.</p>
             </template>
 
             <div class="modal-actions">
@@ -259,4 +345,5 @@ async function cediA(u) {
 .cap-owner { font-size: .8rem; margin-top: 2px; }
 .cap-aiuto { font-size: .78rem; }
 .azioni { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.aiuto-invito { font-size: .82rem; margin: 0 0 6px; }
 </style>

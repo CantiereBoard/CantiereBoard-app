@@ -55,6 +55,9 @@ import PaginaInformativa from '../components/PaginaInformativa.vue';
                 dei propri collaboratori. Decide lui quali dati raccogliere e per quali scopi, e i
                 suoi recapiti li trovi nelle comunicazioni che ti ha inviato o, se hai un account,
                 in <em>Impostazioni → Studio</em>.
+                Se lavori come <strong>ospite</strong> su un cantiere di un altro studio, di quello
+                che scrivi e carichi lì è titolare lo studio a cui il cantiere appartiene, che vede
+                anche il tuo nome e la tua email fra i membri e nel proprio registro attività.
             </li>
             <li>
                 <strong>Il gestore</strong> di questa installazione fornisce il programma e i server
@@ -236,6 +239,10 @@ import PaginaInformativa from '../components/PaginaInformativa.vue';
             <li>
                 <strong>Alle persone dello studio</strong>, ciascuna secondo il proprio ruolo e i
                 cantieri che le sono stati condivisi.
+            </li>
+            <li>
+                <strong>Alle persone di altri studi invitate su un cantiere</strong>, come ospiti:
+                vedono quel cantiere, le imprese e i tecnici collegati, e nient'altro dello studio.
             </li>
             <li>
                 <strong>A chi riceve un collegamento pubblico</strong>: vede soltanto ciò che lo

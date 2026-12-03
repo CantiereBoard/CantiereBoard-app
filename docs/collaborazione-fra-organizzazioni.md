@@ -1,6 +1,7 @@
-# Collaborazione fra organizzazioni e fra installazioni (proposta in sospeso)
+# Collaborazione fra organizzazioni e fra installazioni
 
-> **Stato: in sospeso.** Niente di quanto descritto qui è implementato. È
+> **Stato:** il punto 1, l'ospite sulla stessa installazione, è **fatto** dal
+> 2026-12-03: vedi [ospiti.md](ospiti.md). Il resto è **in sospeso**. È
 > l'analisi, scritta il 2026-12-03, di due domande:
 >
 > 1. due studi che usano **la stessa installazione** possono lavorare insieme
@@ -180,10 +181,10 @@ patti.
 
 ## Domande aperte
 
-- L'ospite può **modificare** le anagrafiche collegate al suo cantiere (per
-  esempio il telefono di un'impresa), o solo vederle?
-- Un ospite può condividere il cantiere a sua volta? La proposta è di no,
-  qualunque capacità gli sia stata data.
+- ~~L'ospite può modificare le anagrafiche collegate?~~ Deciso: solo vederle,
+  senza le note interne.
+- ~~Un ospite può condividere il cantiere a sua volta?~~ Deciso: no, qualunque
+  capacità gli sia stata data.
 - Su un'installazione con un solo studio (il self-hosted classico) l'ospite ha
   senso solo con la federazione: le installazioni di quel tipo vanno contate
   prima di investire nel 2c.
@@ -198,7 +199,8 @@ patti.
    che un utente di un altro studio riceva 403 o 404 e che nessun elenco gli
    mostri dati altrui; vanno tenute verdi prima e dopo ogni passo che segue.
 1. **Poi l'ospite sulla stessa installazione** (punto 1). Risolve il caso SaaS
-   da solo, ed è il prerequisito di tutto il resto.
+   da solo, ed è il prerequisito di tutto il resto. *Fatto il 2026-12-03*: vedi
+   [ospiti.md](ospiti.md).
 2. **Poi, se c'è richiesta, l'accesso federato** (2c) sopra l'ospite.
 3. **L'importazione ZIP** (2b) è indipendente, e utile per conto suo quando un
    cantiere cambia di mano.

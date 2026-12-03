@@ -12,6 +12,7 @@ import { filtraPerOrganizzazione } from '../lib/filtroSuperadmin';
 
 import MiniaturaCantiere from '../components/MiniaturaCantiere.vue';
 import StellinaPreferito from '../components/StellinaPreferito.vue';
+import InvitiRicevuti from '../components/InvitiRicevuti.vue';
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -165,6 +166,8 @@ async function salva() {
             <button v-if="auth.canWrite" class="btn" @click="apri">+ Nuovo cantiere</button>
         </div>
 
+        <InvitiRicevuti @accettato="load" />
+
         <FiltriElenco
             v-model:q="ricerca"
             
@@ -219,6 +222,12 @@ async function salva() {
                                         <StellinaPreferito :cantiere-id="c.id" :nome="c.nome" />
                                         <div>
                                             <strong>{{ c.nome }}</strong>
+                                            <!-- Da ospite: il cantiere è di un altro
+                                                 studio (docs/ospiti.md). -->
+                                            <span v-if="c.studio_ospite" class="pill ospite"
+                                                  :title="`Cantiere di ${c.studio_ospite}: ci lavori da ospite`">
+                                                di {{ c.studio_ospite }}
+                                            </span>
                                             <span v-if="proprietarioAltrui(c)" class="pill proprietario"
                                                   :title="`Il cantiere è di ${proprietarioAltrui(c)}`">
                                                 di {{ proprietarioAltrui(c) }}
@@ -228,7 +237,7 @@ async function salva() {
                                                  non solo sui personali, così «Studio» si
                                                  legge come una scelta fatta e non come
                                                  un'etichetta mancante. -->
-                                            <span class="pill intestazione" :class="{ personale: c.intestazione_personale }"
+                                            <span v-if="!c.studio_ospite" class="pill intestazione" :class="{ personale: c.intestazione_personale }"
                                                   :title="c.intestazione_personale
                                                       ? 'Cantiere personale: i documenti escono con l\'intestazione del proprietario'
                                                       : 'Cantiere dello studio: i documenti escono con l\'intestazione dello studio'">
@@ -351,6 +360,16 @@ async function salva() {
 /* Il cantiere di un altro si riconosce a colpo d'occhio: un colore diverso
    dalle pastiglie neutre degli elenchi, perché è l'informazione che cambia cosa
    ci si può permettere di fare su quel cantiere. */
+.pill.ospite {
+    /* Pieno e non pastello come «di …» del proprietario: qui cambia lo
+       studio, non solo la persona. */
+    margin-left: 6px;
+    background: var(--arancione);
+    color: #fff;
+    font-weight: 600;
+    white-space: nowrap;
+    vertical-align: middle;
+}
 .pill.proprietario {
     margin-left: 6px;
     background: #fcefd9;

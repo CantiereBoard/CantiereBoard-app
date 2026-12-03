@@ -176,6 +176,14 @@ function badgeScadenza(documento) {
 const puoConfigurare = computed(() => cantiere.value?.permessi?.configurare === true);
 
 /**
+ * Chi guarda è di un altro studio e ci lavora da ospite (docs/ospiti.md).
+ * La rubrica che vede è quella del suo studio, non di quello titolare: le
+ * anagrafiche e le figure del cantiere non le può scegliere, e non gliele si
+ * propone.
+ */
+const ospite = computed(() => cantiere.value?.permessi?.ospite === true);
+
+/**
  * Se chi guarda può modificare la sicurezza di questo cantiere: caricare e
  * togliere documenti, cambiarne le scadenze, sollecitare, pubblicare il link.
  * Lo concede il proprietario dalla condivisione, a ciascuno; chi non ce l'ha
@@ -1223,6 +1231,10 @@ async function salvaCantiere() {
                 </h1>
                 <p class="subtitle" style="margin:0;">
                     Stato cantiere: <span class="pill">{{ cantiere.stato }}</span>
+                    <span v-if="ospite" class="badge badge-arancione" style="margin-left:8px;"
+                          :title="`Il cantiere è di ${cantiere.studio}: ci lavori da ospite, e vedi solo questo cantiere`">
+                        Cantiere di {{ cantiere.studio }} · sei ospite
+                    </span>
                 </p>
             </div>
             <div style="display:flex; align-items:center; gap:10px;">
@@ -1557,6 +1569,7 @@ async function salvaCantiere() {
                     <li v-for="u in cantiere.utenti" :key="u.id">
                         {{ u.name }} <span class="muted"><Recapito tipo="email" :valore="u.email" /></span>
                         <span v-if="u.id === auth.user?.id" class="badge badge-grigio">me stesso</span>
+                        <span v-if="u.studio" class="badge badge-arancione">ospite · {{ u.studio }}</span>
                     </li>
                 </ul>
             </div>
@@ -1635,8 +1648,9 @@ async function salvaCantiere() {
                 </ul>
             </div>
 
-        <!-- Associazione anagrafiche -->
-        <div v-if="auth.canWrite" class="card">
+        <!-- Associazione anagrafiche. Non per l'ospite: sceglierebbe dalla
+             rubrica del suo studio, che qui non vale. -->
+        <div v-if="auth.canWrite && !ospite" class="card">
             <h3 style="margin-top:0;">Associa imprese, artigiani e tecnici</h3>
             <div class="form-row">
                 <div>
@@ -2332,7 +2346,7 @@ async function salvaCantiere() {
                         <label class="spunta-pubblico"><input type="checkbox" v-model="modificaCantiere.lavoro_pubblico" /> Lavoro pubblico</label>
                         <small class="muted">Appalto di un ente pubblico: aggiunge il RUP.</small>
                     </div>
-                    <FiguraCantiere v-if="modificaCantiere.lavoro_pubblico" etichetta="RUP — responsabile unico del progetto" incarico="RUP"
+                    <FiguraCantiere v-if="modificaCantiere.lavoro_pubblico && !ospite" etichetta="RUP — responsabile unico del progetto" incarico="RUP"
                                     :tecnici="tecniciDisponibili" aiuto="Nel PSC e nel fascicolo è anche il responsabile dei lavori."
                                     v-model="modificaCantiere.rup_tecnico_id"
                                     @aggiunto="tecniciDisponibili.push($event)" />
@@ -2340,7 +2354,10 @@ async function salvaCantiere() {
                 <!-- Le tre figure si scelgono dall'anagrafica dei tecnici, e
                      chi si sceglie entra fra chi lavora su questo cantiere.
                      Vedi FiguraCantiere. -->
-                <div class="form-row tre">
+                <p v-if="ospite" class="muted">
+                    Direttore lavori, coordinatori e RUP li sceglie lo studio titolare del cantiere.
+                </p>
+                <div v-else class="form-row tre">
                     <FiguraCantiere etichetta="Direttore lavori" incarico="direttore lavori" :tecnici="tecniciDisponibili"
                                     v-model="modificaCantiere.direttore_lavori_tecnico_id"
                                     @aggiunto="tecniciDisponibili.push($event)" />
