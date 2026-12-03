@@ -1,0 +1,77 @@
+# La demo pubblica sulla stessa macchina della produzione, separata da lei.
+#
+# Si usa da una **seconda copia** del repository (per esempio
+# ~/CantiereBoard-demo), il cui `.env` della radice dice a Compose di leggere
+# anche questo file:
+#
+#   COMPOSE_PROJECT_NAME=cantiereboard-demo
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.demo.yml
+#
+# Da lì in poi i comandi sono quelli di sempre (`docker compose up -d`,
+# `docker compose exec app ...`, gli script in docker/dati) e toccano solo la
+# demo. La ricetta completa è in docs/demo.md.
+#
+# ## Cosa separa la demo dalla produzione
+#
+# - **i nomi**: container `demo_*`, rete `cantiereboard_demo` e immagine
+#   `cantiereboard-demo-app`. Con quelli del file principale (`bcse_*`,
+#   `buntcse`, `cantiereboard-app`) le due copie si scontrerebbero, e un build
+#   della demo sostituirebbe l'immagine della produzione;
+# - **la rete**: i container della demo non vedono quelli della produzione, e
+#   quindi nemmeno il suo database. L'unico ponte è il reverse proxy, che si
+#   attacca a tutte e due;
+# - **i dati**: database, file e `.env` stanno nella cartella della seconda
+#   copia, e il ripristino notturno non può raggiungere altro;
+# - **le risorse**: memoria, processi e CPU hanno un tetto. Chi carica file a
+#   raffica o lancia dieci esportazioni insieme rallenta la demo, non la
+#   produzione;
+# - **i privilegi**: `no-new-privileges` impedisce a un processo nel container
+#   di guadagnarne di nuovi (setuid e simili).
+#
+# Il file principale non cambia: la produzione non sa che la demo esiste.
+
+x-limiti: &limiti
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+
+services:
+  db:
+    <<: *limiti
+    container_name: demo_db
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 200
+
+  app:
+    <<: *limiti
+    image: cantiereboard-demo-app
+    container_name: demo_app
+    # PHP ha memory_limit 512M per processo; il tetto del container lascia
+    # spazio a qualche richiesta in parallelo.
+    mem_limit: 1g
+    cpus: 1.5
+    pids_limit: 200
+
+  scheduler:
+    <<: *limiti
+    image: cantiereboard-demo-app
+    container_name: demo_scheduler
+    # È lui che di notte rigenera la demo: PDF, foto e la conversione del DXF.
+    mem_limit: 768m
+    cpus: 1.0
+    pids_limit: 200
+
+  web:
+    <<: *limiti
+    container_name: demo_web
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 100
+
+  node:
+    container_name: demo_node
+
+networks:
+  bcse:
+    name: cantiereboard_demo

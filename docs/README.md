@@ -32,6 +32,7 @@ documentazione da correggere nello stesso commit.
 | [collaborazione-fra-organizzazioni.md](collaborazione-fra-organizzazioni.md) | *In sospeso:* condividere un cantiere con un altro studio, sulla stessa installazione (l'ospite) o fra installazioni diverse (l'accesso federato) |
 | [port-buntgant.md](port-buntgant.md) | Il port di BuntGant nel modulo pianificazione: mappatura, stato, cosa manca |
 | [spazio.md](spazio.md) | Le foto ridotte al caricamento, i contatori dello spazio e le quote di studio e persone |
+| [demo.md](demo.md) | La demo pubblica: cosa contiene, cosa blocca, il ripristino notturno, come installarla accanto alla produzione, statistiche e blocco degli abusi |
 | [operazioni.md](operazioni.md) | Comandi quotidiani: avvio, migrazioni, build, amministratori |
 | [decisioni.md](decisioni.md) | Log delle decisioni architetturali e il perché di ognuna |
 | [../LICENSING.md](../LICENSING.md) | Doppia licenza AGPL-3.0 + commerciale, e come è predisposto il SaaS |
