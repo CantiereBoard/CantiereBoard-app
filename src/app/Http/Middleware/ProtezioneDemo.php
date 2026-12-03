@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\Demo;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -29,6 +30,8 @@ use Symfony\Component\HttpFoundation\Response;
  * permesso: lo rimette a posto il ripristino notturno, ed è proprio quello
  * che un visitatore vuole provare.
  *
+ * In più, un tetto alle scritture per indirizzo IP (vedi SCRITTURE_AL_MINUTO).
+ *
  * Fuori dalla demo questo middleware non fa niente.
  */
 class ProtezioneDemo
@@ -44,10 +47,42 @@ class ProtezioneDemo
         [['POST'], '#^api/gantt/\d+/pubblica$#', 'Nella demo i collegamenti pubblici sono spenti: renderebbero i dati raggiungibili da chiunque.'],
     ];
 
+    /**
+     * Quante richieste che scrivono può fare un indirizzo IP in un minuto.
+     *
+     * Fuori dalla demo le rotte autenticate non hanno un freno generale, e non
+     * serve: chi entra è qualcuno dello studio. Qui entra chiunque, e ogni
+     * nota, lavorazione o voce del registro è una riga in più nel database,
+     * che sta sullo stesso disco della produzione: uno script che crea note
+     * senza sosta lo riempirebbe in qualche ora, e la quota dello studio
+     * conta i file, non le righe. Centoventi al minuto sono due al secondo
+     * per un minuto intero, più di quanto faccia una persona che trascina
+     * barre nel Gantt o carica una cartella di foto; uno script si ferma
+     * dopo i primi secondi.
+     *
+     * Il seeder della demo passa dalle stesse rotte, da console e tutto
+     * dallo stesso indirizzo: lui resta fuori dal conto. Le prove no, girano
+     * anche loro da console ma devono poter vedere il freno.
+     */
+    private const SCRITTURE_AL_MINUTO = 120;
+
     public function handle(Request $request, Closure $next): Response
     {
         if (! Demo::attiva() || $request->isMethodSafe()) {
             return $next($request);
+        }
+
+        if (! app()->runningInConsole() || app()->runningUnitTests()) {
+            $chiave = 'demo-scritture:'.$request->ip();
+
+            if (RateLimiter::tooManyAttempts($chiave, self::SCRITTURE_AL_MINUTO)) {
+                return response()->json([
+                    'message' => 'Nella demo si possono fare al massimo '.self::SCRITTURE_AL_MINUTO.' modifiche al minuto. Riprova fra '.RateLimiter::availableIn($chiave).' secondi.',
+                    'demo' => true,
+                ], 429);
+            }
+
+            RateLimiter::hit($chiave, 60);
         }
 
         $percorso = $request->path();
