@@ -187,18 +187,29 @@ docker network connect cantiereboard_demo npm
 ```
 
 Il collegamento si perde se il container di NPM viene ricreato. Per renderlo
-stabile, nel `docker-compose.yml` di NPM si aggiunge la rete come esterna:
+stabile, nel `docker-compose.yml` di NPM si aggiunge la rete come esterna, in
+**due punti**: sotto il servizio, accanto alle reti che ha già, e in fondo fra
+le reti dichiarate. Le altre reti restano dove sono: togliendone una, NPM
+smette di raggiungere i siti che stanno lì.
 
 ```yaml
 services:
-  app:            # il servizio di NPM
-    networks: [default, buntcse, cantiereboard_demo]
+  npm:            # il servizio di NPM, col nome che ha nel suo file
+    networks:
+      - buntcse
+      - cantiereboard_demo
+      - default
 networks:
   buntcse:
     external: true
   cantiereboard_demo:
     external: true
 ```
+
+e dalla cartella di NPM `docker compose up -d`. Senza questa rete il dominio
+risponde **502 Bad Gateway**: NPM è acceso ma non vede `demo_web`. Nel Proxy
+Host la porta è `80`, quella interna del container, e non la `8020`
+pubblicata sull'host.
 
 Prima di passare a NPM si controlla che il nome della demo si risolva da dentro
 il suo container:
