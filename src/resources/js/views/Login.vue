@@ -14,12 +14,12 @@ const loading = ref(false);
 
 // Nella demo pubblica le credenziali stanno qui, con un pulsante per entrare
 // con ciascun account: chi arriva vuole provare, non copiare una password.
-// Fuori dalla demo `/api/demo` risponde null e la pagina resta quella di
-// sempre (vedi config/demo.php).
+// Fuori dalla demo `/api/demo` risponde `{ demo: null }` e la pagina resta
+// quella di sempre (vedi config/demo.php).
 const demo = ref(null);
 onMounted(async () => {
     try {
-        demo.value = (await api.get('/demo')).data || null;
+        demo.value = (await api.get('/demo')).data?.demo ?? null;
     } catch (e) {
         demo.value = null;
     }
