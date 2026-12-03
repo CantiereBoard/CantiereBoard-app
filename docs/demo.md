@@ -200,9 +200,91 @@ networks:
     external: true
 ```
 
-Poi, in NPM, un *Proxy Host* per `demo.cantiereboard.it` verso `demo_web`,
-porta `80`, con il certificato Let's Encrypt e *Force SSL*. Il record DNS di
-`demo` punta allo stesso indirizzo della produzione.
+Prima di passare a NPM si controlla che il nome della demo si risolva da dentro
+il suo container:
+
+```bash
+docker exec npm getent hosts demo_web   # deve restituire un IP
+```
+
+Se non restituisce niente, NPM non è attaccato alla rete `cantiereboard_demo`
+o la demo non è accesa.
+
+#### Il record DNS
+
+Dal pannello del provider del dominio si aggiunge un record per `demo` che
+punta allo stesso indirizzo della produzione: un `A` con l'IP del server, o un
+`CNAME` verso il nome della produzione. Va fatto **prima** del certificato,
+perché Let's Encrypt verifica il dominio chiamandolo. Che sia già propagato lo
+dice:
+
+```bash
+dig +short demo.cantiereboard.it   # deve dare l'IP del server
+```
+
+#### Il Proxy Host
+
+Nel pannello di NPM: **Hosts → Proxy Hosts → Add Proxy Host**.
+
+Scheda **Details**:
+
+| Campo | Valore |
+|-------|--------|
+| Domain Names | `demo.cantiereboard.it` (si scrive e si conferma con Invio) |
+| Scheme | `http` |
+| Forward Hostname / IP | `demo_web` |
+| Forward Port | `80` |
+| Cache Assets | no |
+| Block Common Exploits | ✓ |
+| Websocket Support | ✓ |
+| Access List | *Publicly Accessible* (o la lista dei blocchi, vedi [Bloccare un indirizzo](#bloccare-un-indirizzo)) |
+
+Scheda **SSL**:
+
+| Campo | Valore |
+|-------|--------|
+| SSL Certificate | *Request a new SSL Certificate* |
+| Force SSL | ✓ |
+| HTTP/2 Support | ✓ |
+| HSTS Enabled | ✓ (dopo aver visto che l'HTTPS funziona) |
+| Email Address for Let's Encrypt | la propria |
+| I Agree to the Let's Encrypt Terms of Service | ✓ |
+
+Si salva. NPM chiede il certificato e in qualche secondo il proxy host compare
+come *Online*. Il forward va a `demo_web` e non a `127.0.0.1:8090`: la porta
+sull'host serve solo per le prove dalla macchina, e dentro il container di NPM
+`127.0.0.1` è NPM stesso.
+
+> **Non mettere *Cache Assets*.** Gli asset hanno già nomi che cambiano a ogni
+> build, e la cache di NPM sopravvive al ripristino notturno: dopo un
+> aggiornamento potrebbe servire file del frontend vecchio.
+
+Se NPM rifiuta il certificato, quasi sempre il record DNS non è ancora
+propagato o la porta 80 del server non arriva a NPM: Let's Encrypt la chiama
+in HTTP per la verifica.
+
+#### Se risponde 502 Bad Gateway
+
+NPM non raggiunge `demo_web`. In ordine:
+
+1. `docker exec npm getent hosts demo_web` deve dare un IP; se no, ricollegare
+   la rete (sopra).
+2. Se il nome si risolve ma il 502 resta, l'nginx interno di NPM ha in memoria
+   un esito DNS fallito, tipico dopo aver ricreato i container della demo:
+
+   ```bash
+   docker exec npm nginx -s reload
+   ```
+
+#### La prova
+
+```bash
+curl -sI https://demo.cantiereboard.it/login | head -1   # HTTP/2 200
+```
+
+Aprendo la pagina nel browser compaiono le credenziali dei due account. Se
+invece si apre la produzione, il forward punta a `bcse_web` e non a
+`demo_web`.
 
 > Il pannello di NPM (porta 81) è raggiungibile dalla rete della demo, come da
 > quella della produzione. Va protetto con una password forte, e la porta 81
