@@ -105,6 +105,7 @@ class UtenteSposta extends Command
         $this->sezione('Cantieri che si spostano', array_values($piano['cantieri']));
         $this->sezione('Cantieri condivisi da altri che l\'utente non vedrà più', array_values($piano['cantieri_persi']));
         $this->sezione('Condivisioni tolte sui cantieri che si spostano', $piano['condivisioni_tolte']);
+        $this->sezione('Inviti dei colleghi ritirati sui cantieri che si spostano', array_column($piano['inviti_ritirati'], 'voce'));
 
         foreach (['impresa' => 'Imprese', 'artigiano' => 'Artigiani', 'tecnico' => 'Tecnici'] as $tipo => $titolo) {
             $voci = $piano['anagrafiche'][$tipo];

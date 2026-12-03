@@ -27,7 +27,7 @@ con un clic.
 | Cosa | Regola |
 |------|--------|
 | Cantieri | Partono quelli di cui l'utente è proprietario. Quelli condivisi da altri restano, e lui li perde. |
-| Condivisioni | Sui cantieri che partono si tolgono quelle con chi resta. |
+| Condivisioni | Sui cantieri che partono si tolgono quelle con chi resta. Gli ospiti di altri studi restano, gli inviti in attesa dei colleghi si ritirano. I cantieri di altri studi di cui l'utente è ospite restano suoi (vedi [ospiti.md](ospiti.md)). |
 | Imprese, artigiani, tecnici | **La rubrica è dello studio e allo studio resta.** Si copia quello che serve ai cantieri che partono — associati, incaricati, fornitori, presenti a un verbale, contatti utili — e l'originale non si tocca. Non si sposta niente: l'anagrafica la vede tutta l'organizzazione, quindi non c'è un'impresa «di chi parte». |
 | Documenti, email e referenti di un'anagrafica copiata | Si copiano anche loro, file compreso. |
 | Tecnici | Un collega che resta si copia come esterno. La scheda dell'utente stesso è l'unica cosa che **si sposta**, ed è una persona, non un contatto: se di qua la usa ancora un cantiere resta — senza il legame con l'accesso — e di là ne nasce una copia. |

@@ -303,6 +303,47 @@ class OspitiTest extends TestCase
         }
     }
 
+    // --- Lo spostamento di un utente ---------------------------------------
+
+    /**
+     * Chi porta il suo cantiere in un altro studio si tira dietro gli ospiti,
+     * non i colleghi né i loro inviti; chi è ospite resta ospite anche se
+     * cambia studio (docs/spostare-un-utente.md).
+     */
+    public function test_lo_spostamento_di_un_utente_rispetta_gli_ospiti(): void
+    {
+        $c = DueStudi::cantiereCondiviso();
+        $olga = User::where('email', 'olga@a.example')->firstOrFail();
+        $ospiti = [DueStudi::utente('adminB')->id, DueStudi::utente('editorB')->id];
+
+        DB::beginTransaction();
+        try {
+            $this->come('olga');
+            $this->postJson("/api/cantieri/{$c}/inviti", ['email' => 'di-olga@altrove.example'])->assertCreated();
+            $this->come('adminA');
+            $this->postJson("/api/cantieri/{$c}/inviti", ['email' => 'di-collega@altrove.example'])->assertCreated();
+            DB::table('cantiere_user')->insert(['cantiere_id' => $c, 'user_id' => DueStudi::utente('editorA')->id, 'role' => 'member']);
+
+            $diOlga = DB::table('cantiere_inviti')->where('cantiere_id', $c)->where('invitato_da', $olga->id)->pluck('email')->all();
+            $this->assertContains('di-olga@altrove.example', $diOlga);
+
+            $studioC = \App\Models\Organization::forceCreate(['nome' => 'Studio Prove C', 'slug' => 'prove-c', 'attiva' => true]);
+            app(\App\Services\SpostamentoUtente::class)->esegui($olga, $studioC);
+
+            $membri = DB::table('cantiere_user')->where('cantiere_id', $c)->pluck('user_id')->all();
+            $this->assertEqualsCanonicalizing([$olga->id, ...$ospiti], $membri, 'restano la proprietaria e gli ospiti, non il collega');
+            $this->assertEqualsCanonicalizing($diOlga, DB::table('cantiere_inviti')->where('cantiere_id', $c)->pluck('email')->all(), 'partono gli inviti di chi si sposta, non quelli dei colleghi');
+
+            // L'ospite che cambia studio resta ospite.
+            $studioD = \App\Models\Organization::forceCreate(['nome' => 'Studio Prove D', 'slug' => 'prove-d', 'attiva' => true]);
+            app(\App\Services\SpostamentoUtente::class)->esegui(DueStudi::utente('editorB'), $studioD);
+            $this->come(DueStudi::utente('editorB')->fresh());
+            $this->getJson("/api/cantieri/{$c}")->assertOk();
+        } finally {
+            DB::rollBack();
+        }
+    }
+
     private function come(string|User $chi): void
     {
         $utente = $chi instanceof User ? $chi : match ($chi) {

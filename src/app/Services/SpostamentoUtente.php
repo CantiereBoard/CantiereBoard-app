@@ -25,9 +25,15 @@ use Throwable;
  * **I cantieri.** Partono quelli di cui l'utente è proprietario. Quelli che gli
  * erano stati condivisi da altri restano a chi li possiede, e l'utente li perde.
  *
- * **Le condivisioni.** Sui cantieri che partono si tolgono tutte quelle con
- * altri utenti: sono persone dell'organizzazione di partenza, e continuerebbero
- * a vedere dati di un'altra organizzazione.
+ * **Le condivisioni.** Sui cantieri che partono si tolgono quelle con i
+ * colleghi che restano: continuerebbero a vedere dati di un'altra
+ * organizzazione. Gli ospiti di altri studi invece restano (docs/ospiti.md):
+ * erano già di fuori, e per loro cambia solo lo studio titolare. Gli inviti
+ * ancora in attesa fatti dai colleghi si ritirano, perché porterebbero il loro
+ * nome nel nuovo studio; quelli fatti dall'utente partono con lui.
+ *
+ * I cantieri di altri studi di cui l'utente è ospite non si toccano: lui li
+ * vede in quanto persona, non in quanto membro del suo studio.
  *
  * **Imprese, artigiani e tecnici.** Sono **dello studio**, e lo studio se li
  * tiene: la rubrica la vede tutta l'organizzazione (vedi
@@ -156,9 +162,18 @@ class SpostamentoUtente
                 ->join('cantieri', 'cantieri.id', '=', 'cantiere_user.cantiere_id')
                 ->whereIn('cantiere_user.cantiere_id', $idCantieri ?: [0])
                 ->where('cantiere_user.user_id', '<>', $utente->id)
+                ->where('users.organization_id', $origine)
                 ->orderBy('cantieri.nome')
                 ->get(['cantieri.nome as cantiere', 'users.name as utente'])
                 ->map(fn ($r) => "{$r->cantiere} — {$r->utente}")
+                ->all(),
+            'inviti_ritirati' => DB::table('cantiere_inviti')
+                ->join('cantieri', 'cantieri.id', '=', 'cantiere_inviti.cantiere_id')
+                ->whereIn('cantiere_inviti.cantiere_id', $idCantieri ?: [0])
+                ->where(fn ($q) => $q->whereNull('cantiere_inviti.invitato_da')->orWhere('cantiere_inviti.invitato_da', '<>', $utente->id))
+                ->orderBy('cantieri.nome')
+                ->get(['cantiere_inviti.id', 'cantieri.nome as cantiere', 'cantiere_inviti.email'])
+                ->map(fn ($r) => ['id' => (int) $r->id, 'voce' => "{$r->cantiere} — {$r->email}"])
                 ->all(),
             'anagrafiche' => $anagrafiche,
             'tipi_documento' => $this->abbinamenti(
@@ -559,9 +574,13 @@ class SpostamentoUtente
                         ->update(['voce_libreria_id' => $nuova]);
                 }
 
-                // 6. Condivisioni: via quelle con chi resta, via quelle dell'utente
-                //    sui cantieri che restano.
-                DB::table('cantiere_user')->whereIn('cantiere_id', $cantieri ?: [0])->where('user_id', '<>', $utente->id)->delete();
+                // 6. Condivisioni: via quelle con chi resta (gli ospiti di altri
+                //    studi no), via gli inviti dei colleghi, via quelle
+                //    dell'utente sui cantieri che restano.
+                DB::table('cantiere_user')->whereIn('cantiere_id', $cantieri ?: [0])->where('user_id', '<>', $utente->id)
+                    ->whereIn('user_id', DB::table('users')->where('organization_id', $piano['origine']['id'])->select('id'))
+                    ->delete();
+                DB::table('cantiere_inviti')->whereIn('id', array_column($piano['inviti_ritirati'], 'id') ?: [0])->delete();
                 DB::table('cantiere_user')->where('user_id', $utente->id)->whereIn('cantiere_id', array_keys($piano['cantieri_persi']) ?: [0])->delete();
 
                 // 7. I cantieri.
