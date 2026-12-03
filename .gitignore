@@ -26,6 +26,8 @@ node_modules/
 /src/storage/framework/cache/data/*
 /src/storage/framework/sessions/*
 /src/storage/framework/views/*
+/src/storage/framework/testing/
+/src/storage/framework/cache/phpunit/
 /src/storage/logs/*
 /src/bootstrap/cache/*.php
 

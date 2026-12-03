@@ -68,6 +68,30 @@ class DemoSeeder extends Seeder
 
     private User $editor;
 
+    /** Lo studio da riempire, se non è il primo: vedi inStudio(). */
+    private ?Organization $studioScelto = null;
+
+    private ?array $accountScelti = null;
+
+    /**
+     * Gli stessi dati in un altro studio, con altri due account.
+     *
+     * Serve alle prove automatiche dell'isolamento (tests/Support/DueStudi.php):
+     * due studi con la stessa forma permettono di chiedere a ogni rotta, per
+     * ogni specie di dato, se uno dei due riesce a vedere quelli dell'altro.
+     * La demo non lo usa: lì lo studio è il primo e gli account quelli di
+     * config/demo.php.
+     *
+     * @param  array{admin: array{nome: string, email: string, ruolo: string}, editor: array{nome: string, email: string, ruolo: string}}  $account
+     */
+    public function inStudio(Organization $studio, array $account): static
+    {
+        $this->studioScelto = $studio;
+        $this->accountScelti = $account;
+
+        return $this;
+    }
+
     public function run(): void
     {
         $this->oggi = CarbonImmutable::today();
@@ -96,9 +120,9 @@ class DemoSeeder extends Seeder
 
     private function studio(): void
     {
-        $studio = Organization::orderBy('id')->firstOrFail();
+        $studio = $this->studioScelto ?? Organization::orderBy('id')->firstOrFail();
         $studio->update([
-            'nome' => 'Studio Tecnico Ferri',
+            'nome' => $this->studioScelto?->nome ?? 'Studio Tecnico Ferri',
             'quota_spazio' => max(1, (int) config('demo.quota_mb')) * 1024 * 1024,
         ]);
 
@@ -113,13 +137,13 @@ class DemoSeeder extends Seeder
             'updated_at' => now(),
         ], $moduli));
 
-        $account = config('demo.account');
+        $account = $this->accountScelti ?? config('demo.account');
         $this->admin = $this->utente($studio, $account['admin'], $moduli);
         // Il registro attività è dell'amministrazione: all'utente non serve.
         $this->editor = $this->utente($studio, $account['editor'], array_values(array_diff($moduli, ['audit'])));
 
         $superadmin = config('demo.superadmin');
-        if (! empty($superadmin['email']) && ! empty($superadmin['password'])) {
+        if ($this->studioScelto === null && ! empty($superadmin['email']) && ! empty($superadmin['password'])) {
             $this->utente($studio, ['nome' => 'Gestore della demo', 'email' => $superadmin['email'], 'ruolo' => Ruolo::Superadmin->value], $moduli, $superadmin['password']);
         }
     }
@@ -428,7 +452,7 @@ class DemoSeeder extends Seeder
     /** Le cose dello studio, che non appartengono a nessun cantiere. */
     private function coseDelloStudio(): void
     {
-        $qualunque = DB::table('cantieri')->orderBy('id')->value('id');
+        $qualunque = DB::table('cantieri')->where('organization_id', $this->admin->organization_id)->orderBy('id')->value('id');
 
         $this->api($this->admin, 'POST', "cantieri/{$qualunque}/cose-da-fare", [
             'testo' => 'Rinnovare la polizza RC professionale dello studio',

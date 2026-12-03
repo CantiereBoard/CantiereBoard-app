@@ -190,15 +190,13 @@ patti.
 
 ## Raccomandazione
 
-0. **Prima ancora, le prove automatiche dell'isolamento.** L'ospite apre
-   un'eccezione in `OrganizationScope`, cioè nella barriera che tiene separati
-   gli studi, e tocca una sessantina di controller che oggi si appoggiano allo
-   scope senza pensarci. Il repository non ha prove automatiche (al
-   2026-12-03 non esiste `tests/`): senza, una query dimenticata che mostra a
-   uno studio i dati di un altro non la vede nessuno, finché non la vede un
-   cliente. Servono prima delle prove che per ogni rotta del cantiere e della
-   rubrica controllino che un utente di un altro studio riceva 403 o 404, da
-   tenere verdi prima e dopo ogni passo che segue.
+0. **Prima ancora, le prove automatiche dell'isolamento.** *Fatto il
+   2026-12-03*: vedi [prove-automatiche.md](prove-automatiche.md). L'ospite
+   apre un'eccezione in `OrganizationScope`, cioè nella barriera che tiene
+   separati gli studi, e tocca una sessantina di controller che oggi si
+   appoggiano allo scope senza pensarci. Le prove controllano, per ogni rotta,
+   che un utente di un altro studio riceva 403 o 404 e che nessun elenco gli
+   mostri dati altrui; vanno tenute verdi prima e dopo ogni passo che segue.
 1. **Poi l'ospite sulla stessa installazione** (punto 1). Risolve il caso SaaS
    da solo, ed è il prerequisito di tutto il resto.
 2. **Poi, se c'è richiesta, l'accesso federato** (2c) sopra l'ospite.
