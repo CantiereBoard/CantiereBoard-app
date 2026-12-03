@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
+use App\Support\CantieriOspite;
+use App\Models\Concerns\ApertoAgliOspiti;
 use App\Models\Concerns\Archiviabile;
 use App\Models\Concerns\HaContatti;
 use App\Models\Concerns\BelongsToOrganization;
@@ -13,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 
-class Artigiano extends Model
+class Artigiano extends Model implements ApertoAgliOspiti
 {
     /**
      * La rubrica dello studio, non quella di chi l'ha scritta: la vede tutta
@@ -24,6 +27,16 @@ class Artigiano extends Model
     use BelongsToUsers, VisibileATuttaLOrganizzazione {
         VisibileATuttaLOrganizzazione::scopeVisibiliA insteadof BelongsToUsers;
         VisibileATuttaLOrganizzazione::isVisibleTo insteadof BelongsToUsers;
+    }
+
+    /**
+     * Da ospite passano solo quelle collegate a un cantiere a cui si
+     * partecipa: si caricano con il cantiere, ma non entrano nella rubrica
+     * (scopeVisibiliA) e non si modificano (isVisibleTo). Vedi ApertoAgliOspiti.
+     */
+    public static function righePerOspite(Builder $query, User $utente): void
+    {
+        $query->whereIn('artigiani.id', CantieriOspite::collegati($utente, 'cantiere_artigiano', 'artigiano_id'));
     }
 
     /** Capacità assegnabili agli utenti con cui l'artigiano è condiviso. */

@@ -164,7 +164,7 @@ trait ManagesEntitySharing
     protected function updateUtenteOf(Model $entity, User $user, Request $request): JsonResponse
     {
         abort_unless($entity->isVisibleTo($request->user()), 403, 'Risorsa non accessibile.');
-        abort_unless($entity->isOwner($request->user()) || $request->user()->amministra(), 403, 'Solo il proprietario può modificare i permessi.');
+        abort_unless($entity->isOwner($request->user()) || $entity->amministrataDa($request->user()), 403, 'Solo il proprietario può modificare i permessi.');
 
         if ($entity->isOwner($user)) {
             return response()->json(['message' => 'Non puoi modificare i permessi del proprietario.'], 422);
@@ -177,8 +177,15 @@ trait ManagesEntitySharing
             'capabilities.*' => ['in:'.implode(',', $entity::CAPABILITIES)],
         ]);
 
+        $capacita = $data['capabilities'] ?? [];
+        // A un ospite «condividi» non serve: userCan glielo nega comunque, e
+        // salvarlo farebbe comparire una spunta che non vale.
+        if ($entity->ospite($user)) {
+            $capacita = array_values(array_diff($capacita, ['condividi']));
+        }
+
         $entity->utenti()->updateExistingPivot($user->id, [
-            'capabilities' => $data['capabilities'] ?? [],
+            'capabilities' => $capacita,
         ]);
 
         return response()->json(['message' => 'Permessi aggiornati.']);
@@ -219,7 +226,7 @@ trait ManagesEntitySharing
 
         $sestesso = $request->user()->id === $user->id;
         $puoGestire = $entity->isOwner($request->user())
-            || $request->user()->amministra()
+            || $entity->amministrataDa($request->user())
             || $entity->userCan($request->user(), 'condividi');
 
         abort_unless($sestesso || $puoGestire, 403, 'Non hai il permesso di gestire le condivisioni di questa risorsa.');
@@ -247,7 +254,7 @@ trait ManagesEntitySharing
     {
         abort_unless($entity->isVisibleTo($request->user()), 403, 'Risorsa non accessibile.');
         abort_unless(
-            $request->user()->puoScrivere() && ($entity->isOwner($request->user()) || $request->user()->amministra()),
+            $request->user()->puoScrivere() && ($entity->isOwner($request->user()) || $entity->amministrataDa($request->user())),
             403,
             'Solo il proprietario può passare la proprietà.'
         );
@@ -260,6 +267,13 @@ trait ManagesEntitySharing
 
         if ($ruolo === 'owner') {
             return response()->json(['message' => 'Questo utente è già il proprietario.'], 422);
+        }
+
+        // Il proprietario guida il cantiere per conto dello studio che ne è
+        // titolare: una persona di un altro studio può lavorarci, non
+        // prenderselo (docs/ospiti.md).
+        if ($entity->ospite($user)) {
+            return response()->json(['message' => 'Una persona di un altro studio non può diventare proprietaria: il cantiere resta dello studio che ne è titolare.'], 422);
         }
 
         // Un proprietario che non può scrivere non potrebbe fare niente di
@@ -328,7 +342,7 @@ trait ManagesEntitySharing
     {
         $richieste = array_values(array_unique($richieste));
 
-        if ($entity->isOwner($requester) || $requester->amministra()) {
+        if ($entity->isOwner($requester) || $entity->amministrataDa($requester)) {
             return $richieste;
         }
 

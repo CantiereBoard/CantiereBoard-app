@@ -431,7 +431,7 @@ class CosaDaFareController extends Controller
     {
         return $cosa->user_id === $utente->id
             || $cantiere->isOwner($utente)
-            || $utente->amministra();
+            || $cantiere->amministrataDa($utente);
     }
 
     /** @return array<string, mixed> */
@@ -494,6 +494,6 @@ class CosaDaFareController extends Controller
     {
         return $commento->user_id === $utente->id
             || $cantiere->isOwner($utente)
-            || $utente->amministra();
+            || $cantiere->amministrataDa($utente);
     }
 }

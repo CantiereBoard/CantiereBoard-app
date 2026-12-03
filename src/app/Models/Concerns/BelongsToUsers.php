@@ -42,7 +42,23 @@ trait BelongsToUsers
 
     public function isVisibleTo(User $user): bool
     {
-        return $user->amministra() || $this->utenti()->whereKey($user->id)->exists();
+        return $this->amministrataDa($user) || $this->utenti()->whereKey($user->id)->exists();
+    }
+
+    /**
+     * Chi amministra lo studio a cui l'entità appartiene. Non basta
+     * amministrare il proprio: un ospite che nel suo studio è admin, qui è un
+     * membro come gli altri (vedi User::amministraStudio).
+     */
+    public function amministrataDa(User $user): bool
+    {
+        return $user->amministraStudio($this->organization_id);
+    }
+
+    /** Se questa persona la vede da ospite, cioè da un altro studio. */
+    public function ospite(User $user): bool
+    {
+        return $user->ospiteDi($this->organization_id);
     }
 
     /** Ruolo dell'utente sull'entità ('owner' | 'member') o null se non associato. */
@@ -69,8 +85,14 @@ trait BelongsToUsers
             return false;
         }
 
-        if ($user->amministra()) {
+        if ($this->amministrataDa($user)) {
             return true;
+        }
+
+        // Un ospite non condivide a sua volta, qualunque spunta abbia: chi
+        // entra nel cantiere lo decide lo studio che ne è titolare.
+        if ($capability === 'condividi' && $this->ospite($user)) {
+            return false;
         }
 
         $pivot = $this->utenti()->where('users.id', $user->id)->first()?->pivot;

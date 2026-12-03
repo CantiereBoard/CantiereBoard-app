@@ -34,12 +34,23 @@ final class AltriDati
     public static function aggiungi(User $admin, User $editor): void
     {
         $cantiere = Cantiere::withoutGlobalScopes()->where('organization_id', $admin->organization_id)->orderBy('id')->firstOrFail();
+        self::nelCantiere($admin, $cantiere);
+        self::delloStudioEPersonali($admin, $cantiere);
+    }
+
+    /**
+     * Quello che sta dentro il cantiere. Il cantiere deve avere già una nota,
+     * una cosa da fare, un verbale, una tavola e un'impresa collegata.
+     */
+    public static function nelCantiere(User $admin, Cantiere $cantiere): void
+    {
         $c = $cantiere->id;
         $oggi = today()->toDateString();
 
         self::api($admin, 'POST', "cantieri/{$c}/pratiche", ['tipo' => 'Permesso di costruire', 'data' => $oggi]);
         self::api($admin, 'POST', "cantieri/{$c}/contatti", ['nome' => 'Carla', 'cognome' => 'Committente', 'ruolo' => 'Committente']);
         self::api($admin, 'POST', "cantieri/{$c}/verifiche", ['descrizione' => 'Controllo dei parapetti']);
+        self::api($admin, 'POST', "cantieri/{$c}/inviti", ['email' => 'in-attesa-'.$c.'@altrove.example']);
 
         $impresa = $cantiere->imprese()->withoutGlobalScopes()->value('imprese.id');
         self::api($admin, 'POST', "cantieri/{$c}/preventivi", [
@@ -60,12 +71,21 @@ final class AltriDati
         $piano = self::api($admin, 'POST', "cantieri/{$c}/piani/psc")['piano']['id'];
         self::api($admin, 'POST', "piani/{$piano}/voci", ['nome' => 'Scavi']);
         self::api($admin, 'POST', "piani/{$piano}/revisioni", ['data' => $oggi]);
-        self::api($admin, 'POST', 'libreria-sicurezza/voci', ['tipo' => 'psc', 'nome' => 'Lavori in quota']);
 
         $disegno = Disegno::where('cantiere_id', $c)->orderBy('id')->firstOrFail();
         self::api($admin, 'POST', "disegni/{$disegno->id}/gruppi", ['nome' => 'Strutture', 'livelli' => []]);
         self::api($admin, 'POST', "disegni/{$disegno->id}/inquadrature", ['nome' => 'Ingresso', 'min_x' => 0, 'min_y' => 0, 'max_x' => 10, 'max_y' => 10]);
         self::api($admin, 'POST', "disegni/{$disegno->id}/lucidi", ['nome' => 'Appunti', 'tratti' => []]);
+
+    }
+
+    /** La libreria dello studio e le cose personali di chi è indicato. */
+    public static function delloStudioEPersonali(User $admin, Cantiere $cantiere): void
+    {
+        $c = $cantiere->id;
+        $oggi = today()->toDateString();
+
+        self::api($admin, 'POST', 'libreria-sicurezza/voci', ['tipo' => 'psc', 'nome' => 'Lavori in quota']);
 
         // Le cose personali, che appartengono a una persona e non allo studio.
         self::api($admin, 'POST', 'profilo/aggiornamento/corsi', ['tipo' => 'abilitazione', 'ente' => 'Ordine degli ingegneri', 'data' => today()->subYears(2)->toDateString()]);
@@ -88,7 +108,7 @@ final class AltriDati
         PromemoriaConsegna::create(['promemoria_id' => $promemoria->id, 'user_id' => $admin->id]);
     }
 
-    private static function api(User $chi, string $metodo, string $percorso, array $dati = [], array $file = []): array
+    public static function api(User $chi, string $metodo, string $percorso, array $dati = [], array $file = []): array
     {
         $token = $chi->createToken('prove')->plainTextToken;
 

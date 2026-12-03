@@ -384,6 +384,35 @@ class User extends Authenticatable
         return $this->ruolo()->amministra();
     }
 
+    /**
+     * Amministra lo studio indicato: è admin **di quello studio**, o è il
+     * superadmin.
+     *
+     * È la domanda giusta ogni volta che si guarda un dato preciso. Un cantiere
+     * può essere di un altro studio e condiviso con questa persona come ospite
+     * (docs/ospiti.md): lì l'amministratore del proprio studio è un membro come
+     * gli altri, con le capacità che gli sono state date, e non deve poter
+     * cambiare i permessi, eliminare o vedere quello che il proprietario non
+     * gli ha aperto. `amministra()` da solo risponde sì anche lì.
+     */
+    public function amministraStudio(?int $organizzazione): bool
+    {
+        if ($this->isSuperadmin()) {
+            return true;
+        }
+
+        return $organizzazione !== null && $this->amministra() && (int) $this->organization_id === $organizzazione;
+    }
+
+    /**
+     * Se un dato dello studio indicato, per questa persona, è di un altro
+     * studio: cioè se lo vede da ospite. Il superadmin non è mai ospite.
+     */
+    public function ospiteDi(?int $organizzazione): bool
+    {
+        return ! $this->isSuperadmin() && $organizzazione !== null && (int) $this->organization_id !== $organizzazione;
+    }
+
     public function puoScrivere(): bool
     {
         return $this->ruolo()->puoScrivere();

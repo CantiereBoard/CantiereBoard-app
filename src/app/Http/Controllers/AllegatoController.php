@@ -52,7 +52,7 @@ class AllegatoController extends Controller
             $allegato->user_id === $utente->id
                 || $cosa->user_id === $utente->id
                 || $cantiere->isOwner($utente)
-                || $utente->amministra(),
+                || $cantiere->amministrataDa($utente),
             403,
             'Puoi togliere solo le foto che hai caricato tu.'
         );

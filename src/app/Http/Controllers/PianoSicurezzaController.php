@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Cantiere;
 use App\Models\Gantt;
 use App\Models\Lavorazione;
+use App\Models\User;
 use App\Models\PianoSicurezza;
 use App\Models\RevisionePiano;
 use App\Models\VoceLibreria;
@@ -227,7 +228,7 @@ class PianoSicurezzaController extends Controller
         if (! empty($data['da_libreria'])) {
             // La libreria dello studio del cantiere: una voce di un'altra
             // organizzazione qui non si trova.
-            $libreria = $this->libreriaDi($piano->cantiere)->where('tipo', $piano->tipo)->findOrFail($data['da_libreria']);
+            $libreria = $this->libreriaDi($piano->cantiere, $request->user())->where('tipo', $piano->tipo)->findOrFail($data['da_libreria']);
             $contenuto = $libreria->contenuto();
             $origine = $libreria->id;
         } elseif (! empty($data['da_voce'])) {
@@ -304,6 +305,7 @@ class PianoSicurezzaController extends Controller
     {
         $piano = $voce->piano;
         $this->assicuraPiano($piano, $request, scrittura: true);
+        abort_if($piano->cantiere->ospite($request->user()), 403, 'La libreria è dello studio titolare del cantiere.');
 
         $data = $request->validate([
             'aggiorna' => ['sometimes', 'boolean'],
@@ -311,7 +313,7 @@ class PianoSicurezzaController extends Controller
         ]);
 
         $libreria = ($data['aggiorna'] ?? false) && $voce->voce_libreria_id
-            ? $this->libreriaDi($piano->cantiere)->find($voce->voce_libreria_id)
+            ? $this->libreriaDi($piano->cantiere, $request->user())->find($voce->voce_libreria_id)
             : null;
 
         if ($libreria !== null) {
@@ -344,7 +346,7 @@ class PianoSicurezzaController extends Controller
         $q = trim((string) $request->query('q', ''));
         $escludi = $cantiere->id;
 
-        $libreria = $this->libreriaDi($cantiere)->where('tipo', $tipo)
+        $libreria = $this->libreriaDi($cantiere, $request->user())->where('tipo', $tipo)
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('nome', 'like', "%{$q}%")->orWhere('categoria', 'like', "%{$q}%")))
             ->orderBy('categoria')->orderBy('nome')
             ->get(['id', 'categoria', 'nome', 'descrizione', 'rischi']);
@@ -413,7 +415,7 @@ class PianoSicurezzaController extends Controller
             return response()->json(['gantt' => $diagrammi, 'scelto' => null, 'lavorazioni' => [], 'libreria' => []]);
         }
 
-        $libreria = $this->libreriaDi($cantiere)->where('tipo', $piano->tipo)
+        $libreria = $this->libreriaDi($cantiere, $request->user())->where('tipo', $piano->tipo)
             ->orderBy('categoria')->orderBy('nome')
             ->get(['id', 'categoria', 'nome']);
         $libreriaPerNome = [];
@@ -499,7 +501,7 @@ class PianoSicurezzaController extends Controller
         abort_unless($voci->count() === $righe->pluck('voce_id')->filter()->count(), 422, 'Alcune voci non sono di questo piano.');
         abort_if($voci->whereNotNull('lavorazione_id')->isNotEmpty(), 422, 'Una voce è già collegata a una lavorazione: si cambia aprendola.');
 
-        $libreria = $this->libreriaDi($cantiere)->where('tipo', $piano->tipo)
+        $libreria = $this->libreriaDi($cantiere, $request->user())->where('tipo', $piano->tipo)
             ->whereKey($righe->pluck('libreria_id')->filter())->get()->keyBy('id');
 
         $esito = DB::transaction(function () use ($piano, $righe, $lavorazioni, $voci, $libreria, $saltate) {
@@ -1151,10 +1153,16 @@ class PianoSicurezzaController extends Controller
     /**
      * La libreria dello studio a cui appartiene il cantiere. Esplicita e non
      * affidata allo scope, che il superadmin attraversa.
+     *
+     * Vuota per chi lavora sul cantiere da ospite (docs/ospiti.md): la
+     * libreria è il sapere dello studio, non del cantiere, e chi viene da un
+     * altro studio non la consulta, non ne prende voci e non ci salva.
      */
-    private function libreriaDi(Cantiere $cantiere)
+    private function libreriaDi(Cantiere $cantiere, User $utente)
     {
-        return VoceLibreria::withoutGlobalScopes()->where('organization_id', $cantiere->organization_id);
+        $query = VoceLibreria::withoutGlobalScopes()->where('organization_id', $cantiere->organization_id);
+
+        return $cantiere->ospite($utente) ? $query->whereRaw('1 = 0') : $query;
     }
 
     private function assicuraTipo(string $tipo): void
@@ -1187,7 +1195,7 @@ class PianoSicurezzaController extends Controller
         $utente = $request->user();
 
         return $utente->puoScrivere()
-            && (($piano->created_by !== null && (int) $piano->created_by === $utente->id) || $utente->amministra());
+            && (($piano->created_by !== null && (int) $piano->created_by === $utente->id) || $utente->amministraStudio($piano->organization_id));
     }
 
     private function assicuraScrittura(Cantiere $cantiere, Request $request): void

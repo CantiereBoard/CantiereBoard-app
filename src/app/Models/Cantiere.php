@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\CantieriOspite;
+use App\Models\Concerns\ApertoAgliOspiti;
 use App\Models\Concerns\Archiviabile;
 use App\Models\Concerns\BelongsToOrganization;
 use App\Models\Concerns\HaAllegati;
@@ -16,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
-class Cantiere extends Model
+class Cantiere extends Model implements ApertoAgliOspiti
 {
     /*
      * `HaAllegati` porta le foto caricate dalla linguetta Foto senza passare da
@@ -24,6 +26,17 @@ class Cantiere extends Model
      * Non c'entrano con `foto_path`, che è la miniatura dell'elenco.
      */
     use HasFactory, Archiviabile, BelongsToOrganization, BelongsToUsers, HaAllegati;
+
+    /**
+     * Da ospite passano i cantieri a cui si partecipa (vedi ApertoAgliOspiti),
+     * purché lo studio titolare sia attivo: uno studio sospeso non entra nel
+     * programma, e i suoi cantieri non restano aperti agli altri.
+     */
+    public static function righePerOspite(Builder $query, User $utente): void
+    {
+        $query->whereIn('cantieri.id', CantieriOspite::di($utente))
+            ->whereIn('cantieri.organization_id', \Illuminate\Support\Facades\DB::table('organizations')->where('attiva', true)->select('id'));
+    }
 
     /**
      * Capacità assegnabili agli utenti con cui il cantiere è condiviso.
@@ -708,6 +721,12 @@ class Cantiere extends Model
             ->orderByRaw('fatto_il is null desc')
             ->orderByDesc('fatto_il')
             ->orderBy('id');
+    }
+
+    /** Gli inviti in attesa per le persone di un altro studio: vedi InvitoCantiere. */
+    public function inviti(): HasMany
+    {
+        return $this->hasMany(InvitoCantiere::class);
     }
 
     public function verbali(): HasMany

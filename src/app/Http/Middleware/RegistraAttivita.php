@@ -72,9 +72,44 @@ class RegistraAttivita
         // accumulare una tabella che nessuno leggera'. Si guarda il piano
         // dell'organizzazione e non i moduli del singolo, perche' a essere
         // sorvegliati sono tutti, non solo chi ha la voce nel menu.
-        if ($this->daRegistrare($request) && ($utente->organization?->haModulo('audit') ?? false)) {
-            $this->registra($request, $response, $utente);
+        if (! $this->daRegistrare($request)) {
+            return;
         }
+
+        $studio = $this->studioDelDato($request) ?? $utente->organization_id;
+        $organizzazione = $studio === $utente->organization_id
+            ? $utente->organization
+            : \App\Models\Organization::find($studio);
+
+        if ($organizzazione?->haModulo('audit') ?? false) {
+            $this->registra($request, $response, $utente, $studio);
+        }
+    }
+
+    /**
+     * Lo studio a cui appartiene il dato toccato, quando è un altro.
+     *
+     * Un ospite (docs/ospiti.md) lavora nel cantiere di un altro studio: le
+     * sue modifiche vanno nel registro di quello studio, che è il titolare dei
+     * dati e deve poter vedere chi li ha toccati, non nel registro del suo.
+     * Si guarda il cantiere dell'indirizzo, o quello del dato
+     * dell'indirizzo che ne porta uno.
+     */
+    private function studioDelDato(Request $request): ?int
+    {
+        foreach ($request->route()?->parameters() ?? [] as $valore) {
+            if ($valore instanceof \App\Models\Cantiere) {
+                return (int) $valore->organization_id;
+            }
+
+            if ($valore instanceof \Illuminate\Database\Eloquent\Model && $valore->getAttribute('cantiere_id') !== null) {
+                $studio = DB::table('cantieri')->where('id', $valore->getAttribute('cantiere_id'))->value('organization_id');
+
+                return $studio === null ? null : (int) $studio;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -106,12 +141,12 @@ class RegistraAttivita
         return ! $request->is(...self::IGNORATE);
     }
 
-    private function registra(Request $request, Response $response, User $utente): void
+    private function registra(Request $request, Response $response, User $utente, ?int $studio): void
     {
         [$risorsa, $risorsaId] = $this->risorsa($request);
 
         AuditEvento::create([
-            'organization_id' => $utente->organization_id,
+            'organization_id' => $studio,
             'user_id' => $utente->getKey(),
             // Congelati adesso: fra un anno quell'utente potrebbe non esserci
             // più, e una riga senza nome non serve a niente.

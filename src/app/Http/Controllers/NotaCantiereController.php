@@ -219,7 +219,7 @@ class NotaCantiereController extends Controller
     {
         return $nota->user_id === $utente->id
             || $cantiere->isOwner($utente)
-            || $utente->amministra();
+            || $cantiere->amministrataDa($utente);
     }
 
     /** @return array<string, mixed> */

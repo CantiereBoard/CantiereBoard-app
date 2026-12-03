@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
+use App\Support\CantieriOspite;
+use App\Models\Concerns\ApertoAgliOspiti;
 use App\Models\Concerns\Archiviabile;
 use App\Models\Concerns\HaContatti;
 use App\Models\Concerns\BelongsToOrganization;
@@ -49,9 +52,27 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * di un'impresa, e la spunta della sicurezza non li chiede. Il giorno che
  * servissero, il posto è `documentable`.
  */
-class Tecnico extends Model
+class Tecnico extends Model implements ApertoAgliOspiti
 {
     use HasFactory, Archiviabile, HaContatti, BelongsToOrganization, VisibileATuttaLOrganizzazione;
+
+    /**
+     * Da ospite passano i tecnici collegati a un cantiere a cui si partecipa,
+     * sia fra i tecnici del cantiere sia come figure (direttore lavori,
+     * coordinatori, RUP). Come per le imprese: si caricano con il cantiere,
+     * non entrano nella rubrica e non si modificano.
+     */
+    public static function righePerOspite(Builder $query, User $utente): void
+    {
+        $cantieri = CantieriOspite::di($utente);
+
+        $query->where(fn (Builder $q) => $q
+            ->whereIn('tecnici.id', CantieriOspite::collegati($utente, 'cantiere_tecnico', 'tecnico_id'))
+            ->orWhereIn('tecnici.id', \Illuminate\Support\Facades\DB::table('cantieri')->whereIn('id', $cantieri)->select('direttore_lavori_tecnico_id'))
+            ->orWhereIn('tecnici.id', \Illuminate\Support\Facades\DB::table('cantieri')->whereIn('id', $cantieri)->select('csp_tecnico_id'))
+            ->orWhereIn('tecnici.id', \Illuminate\Support\Facades\DB::table('cantieri')->whereIn('id', $cantieri)->select('cse_tecnico_id'))
+            ->orWhereIn('tecnici.id', \Illuminate\Support\Facades\DB::table('cantieri')->whereIn('id', $cantieri)->select('rup_tecnico_id')));
+    }
 
     protected $table = 'tecnici';
 

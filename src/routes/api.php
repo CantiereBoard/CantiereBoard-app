@@ -23,6 +23,7 @@ use App\Http\Controllers\GiornataController;
 use App\Http\Controllers\ImpresaController;
 use App\Http\Controllers\ImpresaDaDefinireController;
 use App\Http\Controllers\InCantiereController;
+use App\Http\Controllers\InvitoCantiereController;
 use App\Http\Controllers\DemoController;
 use App\Http\Controllers\InformativaController;
 use App\Http\Controllers\IntestazionePersonaleController;
@@ -276,6 +277,16 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
     Route::put('cantieri/{cantiere}/utenti/{user}', [CantiereController::class, 'updateUtente']);
     Route::delete('cantieri/{cantiere}/utenti/{user}', [CantiereController::class, 'detachUtente']);
     Route::post('cantieri/{cantiere}/utenti/{user}/proprieta', [CantiereController::class, 'trasferisciProprieta']);
+
+    // Gli inviti per le persone di un altro studio (docs/ospiti.md): chi
+    // condivide li manda e li ritira dal cantiere, chi li riceve li trova fra
+    // i suoi e li accetta o li rifiuta.
+    Route::get('cantieri/{cantiere}/inviti', [InvitoCantiereController::class, 'index']);
+    Route::post('cantieri/{cantiere}/inviti', [InvitoCantiereController::class, 'store'])->middleware('throttle:30,1');
+    Route::delete('cantieri/{cantiere}/inviti/{invito}', [InvitoCantiereController::class, 'destroy']);
+    Route::get('inviti', [InvitoCantiereController::class, 'miei']);
+    Route::post('inviti/{invito}/accetta', [InvitoCantiereController::class, 'accetta']);
+    Route::delete('inviti/{invito}', [InvitoCantiereController::class, 'rifiuta']);
     // Imprese e artigiani non si condividono più uno per uno: li vede tutta
     // l'organizzazione, come i tecnici. Il pivot con gli utenti resta e dice chi
     // ha creato la scheda. Qui restano i soli cantieri, che condivisi lo sono

@@ -62,9 +62,21 @@ class SchedaAnagraficaController extends Controller
         // di un'altra organizzazione qui non esiste proprio.
         $anagrafica = $classe::with($relazioni)->findOrFail($id);
 
-        abort_unless($anagrafica->isVisibleTo($request->user()), 403, 'Anagrafica non accessibile.');
+        // Un ospite (docs/ospiti.md) apre la scheda di un'anagrafica di un
+        // altro studio: se lo scope l'ha lasciata passare, è collegata a un
+        // cantiere su cui lavora, e chi chiamare gli serve quanto agli altri.
+        $ospite = $request->user()->ospiteDi($anagrafica->organization_id);
+        abort_unless($ospite || $anagrafica->isVisibleTo($request->user()), 403, 'Anagrafica non accessibile.');
 
-        return response()->json($this->scheda($tipo, $anagrafica));
+        $scheda = $this->scheda($tipo, $anagrafica);
+
+        // Le note sono dello studio, non del cantiere: «paga in ritardo» non
+        // si dice a chi viene da fuori.
+        if ($ospite) {
+            $scheda['note'] = null;
+        }
+
+        return response()->json($scheda);
     }
 
 

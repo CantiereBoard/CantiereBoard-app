@@ -788,7 +788,7 @@ class FotografieController extends Controller
             'collegamento' => null,
         ]) + [
             'eliminabile' => $utente->puoScrivere()
-                && ((int) $a->user_id === (int) $utente->id || $cantiere->isOwner($utente) || $utente->amministra()),
+                && ((int) $a->user_id === (int) $utente->id || $cantiere->isOwner($utente) || $cantiere->amministrataDa($utente)),
         ];
     }
 
@@ -844,7 +844,7 @@ class FotografieController extends Controller
     /** @return array<string, mixed> */
     private function punto(PuntoFoto $punto, User $utente): array
     {
-        $responsabile = $punto->cantiere?->isOwner($utente) || $utente->amministra();
+        $responsabile = $punto->cantiere?->isOwner($utente) || (bool) $punto->cantiere?->amministrataDa($utente);
 
         return [
             'id' => $punto->id,
@@ -961,7 +961,7 @@ class FotografieController extends Controller
     private function assicuraAutoreOResponsabile(?int $autore, ?Cantiere $cantiere, User $utente, string $messaggio): void
     {
         abort_unless(
-            (int) $autore === (int) $utente->id || $cantiere?->isOwner($utente) || $utente->amministra(),
+            (int) $autore === (int) $utente->id || $cantiere?->isOwner($utente) || (bool) $cantiere?->amministrataDa($utente),
             403,
             $messaggio
         );

@@ -35,7 +35,15 @@ trait VisibileATuttaLOrganizzazione
 {
     public function scopeVisibiliA(Builder $query, User $user): Builder
     {
-        return $query;
+        // La rubrica è quella dello studio. Lo scope del tenant lascerebbe
+        // passare anche le anagrafiche di un altro studio collegate a un
+        // cantiere di cui si è ospiti (ApertoAgliOspiti): quelle si vedono
+        // dentro il cantiere, non fra le proprie.
+        if ($user->isSuperadmin()) {
+            return $query;
+        }
+
+        return $query->where($this->getTable().'.organization_id', $user->organization_id);
     }
 
     public function isVisibleTo(User $user): bool

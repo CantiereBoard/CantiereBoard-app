@@ -51,6 +51,17 @@ final class DueStudi
         'testo', 'oggetto', 'indirizzo', 'note', 'contenuto', 'didascalia',
     ];
 
+    /**
+     * Tabelle che non ricevono il segno. Oltre a quelle tecniche, le scelte
+     * dello studio che un ospite vede legittimamente lavorando nel suo
+     * cantiere: il nome dello studio, le categorie con cui scrive una nota, i
+     * tipi di documento, le mansioni delle imprese collegate.
+     */
+    private const NON_SEGNATE = [
+        'migrations', 'personal_access_tokens', 'jobs', 'failed_jobs',
+        'organizations', 'categorie_nota', 'document_types', 'mansioni',
+    ];
+
     private static bool $pronto = false;
 
     /** Se la preparazione è fallita, le prove successive non la ripetono. */
@@ -58,6 +69,11 @@ final class DueStudi
 
     /** tabella => id più alto di A. */
     private static array $confine = [];
+
+    /** tabella => id più alto di B; sopra c'è il cantiere condiviso. */
+    private static array $confineB = [];
+
+    private static int $cantiereCondiviso;
 
     private static int $studioA;
 
@@ -123,7 +139,16 @@ final class DueStudi
             self::$utenti[$chiave] = (int) User::where('email', $email)->value('id');
         }
 
+        self::$confineB = self::idPiuAlti();
         self::segnaA();
+
+        self::$cantiereCondiviso = CantiereCondiviso::costruisci($a->id, self::utente('adminB'), self::utente('editorB'));
+    }
+
+    /** Il cantiere di A di cui le persone di B sono ospiti. */
+    public static function cantiereCondiviso(): int
+    {
+        return self::$cantiereCondiviso;
     }
 
     public static function utente(string $chiave): User
@@ -143,6 +168,8 @@ final class DueStudi
 
     /**
      * Un id della tabella che appartiene allo studio richiesto, o null.
+     * 'A' e 'B' sono i due studi; 'X' è quello che sta nel cantiere di A
+     * condiviso con B (vedi CantiereCondiviso).
      *
      * @param  array<string, int>  $legami  colonna => valore, applicati solo dove la colonna esiste
      */
@@ -154,10 +181,15 @@ final class DueStudi
 
         $query = DB::table($tabella);
         $confine = self::$confine[$tabella] ?? 0;
-        $studio === 'A' ? $query->where('id', '<=', $confine) : $query->where('id', '>', $confine);
+        $confineB = self::$confineB[$tabella] ?? 0;
+        match ($studio) {
+            'A' => $query->where('id', '<=', $confine),
+            'B' => $query->where('id', '>', $confine)->where('id', '<=', $confineB),
+            'X' => $query->where('id', '>', $confineB),
+        };
 
         if (Schema::hasColumn($tabella, 'organization_id')) {
-            $query->where('organization_id', $studio === 'A' ? self::$studioA : self::$studioB);
+            $query->where('organization_id', $studio === 'B' ? self::$studioB : self::$studioA);
         }
 
         foreach ($legami as $colonna => $valore) {
@@ -190,7 +222,7 @@ final class DueStudi
     private static function segnaA(): void
     {
         foreach (self::$confine as $tabella => $confine) {
-            if ($confine === 0 || in_array($tabella, ['migrations', 'personal_access_tokens', 'jobs', 'failed_jobs'], true)) {
+            if ($confine === 0 || in_array($tabella, self::NON_SEGNATE, true)) {
                 continue;
             }
 

@@ -73,8 +73,15 @@ class CantiereController extends Controller
         // perché amministra — non devono sembrare suoi.
         $proprietari = $this->proprietariDi('cantiere_user', 'cantiere_id', $cantieri);
 
+        // I cantieri di un altro studio, per chi ci lavora da ospite: con il
+        // nome dello studio, perché nell'elenco non sembrino del proprio.
+        $utente = $request->user();
+        $altri = $cantieri->filter(fn (Cantiere $c) => $c->ospite($utente))->pluck('organization_id')->unique()->all();
+        $studi = $altri === [] ? [] : \App\Models\Organization::whereIn('id', $altri)->pluck('nome', 'id')->all();
+
         return response()->json($cantieri->map(fn (Cantiere $c) => $c->toArray() + [
             'proprietario' => $proprietari[$c->id] ?? null,
+            'studio_ospite' => $studi[$c->organization_id] ?? null,
             // Serve al solo superadmin, che vede in una pagina i cantieri di
             // tutti gli studi: senza, non avrebbe modo di separarli.
             'organizzazione' => $c->organizzazioneInElenco(),
@@ -126,7 +133,19 @@ class CantiereController extends Controller
         // I permessi viaggiano con il cantiere: senza, l'interfaccia dovrebbe
         // ricalcolare da sé chi è proprietario e chi amministra, e le due
         // risposte finirebbero prima o poi per divergere.
-        return response()->json($cantiere->toArray() + [
+        // Le note interne dello studio sulle anagrafiche non viaggiano verso
+        // chi guarda da ospite: vedi SchedaAnagraficaController.
+        if ($cantiere->ospite($request->user())) {
+            foreach (['imprese', 'artigiani', 'tecnici'] as $relazione) {
+                $cantiere->{$relazione}->each->makeHidden('note');
+            }
+            foreach (['direttoreLavori', 'csp', 'cse', 'rup'] as $figura) {
+                $cantiere->{$figura}?->makeHidden('note');
+            }
+        }
+
+        // array_replace e non `+`: `utenti` c'è già, ed è da sostituire.
+        return response()->json(array_replace($cantiere->toArray(), [
             // Quali moduli si usano su questo cantiere, incrociati con quelli
             // che l'utente ha: le linguette non devono comparire né per un
             // modulo spento sul cantiere né per uno che lui non ha.
@@ -150,7 +169,18 @@ class CantiereController extends Controller
             // mostra nome e logo che usciranno davvero, invece di indovinare
             // chi è il proprietario e come si chiama.
             'intestazione' => $this->anteprimaIntestazione($cantiere),
+            // I membri di un altro studio portano il nome del loro: chi guarda
+            // deve capire che non sono colleghi (docs/ospiti.md).
+            'utenti' => $this->membriConStudio($cantiere),
+            // Chi guarda da ospite vede di chi è il cantiere.
+            'studio' => $cantiere->ospite($request->user()) ? $cantiere->organization?->nome : null,
             'permessi' => [
+                'ospite' => $cantiere->ospite($request->user()),
+                // Cambiare i permessi, passare la proprietà: il proprietario e
+                // chi amministra lo studio titolare. Non chi amministra il
+                // proprio studio e qui è ospite.
+                'gestire' => $cantiere->isOwner($request->user()) || $cantiere->amministrataDa($request->user()),
+                'condividere' => $cantiere->userCan($request->user(), 'condividi'),
                 'eliminare' => $this->puoEliminare($cantiere, $request->user()),
                 'configurare' => $this->puoEliminare($cantiere, $request->user()),
                 'proprietario' => $cantiere->isOwner($request->user()),
@@ -159,7 +189,20 @@ class CantiereController extends Controller
                 'pianificazione' => $cantiere->puoModificare($request->user(), Cantiere::PIANIFICAZIONE),
                 'sicurezza' => $cantiere->puoModificare($request->user(), Cantiere::SICUREZZA),
             ],
-        ]);
+        ]));
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function membriConStudio(Cantiere $cantiere): array
+    {
+        $esterni = $cantiere->utenti
+            ->filter(fn (User $u) => (int) $u->organization_id !== (int) $cantiere->organization_id)
+            ->pluck('organization_id')->unique()->all();
+        $nomi = $esterni === [] ? [] : \App\Models\Organization::whereIn('id', $esterni)->pluck('nome', 'id')->all();
+
+        return $cantiere->utenti->map(fn (User $u) => $u->toArray() + [
+            'studio' => $nomi[$u->organization_id] ?? null,
+        ])->values()->all();
     }
 
     /**
@@ -247,7 +290,7 @@ class CantiereController extends Controller
     {
         $this->ensureVisible($cantiere, $request);
 
-        $data = $this->validateData($request);
+        $data = $this->validateData($request, $cantiere);
 
         $rupPrima = $cantiere->rup_tecnico_id;
 
@@ -706,7 +749,7 @@ class CantiereController extends Controller
      */
     protected function puoEliminare(Cantiere $cantiere, User $utente): bool
     {
-        return $cantiere->isOwner($utente) || $utente->amministra();
+        return $cantiere->isOwner($utente) || $cantiere->amministrataDa($utente);
     }
 
     /**
@@ -731,12 +774,17 @@ class CantiereController extends Controller
         abort_unless($cantiere->isVisibleTo($request->user()), 403, 'Cantiere non accessibile.');
     }
 
-    protected function validateData(Request $request): array
+    protected function validateData(Request $request, ?Cantiere $cantiere = null): array
     {
+        // Le figure si scelgono fra i tecnici dello studio **del cantiere**: su
+        // un cantiere di cui è ospite, chi modifica non deve poterci mettere un
+        // tecnico del proprio studio, che lo studio titolare non vede.
+        $studio = $cantiere?->organization_id ?? $request->user()->organization_id;
+
         $tecnico = [
             'nullable',
             'integer',
-            Rule::exists('tecnici', 'id')->where('organization_id', $request->user()->organization_id),
+            Rule::exists('tecnici', 'id')->where('organization_id', $studio),
         ];
 
         $data = $request->validate([
