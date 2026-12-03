@@ -28,10 +28,28 @@ class InformativaController extends Controller
             'applicazione' => config('app.name'),
             'gestore' => $gestore,
             'luogo_server' => config('informativa.luogo_server') ?: null,
-            'aggiornata_il' => config('informativa.aggiornata_il'),
+            'aggiornata_il' => $this->aggiornataIl(),
             'cookie_sessione' => config('session.cookie'),
             'durata_sessione_minuti' => (int) config('session.lifetime'),
             'inattivita_token_giorni' => (int) config('sanctum.inattivita_giorni'),
         ]);
+    }
+
+    /**
+     * La più recente fra la data del testo e quella scritta nel `.env` di chi
+     * gestisce l'installazione (vedi config/informativa.php). Le date sono
+     * AAAA-MM-GG, quindi il confronto fra stringhe basta; una data scritta male
+     * nel `.env` viene ignorata.
+     */
+    private function aggiornataIl(): string
+    {
+        $testo = (string) config('informativa.testo_aggiornato_il');
+        $gestore = trim((string) config('informativa.aggiornata_il'));
+
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $gestore)) {
+            return $testo;
+        }
+
+        return max($testo, $gestore);
     }
 }

@@ -5,7 +5,7 @@
  * Scritta su quello che il programma fa davvero, non su un modello: ogni dato
  * nominato qui ha una tabella o una chiamata dietro. Quando una funzione nuova
  * raccoglie qualcosa di nuovo, o lo manda a un servizio esterno, va aggiunta
- * anche qui — e va cambiata `INFORMATIVA_AGGIORNATA_IL`.
+ * anche qui — e va cambiata `testo_aggiornato_il` in config/informativa.php.
  *
  * I recapiti del gestore arrivano dalla configurazione (config/informativa.php):
  * ogni installazione ha il suo.
@@ -81,6 +81,12 @@ import PaginaInformativa from '../components/PaginaInformativa.vue';
                 per la sicurezza e i relativi attestati;
             </li>
             <li>
+                gli impegni che scrivi nella tua giornata e gli indirizzi dei calendari personali
+                (Google, Outlook, iCloud, Nextcloud…) a cui scegli di iscriverti. L'indirizzo è
+                segreto, perché chi lo conosce legge il calendario, e per questo si conserva
+                cifrato. Gli eventi che il server legge da lì li vedi solo tu;
+            </li>
+            <li>
                 le segnalazioni che invii dal pulsante 🐞: il testo, l'eventuale immagine e il
                 contesto raccolto in automatico (pagina, browser, dimensione della finestra,
                 ruolo), insieme al tuo nome e alla tua email.
@@ -122,6 +128,14 @@ import PaginaInformativa from '../components/PaginaInformativa.vue';
                 Il pulsante «Usa la mia posizione» nella scheda di un cantiere la salva invece come
                 posizione <em>del cantiere</em>, senza legarla a te.
             </li>
+            <li>
+                <strong>Data e luogo di scatto delle fotografie</strong>. Le foto caricate conservano
+                i dati che il telefono o la macchina vi scrivono dentro (EXIF): la data di scatto,
+                che serve a ordinarle, e, se il dispositivo ha la localizzazione attiva per la
+                fotocamera, le coordinate del punto in cui sono state scattate. Restano nel file e
+                vanno con lui dove va il file: scaricandolo, o nell'archivio del cantiere. Se non
+                vuoi che ci siano, disattiva la posizione nelle impostazioni della fotocamera.
+            </li>
         </ul>
 
         <h3>Se apri una pagina pubblica</h3>
@@ -162,6 +176,14 @@ import PaginaInformativa from '../components/PaginaInformativa.vue';
             </table>
         </div>
         <p>
+            Per avere un account servono nome ed email: senza, non si può entrare né ricevere
+            l'invito. Tutto il resto, cioè canali di notifica, calendari, posizione e corsi, è
+            facoltativo, e se manca si perde solo la funzione che lo usa. Chi lavora in un
+            cantiere non sceglie se i propri documenti finiscano nell'anagrafica dello studio,
+            perché li chiede la legge (D.Lgs. 81/2008). Senza di loro lo studio non può verificare
+            l'idoneità dell'impresa.
+        </p>
+        <p>
             {{ info.applicazione }} non fa profilazione, non prende decisioni automatiche che ti
             riguardano, non mostra pubblicità e non vende né cede dati a nessuno. Le sue pagine sono
             escluse dai motori di ricerca.
@@ -189,6 +211,12 @@ import PaginaInformativa from '../components/PaginaInformativa.vue';
                 <strong>All'OpenStreetMap Foundation</strong>, solo se apri la mappa per indicare
                 dove sta un cantiere: il browser scarica da lei le immagini della mappa, e così le
                 fa conoscere il tuo indirizzo IP e la zona che stai guardando.
+            </li>
+            <li>
+                <strong>Ai servizi di calendario a cui ti iscrivi</strong>: è il server a chiedere
+                gli eventi, con l'indirizzo segreto che hai indicato. Il servizio vede l'indirizzo
+                del server e non il tuo, e non riceve niente di quello che sta in
+                {{ info.applicazione }}.
             </li>
             <li>
                 <strong>Ai servizi di notifica che attivi tu</strong>: Telegram, il server ntfy che
@@ -235,6 +263,11 @@ import PaginaInformativa from '../components/PaginaInformativa.vue';
             <li>
                 <strong>Segnalazioni</strong>: finché il ticket corrispondente resta nel sistema di
                 gestione delle segnalazioni del gestore.
+            </li>
+            <li>
+                <strong>Calendari personali</strong>: l'indirizzo finché non lo togli dalle
+                impostazioni; gli eventi letti un quarto d'ora, il tempo di non chiederli di nuovo a
+                ogni apertura della pagina.
             </li>
             <li>
                 <strong>Contatori contro gli abusi</strong>: pochi minuti.

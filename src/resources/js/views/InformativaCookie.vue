@@ -100,6 +100,11 @@ function durata(minuti) {
                         <td>Permanente, finché non lo cancelli</td>
                     </tr>
                     <tr>
+                        <td><code>avvisiSpazioChiusi</code></td>
+                        <td>Gli avvisi sullo spazio quasi finito che hai chiuso, per non riproporteli a ogni pagina.</td>
+                        <td>Fino alla chiusura della scheda</td>
+                    </tr>
+                    <tr>
                         <td><code>cantiereboard:appunti:…</code></td>
                         <td>Gli appunti a mano libera su una tavola, perché non si perdano ricaricando la pagina.</td>
                         <td>Fino alla chiusura della scheda</td>

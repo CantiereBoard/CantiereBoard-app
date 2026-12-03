@@ -420,7 +420,7 @@ per tutte le installazioni; quello che cambia lo legge da `src/.env`
 |---|---|
 | `INFORMATIVA_GESTORE_NOME`, `_INDIRIZZO`, `_PIVA`, `_EMAIL`, `_PEC` | chi gestisce l'installazione e come contattarlo |
 | `INFORMATIVA_LUOGO_SERVER` | dove stanno i server, per dire se i dati escono dall'UE |
-| `INFORMATIVA_AGGIORNATA_IL` | la data di ultimo aggiornamento del testo |
+| `INFORMATIVA_AGGIORNATA_IL` | la data in cui il gestore ha cambiato qualcosa di suo (recapiti, statistiche); la pagina mostra la più recente fra questa e quella del testo |
 
 Senza nome ed email la pagina rimanda allo studio. Il nome del cookie di
 sessione, la sua durata e la scadenza dei token li prende dalla configurazione
@@ -428,7 +428,10 @@ viva, così non smentiscono `.env`.
 
 Il testo descrive quello che il programma fa davvero: una funzione che salva
 qualcosa di nuovo nel browser o manda dati a un servizio esterno va aggiunta in
-`InformativaCookie.vue` o `InformativaPrivacy.vue`, cambiando la data.
+`InformativaCookie.vue` o `InformativaPrivacy.vue`, cambiando nello stesso commit
+`testo_aggiornato_il` in `config/informativa.php`. Quella data sta nel codice e
+non nel `.env` perché il testo sta nel codice: letta dal `.env`, ogni
+installazione la teneva ferma al giorno in cui l'aveva copiata.
 
 ## Sostieni il progetto
 
