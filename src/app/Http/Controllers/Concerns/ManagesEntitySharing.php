@@ -170,6 +170,8 @@ trait ManagesEntitySharing
             return response()->json(['message' => 'Non puoi modificare i permessi del proprietario.'], 422);
         }
 
+        $this->soloFraIMembri($entity, $user);
+
         $data = $request->validate([
             'capabilities' => ['array'],
             'capabilities.*' => ['in:'.implode(',', $entity::CAPABILITIES)],
@@ -180,6 +182,18 @@ trait ManagesEntitySharing
         ]);
 
         return response()->json(['message' => 'Permessi aggiornati.']);
+    }
+
+    /**
+     * Permessi e revoca riguardano chi ha già accesso. L'utente dell'indirizzo
+     * lo risolve il binding, che vede gli utenti di tutta l'installazione:
+     * senza questo controllo la risposta sarebbe «fatto» per chiunque esista,
+     * anche in un altro studio, e «non trovato» per un id libero, cioè un modo
+     * di contare gli utenti degli altri.
+     */
+    protected function soloFraIMembri(Model $entity, User $user): void
+    {
+        abort_unless($entity->utenti()->whereKey($user->id)->exists(), 404, 'Questa persona non ha accesso.');
     }
 
     /**
@@ -210,6 +224,8 @@ trait ManagesEntitySharing
 
         abort_unless($sestesso || $puoGestire, 403, 'Non hai il permesso di gestire le condivisioni di questa risorsa.');
 
+        $this->soloFraIMembri($entity, $user);
+
         $entity->utenti()->detach($user->id);
 
         return response()->json(['message' => 'Accesso revocato.']);
@@ -238,9 +254,9 @@ trait ManagesEntitySharing
 
         $ruolo = $entity->ruoloDi($user);
 
-        if ($ruolo === null) {
-            return response()->json(['message' => 'Prima condividi la risorsa con questo utente.'], 422);
-        }
+        // 404 e non 422, come in soloFraIMembri: chi non è fra i membri, per
+        // questa risorsa, non c'è.
+        abort_if($ruolo === null, 404, 'Prima condividi la risorsa con questo utente.');
 
         if ($ruolo === 'owner') {
             return response()->json(['message' => 'Questo utente è già il proprietario.'], 422);
