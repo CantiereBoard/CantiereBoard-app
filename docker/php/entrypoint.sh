@@ -53,7 +53,7 @@ if [ -z "$(find storage/app/public -mindepth 1 -maxdepth 1 ! -name .gitignore -p
     if [ "${citati:-0}" -gt 0 ]; then
         echo "!!! ATTENZIONE: il database cita $citati file, ma data/file è vuota."
         echo "!!! I file di un'installazione precedente vanno spostati una volta sola:"
-        echo "!!!   docker compose down && bash docker/dati/riordina.sh && docker compose up -d"
+        echo "!!!   docker compose stop && bash docker/dati/riordina.sh && docker compose up -d"
     fi
 fi
 

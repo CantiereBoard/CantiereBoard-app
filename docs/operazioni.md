@@ -556,10 +556,13 @@ dove un backup di `data/` non li prendeva. Un'installazione di prima va
 riordinata **una volta sola**:
 
 ```bash
-docker compose down
+docker compose stop
 bash docker/dati/riordina.sh
 docker compose up -d
 ```
+
+`stop` e non `down`: `down` prova a rimuovere anche la rete `buntcse`, a cui è
+attaccato il reverse proxy.
 
 Finché non lo si fa, il programma parte ma non trova i file, e all'avvio il log
 di `app` lo dice con tre righe che cominciano per `!!!`. I file non corrono

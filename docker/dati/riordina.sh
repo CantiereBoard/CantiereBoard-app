@@ -30,7 +30,7 @@
 #
 # ## Come si usa
 #
-#   docker compose down
+#   docker compose stop
 #   bash docker/dati/riordina.sh
 #   docker compose up -d
 #
@@ -43,7 +43,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 if docker compose ps --status running --services 2>/dev/null | grep -qx app; then
-    echo "Lo stack è acceso: fermalo prima con «docker compose down»." >&2
+    echo "Lo stack è acceso: fermalo prima con «docker compose stop»." >&2
     echo "Spostare file che il programma sta usando può perdere un caricamento a metà." >&2
     exit 1
 fi
