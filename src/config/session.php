@@ -31,7 +31,11 @@ return [
 
     'domain' => env('SESSION_DOMAIN'),
 
-    'secure' => env('SESSION_SECURE_COOKIE'),
+    // Il cookie viaggia solo in HTTPS se l'indirizzo pubblico è in HTTPS.
+    // Prima andava acceso a mano con SESSION_SECURE_COOKIE=true, ed era una
+    // riga facile da dimenticare (alla demo mancava). Chi ha davvero bisogno
+    // del contrario, la variabile la può ancora scrivere.
+    'secure' => env('SESSION_SECURE_COOKIE', str_starts_with((string) env('APP_URL'), 'https://')),
 
     'http_only' => true,
 
