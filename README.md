@@ -12,20 +12,63 @@ Stack: **Laravel 12** (API) + **Vue.js 3** (SPA) + **MariaDB**, il tutto orchest
 
 📚 **La documentazione completa è in [docs/](docs/README.md).**
 
+## Provalo nella demo
+
+**[demo.cantiereboard.it](https://demo.cantiereboard.it)** — uno studio tecnico
+inventato con tre cantieri, imprese, Gantt, disegni, foto e verbali. Si entra
+con un tocco dalla pagina di accesso, come amministratore o come utente:
+
+| Account | Email | Password |
+|---------|-------|----------|
+| Amministratore | `admin@demo.cantiereboard.it` | `CantiereDemo2026` |
+| Utente | `editor@demo.cantiereboard.it` | `CantiereDemo2026` |
+
+Gli account sono di tutti i visitatori: non inserire dati veri. Ogni notte alle
+03:00 la demo torna com'era. Come è fatta e come installarne una: [docs/demo.md](docs/demo.md).
+
+![La dashboard: le cose da fare in studio e le lavorazioni dei prossimi sette giorni su tutti i cantieri](docs/immagini/dashboard.png)
+
+<table>
+  <tr>
+    <td><img src="docs/immagini/cantieri.png" alt="L'elenco dei cantieri, divisi per stato, con committente, direttore dei lavori e coordinatore"></td>
+    <td><img src="docs/immagini/anagrafica.png" alt="L'anagrafica delle imprese dello studio, con mansioni, referenti e recapiti"></td>
+  </tr>
+  <tr>
+    <td align="center"><em>I cantieri, per stato</em></td>
+    <td align="center"><em>La rubrica delle imprese, condivisa nello studio</em></td>
+  </tr>
+  <tr>
+    <td><img src="docs/immagini/storico.png" alt="Lo storico dei cantieri dello studio su una linea del tempo"></td>
+    <td><img src="docs/immagini/moduli.png" alt="I moduli attivi dello studio"></td>
+  </tr>
+  <tr>
+    <td align="center"><em>Lo storico dei lavori su una linea del tempo</em></td>
+    <td align="center"><em>I moduli, da accendere per studio e per persona</em></td>
+  </tr>
+</table>
+
 ## Moduli
 
 | Modulo | Chiave | Cosa fa | Stato |
 |--------|--------|---------|-------|
 | Base | `core` | Accesso, utenti, organizzazioni e **anagrafiche condivise**: cantieri, imprese, artigiani. Sempre attivo. | ✅ |
 | Sicurezza cantieri | `sicurezza` | Documenti con scadenze, checklist di completezza, verbali di sopralluogo. | ✅ |
-| Pianificazione e Gantt | `gantt` | Lavorazioni, diagrammi di Gantt, calendario, feed `.ics`. | 🚧 in corso (port di BuntGant) |
+| Pianificazione e Gantt | `gantt` | Lavorazioni, diagrammi di Gantt, calendario, feed `.ics`. | ✅ |
 | Disegni | `disegni` | Tavole DWG, DXF e planimetrie PDF da guardare nel browser, con i livelli da accendere e spegnere. | ✅ |
+| Verbali di cantiere | `verbali` | Verbali di riunione e di visita, con foto numerate, punti ripresi dalle note e invio per mail. Distinti dai verbali di sopralluogo della sicurezza. | ✅ |
 | Aggiornamento CSP/CSE | `aggiornamento` | I corsi di aggiornamento del coordinatore: i 40 crediti nei cinque anni, con le scadenze annunciate per tempo. | ✅ |
 | PSC e fascicolo | `psc` | Piano di sicurezza e coordinamento e fascicolo dell'opera: testi ricorrenti e lavorazioni tipo nella libreria dello studio, rischi da un elenco comune, revisioni, PDF e Word. | ✅ |
 | Segnalazioni | `segnalazioni` | Difetti, proposte e domande dal pulsante 🐞, gestiti in un Redmine accanto (`docker/redmine`); le risposte arrivano per mail. | ✅ |
 | Fotografie | `fotografie` | Foto attaccate ai punti delle tavole, con le etichette, e la cronologia di tutte le foto del cantiere con il collegamento a dove stanno. | ✅ |
 | Kanban dello studio | `kanban` | Le cose da fare in studio di tutti i cantieri su una lavagna: da fare, in corso, in attesa, fatte. Può essere la pagina iniziale. | ✅ |
 | La mia giornata | `giornata` | L'agenda di oggi ora per ora: impegni dalle cose da fare e dalle scadenze, con sotto, in trasparenza, i lavori in cantiere e i calendari personali (Google, Outlook, iCloud). | ✅ |
+| Registro attività | `audit` | Chi ha fatto cosa nello studio e quando ciascuno è stato attivo l'ultima volta. Riservato agli amministratori. | ✅ |
+
+Nella base, per tutti: note e **cose da fare** sui cantieri con le **citazioni
+con @** di chi sta in anagrafica, la **ricerca globale**, la pagina **«Sono in
+cantiere»** per il telefono (i cantieri in ordine di distanza), l'**archivio ZIP**
+di un cantiere da consegnare al committente, la condivisione di un cantiere con
+i colleghi o con un altro studio ([ospiti](docs/ospiti.md)).
 
 Le **anagrafiche sono condivise fra i moduli**: lo stesso cantiere, con le sue
 imprese e i suoi artigiani, serve al modulo sicurezza per i documenti e al modulo
@@ -70,6 +113,11 @@ puoi fare, la condivisione dice *su quali oggetti*.
   - 🟠 **arancione** — documento caricato ma **scaduto**;
   - ⚪ **grigio** — documento facoltativo non caricato (nessun allarme).
 - **Dashboard** con riepilogo di tutti i cantieri e **notifiche** dei documenti scaduti o mancanti.
+- **Verbali di sopralluogo** con foto, **verifiche ricorrenti** (il differenziale del
+  quadro, i parapetti…) con esito e commento, PDF e invio per mail a committente,
+  DL, CSE e imprese presenti — vedi [docs/verbali.md](docs/verbali.md).
+- **Pagina pubblica** del cantiere con lo stato documentale, da girare a chi deve
+  controllarlo.
 
 ## Architettura
 
@@ -78,14 +126,18 @@ puoi fare, la condivisione dice *su quali oggetti*.
 ├── docker-compose.yml          # orchestrazione servizi
 ├── .env                        # DATI SENSIBILI (ignorato da git)
 ├── .env.example                # template da copiare in .env
+├── docs/                       # documentazione di progetto
 ├── docker/
 │   ├── php/                    # Dockerfile + entrypoint PHP-FPM
-│   └── nginx/                  # configurazione web server
+│   ├── nginx/                  # configurazione web server
+│   ├── dati/                   # backup e ripristino
+│   └── demo/                   # la demo pubblica
 └── src/                        # applicazione Laravel + Vue
     ├── app/                    # modelli, controller, service
     ├── database/migrations/    # schema DB
     ├── routes/api.php          # API REST
-    └── resources/js/           # SPA Vue (views, store, router)
+    ├── resources/js/           # SPA Vue (views, store, router)
+    └── tests/                  # prove automatiche (isolamento fra studi, ospiti, …)
 ```
 
 ### Servizi Docker
@@ -94,6 +146,7 @@ puoi fare, la condivisione dice *su quali oggetti*.
 |----------|-------------|------------|
 | `web`    | Nginx (serve la SPA e instrada le API) | `8080` |
 | `app`    | PHP-FPM / Laravel | — |
+| `scheduler` | I lavori pianificati: promemoria, notifiche, pulizie notturne | — |
 | `db`     | MariaDB 10.11 | `3306` (solo 127.0.0.1) |
 | `node`   | Vite dev server (HMR del frontend) | `5173` |
 
@@ -119,7 +172,7 @@ puoi fare, la condivisione dice *su quali oggetti*.
    Al primo avvio il container `app` esegue automaticamente:
    - `composer install`
    - generazione `APP_KEY`
-   - `php artisan migrate --seed` (crea le tabelle, l'utente admin e i tipi di documento di default)
+   - `php artisan migrate --seed` (crea le tabelle, l'organizzazione `default` e i tipi di documento di default; l'amministratore si crea dopo, vedi sotto)
 
    Il container `node` esegue `npm install` e avvia Vite. Attendi qualche minuto al primo avvio.
 
@@ -227,7 +280,7 @@ docker compose exec app php artisan migrate:fresh --seed
 
 # build di produzione del frontend (il servizio node è dietro il profilo dev e
 # in produzione non gira: 'run' lo avvia per il tempo del comando e lo butta)
-docker compose run --rm --no-deps node sh -c "npm install && npm run build"
+docker compose run --rm --no-deps node sh -c "npm ci && npm run build"
 ```
 
 ## Deploy in produzione (checklist)
@@ -264,12 +317,14 @@ Il servizio `node` è dietro il profilo `dev`, quindi un normale
 rigenerato. Compila gli asset una tantum e rimuovi un eventuale `hot` residuo:
 
 ```bash
-docker compose run --rm node npm run build
+docker compose run --rm --no-deps node sh -c "npm ci && npm run build"
 docker compose exec web rm -f /var/www/html/public/hot
 ```
 
-> Ogni volta che modifichi JS/CSS, ricompila con
-> `docker compose run --rm node npm run build`.
+> Ogni volta che modifichi JS/CSS, ricompila con lo stesso comando. `npm ci` e
+> non `npm install`: installa esattamente il `package-lock.json` senza
+> riscriverlo, così sul server non resta un file modificato che blocca il
+> `git pull` successivo.
 
 ### 3. Collega NPM alla rete Docker condivisa
 
@@ -345,17 +400,10 @@ Nella stessa schermata: **SSL → Request a new SSL Certificate → Force SSL**
 
 ---
 
-## Licenza
-
-Distribuito sotto [PolyForm Noncommercial License 1.0.0](LICENSE).
-
-L'uso è libero per scopi non commerciali (self-hosted, ricerca, studio).
-Qualsiasi uso commerciale — inclusa l'offerta del software come servizio a pagamento
-o la sua integrazione in prodotti/servizi che generano ricavi — è riservato all'autore.
-
 ## Modello dati (sintesi)
 
 - `cantieri` ⇄ `imprese` (pivot `cantiere_impresa`, con `ruolo`)
 - `cantieri` ⇄ `artigiani` (pivot `cantiere_artigiano`)
+- `cantieri` ⇄ `tecnici` (pivot `cantiere_tecnico`; DL, CSP, CSE e RUP puntano a un tecnico)
 - `document_types` — tipi di documento (campo `scope`: cantiere / impresa / artigiano, `obbligatorio`, `richiede_scadenza`)
 - `documents` — documento caricato (polimorfico su cantiere/impresa/artigiano + `cantiere_id` di contesto, `data_scadenza` opzionale)
