@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\Ruolo;
 use App\Models\User;
 
 /**
@@ -49,6 +50,19 @@ final class Demo
         }
 
         return $utente->isSuperadmin() || self::emailPubblica($utente->email);
+    }
+
+    /**
+     * Se le azioni di questo utente restano fuori dal registro attività.
+     *
+     * Nella demo il registro lo legge chiunque entri come amministratrice, e
+     * il superadmin è la persona vera che gestisce l'installazione: la sua
+     * email e i suoi IP non sono da mostrare ai visitatori. Il ruolo vero,
+     * non la modalità in cui sta guardando.
+     */
+    public static function fuoriDalRegistro(?User $utente): bool
+    {
+        return self::attiva() && $utente !== null && $utente->ruoloReale() === Ruolo::Superadmin;
     }
 
     public static function emailPubblica(?string $email): bool

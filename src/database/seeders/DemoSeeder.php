@@ -142,9 +142,24 @@ class DemoSeeder extends Seeder
         // Il registro attività è dell'amministrazione: all'utente non serve.
         $this->editor = $this->utente($studio, $account['editor'], array_values(array_diff($moduli, ['audit'])));
 
+        // Il superadmin di chi gestisce la demo sta in uno **studio suo**, vuoto
+        // e senza moduli. Dentro lo studio della demo la sua email era sotto
+        // gli occhi di ogni visitatore: nell'elenco degli utenti, nella
+        // rubrica dei tecnici (ogni utente di uno studio ha la sua scheda),
+        // fra le persone con cui condividere, nel registro a ogni accesso. Da
+        // superadmin vede e gestisce lo stesso tutti gli studi; il registro
+        // delle sue modifiche nella demo lo salta RegistraAttivita.
         $superadmin = config('demo.superadmin');
         if ($this->studioScelto === null && ! empty($superadmin['email']) && ! empty($superadmin['password'])) {
-            $this->utente($studio, ['nome' => 'Gestore della demo', 'email' => $superadmin['email'], 'ruolo' => Ruolo::Superadmin->value], $moduli, $superadmin['password']);
+            $gestione = Organization::firstOrCreate(['slug' => 'gestione-demo'], ['nome' => 'Gestione della demo', 'attiva' => true]);
+
+            $gestore = new User;
+            $gestore->organization_id = $gestione->id;
+            $gestore->name = 'Gestore della demo';
+            $gestore->email = $superadmin['email'];
+            $gestore->password = Hash::make($superadmin['password']);
+            $gestore->role = Ruolo::Superadmin->value;
+            $gestore->save();
         }
     }
 

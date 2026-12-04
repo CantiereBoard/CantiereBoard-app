@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Enums\Ruolo;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\DueStudi;
 use Tests\TestCase;
@@ -106,5 +108,46 @@ class ProtezioneDemoTest extends TestCase
         $this->getJson("/api/cantieri/{$cantiere}/esporta")
             ->assertStatus(429)
             ->assertJsonPath('message', fn (string $m) => str_starts_with($m, 'Troppe esportazioni di seguito.'));
+    }
+
+    /**
+     * Il registro attività della demo lo legge chiunque entri come
+     * amministratrice: il superadmin di chi gestisce la demo, che è una persona
+     * vera, non ci deve comparire. Gli altri sì, come sempre.
+     */
+    public function test_il_superadmin_della_demo_resta_fuori_dal_registro(): void
+    {
+        $admin = DueStudi::utente('adminA');
+        $righe = fn () => DB::table('audit_eventi')->where('user_id', $admin->id)->count();
+
+        $prima = $righe();
+        $this->postJson('/api/cantieri', [])->assertStatus(422);
+        $this->assertSame($prima + 1, $righe(), 'Un account qualunque deve finire nel registro.');
+
+        $superadmin = DueStudi::utente('adminA');
+        $superadmin->role = Ruolo::Superadmin;
+        Sanctum::actingAs($superadmin, ['*']);
+
+        $this->postJson('/api/cantieri', [])->assertStatus(422);
+        $this->assertSame($prima + 1, $righe(), 'Le modifiche del superadmin non vanno nel registro della demo.');
+    }
+
+    public function test_l_accesso_del_superadmin_della_demo_non_va_nel_registro(): void
+    {
+        $admin = DueStudi::utente('adminA');
+        $accessi = fn () => DB::table('audit_eventi')->where('user_id', $admin->id)->where('azione', 'accesso')->count();
+        $credenziali = ['email' => $admin->email, 'password' => config('demo.password')];
+
+        $prima = $accessi();
+        $this->postJson('/api/login', $credenziali)->assertOk();
+        $this->assertSame($prima + 1, $accessi());
+
+        DB::table('users')->where('id', $admin->id)->update(['role' => Ruolo::Superadmin->value]);
+        try {
+            $this->postJson('/api/login', $credenziali)->assertOk();
+            $this->assertSame($prima + 1, $accessi());
+        } finally {
+            DB::table('users')->where('id', $admin->id)->update(['role' => Ruolo::Admin->value]);
+        }
     }
 }

@@ -167,7 +167,9 @@ APP_URL=https://demo.cantiereboard.it
 
 DEMO=true
 DEMO_HOST=demo.cantiereboard.it
-# facoltativo: il tuo superadmin, non pubblico
+# facoltativo: il tuo superadmin, non pubblico. Il ripristino lo mette in uno
+# studio a parte («Gestione della demo»): i visitatori non vedono la sua email,
+# e le sue modifiche non finiscono nel registro attività che loro leggono
 DEMO_SUPERADMIN_EMAIL=...
 DEMO_SUPERADMIN_PASSWORD=...
 

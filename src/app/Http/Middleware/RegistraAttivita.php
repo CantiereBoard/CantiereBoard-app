@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\AuditEvento;
 use App\Models\User;
+use App\Support\Demo;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -72,7 +73,7 @@ class RegistraAttivita
         // accumulare una tabella che nessuno leggera'. Si guarda il piano
         // dell'organizzazione e non i moduli del singolo, perche' a essere
         // sorvegliati sono tutti, non solo chi ha la voce nel menu.
-        if (! $this->daRegistrare($request)) {
+        if (! $this->daRegistrare($request) || Demo::fuoriDalRegistro($utente)) {
             return;
         }
 

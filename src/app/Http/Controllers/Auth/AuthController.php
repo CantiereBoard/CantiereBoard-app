@@ -75,7 +75,7 @@ class AuthController extends Controller
         // richiesta di login passa di lì non c'è ancora nessun utente
         // autenticato da attribuirle, e un registro delle attività senza gli
         // accessi mancherebbe proprio della riga che si va a cercare per prima.
-        if ($user->organization?->haModulo('audit')) {
+        if ($user->organization?->haModulo('audit') && ! Demo::fuoriDalRegistro($user)) {
             AuditEvento::create([
                 'organization_id' => $user->organization_id,
                 'user_id' => $user->getKey(),
