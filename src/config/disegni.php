@@ -44,4 +44,23 @@ return [
     */
     'timeout' => (int) env('DWG_CONVERSIONE_TIMEOUT', 55),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Quanto può prendersi una conversione
+    |--------------------------------------------------------------------------
+    |
+    | Il DWG arriva da chi lo carica, e un file costruito apposta può far
+    | chiedere a LibreDWG gigabyte di memoria o fargli scrivere un DXF senza
+    | fine. Questi tetti li fa rispettare il sistema operativo (vedi
+    | `App\Support\ProgrammaEsterno`): oltre, il processo muore e il caricamento
+    | risponde che il disegno non si legge.
+    |
+    | Sono larghi di proposito. Un DWG di 50 MB, il massimo che si carica,
+    | diventa un DXF di qualche centinaio di mega e chiede qualche centinaio di
+    | mega di memoria: i limiti fermano l'abuso, non il disegno grosso.
+    |
+    */
+    'memoria_mb' => (int) env('DWG_CONVERSIONE_MEMORIA_MB', 2048),
+    'dxf_massimo_mb' => (int) env('DWG_CONVERSIONE_DXF_MASSIMO_MB', 1024),
+
 ];

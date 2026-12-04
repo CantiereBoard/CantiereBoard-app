@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Document;
+use App\Support\ProgrammaEsterno;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
@@ -74,10 +75,16 @@ class TestoDocumento
         // `-` scrive sul flusso d'uscita invece che in un file accanto al PDF;
         // `-nopgbrk` toglie il carattere di salto pagina, che altrimenti
         // spezzerebbe a metà una frase che va a cavallo di due pagine.
-        $processo = new Process([
-            $binario, '-q', '-enc', 'UTF-8', '-nopgbrk', '-l', (string) self::PAGINE_MASSIME, $percorso, '-',
-        ]);
-        $processo->setTimeout((float) ($timeout ?? config('documenti.timeout', 20)));
+        $secondi = (int) ($timeout ?? config('documenti.timeout', 20));
+        $processo = ProgrammaEsterno::processo(
+            [$binario, '-q', '-enc', 'UTF-8', '-nopgbrk', '-l', (string) self::PAGINE_MASSIME, $percorso, '-'],
+            memoriaMb: (int) config('documenti.memoria_mb', 1024),
+            // Scrive sul flusso d'uscita, non su file: il limite è solo una
+            // rete se un giorno qualcuno togliesse il `-`.
+            fileMb: 64,
+            cpuSecondi: $secondi + 5,
+        );
+        $processo->setTimeout((float) $secondi);
 
         // A pezzi, e non con run(): run() tiene tutta l'uscita in memoria.
         $grezzo = '';

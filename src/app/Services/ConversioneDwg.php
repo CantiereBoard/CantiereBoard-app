@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\ProgrammaEsterno;
 use RuntimeException;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
@@ -61,12 +62,24 @@ class ConversioneDwg
         // -y sovrascrive: il file di destinazione è un temporaneo che potrebbe
         // essere avanzato da un tentativo precedente, e senza questo LibreDWG
         // si rifiuterebbe di scriverci sopra.
-        $processo = new Process([$binario, '-y', '-o', $dxf, $dwg]);
-        $processo->setTimeout((float) config('disegni.timeout', 55));
+        //
+        // Con i limiti di ProgrammaEsterno: il DWG arriva da chi lo carica, e
+        // LibreDWG ha già avuto la sua parte di errori di memoria sui file
+        // costruiti apposta.
+        $timeout = (int) config('disegni.timeout', 55);
+        $processo = ProgrammaEsterno::processo(
+            [$binario, '-y', '-o', $dxf, $dwg],
+            memoriaMb: (int) config('disegni.memoria_mb', 2048),
+            fileMb: (int) config('disegni.dxf_massimo_mb', 1024),
+            cpuSecondi: $timeout + 5,
+        );
+        $processo->setTimeout((float) $timeout);
 
         try {
             $processo->run();
         } catch (ProcessTimedOutException) {
+            $this->togli($dxf);
+
             throw new RuntimeException(
                 'La conversione del disegno ha superato il tempo massimo. Prova a caricarlo già in DXF.'
             );
@@ -78,6 +91,8 @@ class ConversioneDwg
         // del codice di uscita è quindi giusto: essere più severi vorrebbe dire
         // rifiutare disegni che si vedono benissimo.
         if (! $processo->isSuccessful()) {
+            $this->togli($dxf);
+
             throw new RuntimeException($this->spiegazione($processo));
         }
 
@@ -85,7 +100,21 @@ class ConversioneDwg
         // capita è meglio dirlo qui che lasciare a valle un DXF vuoto da
         // interpretare.
         if (! is_file($dxf) || filesize($dxf) === 0) {
+            $this->togli($dxf);
+
             throw new RuntimeException('La conversione non ha prodotto nessun disegno leggibile.');
+        }
+    }
+
+    /**
+     * Il DXF lasciato a metà da una conversione fallita. Fermata dal limite
+     * sulla grandezza dei file può pesare un giga, e non tutti i chiamanti lo
+     * cancellano quando arriva l'eccezione: se ne occupa chi l'ha scritto.
+     */
+    private function togli(string $dxf): void
+    {
+        if (is_file($dxf)) {
+            @unlink($dxf);
         }
     }
 

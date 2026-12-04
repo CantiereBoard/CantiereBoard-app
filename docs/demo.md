@@ -469,7 +469,10 @@ scrive senza limite è un rischio anche per l'altra. I tetti che ci sono:
   zero;
 - **laravel.log**: la posta non ci finisce più, e il ripristino notturno lo
   sposta in `laravel.log.1` buttando quello di due giorni prima;
-- **log dei container**: 3 × 10 MB ciascuno (`docker-compose.demo.yml`).
+- **log dei container**: 3 × 10 MB ciascuno (`docker-compose.demo.yml`);
+- **conversioni di DWG e PDF**: LibreDWG e pdftotext girano con un tetto di
+  memoria, di tempo e di grandezza dei file che scrivono, e senza le variabili
+  d'ambiente dell'applicazione (`App\Support\ProgrammaEsterno`).
 
 Quello che nessuno di questi copre è chi riuscisse a eseguire comandi dentro
 `demo_app`: potrebbe scrivere in `storage/`, in `data/` e in `/tmp` finché c'è

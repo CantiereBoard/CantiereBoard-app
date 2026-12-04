@@ -29,4 +29,11 @@ return [
     */
     'timeout' => (int) env('PDFTOTEXT_TIMEOUT', 20),
 
+    /*
+    | La memoria che pdftotext può prendersi: un PDF costruito apposta (uno
+    | stream compresso che si gonfia a gigabyte) non deve poter far
+    | intervenire l'OOM killer sul container. Vedi App\Support\ProgrammaEsterno.
+    */
+    'memoria_mb' => (int) env('PDFTOTEXT_MEMORIA_MB', 1024),
+
 ];
