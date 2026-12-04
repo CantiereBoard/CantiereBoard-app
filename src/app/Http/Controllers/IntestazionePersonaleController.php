@@ -52,13 +52,11 @@ class IntestazionePersonaleController extends Controller
             ->mapWithKeys(fn (string $campo) => [$campo => trim((string) ($dati[$campo] ?? ''))])
             ->all();
 
-        // Il nome uguale a quello che si ricaverebbe da solo non si salva:
-        // resta legato all'anagrafica, e se domani si aggiunge il titolo
-        // nella scheda lo si ritrova anche qui.
-        if ($campi['nome'] === $utente->nomeDaDocumento()) {
-            $campi['nome'] = '';
-        }
-
+        // Il nome scritto si salva così com'è, anche se coincide con quello
+        // che si ricaverebbe dall'anagrafica: buttarlo via lasciava la casella
+        // vuota col segnaposto grigio, e sembrava che il salvataggio non
+        // l'avesse preso. Chi vuole restare legato alla scheda svuota la
+        // casella.
         $utente->impostaProfiloPersonale($campi);
 
         return response()->json($this->risposta($utente));
