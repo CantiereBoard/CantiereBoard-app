@@ -456,8 +456,9 @@ dati (`data/logs/proxy-host-<n>_access.log`).
   malevoli.
 
 Dentro l'applicazione restano i freni di sempre: tentativi di accesso per IP,
-aperture delle pagine pubbliche, quota di spazio dello studio, e in più quello
-della demo sulle modifiche.
+aperture delle pagine pubbliche, quota di spazio dello studio, e in più quelli
+della demo sulle modifiche e sulle esportazioni del cantiere (tre ogni dieci
+minuti per indirizzo).
 
 ### Il disco
 
@@ -470,6 +471,9 @@ scrive senza limite è un rischio anche per l'altra. I tetti che ci sono:
 - **laravel.log**: la posta non ci finisce più, e il ripristino notturno lo
   sposta in `laravel.log.1` buttando quello di due giorni prima;
 - **log dei container**: 3 × 10 MB ciascuno (`docker-compose.demo.yml`);
+- **zip dei cantieri esportati**: tre ogni dieci minuti per indirizzo; partono
+  e si cancellano subito, e quelli rimasti a metà (download interrotto) li
+  toglie un giro ogni ora;
 - **conversioni di DWG e PDF**: LibreDWG e pdftotext girano con un tetto di
   memoria, di tempo e di grandezza dei file che scrivono, e senza le variabili
   d'ambiente dell'applicazione (`App\Support\ProgrammaEsterno`).

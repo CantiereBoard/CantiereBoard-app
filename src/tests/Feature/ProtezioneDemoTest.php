@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\DueStudi;
 use Tests\TestCase;
@@ -86,5 +87,24 @@ class ProtezioneDemoTest extends TestCase
         for ($i = 0; $i < 125; $i++) {
             $this->postJson('/api/cantieri', [])->assertStatus(422);
         }
+    }
+
+    /**
+     * Ogni esportazione scrive sul disco uno zip grande fino alla quota dello
+     * studio. Nella demo gli account sono di tutti, e senza un freno uno
+     * script le chiederebbe a raffica.
+     */
+    public function test_nella_demo_le_esportazioni_hanno_un_tetto(): void
+    {
+        $this->withMiddleware(ThrottleRequests::class);
+        $cantiere = DueStudi::cantiereCondiviso();
+
+        for ($i = 0; $i < 3; $i++) {
+            $this->get("/api/cantieri/{$cantiere}/esporta")->assertOk();
+        }
+
+        $this->getJson("/api/cantieri/{$cantiere}/esporta")
+            ->assertStatus(429)
+            ->assertJsonPath('message', fn (string $m) => str_starts_with($m, 'Troppe esportazioni di seguito.'));
     }
 }

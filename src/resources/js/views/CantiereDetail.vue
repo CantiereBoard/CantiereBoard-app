@@ -601,7 +601,18 @@ async function esportaCantiere() {
         a.remove();
         URL.revokeObjectURL(url);
     } catch (e) {
-        alert(e.response?.data?.message || 'Esportazione non riuscita.');
+        // Chiesta come blob, anche la risposta d'errore arriva come blob: il
+        // messaggio (per esempio quello del freno sulle esportazioni) va
+        // tirato fuori a mano.
+        let messaggio = e.response?.data?.message;
+        if (!messaggio && e.response?.data instanceof Blob) {
+            try {
+                messaggio = JSON.parse(await e.response.data.text()).message;
+            } catch {
+                // non era JSON: resta il messaggio generico
+            }
+        }
+        alert(messaggio || 'Esportazione non riuscita.');
     } finally {
         esportando.value = false;
     }

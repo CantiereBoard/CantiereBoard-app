@@ -429,8 +429,11 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
     Route::delete('cantieri/{cantiere}/foto', [CantiereController::class, 'eliminaFoto']);
 
     // Il cantiere intero in un archivio ZIP. È una GET perché non cambia
-    // niente: la scarica anche chi ha accesso in sola lettura.
-    Route::get('cantieri/{cantiere}/esporta', EsportazioneCantiereController::class);
+    // niente: la scarica anche chi ha accesso in sola lettura. Il freno è
+    // suo (AppServiceProvider): ogni chiamata scrive sul disco un archivio
+    // che può essere grande quanto lo studio.
+    Route::get('cantieri/{cantiere}/esporta', EsportazioneCantiereController::class)
+        ->middleware('throttle:esportazione');
 
     // Le note libere del cantiere. Fuori dai moduli come il resto della sua
     // scheda: chi vede il cantiere le legge, a prescindere da cosa ci fa sopra.

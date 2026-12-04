@@ -110,6 +110,27 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('ricerca-pubblica', fn (Request $request) => Limit::perMinute(90)
             ->by($request->ip()));
 
+        // L'esportazione del cantiere: ogni richiesta costruisce sul disco uno
+        // zip che può arrivare alla quota intera dello studio, e lo tiene lì
+        // finché non è partito. Nello studio vero la scarica una persona ogni
+        // tanto, e dieci al minuto non li vede nessuno. Nella demo gli account
+        // sono di tutti: il conto è per indirizzo, e tre ogni dieci minuti
+        // bastano a provarla senza poter riempire il disco a raffica.
+        RateLimiter::for('esportazione', function (Request $request) {
+            $limite = Demo::attiva()
+                ? Limit::perMinutes(10, 3)->by('esportazione:'.$request->ip())
+                : Limit::perMinute(10)->by('esportazione:'.($request->user()?->getKey() ?? $request->ip()));
+
+            return $limite->response(function (Request $request, array $intestazioni) {
+                $minuti = max(1, (int) ceil(((int) ($intestazioni['Retry-After'] ?? 60)) / 60));
+
+                return response()->json([
+                    'message' => 'Troppe esportazioni di seguito. Riprova fra '
+                        .($minuti === 1 ? 'un minuto.' : "{$minuti} minuti."),
+                ], 429, $intestazioni);
+            });
+        });
+
         // I rapporti della CSP: li manda il browser, anche più d'uno per
         // pagina. Il limite tiene il log al riparo da chi li fabbrica.
         RateLimiter::for('csp', fn (Request $request) => Limit::perMinute(60)

@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\EsportazioneCantiere;
 use Illuminate\Support\Facades\Schedule;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -32,6 +33,13 @@ Schedule::command('disegni:pulisci-temporanei')
     ->hourly()
     ->withoutOverlapping()
     ->runInBackground();
+
+// Ogni ora: gli zip dei cantieri esportati che non sono partiti — il browser
+// chiuso a metà download, una costruzione interrotta — e sono rimasti sul disco.
+Schedule::call(fn () => EsportazioneCantiere::pulisciAvanzati())
+    ->name('esportazioni:pulisci-avanzati')
+    ->hourly()
+    ->withoutOverlapping();
 
 // Ogni ora: il testo dei documenti che al caricamento non si è potuto
 // leggere, e — al primo giro dopo il rilascio — di tutti quelli di prima.

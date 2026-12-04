@@ -1040,6 +1040,29 @@ class EsportazioneCantiere
         return Str::slug($cantiere->nome) ?: "cantiere-{$cantiere->id}";
     }
 
+    /**
+     * Toglie gli archivi rimasti indietro, e dice quanti.
+     *
+     * Di norma il file se ne va appena spedito (`deleteFileAfterSend()`), ma
+     * non se il browser chiude la connessione a metà, o se la costruzione si
+     * interrompe per un errore o per il tempo massimo: in quei casi PHP si
+     * ferma prima di arrivare a cancellarlo. Un'ora è più di quanto serva a
+     * costruire e scaricare l'archivio più grosso. Gira ogni ora (routes/console.php).
+     */
+    public static function pulisciAvanzati(int $minuti = 60): int
+    {
+        $tolti = 0;
+        $limite = time() - $minuti * 60;
+
+        foreach (glob(storage_path('app/esportazioni').'/*.zip') ?: [] as $file) {
+            if ((@filemtime($file) ?: PHP_INT_MAX) < $limite && @unlink($file)) {
+                $tolti++;
+            }
+        }
+
+        return $tolti;
+    }
+
     private function fileTemporaneo(Cantiere $cantiere): string
     {
         $cartella = storage_path('app/esportazioni');

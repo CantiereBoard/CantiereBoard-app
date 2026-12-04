@@ -2,12 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Services\EsportazioneCantiere;
 use App\Support\ProgrammaEsterno;
 use Tests\TestCase;
 
 /**
- * Le difese intorno ai parser esterni (ProgrammaEsterno): LibreDWG e
- * Poppler leggono file caricati da chiunque.
+ * Le difese intorno ai lavori che girano sul disco: i parser esterni
+ * (ProgrammaEsterno) e gli zip delle esportazioni rimasti indietro.
  */
 class ProgrammiEsterniTest extends TestCase
 {
@@ -48,5 +49,27 @@ class ProgrammiEsterniTest extends TestCase
         $this->assertMatchesRegularExpression('/^Max file size\s+'.(2 * 1024 * 1024).'\s/m', $limiti);
         $this->assertMatchesRegularExpression('/^Max cpu time\s+5\s/m', $limiti);
         $this->assertMatchesRegularExpression('/^Max core file size\s+0\s/m', $limiti);
+    }
+
+    public function test_gli_zip_rimasti_indietro_si_tolgono_e_quelli_nuovi_no(): void
+    {
+        $cartella = storage_path('app/esportazioni');
+        is_dir($cartella) || mkdir($cartella, 0775, true);
+
+        $vecchio = $cartella.'/prova-vecchio.zip';
+        $nuovo = $cartella.'/prova-nuovo.zip';
+        file_put_contents($vecchio, 'x');
+        file_put_contents($nuovo, 'x');
+        touch($vecchio, time() - 2 * 3600);
+
+        try {
+            EsportazioneCantiere::pulisciAvanzati();
+
+            $this->assertFileDoesNotExist($vecchio);
+            $this->assertFileExists($nuovo);
+        } finally {
+            @unlink($vecchio);
+            @unlink($nuovo);
+        }
     }
 }
