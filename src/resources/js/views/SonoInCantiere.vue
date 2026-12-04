@@ -3,6 +3,8 @@ import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../lib/api';
 import MiniaturaCantiere from '../components/MiniaturaCantiere.vue';
+import BadgePosizione from '../components/BadgePosizione.vue';
+import { sistemaMobile } from '../lib/installazione';
 import { chiediPosizione, distanza, formattaDistanza, posizioneNegata } from '../lib/posizione';
 
 /**
@@ -53,6 +55,11 @@ const PRECISIONE_PER_QUI = 1000;
 
 const posizione = ref(null);
 const cercandoPosizione = ref(false);
+
+// Il bollino della posizione si mostra sul telefono, che è dove questa pagina
+// si apre davanti al cancello e dove la posizione cambia l'ordine. Sul
+// computer dell'ufficio la distanza dal cantiere non dice niente.
+const suTelefono = sistemaMobile() !== null || !!window.matchMedia?.('(max-width: 768px)').matches;
 
 /** Quanto dista ogni cantiere che ha le coordinate, per id. */
 const distanze = computed(() => {
@@ -200,6 +207,7 @@ function figure(c) {
 <template>
     <div class="sono-in-cantiere">
         <h1>📍 In che cantiere sei?</h1>
+        <BadgePosizione v-if="suTelefono" @posizione="(p) => (posizione = p)" />
         <p v-if="cercandoPosizione" class="muted stato-posizione">Cerco dove sei…</p>
         <p v-else-if="perDistanza" class="muted stato-posizione">
             In ordine di distanza da dove sei (±{{ formattaDistanza(posizione.precisione) }}).

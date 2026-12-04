@@ -170,3 +170,43 @@ export async function posizioneNegata() {
         return false;
     }
 }
+
+/**
+ * Lo stato del permesso di usare la posizione, e ogni suo cambiamento.
+ *
+ * `avvisa` riceve 'concessa', 'da-chiedere', 'negata', 'assente' (pagina non
+ * sicura o browser senza geolocalizzazione) o 'ignota' — dove il browser non
+ * lo dice, come i Safari prima della 16: lì si sa com'è solo chiedendo.
+ *
+ * Il permesso lo cambia l'utente fuori dalla pagina, nelle impostazioni del
+ * browser; dove il browser lo annuncia (`change`) la pagina se ne accorge
+ * senza ricaricarsi, ed è il caso normale di chi va a riattivarla e torna.
+ *
+ * @returns {Promise<() => void>} la funzione che smette di ascoltare
+ */
+export async function osservaPermessoPosizione(avvisa) {
+    if (!window.isSecureContext || !navigator.geolocation) {
+        avvisa('assente');
+        return () => {};
+    }
+
+    const traduci = { granted: 'concessa', prompt: 'da-chiedere', denied: 'negata' };
+
+    try {
+        const stato = await navigator.permissions?.query({ name: 'geolocation' });
+
+        if (!stato) {
+            avvisa('ignota');
+            return () => {};
+        }
+
+        const cambia = () => avvisa(traduci[stato.state] ?? 'ignota');
+        cambia();
+        stato.addEventListener('change', cambia);
+
+        return () => stato.removeEventListener('change', cambia);
+    } catch {
+        avvisa('ignota');
+        return () => {};
+    }
+}
