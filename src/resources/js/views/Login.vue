@@ -1,11 +1,14 @@
 <script setup>
 import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import { useI18n } from 'vue-i18n';
 import { useAuthStore } from '../stores/auth';
 import api from '../lib/api';
+import SceltaLingua from '../components/SceltaLingua.vue';
 
 const auth = useAuthStore();
 const router = useRouter();
+const { t } = useI18n();
 
 const email = ref('');
 const password = ref('');
@@ -42,7 +45,7 @@ async function submit() {
         // `moduli`, e chi ce l'aveva atterrava comunque sulla pagina sbagliata.
         router.push({ name: 'home' });
     } catch (e) {
-        error.value = e.response?.data?.message || 'Accesso non riuscito.';
+        error.value = e.response?.data?.message || t('login.nonRiuscito');
     } finally {
         loading.value = false;
     }
@@ -56,48 +59,47 @@ async function submit() {
                  leggerli due volte. Resta un h1 perché la pagina deve avere un
                  titolo, e l'alt lo fornisce a chi non vede l'immagine. -->
             <h1 class="marchio">
-                <img src="/brand/logo-full.svg" alt="CantiereBoard — L'ERP per i tuoi cantieri" />
+                <img src="/brand/logo-full.svg" :alt="t('app.logoAlt')" />
             </h1>
             <div v-if="demo" class="login-demo">
-                <p class="login-demo-titolo">Demo pubblica</p>
-                <p class="login-demo-testo">
-                    Prova CantiereBoard con uno di questi account. Li usano tutti i visitatori:
-                    non inserire dati veri. Ogni notte alle {{ demo.ora_ripristino }} tutto torna
-                    come prima.
-                </p>
+                <p class="login-demo-titolo">{{ t('login.demoTitolo') }}</p>
+                <p class="login-demo-testo">{{ t('login.demoTesto', { ora: demo.ora_ripristino }) }}</p>
                 <div v-for="a in demo.account" :key="a.email" class="login-demo-account">
                     <div>
                         <strong>{{ a.etichetta }}</strong> · {{ a.nome }}
                         <span class="login-demo-descrizione">{{ a.descrizione }}</span>
                         <code>{{ a.email }}</code> / <code>{{ a.password }}</code>
                     </div>
-                    <button type="button" class="btn" :disabled="loading" @click="entraCome(a)">Entra</button>
+                    <button type="button" class="btn" :disabled="loading" @click="entraCome(a)">{{ t('login.entra') }}</button>
                 </div>
             </div>
             <div class="form-field">
-                <label>Email</label>
+                <label>{{ t('login.email') }}</label>
                 <input v-model="email" type="email" required autofocus />
             </div>
             <div class="form-field">
-                <label>Password</label>
+                <label>{{ t('login.password') }}</label>
                 <input v-model="password" type="password" required />
             </div>
             <button class="btn" style="width:100%; justify-content:center;" :disabled="loading">
-                {{ loading ? 'Accesso…' : 'Accedi' }}
+                {{ loading ? t('login.accesso') : t('login.accedi') }}
             </button>
             <p v-if="error" class="error">{{ error }}</p>
             <p style="text-align:center; margin-bottom:0;">
                 <router-link :to="{ name: 'password-dimenticata' }" class="muted" style="font-size:.9rem;">
-                    Password dimenticata?
+                    {{ t('login.dimenticata') }}
                 </router-link>
             </p>
             <!-- Prima di accedere, non dopo: l'informativa va data a chi sta
                  per consegnare i propri dati, e qui li consegna. -->
             <p class="login-informative">
-                <router-link :to="{ name: 'privacy' }">Privacy</router-link>
+                <router-link :to="{ name: 'privacy' }">{{ t('app.privacy') }}</router-link>
                 ·
-                <router-link :to="{ name: 'cookie' }">Cookie</router-link>
+                <router-link :to="{ name: 'cookie' }">{{ t('app.cookie') }}</router-link>
             </p>
+            <!-- Sotto il modulo e non in un menu: chi non legge l'italiano
+                 deve trovarla senza capire il resto della pagina. -->
+            <p class="login-lingua"><SceltaLingua /></p>
         </form>
     </div>
 </template>
@@ -125,4 +127,5 @@ async function submit() {
 .login-demo-descrizione { display: block; color: #55606d; font-size: .82rem; }
 .login-demo-account code { font-size: .8rem; word-break: break-all; }
 .login-demo-account .btn { flex: 0 0 auto; }
+.login-lingua { text-align: center; margin: 10px 0 0; color: #55606d; }
 </style>

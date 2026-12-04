@@ -3,7 +3,8 @@
     "type": "module",
     "scripts": {
         "dev": "vite",
-        "build": "vite build"
+        "build": "vite build",
+        "traduzioni": "node scripts/controlla-traduzioni.mjs"
     },
     "devDependencies": {
         "@vitejs/plugin-vue": "^6.0.0",
@@ -19,6 +20,7 @@
         "qrcode.vue": "^3.4.1",
         "three": "^0.161.0",
         "vue": "^3.4.0",
+        "vue-i18n": "^11.4.25",
         "vue-router": "^4.3.0"
     }
 }

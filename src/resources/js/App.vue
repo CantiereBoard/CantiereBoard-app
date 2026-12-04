@@ -1,15 +1,18 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useRouter, useRoute } from 'vue-router';
 import { useAuthStore } from './stores/auth';
 import CampanellaNotifiche from './components/CampanellaNotifiche.vue';
 import RicercaGlobale from './components/RicercaGlobale.vue';
 import InvitoInstallazione from './components/InvitoInstallazione.vue';
 import SegnalaProblema from './components/SegnalaProblema.vue';
+import SceltaLingua from './components/SceltaLingua.vue';
 import api from './lib/api';
 import { formatDimensione } from './lib/format';
 
 const auth = useAuthStore();
+const { t } = useI18n();
 
 // Nell'interruttore le etichette corte: tre posizioni nella larghezza della barra.
 const CORTE = { superadmin: 'Super admin', admin: 'Admin', editor: 'Editor' };
@@ -105,18 +108,13 @@ const avvisoSpazio = computed(() => {
     const c = candidati.sort((a, b) => b.usato / b.quota - a.usato / a.quota)[0];
     const finito = c.usato >= c.quota;
     const percentuale = Math.min(100, Math.floor((c.usato / c.quota) * 100));
-    const quanto = `${formatDimensione(c.usato)} di ${formatDimensione(c.quota)}`;
+    const quanto = t('app.spazio.quanto', { usato: formatDimensione(c.usato), quota: formatDimensione(c.quota) });
+    const chiave = `${c.chi}${finito ? 'Finito' : 'Quasi'}`;
 
     return {
         chiave: `${c.chi}:${finito ? 'finito' : 'quasi'}`,
         finito,
-        testo: c.chi === 'studio'
-            ? (finito
-                ? `Lo spazio dello studio è finito (${quanto}): i nuovi file non si possono caricare.`
-                : `Lo spazio dello studio è quasi finito: occupato il ${percentuale}% (${quanto}).`)
-            : (finito
-                ? `Il tuo spazio è finito (${quanto}): i nuovi file non si possono caricare.`
-                : `Il tuo spazio è quasi finito: hai usato il ${percentuale}% (${quanto}).`),
+        testo: t(`app.spazio.${chiave}`, { quanto, percentuale }),
     };
 });
 
@@ -143,21 +141,21 @@ async function logout() {
     <div v-if="showLayout" class="layout" :class="{ 'menu-open': menuOpen }">
         <!-- Barra superiore solo mobile -->
         <header class="topbar">
-            <button class="hamburger" @click="menuOpen = true" aria-label="Apri menu">☰</button>
+            <button class="hamburger" @click="menuOpen = true" :aria-label="t('app.apriMenu')">☰</button>
             <!-- Il logo vero, nella variante chiara: la barra è scura, e la
                  scritta del marchio nella sua versione normale è quasi nera.
                  Cliccarlo riporta alla pagina iniziale: è la convenzione che
                  tutti si aspettano da un marchio in cima. -->
             <router-link :to="{ name: 'home' }" class="topbar-logo-link">
                 <img class="topbar-logo" src="/brand/logo-full-chiaro.svg"
-                     alt="CantiereBoard — L'ERP per i tuoi cantieri" />
+                     :alt="t('app.logoAlt')" />
             </router-link>
             <!-- Sul telefono il menu è chiuso in un cassetto, e chi arriva in
                  cantiere non deve aprirlo per dire dove si trova: il pulsante
                  sta sempre in vista, dove arriva il pollice. -->
             <router-link :to="{ name: 'in-cantiere' }" class="topbar-in-cantiere"
-                         aria-label="Sono in cantiere" title="Sono in cantiere">
-                📍 <span>In cantiere</span>
+                         :aria-label="t('nav.inCantiere')" :title="t('nav.inCantiere')">
+                📍 <span>{{ t('app.inCantiere') }}</span>
             </router-link>
         </header>
 
@@ -168,7 +166,7 @@ async function logout() {
             <div class="brand">
                 <router-link :to="{ name: 'home' }">
                     <img src="/brand/logo-full-chiaro.svg"
-                         alt="CantiereBoard — L'ERP per i tuoi cantieri" />
+                         :alt="t('app.logoAlt')" />
                 </router-link>
             </div>
             <!-- Sopra il menu: si cerca prima di sapere in che pagina andare. -->
@@ -187,82 +185,82 @@ async function logout() {
                 cantiere non significa niente.
             -->
             <nav @click="menuOpen = false">
-                <div class="nav-sezione">🏗 Lavoro</div>
+                <div class="nav-sezione">{{ t('nav.sezioni.lavoro') }}</div>
                 <!-- Prima voce e pagina iniziale: risponde a «cosa devo fare
                      adesso», che è la domanda con cui si apre il gestionale. -->
-                <router-link :to="{ name: 'mia-dashboard' }">Dashboard</router-link>
+                <router-link :to="{ name: 'mia-dashboard' }">{{ t('nav.dashboard') }}</router-link>
                 <!-- Accanto alla dashboard: quella dice cosa c'è da fare, questa
                      quando lo si fa. -->
-                <router-link v-if="auth.hasModule('giornata')" :to="{ name: 'mia-giornata' }">La mia giornata</router-link>
+                <router-link v-if="auth.hasModule('giornata')" :to="{ name: 'mia-giornata' }">{{ t('nav.giornata') }}</router-link>
                 <!-- Subito dopo la dashboard: è l'altra domanda con cui si apre
                      il gestionale, quando lo si apre sul posto. -->
-                <router-link :to="{ name: 'in-cantiere' }">Sono in cantiere</router-link>
+                <router-link :to="{ name: 'in-cantiere' }">{{ t('nav.inCantiere') }}</router-link>
                 <!-- Voce a sé: è un modo di lavorare, non una parte della
                      dashboard, e chi l'ha scelta come pagina iniziale ci torna
                      da qui. -->
-                <router-link v-if="auth.hasModule('kanban')" :to="{ name: 'kanban' }">Kanban</router-link>
-                <router-link :to="{ name: 'cantieri' }">Cantieri</router-link>
+                <router-link v-if="auth.hasModule('kanban')" :to="{ name: 'kanban' }">{{ t('nav.kanban') }}</router-link>
+                <router-link :to="{ name: 'cantieri' }">{{ t('nav.cantieri') }}</router-link>
                 <!-- Gli stessi cantieri, ma nel tempo: si apre per ritrovare
                      l'anno di un lavoro, non per lavorarci sopra. -->
-                <router-link :to="{ name: 'storico-cantieri' }">Storico</router-link>
+                <router-link :to="{ name: 'storico-cantieri' }">{{ t('nav.storico') }}</router-link>
                 <!-- "Dashboard" non direbbe di quale: è il riepilogo delle
                      scadenze documentali, ed è del modulo sicurezza. -->
                 <router-link v-if="auth.hasModule('sicurezza')" :to="{ name: 'dashboard' }">
-                    Scadenze documenti
+                    {{ t('nav.scadenze') }}
                 </router-link>
-                <router-link :to="{ name: 'archivio' }">Archivio</router-link>
+                <router-link :to="{ name: 'archivio' }">{{ t('nav.archivio') }}</router-link>
                 <!-- Fra il lavoro e non nella configurazione: la libreria si
                      scrive mentre si fanno i piani, non una volta all'anno. -->
                 <router-link v-if="auth.hasModule('psc')" :to="{ name: 'libreria-sicurezza' }">
-                    Libreria PSC
+                    {{ t('nav.libreriaPsc') }}
                 </router-link>
 
                 <!-- Condivise fra tutti i moduli: lo stesso artigiano porta i
                      documenti alla sicurezza e le lavorazioni al gantt. -->
-                <div class="nav-sezione">📇 Anagrafiche</div>
-                <router-link :to="{ name: 'imprese' }">Imprese</router-link>
-                <router-link :to="{ name: 'artigiani' }">Artigiani</router-link>
-                <router-link :to="{ name: 'tecnici' }">Tecnici</router-link>
+                <div class="nav-sezione">{{ t('nav.sezioni.anagrafiche') }}</div>
+                <router-link :to="{ name: 'imprese' }">{{ t('nav.imprese') }}</router-link>
+                <router-link :to="{ name: 'artigiani' }">{{ t('nav.artigiani') }}</router-link>
+                <router-link :to="{ name: 'tecnici' }">{{ t('nav.tecnici') }}</router-link>
 
                 <template v-if="mostraConfigurazione">
-                    <div class="nav-sezione">⚙️ Configurazione</div>
+                    <div class="nav-sezione">{{ t('nav.sezioni.configurazione') }}</div>
                     <router-link v-if="auth.hasModule('sicurezza')" :to="{ name: 'tipi-documento' }">
-                        Tipi documento
+                        {{ t('nav.tipiDocumento') }}
                     </router-link>
-                    <router-link v-if="isAdmin" :to="{ name: 'mansioni' }">Mansioni</router-link>
+                    <router-link v-if="isAdmin" :to="{ name: 'mansioni' }">{{ t('nav.mansioni') }}</router-link>
                     <router-link v-if="isAdmin" :to="{ name: 'etichette-da-fare' }">
-                        Etichette da fare
+                        {{ t('nav.etichetteDaFare') }}
                     </router-link>
                     <router-link v-if="isAdmin" :to="{ name: 'categorie-note' }">
-                        Categorie note
+                        {{ t('nav.categorieNote') }}
                     </router-link>
-                    <router-link v-if="piuModuli" :to="{ name: 'moduli' }">Moduli</router-link>
-                    <router-link v-if="isAdmin" :to="{ name: 'utenti' }">Utenti</router-link>
+                    <router-link v-if="piuModuli" :to="{ name: 'moduli' }">{{ t('nav.moduli') }}</router-link>
+                    <router-link v-if="isAdmin" :to="{ name: 'utenti' }">{{ t('nav.utenti') }}</router-link>
                     <!-- Il registro chiede due condizioni invece di una: il
                          modulo dice che l'organizzazione lo usa, il ruolo che
                          questa persona può guardare il lavoro degli altri. -->
                     <router-link v-if="isAdmin && auth.hasModule('audit')" :to="{ name: 'audit' }">
-                        Registro attività
+                        {{ t('nav.registro') }}
                     </router-link>
                     <router-link v-if="auth.isSuperadmin" :to="{ name: 'organizzazioni' }">
-                        Organizzazioni
+                        {{ t('nav.organizzazioni') }}
                     </router-link>
                 </template>
 
-                <div class="nav-sezione">👤 Account</div>
+                <div class="nav-sezione">{{ t('nav.sezioni.account') }}</div>
                 <!-- Sotto l'account e non fra il lavoro: sono i titoli di chi è
                      collegato, non di un cantiere. -->
                 <router-link v-if="auth.hasModule('aggiornamento')" :to="{ name: 'aggiornamento' }">
-                    Aggiornamento CSP/CSE
+                    {{ t('nav.aggiornamento') }}
                 </router-link>
-                <router-link v-if="auth.hasModule('segnalazioni')" :to="{ name: 'segnalazioni' }">Segnalazioni</router-link>
-                <router-link :to="{ name: 'impostazioni' }">Impostazioni</router-link>
+                <router-link v-if="auth.hasModule('segnalazioni')" :to="{ name: 'segnalazioni' }">{{ t('nav.segnalazioni') }}</router-link>
+                <router-link :to="{ name: 'impostazioni' }">{{ t('nav.impostazioni') }}</router-link>
                 <!-- Con un limite, la barra di quanto è pieno lo studio; senza,
                      solo la voce per il riepilogo. -->
                 <router-link v-if="percentualeSpazio !== null" :to="{ name: 'spazio' }" class="nav-spazio"
-                             :title="`${formatDimensione(spazioStudio.usato)} di ${formatDimensione(spazioStudio.quota)}`">
+                             :title="t('app.spazio.quanto', { usato: formatDimensione(spazioStudio.usato), quota: formatDimensione(spazioStudio.quota) })">
                     <span class="nav-spazio-testo">
-                        <span>Spazio dello studio</span>
+                        <span>{{ t('nav.spazioStudio') }}</span>
                         <span>{{ percentualeSpazio }}%</span>
                     </span>
                     <span class="nav-spazio-pista" role="progressbar" :aria-valuenow="percentualeSpazio" aria-valuemin="0" aria-valuemax="100">
@@ -270,7 +268,7 @@ async function logout() {
                               :style="{ width: `${percentualeSpazio}%` }"></span>
                     </span>
                 </router-link>
-                <router-link v-else :to="{ name: 'spazio' }">Spazio</router-link>
+                <router-link v-else :to="{ name: 'spazio' }">{{ t('nav.spazio') }}</router-link>
             </nav>
             <div v-if="auth.user" class="user-box">
                 <CampanellaNotifiche />
@@ -283,7 +281,7 @@ async function logout() {
             <!-- Admin e superadmin scelgono con che ruolo lavorare: il loro, o
                  uno più basso — il superadmin anche da amministratore dello
                  studio. Il ruolo vero non cambia, si torna indietro qui. -->
-            <div v-if="auth.puoCambiareModalita" class="modalita" role="group" aria-label="Ruolo con cui lavorare">
+            <div v-if="auth.puoCambiareModalita" class="modalita" role="group" :aria-label="t('app.ruoloConCuiLavorare')">
                 <button v-for="m in auth.modalita" :key="m.valore" type="button"
                         :class="{ attiva: auth.modalitaAttiva === m.valore }"
                         :aria-pressed="auth.modalitaAttiva === m.valore"
@@ -292,16 +290,17 @@ async function logout() {
                     {{ etichettaModalita(m) }}
                 </button>
             </div>
-            <button class="logout" @click="logout">Esci</button>
+            <button class="logout" @click="logout">{{ t('app.esci') }}</button>
             <!-- In fondo e in piccolo, come in ogni sito: si cercano lì. -->
             <div class="sidebar-informative">
-                <router-link :to="{ name: 'privacy' }">Privacy</router-link>
+                <router-link :to="{ name: 'privacy' }">{{ t('app.privacy') }}</router-link>
                 ·
-                <router-link :to="{ name: 'cookie' }">Cookie</router-link>
+                <router-link :to="{ name: 'cookie' }">{{ t('app.cookie') }}</router-link>
                 <template v-if="auth.user?.sostegno_attivo">
                     ·
-                    <router-link :to="{ name: 'sostieni' }">♥ Sostieni il progetto</router-link>
+                    <router-link :to="{ name: 'sostieni' }">{{ t('app.sostieni') }}</router-link>
                 </template>
+                <div class="sidebar-lingua"><SceltaLingua /></div>
             </div>
         </aside>
         <main class="content">
@@ -310,17 +309,16 @@ async function logout() {
                  perché vale per ogni pagina e chi arriva su una pagina interna
                  da un collegamento non è passato dalla pagina di accesso. -->
             <div v-if="auth.user?.demo" class="avviso-demo" role="note">
-                <strong>Demo pubblica.</strong>
-                Questi account li usano tutti i visitatori: non inserire dati veri. Ogni notte
-                alle {{ auth.user.demo.ora_ripristino }} tutto torna com'era.
+                <strong>{{ t('app.demo.titolo') }}</strong>
+                {{ t('app.demo.testo', { ora: auth.user.demo.ora_ripristino }) }}
             </div>
             <div v-if="mostraAvvisoSpazio" class="avviso-spazio" :class="{ finito: avvisoSpazio.finito }" role="alert">
                 <span class="avviso-spazio-icona">⚠</span>
                 <span class="avviso-spazio-testo">
                     {{ avvisoSpazio.testo }}
-                    <router-link :to="{ name: 'spazio' }">Vedi dove è andato</router-link>
+                    <router-link :to="{ name: 'spazio' }">{{ t('app.spazio.vediDove') }}</router-link>
                 </span>
-                <button type="button" class="avviso-spazio-chiudi" aria-label="Chiudi" @click="chiudiAvvisoSpazio">×</button>
+                <button type="button" class="avviso-spazio-chiudi" :aria-label="t('app.chiudi')" @click="chiudiAvvisoSpazio">×</button>
             </div>
             <!-- La chiave è il percorso: da un cantiere a un altro (dalla
                  ricerca globale, per esempio) la pagina va rifatta, non solo

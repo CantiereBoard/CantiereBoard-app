@@ -97,6 +97,7 @@ a { color: var(--primary); text-decoration: none; }
 .sidebar-informative { margin-top: 10px; text-align: center; font-size: .78rem; color: #7f8fa0; }
 .sidebar-informative a { color: #aebccb; }
 .sidebar-informative a:hover { color: #fff; }
+.sidebar-lingua { margin-top: 8px; color: #aebccb; }
 
 .content {
     flex: 1;

@@ -1,0 +1,98 @@
+{
+    "lingua": {
+        "etichetta": "Lingua"
+    },
+    "app": {
+        "logoAlt": "CantiereBoard — L'ERP per i tuoi cantieri",
+        "apriMenu": "Apri menu",
+        "inCantiere": "In cantiere",
+        "ruoloConCuiLavorare": "Ruolo con cui lavorare",
+        "esci": "Esci",
+        "privacy": "Privacy",
+        "cookie": "Cookie",
+        "sostieni": "♥ Sostieni il progetto",
+        "chiudi": "Chiudi",
+        "demo": {
+            "titolo": "Demo pubblica.",
+            "testo": "Questi account li usano tutti i visitatori: non inserire dati veri. Ogni notte alle {ora} tutto torna com'era."
+        },
+        "spazio": {
+            "quanto": "{usato} di {quota}",
+            "studioFinito": "Lo spazio dello studio è finito ({quanto}): i nuovi file non si possono caricare.",
+            "studioQuasi": "Lo spazio dello studio è quasi finito: occupato il {percentuale}% ({quanto}).",
+            "mioFinito": "Il tuo spazio è finito ({quanto}): i nuovi file non si possono caricare.",
+            "mioQuasi": "Il tuo spazio è quasi finito: hai usato il {percentuale}% ({quanto}).",
+            "vediDove": "Vedi dove è andato"
+        }
+    },
+    "nav": {
+        "sezioni": {
+            "lavoro": "🏗 Lavoro",
+            "anagrafiche": "📇 Anagrafiche",
+            "configurazione": "⚙️ Configurazione",
+            "account": "👤 Account"
+        },
+        "dashboard": "Dashboard",
+        "giornata": "La mia giornata",
+        "inCantiere": "Sono in cantiere",
+        "kanban": "Kanban",
+        "cantieri": "Cantieri",
+        "storico": "Storico",
+        "scadenze": "Scadenze documenti",
+        "archivio": "Archivio",
+        "libreriaPsc": "Libreria PSC",
+        "imprese": "Imprese",
+        "artigiani": "Artigiani",
+        "tecnici": "Tecnici",
+        "tipiDocumento": "Tipi documento",
+        "mansioni": "Mansioni",
+        "etichetteDaFare": "Etichette da fare",
+        "categorieNote": "Categorie note",
+        "moduli": "Moduli",
+        "utenti": "Utenti",
+        "registro": "Registro attività",
+        "organizzazioni": "Organizzazioni",
+        "aggiornamento": "Aggiornamento CSP/CSE",
+        "segnalazioni": "Segnalazioni",
+        "impostazioni": "Impostazioni",
+        "spazioStudio": "Spazio dello studio",
+        "spazio": "Spazio"
+    },
+    "login": {
+        "demoTitolo": "Demo pubblica",
+        "demoTesto": "Prova CantiereBoard con uno di questi account. Li usano tutti i visitatori: non inserire dati veri. Ogni notte alle {ora} tutto torna come prima.",
+        "entra": "Entra",
+        "email": "Email",
+        "password": "Password",
+        "accedi": "Accedi",
+        "accesso": "Accesso…",
+        "nonRiuscito": "Accesso non riuscito.",
+        "dimenticata": "Password dimenticata?"
+    },
+    "posizione": {
+        "condivisa": "Posizione condivisa",
+        "condividi": "Condividi la posizione",
+        "bloccata": "Posizione bloccata",
+        "nonDisponibile": "Posizione non disponibile",
+        "cerco": "Cerco dove sei…",
+        "spiegaConcessa": "Il telefono sta dando la posizione a questa pagina, che la usa solo per mettere in fila i cantieri dal più vicino: resta sul telefono e non va al server. Il permesso lo toglie il browser, non la pagina:",
+        "spiegaNegata": "La posizione è bloccata per questo sito, e il browser non la richiede più da solo. Si riattiva dalle sue impostazioni:",
+        "riprova": "Ho cambiato, riprova",
+        "torna": "Poi torna qui: il bollino si aggiorna da solo.",
+        "sceltaTogli": "scegli «Chiedi» o «Blocca»",
+        "sceltaConsenti": "scegli «Consenti»",
+        "nonSicura": "Il browser dà la posizione solo alle pagine aperte in https: chiedi a chi gestisce il portale.",
+        "senzaGps": "Questo browser non sa dare la posizione: prova con Chrome o Safari.",
+        "iosApp1": "Apri Impostazioni dell'iPhone › Privacy e sicurezza › Localizzazione.",
+        "iosApp2": "Alla voce «Siti web di Safari» scegli «Mentre usi l'app» per condividerla, «Mai» per non farlo.",
+        "iosSafari1": "In Safari tocca l'icona a sinistra dell'indirizzo (aA) › Impostazioni sito web › Posizione, e {scelta}.",
+        "iosSafari2": "Se non cambia niente: Impostazioni dell'iPhone › Privacy e sicurezza › Localizzazione › Siti web di Safari, «Mentre usi l'app».",
+        "iosAltro1": "Apri Impostazioni dell'iPhone, scorri fino al browser che stai usando (Chrome, Firefox…) › Posizione.",
+        "iosAltroTogli": "Scegli «Mai» per non condividerla più.",
+        "iosAltroConsenti": "Scegli «Mentre usi l'app».",
+        "androidApp": "Tocca i tre puntini in alto (o tieni premuta l'icona dell'app) › Impostazioni sito › Posizione, e {scelta}.",
+        "android": "Tocca l'icona a sinistra dell'indirizzo › Autorizzazioni (o Impostazioni sito) › Posizione, e {scelta}.",
+        "androidGps": "Controlla anche che la localizzazione del telefono sia accesa: è l'icona «Posizione» nella tendina in alto.",
+        "computer": "Clicca l'icona a sinistra dell'indirizzo (il lucchetto o le regolazioni) › Posizione, e {scelta}."
+    }
+}

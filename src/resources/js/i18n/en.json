@@ -1,0 +1,98 @@
+{
+    "lingua": {
+        "etichetta": "Language"
+    },
+    "app": {
+        "logoAlt": "CantiereBoard — The ERP for your construction sites",
+        "apriMenu": "Open menu",
+        "inCantiere": "On site",
+        "ruoloConCuiLavorare": "Role to work as",
+        "esci": "Log out",
+        "privacy": "Privacy",
+        "cookie": "Cookies",
+        "sostieni": "♥ Support the project",
+        "chiudi": "Close",
+        "demo": {
+            "titolo": "Public demo.",
+            "testo": "These accounts are shared by every visitor: do not enter real data. Every night at {ora} everything is reset."
+        },
+        "spazio": {
+            "quanto": "{usato} of {quota}",
+            "studioFinito": "The firm's storage is full ({quanto}): new files cannot be uploaded.",
+            "studioQuasi": "The firm's storage is almost full: {percentuale}% used ({quanto}).",
+            "mioFinito": "Your storage is full ({quanto}): new files cannot be uploaded.",
+            "mioQuasi": "Your storage is almost full: you have used {percentuale}% ({quanto}).",
+            "vediDove": "See where it went"
+        }
+    },
+    "nav": {
+        "sezioni": {
+            "lavoro": "🏗 Work",
+            "anagrafiche": "📇 Directory",
+            "configurazione": "⚙️ Settings",
+            "account": "👤 Account"
+        },
+        "dashboard": "Dashboard",
+        "giornata": "My day",
+        "inCantiere": "I'm on site",
+        "kanban": "Kanban",
+        "cantieri": "Sites",
+        "storico": "History",
+        "scadenze": "Document deadlines",
+        "archivio": "Archive",
+        "libreriaPsc": "Safety plan library",
+        "imprese": "Contractors",
+        "artigiani": "Tradespeople",
+        "tecnici": "Professionals",
+        "tipiDocumento": "Document types",
+        "mansioni": "Trades",
+        "etichetteDaFare": "To-do labels",
+        "categorieNote": "Note categories",
+        "moduli": "Modules",
+        "utenti": "Users",
+        "registro": "Activity log",
+        "organizzazioni": "Organizations",
+        "aggiornamento": "CSP/CSE refresher training",
+        "segnalazioni": "Feedback",
+        "impostazioni": "Settings",
+        "spazioStudio": "Firm storage",
+        "spazio": "Storage"
+    },
+    "login": {
+        "demoTitolo": "Public demo",
+        "demoTesto": "Try CantiereBoard with one of these accounts. They are shared by every visitor: do not enter real data. Every night at {ora} everything is reset.",
+        "entra": "Log in",
+        "email": "Email",
+        "password": "Password",
+        "accedi": "Log in",
+        "accesso": "Logging in…",
+        "nonRiuscito": "Login failed.",
+        "dimenticata": "Forgot your password?"
+    },
+    "posizione": {
+        "condivisa": "Location shared",
+        "condividi": "Share your location",
+        "bloccata": "Location blocked",
+        "nonDisponibile": "Location unavailable",
+        "cerco": "Finding where you are…",
+        "spiegaConcessa": "Your phone is giving its location to this page, which only uses it to sort the sites from the nearest one: it stays on the phone and is never sent to the server. The permission is removed in the browser, not in the page:",
+        "spiegaNegata": "Location is blocked for this site, and the browser will not ask again by itself. It can be turned back on in the browser settings:",
+        "riprova": "I changed it, try again",
+        "torna": "Then come back here: the badge updates by itself.",
+        "sceltaTogli": "choose “Ask” or “Block”",
+        "sceltaConsenti": "choose “Allow”",
+        "nonSicura": "Browsers only give the location to pages opened over https: ask whoever runs the portal.",
+        "senzaGps": "This browser cannot provide a location: try Chrome or Safari.",
+        "iosApp1": "Open the iPhone Settings › Privacy & Security › Location Services.",
+        "iosApp2": "Under “Safari Websites” choose “While Using the App” to share it, “Never” to stop.",
+        "iosSafari1": "In Safari tap the icon to the left of the address (aA) › Website Settings › Location, and {scelta}.",
+        "iosSafari2": "If nothing changes: iPhone Settings › Privacy & Security › Location Services › Safari Websites, “While Using the App”.",
+        "iosAltro1": "Open the iPhone Settings, scroll down to the browser you are using (Chrome, Firefox…) › Location.",
+        "iosAltroTogli": "Choose “Never” to stop sharing it.",
+        "iosAltroConsenti": "Choose “While Using the App”.",
+        "androidApp": "Tap the three dots at the top (or long-press the app icon) › Site settings › Location, and {scelta}.",
+        "android": "Tap the icon to the left of the address › Permissions (or Site settings) › Location, and {scelta}.",
+        "androidGps": "Also check that the phone's location is on: it is the “Location” icon in the quick settings at the top.",
+        "computer": "Click the icon to the left of the address (the padlock or the sliders) › Location, and {scelta}."
+    }
+}

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { linguaAttiva } from '../i18n';
 
 const api = axios.create({
     baseURL: '/api',
@@ -19,6 +20,10 @@ api.interceptors.request.use((config) => {
     if (modalita) {
         config.headers['X-Modalita'] = modalita;
     }
+    // La lingua dell'interfaccia: il server oggi risponde in italiano, ma
+    // quando i suoi messaggi saranno tradotti sa già in che lingua farlo
+    // (docs/traduzioni.md).
+    config.headers['Accept-Language'] = linguaAttiva();
     return config;
 });
 

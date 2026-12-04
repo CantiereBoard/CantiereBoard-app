@@ -61,6 +61,17 @@ completa è documentata nel commento in testa a quel file.
   molti-a-molti e i `parameters()` sulle rotte. Non si vede in fase di scrittura:
   si vede in produzione, come «Base table or view not found».
 
+## Traduzioni
+
+Le frasi dell'interfaccia stanno in `src/resources/js/i18n/`, un file JSON per
+lingua; l'italiano è la lingua di partenza. Per correggere una traduzione o
+aggiungerne una non serve l'ambiente di sviluppo: si modifica il file, si lancia
+`npm run traduzioni` in `src/` e si apre una pull request. Tutto in
+[docs/traduzioni.md](docs/traduzioni.md) (con un riassunto in inglese).
+
+Il testo nuovo nei componenti va scritto con `t('…')` e la chiave in `it.json`,
+non dentro il template: vedi «Portare una pagina» nella stessa guida.
+
 ## Pull request
 
 Una PR per argomento, con una descrizione che spieghi il problema risolto.

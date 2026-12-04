@@ -233,6 +233,13 @@ docker compose exec app php artisan org:moduli studio-rossi --disattiva=gantt
 
 `org:moduli` senza opzioni mostra soltanto la situazione attuale.
 
+## Lingue
+
+L'interfaccia è in italiano, con la cornice (menu, accesso) già anche in
+inglese; il resto si traduce una pagina alla volta. Le traduzioni sono file JSON
+che chiunque può correggere con una pull request: vedi
+[docs/traduzioni.md](docs/traduzioni.md).
+
 ## Licenza e contributi
 
 CantiereBoard è software libero sotto [AGPL-3.0](LICENSE), con licenza commerciale

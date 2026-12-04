@@ -2,6 +2,7 @@ import { createApp } from 'vue';
 import { createPinia } from 'pinia';
 import App from './App.vue';
 import router from './router';
+import { i18n } from './i18n';
 import { useAuthStore } from './stores/auth';
 import cresce from './lib/cresce';
 import { vCitazioni } from './lib/citazioni';
@@ -14,6 +15,8 @@ const app = createApp(App);
 const pinia = createPinia();
 
 app.use(pinia);
+// Le lingue dell'interfaccia: vedi i18n/index.js e docs/traduzioni.md.
+app.use(i18n);
 
 // Le textarea che crescono col testo: vedi `lib/cresce.js`.
 app.directive('cresce', cresce);

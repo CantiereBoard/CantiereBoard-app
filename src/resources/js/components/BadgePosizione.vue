@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { chiediPosizione, osservaPermessoPosizione } from '../lib/posizione';
 import { inModalitaApp, safariIos, sistemaMobile } from '../lib/installazione';
 
@@ -30,6 +31,7 @@ import { inModalitaApp, safariIos, sistemaMobile } from '../lib/installazione';
  * parte da «da chiedere» e si corregge con la risposta.
  */
 const emit = defineEmits(['posizione']);
+const { t } = useI18n();
 
 const stato = ref(null); // concessa | da-chiedere | negata | assente | ignota
 const cercando = ref(false);
@@ -98,61 +100,42 @@ function tocca() {
 }
 
 const aspetto = computed(() => ({
-    concessa: { icona: '📍', testo: 'Posizione condivisa', classe: 'si' },
-    'da-chiedere': { icona: '📍', testo: 'Condividi la posizione', classe: 'chiedi' },
-    ignota: { icona: '📍', testo: 'Condividi la posizione', classe: 'chiedi' },
-    negata: { icona: '🚫', testo: 'Posizione bloccata', classe: 'no' },
-    assente: { icona: '⚠️', testo: 'Posizione non disponibile', classe: 'no' },
+    concessa: { icona: '📍', testo: t('posizione.condivisa'), classe: 'si' },
+    'da-chiedere': { icona: '📍', testo: t('posizione.condividi'), classe: 'chiedi' },
+    ignota: { icona: '📍', testo: t('posizione.condividi'), classe: 'chiedi' },
+    negata: { icona: '🚫', testo: t('posizione.bloccata'), classe: 'no' },
+    assente: { icona: '⚠️', testo: t('posizione.nonDisponibile'), classe: 'no' },
 }[stato.value] ?? null));
 
 /** I passi per cambiare il permesso, per questo telefono e questo browser. */
 const passi = computed(() => {
     if (stato.value === 'assente') {
-        return [
-            window.isSecureContext
-                ? 'Questo browser non sa dare la posizione: prova con Chrome o Safari.'
-                : 'Il browser dà la posizione solo alle pagine aperte in https: chiedi a chi gestisce il portale.',
-        ];
+        return [t(window.isSecureContext ? 'posizione.senzaGps' : 'posizione.nonSicura')];
     }
 
-    const verbo = stato.value === 'concessa' ? 'scegli «Chiedi» o «Blocca»' : 'scegli «Consenti»';
+    const scelta = t(stato.value === 'concessa' ? 'posizione.sceltaTogli' : 'posizione.sceltaConsenti');
+    const torna = t('posizione.torna');
 
     if (sistema === 'ios') {
-        if (comeApp || safariIos()) {
-            return [
-                comeApp
-                    ? 'Apri Impostazioni dell\'iPhone › Privacy e sicurezza › Localizzazione.'
-                    : 'In Safari tocca l\'icona a sinistra dell\'indirizzo (aA) › Impostazioni sito web › Posizione, e ' + verbo + '.',
-                comeApp
-                    ? 'Alla voce «Siti web di Safari» scegli «Mentre usi l\'app» per condividerla, «Mai» per non farlo.'
-                    : 'Se non cambia niente: Impostazioni dell\'iPhone › Privacy e sicurezza › Localizzazione › Siti web di Safari, «Mentre usi l\'app».',
-                'Poi torna qui: il bollino si aggiorna da solo.',
-            ];
-        }
+        if (comeApp) return [t('posizione.iosApp1'), t('posizione.iosApp2'), torna];
+        if (safariIos()) return [t('posizione.iosSafari1', { scelta }), t('posizione.iosSafari2'), torna];
 
         return [
-            'Apri Impostazioni dell\'iPhone, scorri fino al browser che stai usando (Chrome, Firefox…) › Posizione.',
-            stato.value === 'concessa' ? 'Scegli «Mai» per non condividerla più.' : 'Scegli «Mentre usi l\'app».',
-            'Poi torna qui: il bollino si aggiorna da solo.',
+            t('posizione.iosAltro1'),
+            t(stato.value === 'concessa' ? 'posizione.iosAltroTogli' : 'posizione.iosAltroConsenti'),
+            torna,
         ];
     }
 
     if (sistema === 'android') {
         return [
-            comeApp
-                ? 'Tocca i tre puntini in alto (o tieni premuta l\'icona dell\'app) › Impostazioni sito › Posizione, e ' + verbo + '.'
-                : 'Tocca l\'icona a sinistra dell\'indirizzo › Autorizzazioni (o Impostazioni sito) › Posizione, e ' + verbo + '.',
-            stato.value === 'negata'
-                ? 'Controlla anche che la localizzazione del telefono sia accesa: è l\'icona «Posizione» nella tendina in alto.'
-                : null,
-            'Poi torna qui: il bollino si aggiorna da solo.',
+            t(comeApp ? 'posizione.androidApp' : 'posizione.android', { scelta }),
+            stato.value === 'negata' ? t('posizione.androidGps') : null,
+            torna,
         ].filter(Boolean);
     }
 
-    return [
-        'Clicca l\'icona a sinistra dell\'indirizzo (il lucchetto o le regolazioni) › Posizione, e ' + verbo + '.',
-        'Poi torna qui: il bollino si aggiorna da solo.',
-    ];
+    return [t('posizione.computer', { scelta }), torna];
 });
 </script>
 
@@ -160,25 +143,19 @@ const passi = computed(() => {
     <div v-if="aspetto" class="badge-posizione">
         <button type="button" class="badge" :class="aspetto.classe" :aria-expanded="aperto" :disabled="cercando" @click="tocca">
             <span aria-hidden="true">{{ aspetto.icona }}</span>
-            {{ cercando ? 'Cerco dove sei…' : aspetto.testo }}
+            {{ cercando ? t('posizione.cerco') : aspetto.testo }}
             <span v-if="!cercando && (stato === 'concessa' || stato === 'negata' || stato === 'assente')" class="cambia" aria-hidden="true">›</span>
         </button>
 
         <p v-if="errore" class="muted errore">{{ errore }}</p>
 
         <div v-if="aperto" class="passi">
-            <p v-if="stato === 'concessa'">
-                Il telefono sta dando la posizione a questa pagina, che la usa solo per mettere in fila i cantieri
-                dal più vicino: resta sul telefono e non va al server. Il permesso lo toglie il browser, non la pagina:
-            </p>
-            <p v-else-if="stato === 'negata'">
-                La posizione è bloccata per questo sito, e il browser non la richiede più da solo. Si riattiva
-                dalle sue impostazioni:
-            </p>
+            <p v-if="stato === 'concessa'">{{ t('posizione.spiegaConcessa') }}</p>
+            <p v-else-if="stato === 'negata'">{{ t('posizione.spiegaNegata') }}</p>
             <ol>
                 <li v-for="p in passi" :key="p">{{ p }}</li>
             </ol>
-            <button v-if="stato === 'negata'" type="button" class="btn secondary" @click="trova">Ho cambiato, riprova</button>
+            <button v-if="stato === 'negata'" type="button" class="btn secondary" @click="trova">{{ t('posizione.riprova') }}</button>
         </div>
     </div>
 </template>
