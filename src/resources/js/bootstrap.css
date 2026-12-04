@@ -468,6 +468,9 @@ body.gantt-schermo-intero .modal-backdrop { z-index: 53; }
 .menu-citazioni .voce.scelta,
 .menu-citazioni .voce:hover { background: #e7f0fb; }
 .menu-citazioni .voce.spenta strong { color: #6b7785; }
+.menu-citazioni .voce.fuori span { font-style: italic; }
+/* Dove finiscono quelli del cantiere e comincia il resto della rubrica. */
+.menu-citazioni .voce:not(.fuori) + .voce.fuori { border-top: 1px solid #e3e8ee; }
 .menu-citazioni .vuoto { padding: 8px 9px; color: #6b7785; font-size: .86rem; }
 
 /* L'elemento chiesto da un collegamento (vedi `lib/richiamo.js`): un alone

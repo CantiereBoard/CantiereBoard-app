@@ -18,6 +18,15 @@ evidenziata e un tocco apre la scheda con i recapiti, senza cambiare pagina.
 - i contatti utili: quelli che puntano a un'anagrafica aprono quella, quelli con
   i dati propri una scheda loro (`GET contatti-cantiere/{contatto}/scheda`,
   nella stessa forma delle anagrafiche).
+- **dopo tutti questi, il resto della rubrica dello studio**: imprese, artigiani
+  e tecnici non archiviati che sul cantiere non stanno. In un verbale si nomina
+  spesso chi non è ancora entrato — l'impresa dei serramenti del mese prossimo
+  — e «@ragona» deve dare «Impresa Edile Ragona Massimo» scritta giusta anche
+  lì. Vengono in coda, separati da una riga e con il dettaglio «non nel
+  cantiere», perché chi scrive «@rossi» dove lavora l'idraulico Rossi vuole
+  lui e non gli altri Rossi della rubrica; si cercano per nome soltanto.
+  **Solo a chi è dello studio**: un ospite (vedi [ospiti.md](ospiti.md)) cita
+  chi sta nel cantiere, non la rubrica di chi lo ospita.
 
 ## Come sta scritta
 
@@ -51,4 +60,7 @@ scelgono senza salvare il modulo. Una `@` attaccata a una parola
 ## Spostando un utente
 
 Le citazioni nei testi dei cantieri che partono puntano alle copie delle
-anagrafiche: vedi `SpostamentoUtente::ripuntaCitazioni()`.
+anagrafiche: vedi `SpostamentoUtente::ripuntaCitazioni()`. Una citazione di
+un'anagrafica che non parte con i cantieri — una della rubrica che sul cantiere
+non è mai entrata — non ha una copia a cui puntare, e resta come nome in
+chiaro, «@Nome».

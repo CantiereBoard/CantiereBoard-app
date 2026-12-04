@@ -2,14 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Artigiano;
 use App\Models\Cantiere;
 use App\Models\ContattoCantiere;
+use App\Models\Impresa;
+use App\Models\Tecnico;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
  * Le persone che si possono citare con @ in una nota, in una cosa da fare, in
- * un verbale: tutta l'anagrafica del cantiere.
+ * un verbale: tutta l'anagrafica del cantiere, poi il resto della rubrica
+ * dello studio (vedi `rubrica()`).
  *
  * Una citazione è `@[Nome](tipo:id)` dentro il testo, e rileggendo il nome si
  * tocca e si aprono i recapiti. Punta sempre a una **scheda**: un'impresa, un
@@ -88,7 +92,66 @@ class CitazioniController extends Controller
         $elenco = array_values($persone);
         usort($elenco, fn ($a, $b) => [! $a['attivo'], mb_strtolower($a['nome'])] <=> [! $b['attivo'], mb_strtolower($b['nome'])]);
 
-        return response()->json($elenco);
+        return response()->json([...$elenco, ...$this->rubrica($request, $cantiere, $persone)]);
+    }
+
+    /**
+     * Il resto della rubrica dello studio, in coda a chi lavora sul cantiere.
+     *
+     * In un verbale si nomina spesso chi sul cantiere non c'è ancora: l'impresa
+     * dei serramenti che entrerà il mese prossimo, il fornitore del ponteggio
+     * di cui si è parlato in riunione. Scrivere «@ragona» deve dare «Impresa
+     * Edile Ragona Massimo» scritta giusta anche lì, invece di lasciare il nome
+     * da battere a mano — ed è proprio il nome lungo che si sbaglia.
+     *
+     * Viene **dopo** quelli del cantiere, che restano i primi a comparire:
+     * l'elenco si filtra lato client nell'ordine in cui arriva, e chi scrive
+     * «@rossi» su un cantiere dove lavora l'idraulico Rossi vuole lui, non gli
+     * altri tre Rossi della rubrica. Il dettaglio dice da dove viene, perché la
+     * differenza si veda prima di sceglierlo.
+     *
+     * **Solo a chi è dello studio.** Un ospite (docs/ospiti.md) vede le schede
+     * delle anagrafiche dei cantieri su cui lavora, non la rubrica di chi lo
+     * ospita: lo scope gliela lascerebbe passare solo in parte, e la regola
+     * va detta qui invece di affidarla a quello che lo scope lascia passare.
+     * Le archiviate no: sono archiviate perché non si vogliono più fra i piedi.
+     *
+     * @param  array<string, array<string, mixed>>  $giaPresenti
+     * @return list<array<string, mixed>>
+     */
+    private function rubrica(Request $request, Cantiere $cantiere, array $giaPresenti): array
+    {
+        if ($request->user()->ospiteDi($cantiere->organization_id)) {
+            return [];
+        }
+
+        $presenti = [];
+        foreach ($giaPresenti as $p) {
+            $presenti["{$p['tipo']}:{$p['id']}"] = true;
+        }
+
+        $altre = [];
+        foreach ([
+            'impresa' => [Impresa::class, 'impresa in anagrafica'],
+            'artigiano' => [Artigiano::class, 'artigiano in anagrafica'],
+            'tecnico' => [Tecnico::class, 'tecnico in anagrafica'],
+        ] as $tipo => [$classe, $dettaglio]) {
+            $classe::query()
+                ->where('organization_id', $cantiere->organization_id)
+                ->attivi()
+                ->get()
+                ->each(function ($a) use ($tipo, $dettaglio, $presenti, &$altre) {
+                    $nome = trim($a->etichetta());
+                    if ($nome === '' || isset($presenti["{$tipo}:{$a->id}"])) {
+                        return;
+                    }
+                    $altre[] = ['tipo' => $tipo, 'id' => $a->id, 'nome' => $nome, 'dettaglio' => "{$dettaglio}, non nel cantiere", 'attivo' => true, 'fuori' => true];
+                });
+        }
+
+        usort($altre, fn ($a, $b) => mb_strtolower($a['nome']) <=> mb_strtolower($b['nome']));
+
+        return $altre;
     }
 
     /**

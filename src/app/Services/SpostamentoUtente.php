@@ -826,6 +826,12 @@ class SpostamentoUtente
      * partenza, e di là aprirebbe una scheda che non si vede più. Si riscrivono
      * solo le righe che ne contengono una. I contatti utili con i dati loro
      * (`contatto:`) seguono il cantiere e non cambiano.
+     *
+     * Un'anagrafica citata che **non parte** — una della rubrica che sul
+     * cantiere non è mai entrata, o che ne è stata tolta — non ha una copia a
+     * cui puntare: la citazione resta come nome in chiaro, «@Nome», la stessa
+     * forma che ha nel PDF. Lasciarla com'era vorrebbe dire un nome che si
+     * tocca e risponde «non trovata».
      */
     private function ripuntaCitazioni(array $cantieri, array $mappa): void
     {
@@ -839,9 +845,13 @@ class SpostamentoUtente
             }
 
             return preg_replace_callback(Testo::CITAZIONE, function (array $m) use ($mappa) {
+                if ($m[2] === 'contatto') {
+                    return $m[0];
+                }
+
                 $nuovo = $mappa[$m[2]][(int) $m[3]] ?? null;
 
-                return $nuovo === null ? $m[0] : "@[{$m[1]}]({$m[2]}:{$nuovo})";
+                return $nuovo === null ? "@{$m[1]}" : "@[{$m[1]}]({$m[2]}:{$nuovo})";
             }, $testo) ?? $testo;
         };
 

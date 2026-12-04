@@ -2,8 +2,8 @@ import api from './api';
 
 /**
  * Le citazioni con @: in una nota, in una cosa da fare, in un verbale si cita
- * chiunque stia nell'anagrafica del cantiere, e rileggendo il nome si tocca e
- * si hanno i recapiti.
+ * chiunque stia nell'anagrafica del cantiere — o, dopo di loro, nel resto della
+ * rubrica dello studio — e rileggendo il nome si tocca e si hanno i recapiti.
  *
  * ## Come sta scritta
  *
@@ -169,7 +169,7 @@ export const vCitazioni = {
             if (!stato.voci.length) {
                 const vuoto = document.createElement('div');
                 vuoto.className = 'vuoto';
-                vuoto.textContent = 'Nessuno con questo nome nell\'anagrafica del cantiere';
+                vuoto.textContent = 'Nessuno con questo nome in anagrafica';
                 stato.menu.appendChild(vuoto);
 
                 return;
@@ -177,7 +177,7 @@ export const vCitazioni = {
 
             stato.voci.forEach((p, i) => {
                 const voce = document.createElement('div');
-                voce.className = `voce${i === stato.scelta ? ' scelta' : ''}${p.attivo === false ? ' spenta' : ''}`;
+                voce.className = `voce${i === stato.scelta ? ' scelta' : ''}${p.attivo === false ? ' spenta' : ''}${p.fuori ? ' fuori' : ''}`;
                 voce.dataset.indice = String(i);
                 voce.setAttribute('role', 'option');
 
@@ -210,9 +210,13 @@ export const vCitazioni = {
             // Nel frattempo si è scritto altro, o si è usciti dal campo.
             if (stato.aperta !== r) return;
 
+            // Quelli del cantiere arrivano per primi e restano primi. Quelli
+            // del resto della rubrica (`fuori`) si cercano per nome soltanto:
+            // il loro dettaglio dice «non nel cantiere», e «@cantiere» non
+            // deve tirarli fuori tutti.
             const cercato = piega(r.testo);
             stato.voci = elenco
-                .filter((p) => !cercato || piega(`${p.nome} ${p.dettaglio ?? ''}`).includes(cercato))
+                .filter((p) => !cercato || piega(p.fuori ? p.nome : `${p.nome} ${p.dettaglio ?? ''}`).includes(cercato))
                 .slice(0, 8);
             stato.scelta = 0;
             disegna();
