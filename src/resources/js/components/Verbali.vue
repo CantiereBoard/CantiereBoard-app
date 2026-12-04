@@ -72,9 +72,115 @@ const SPECIE = {
         conNote: true,
         conVerifiche: false,
     },
+    // I provvedimenti del CSE (art. 92 D.Lgs. 81/2008): contestazione,
+    // segnalazione al committente, comunicazione all'ASL, sospensione,
+    // ripresa. Stessa forma dei verbali, qualche campo in più, e un esito da
+    // registrare dopo l'invio. Vedi App\Support\ProvvedimentiCse.
+    provvedimento: {
+        titolo: 'Provvedimenti del CSE',
+        spiegazione: 'Contestazioni scritte, segnalazioni al committente, comunicazioni all\'ASL, sospensioni per pericolo grave e imminente: la traccia di quello che il coordinatore ha fatto, e in che ordine, che l\'organo di vigilanza chiede di vedere.',
+        destinatari: 'Se vuoi aggiungere altri destinatari inseriscili qui:',
+        vuoto: 'Nessun provvedimento. Quando un\'impresa non rispetta il PSC, si comincia da una contestazione scritta.',
+        esempioTitolo: 'Es. Parapetti mancanti al secondo piano',
+        conNote: false,
+        conVerifiche: false,
+        conProvvedimento: true,
+        nuovo: '+ Nuovo provvedimento',
+    },
 };
 
 const specie = computed(() => SPECIE[props.tipo] ?? SPECIE.sicurezza);
+
+// --- I provvedimenti del CSE ------------------------------------------------
+
+/**
+ * Il catalogo arriva dal server (`ProvvedimentiCse`): è la legge, e una copia
+ * qui finirebbe per dire un'altra cosa al primo ritocco.
+ */
+const catalogo = ref(null);
+
+async function caricaCatalogo() {
+    if (!specie.value.conProvvedimento || catalogo.value) return;
+
+    try {
+        catalogo.value = (await api.get('/provvedimenti-cse/catalogo')).data;
+    } catch (e) {
+        catalogo.value = { specie: [], esiti: {}, proposte: [], inosservanze: [] };
+    }
+}
+
+const specieProvvedimento = computed(() => Object.fromEntries((catalogo.value?.specie ?? []).map((x) => [x.chiave, x])));
+const nomeProvvedimento = (k) => specieProvvedimento.value[k]?.nome ?? 'Provvedimento';
+const esitiDi = (k) => catalogo.value?.esiti?.[k] ?? [];
+const nomeEsito = (k, e) => esitiDi(k).find((x) => x.chiave === e)?.nome ?? e;
+
+/** Su quale provvedimento si sta lavorando, e che cosa chiede. */
+const prov = computed(() => verbale.value?.provvedimento ?? null);
+const conInosservanze = computed(() => ['contestazione', 'segnalazione', 'comunicazione'].includes(prov.value));
+const conInteressati = computed(() => prov.value !== 'segnalazione' && prov.value !== 'comunicazione');
+
+/** I provvedimenti a cui questo può fare seguito: gli altri di questo cantiere. */
+const possibiliPrecedenti = computed(() => verbali.value.filter((v) => v.id !== verbale.value?.id));
+
+/** L'esito che si sta scrivendo sotto un provvedimento inviato: id => campi. */
+const esitoInCorso = ref({});
+
+function apriEsito(v) {
+    esitoInCorso.value = {
+        ...esitoInCorso.value,
+        [v.id]: { esito: v.esito ?? '', esito_il: v.esito_il ?? new Date().toISOString().slice(0, 10), esito_note: v.esito_note ?? '' },
+    };
+}
+
+async function salvaEsito(v) {
+    const campi = esitoInCorso.value[v.id];
+    errore.value = '';
+
+    try {
+        await api.put(`/verbali/${v.id}/esito`, {
+            esito: campi.esito || null,
+            esito_il: campi.esito ? campi.esito_il : null,
+            esito_note: campi.esito_note || null,
+        });
+        annullaEsito(v);
+        await carica();
+    } catch (e) {
+        errore.value = messaggioDi(e);
+    }
+}
+
+function annullaEsito(v) {
+    const { [v.id]: _, ...resto } = esitoInCorso.value;
+    esitoInCorso.value = resto;
+}
+
+/** Il passo dopo che l'esito propone, se non è già stato scritto. */
+function seguitoProposto(v) {
+    const seguito = esitiDi(v.provvedimento).find((x) => x.chiave === v.esito)?.seguito
+        ?? (v.provvedimento === 'sospensione' && !v.esito ? 'ripresa' : null);
+
+    if (!seguito || (v.seguiti ?? []).some((x) => x.provvedimento === seguito)) return null;
+
+    return seguito;
+}
+
+/**
+ * Un provvedimento nuovo che discende da questo: la segnalazione dalla
+ * contestazione, la ripresa dalla sospensione. Si porta dietro le imprese
+ * interessate e le inosservanze, che sono le stesse — riscriverle è il modo
+ * di sbagliarne una.
+ */
+function nuovoSeguito(v, quale) {
+    nuovo();
+    Object.assign(verbale.value, {
+        provvedimento: quale,
+        precedente_id: v.id,
+        titolo: v.titolo || '',
+        imprese_presenti: (v.imprese_presenti || []).map((i) => i.id),
+        artigiani_presenti: (v.artigiani_presenti || []).map((a) => a.id),
+        inosservanze: [...(v.inosservanze || [])],
+    });
+}
 
 const verbali = ref([]);
 const verbale = ref(null);      // il form aperto, null = chiuso
@@ -221,6 +327,7 @@ let aperture = 0;
 
 onMounted(async () => {
     caricaNote();
+    caricaCatalogo();
     await carica();
     apriRichiesto();
 });
@@ -244,8 +351,12 @@ function apriRichiesto() {
 
     const v = verbali.value.find((x) => String(x.id) === String(props.daAprire));
 
-    if (v) apri(v, v.stato === 'inviato' || !props.modificabile);
+    // Solo se è suo: sulla linguetta Sicurezza stanno sia i sopralluoghi sia
+    // i provvedimenti, e il primo dei due elenchi che arriva non deve
+    // dimenticare la richiesta prima che l'altro l'abbia cercata.
+    if (!v) return;
 
+    apri(v, v.stato === 'inviato' || !props.modificabile);
     emit('aperto');
 }
 
@@ -270,6 +381,11 @@ function vuoto() {
         // quel momento non deve cancellare gli esiti già scritti.
         verifiche: null,
         esiti_salvati: [],
+        provvedimento: specie.value.conProvvedimento ? 'contestazione' : null,
+        inosservanze: [],
+        proposte: [],
+        termine_adeguamento: null,
+        precedente_id: null,
         chiaveApertura: ++aperture,
     };
 }
@@ -313,6 +429,11 @@ function apri(v, soloLettura) {
         inviato_at: v.inviato_at,
         verifiche: null,
         esiti_salvati: [...(v.esiti_verifiche || [])],
+        provvedimento: v.provvedimento ?? null,
+        inosservanze: [...(v.inosservanze || [])],
+        proposte: [...(v.proposte || [])],
+        termine_adeguamento: v.termine_adeguamento ?? null,
+        precedente_id: v.precedente_id ?? null,
         chiaveApertura: ++aperture,
     };
 
@@ -414,8 +535,11 @@ const rubrica = computed(() => {
 const giaDestinatari = computed(() => {
     const c = props.cantiere ?? {};
 
+    // Il committente riceve tutto tranne la comunicazione all'ASL, che parla
+    // di lui.
+    const conCommittente = verbale.value?.provvedimento !== 'comunicazione';
     const indirizzi = [
-        c.committente_email,
+        conCommittente ? c.committente_email : null,
         ...soggettiDestinatari.value.flatMap((s) => indirizziCheRicevono(s)),
     ];
 
@@ -449,6 +573,35 @@ const soggettiDestinatari = computed(() => {
 
         soggetti.push({ chiave, nome, ruolo, indirizzi: indirizzi ?? [] });
     };
+
+    // I provvedimenti hanno regole loro (VerbaleController::destinatariProvvedimento).
+    if (specie.value.conProvvedimento) {
+        const p = verbale.value?.provvedimento;
+
+        if (p !== 'segnalazione' && p !== 'comunicazione') {
+            const interessate = new Set(verbale.value?.imprese_presenti ?? []);
+            const interessati = new Set(verbale.value?.artigiani_presenti ?? []);
+
+            for (const i of imprese.value.filter((x) => interessate.has(x.id))) {
+                aggiungi(`impresa:${i.id}`, etichettaImpresa(i), 'impresa interessata', i.indirizzi_email);
+            }
+            for (const a of artigiani.value.filter((x) => interessati.has(x.id))) {
+                aggiungi(`artigiano:${a.id}`, etichettaArtigiano(a), 'lavoratore autonomo interessato', a.indirizzi_email);
+            }
+        }
+
+        if (p === 'segnalazione' && c.lavoro_pubblico && c.rup) {
+            aggiungi(`tecnico:${c.rup.id}`, c.rup_nome, 'RUP', c.rup.indirizzi_email);
+        }
+
+        if (p !== 'comunicazione' && c.direttore_lavori) {
+            aggiungi(`tecnico:${c.direttore_lavori.id}`, c.direttore_lavori_nome, 'direttore lavori', c.direttore_lavori.indirizzi_email);
+        }
+
+        if (c.cse) aggiungi(`tecnico:${c.cse.id}`, c.cse_nome, 'CSE', c.cse.indirizzi_email);
+
+        return soggetti;
+    }
 
     if (c.direttore_lavori) {
         aggiungi(`tecnico:${c.direttore_lavori.id}`, c.direttore_lavori_nome, 'direttore lavori', c.direttore_lavori.indirizzi_email);
@@ -595,6 +748,16 @@ function payload() {
     // mandarli vuoti eviterebbe il rifiuto ma non l'equivoco.
     if (specie.value.conNote) corpo.punti_nota = v.punti_nota;
 
+    if (specie.value.conProvvedimento) {
+        Object.assign(corpo, {
+            provvedimento: v.provvedimento,
+            inosservanze: v.inosservanze,
+            proposte: v.proposte,
+            termine_adeguamento: v.termine_adeguamento || null,
+            precedente_id: v.precedente_id || null,
+        });
+    }
+
     // Solo quando l'elenco è arrivato: senza la chiave il server lascia gli
     // esiti come sono, con una lista vuota li cancellerebbe.
     if (specie.value.conVerifiche && Array.isArray(v.verifiche)) {
@@ -636,7 +799,8 @@ async function chiudiSalvando() {
 }
 
 async function salvaEInvia() {
-    if (!confirm('Inviare il verbale? Verrà salvato e inviato ai destinatari, e non sarà più modificabile.')) return;
+    const cosa = specie.value.conProvvedimento ? 'il provvedimento' : 'il verbale';
+    if (!confirm(`Inviare ${cosa}? Verrà salvato e inviato ai destinatari, e non sarà più modificabile.`)) return;
 
     inviando.value = true;
     errore.value = '';
@@ -814,7 +978,7 @@ function messaggioDi(e) {
     <div class="card">
         <div class="toolbar" style="margin-bottom:6px;">
             <h3 style="margin:0;">{{ specie.titolo }}</h3>
-            <button v-if="modificabile" class="btn btn-sm" @click="nuovo">+ Nuovo verbale</button>
+            <button v-if="modificabile" class="btn btn-sm" @click="nuovo">{{ specie.nuovo ?? '+ Nuovo verbale' }}</button>
         </div>
 
         <p class="muted" style="margin:0 0 10px; font-size:.86rem;">{{ specie.spiegazione }}</p>
@@ -828,6 +992,7 @@ function messaggioDi(e) {
         <ul v-else class="elenco-verbali">
             <li v-for="v in verbali" :key="v.id">
                 <div class="testa">
+                    <strong v-if="v.provvedimento" class="nome-provvedimento">{{ nomeProvvedimento(v.provvedimento) }} · </strong>
                     <strong>{{ formatData(v.data_verbale) }}</strong>
                     <span v-if="v.titolo"> · {{ v.titolo }}</span>
                     <span :class="v.stato === 'inviato' ? 'badge badge-verde' : 'badge badge-grigio'" style="margin-left:8px;">
@@ -845,7 +1010,47 @@ function messaggioDi(e) {
                         <span v-else-if="v.esiti_verifiche?.length" class="pill" title="Verifiche ricorrenti registrate">
                             ✓ {{ v.esiti_verifiche.length }} verifiche
                         </span>
+                        <span v-for="i in (v.provvedimento ? v.imprese_presenti : [])" :key="`i${i.id}`" class="pill">{{ etichettaImpresa(i) }}</span>
+                        <span v-for="a in (v.provvedimento ? v.artigiani_presenti : [])" :key="`a${a.id}`" class="pill">{{ etichettaArtigiano(a) }}</span>
                     </div>
+
+                    <!-- La catena: è quello che l'organo di vigilanza chiede
+                         di vedere, e si legge senza aprire niente. -->
+                    <div v-if="v.precedente" class="muted piccolo catena">
+                        ↳ fa seguito a: {{ nomeProvvedimento(v.precedente.provvedimento).toLowerCase() }} del {{ formatData(v.precedente.data_verbale) }}
+                    </div>
+                    <div v-for="sg in (v.seguiti || [])" :key="sg.id" class="muted piccolo catena">
+                        → seguito da: {{ nomeProvvedimento(sg.provvedimento).toLowerCase() }} del {{ formatData(sg.data_verbale) }}<template v-if="sg.stato !== 'inviato'"> (bozza)</template>
+                    </div>
+
+                    <!-- L'esito, dopo l'invio: com'è andata. Non tocca il
+                         documento spedito. -->
+                    <template v-if="v.provvedimento && v.stato === 'inviato' && esitiDi(v.provvedimento).length">
+                        <div v-if="v.esito && !esitoInCorso[v.id]" class="esito-provvedimento" :class="{ negativo: esitiDi(v.provvedimento).find((x) => x.chiave === v.esito)?.seguito }">
+                            {{ nomeEsito(v.provvedimento, v.esito) }} · {{ formatData(v.esito_il) }}
+                            <span v-if="v.esito_note" class="muted"> — {{ v.esito_note }}</span>
+                            <button v-if="modificabile" type="button" class="btn-link piccolo" @click="apriEsito(v)">cambia</button>
+                        </div>
+                        <div v-else-if="!esitoInCorso[v.id]" class="esito-provvedimento attesa">
+                            In attesa di esito<template v-if="v.termine_adeguamento"> · termine {{ formatData(v.termine_adeguamento) }}</template>
+                            <button v-if="modificabile" type="button" class="btn-link piccolo" @click="apriEsito(v)">registra l'esito</button>
+                        </div>
+                        <div v-else class="esito-modulo">
+                            <select v-model="esitoInCorso[v.id].esito">
+                                <option value="">— nessun esito —</option>
+                                <option v-for="e in esitiDi(v.provvedimento)" :key="e.chiave" :value="e.chiave">{{ e.nome }}</option>
+                            </select>
+                            <input v-if="esitoInCorso[v.id].esito" v-model="esitoInCorso[v.id].esito_il" type="date" aria-label="Data dell'esito" />
+                            <input v-model="esitoInCorso[v.id].esito_note" maxlength="5000" placeholder="Note (facoltative): la risposta ricevuta, il protocollo…" />
+                            <button type="button" class="btn btn-sm" @click="salvaEsito(v)">Salva</button>
+                            <button type="button" class="btn btn-light btn-sm" @click="annullaEsito(v)">Annulla</button>
+                        </div>
+                    </template>
+
+                    <button v-if="v.provvedimento && v.stato === 'inviato' && modificabile && seguitoProposto(v)" type="button"
+                            class="btn btn-light btn-sm seguito" @click="nuovoSeguito(v, seguitoProposto(v))">
+                        → Scrivi la {{ nomeProvvedimento(seguitoProposto(v)).toLowerCase() }}
+                    </button>
                 </div>
 
                 <div class="azioni-verbale">
@@ -871,12 +1076,13 @@ function messaggioDi(e) {
     <div v-if="verbale" class="modal-backdrop" @click.self="verbale = null">
         <form class="modal" style="max-width:700px;" @submit.prevent="chiudiSalvando">
             <h3>
-                {{ verbale.readonly ? specie.titolo.replace(/^Verbali/, 'Verbale') : (verbale.id ? 'Modifica verbale' : 'Nuovo verbale') }}
+                <template v-if="specie.conProvvedimento">{{ verbale.readonly ? nomeProvvedimento(verbale.provvedimento) : (verbale.id ? 'Modifica provvedimento' : 'Nuovo provvedimento') }}</template>
+                <template v-else>{{ verbale.readonly ? specie.titolo.replace(/^Verbali/, 'Verbale') : (verbale.id ? 'Modifica verbale' : 'Nuovo verbale') }}</template>
             </h3>
 
             <div class="form-row">
                 <div>
-                    <label>Data verbale *</label>
+                    <label>{{ specie.conProvvedimento ? 'Data *' : 'Data verbale *' }}</label>
                     <input type="date" v-model="verbale.data_verbale" :disabled="verbale.readonly" required />
                 </div>
                 <div>
@@ -885,8 +1091,69 @@ function messaggioDi(e) {
                 </div>
             </div>
 
-            <div class="form-field">
-                <label>Presenti in cantiere</label>
+            <!-- ---------- Il provvedimento: quale, a seguito di cosa, perché ---------- -->
+            <template v-if="specie.conProvvedimento">
+                <div class="form-field">
+                    <label>Provvedimento *</label>
+                    <select v-model="verbale.provvedimento" :disabled="verbale.readonly" required>
+                        <option v-for="x in catalogo?.specie ?? []" :key="x.chiave" :value="x.chiave">{{ x.nome }}</option>
+                    </select>
+                    <p v-if="specieProvvedimento[prov]" class="muted piccolo" style="margin:4px 0 0;">
+                        {{ specieProvvedimento[prov].spiegazione }}
+                        <em>({{ specieProvvedimento[prov].riferimento }})</em>
+                        Il PDF si apre con la formula di legge e chiude con lo spazio per la firma.
+                    </p>
+                </div>
+
+                <div class="form-row">
+                    <div>
+                        <label>Fa seguito a</label>
+                        <select v-model="verbale.precedente_id" :disabled="verbale.readonly">
+                            <option :value="null">— nessuno —</option>
+                            <option v-for="x in possibiliPrecedenti" :key="x.id" :value="x.id">
+                                {{ nomeProvvedimento(x.provvedimento) }} del {{ formatData(x.data_verbale) }}{{ x.titolo ? ` · ${x.titolo}` : '' }}
+                            </option>
+                        </select>
+                    </div>
+                    <div v-if="prov === 'contestazione'">
+                        <label>Adeguarsi entro</label>
+                        <input type="date" v-model="verbale.termine_adeguamento" :disabled="verbale.readonly" />
+                        <small class="muted">Vuoto: «immediatamente».</small>
+                    </div>
+                </div>
+
+                <p v-if="prov === 'segnalazione' && !verbale.precedente_id" class="avviso-provvedimento piccolo">
+                    La legge chiede che la segnalazione venga «previa contestazione scritta» alle imprese: se la
+                    contestazione c'è, collegala qui sopra.
+                </p>
+                <p v-if="prov === 'comunicazione'" class="avviso-provvedimento piccolo">
+                    Scrivi più sotto, fra i destinatari aggiuntivi, gli indirizzi dell'ASL (SPISAL) e dell'Ispettorato
+                    territoriale del lavoro. Molte caselle PEC rifiutano la posta normale: se serve la PEC,
+                    scarica il PDF, mandalo dalla tua casella PEC e poi invia qui, così resta registrato.
+                </p>
+
+                <div v-if="conInosservanze || verbale.inosservanze.length" class="form-field">
+                    <label>Inosservanze{{ conInosservanze ? ' *' : '' }}</label>
+                    <div v-for="g in catalogo?.inosservanze ?? []" :key="g.gruppo" class="gruppo-inosservanze">
+                        <div class="muted colonnina">{{ g.gruppo }}</div>
+                        <label v-for="x in g.voci" :key="x.chiave" class="spunta">
+                            <input type="checkbox" :value="x.chiave" v-model="verbale.inosservanze" :disabled="verbale.readonly" />
+                            {{ x.nome }}
+                        </label>
+                    </div>
+                </div>
+
+                <div v-if="prov === 'segnalazione'" class="form-field">
+                    <label>Si propone *</label>
+                    <label v-for="x in catalogo?.proposte ?? []" :key="x.chiave" class="spunta">
+                        <input type="checkbox" :value="x.chiave" v-model="verbale.proposte" :disabled="verbale.readonly" />
+                        {{ x.nome }}
+                    </label>
+                </div>
+            </template>
+
+            <div v-if="!specie.conProvvedimento || conInteressati" class="form-field">
+                <label>{{ specie.conProvvedimento ? 'Imprese e lavoratori autonomi interessati' : 'Presenti in cantiere' }}</label>
                 <div class="due-colonne">
                     <div>
                         <div class="muted colonnina">Imprese</div>
@@ -921,9 +1188,9 @@ function messaggioDi(e) {
                  chiede a quali mandarlo: l'amministrazione di un'impresa non
                  vuole i verbali, il capocantiere sì. -->
             <div v-if="!verbale.readonly && soggettiDestinatari.length" class="form-field">
-                <label>A chi arriva il verbale</label>
+                <label>{{ specie.conProvvedimento ? 'A chi arriva il provvedimento' : 'A chi arriva il verbale' }}</label>
                 <p class="muted piccolo" style="margin:0 0 6px;">
-                    Oltre al committente e ai destinatari aggiuntivi più sotto. Dove un'anagrafica
+                    {{ prov === 'comunicazione' ? 'Oltre' : 'Oltre al committente e' }} ai destinatari aggiuntivi più sotto. Dove un'anagrafica
                     ha più indirizzi, scegli se mandarlo a tutti o solo ad alcuni.
                 </p>
 
@@ -979,9 +1246,9 @@ function messaggioDi(e) {
             </div>
 
             <div class="form-field">
-                <label>Contenuto del verbale</label>
+                <label>{{ specie.conProvvedimento ? (prov === 'sospensione' ? 'Lavorazioni sospese e pericolo riscontrato' : prov === 'ripresa' ? 'Adeguamenti verificati' : 'Descrizione dei fatti') : 'Contenuto del verbale' }}</label>
                 <textarea ref="areaContenuto" v-cresce v-citazioni="cantiereId" v-model="verbale.contenuto" :disabled="verbale.readonly"
-                          rows="8" placeholder="Scrivi qui il verbale…"></textarea>
+                          rows="8" :placeholder="specie.conProvvedimento ? 'Che cosa, dove, quando: quello che si è visto e perché è un\'inosservanza…' : 'Scrivi qui il verbale…'"></textarea>
                 <p v-if="citati.length" class="citati">
                     <span class="muted piccolo">Persone citate:</span>
                     <Citazione v-for="c in citati" :key="`${c.tipo}${c.id}${c.nome}`" v-bind="c" />
@@ -1237,6 +1504,20 @@ function messaggioDi(e) {
 </template>
 
 <style scoped>
+/* I provvedimenti del CSE. */
+.nome-provvedimento { color: #8a1c12; }
+.catena { margin-top: 2px; }
+.esito-provvedimento { margin-top: 6px; font-size: .86rem; padding: 4px 8px; border-radius: 6px; background: #e3f4ea; color: #1f6b3d; display: inline-block; }
+.esito-provvedimento.negativo { background: #fdecea; color: #a5281b; }
+.esito-provvedimento.attesa { background: #fff4e0; color: #8a5a00; }
+.esito-modulo { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center; }
+.esito-modulo select, .esito-modulo input[type=date] { width: auto; }
+.esito-modulo input:not([type]) { flex: 1 1 220px; }
+.btn-link { background: none; border: 0; padding: 0 0 0 6px; color: var(--primary); text-decoration: underline; cursor: pointer; font: inherit; }
+.seguito { margin-top: 6px; }
+.avviso-provvedimento { background: #fff4e0; border: 1px solid #f0d49c; border-radius: 8px; padding: 6px 10px; color: #6b4a00; }
+.gruppo-inosservanze { margin-bottom: 8px; }
+.gruppo-inosservanze .spunta { display: flex; gap: 6px; align-items: flex-start; margin: 3px 0; font-weight: normal; }
 /* La riga di una spunta con accanto il segno della scheda. */
 .riga-spunta { display: flex; align-items: center; gap: 4px; }
 .riga-spunta .spunta { flex: 1; min-width: 0; }

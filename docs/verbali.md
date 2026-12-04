@@ -17,6 +17,9 @@ Chi ha entrambi i moduli vede due schede sul cantiere. Chi cerca l'uno non sta
 cercando l'altro: un elenco solo da filtrare ogni volta sarebbe lavoro in più
 per tutti e due.
 
+C'è poi una terza specie, il **provvedimento del CSE**, che ha una sezione sua
+più sotto.
+
 ## Una tabella sola, una colonna in più
 
 `verbali.tipo` vale `sicurezza` o `cantiere`. Due tabelle identiche vorrebbero
@@ -46,6 +49,101 @@ lavoro finisce con il piano.
 Per la stessa ragione i verbali di cantiere **non** compaiono nella pagina
 pubblica del cantiere: quell'indirizzo si gira a chiunque e nasce per mostrare
 lo stato documentale della sicurezza.
+
+## I provvedimenti del CSE
+
+Quando lo SPISAL controlla un cantiere non chiede soltanto se il coordinatore
+ha visto le cose che non andavano, ma **che cosa ha fatto** e in che ordine.
+L'art. 92, comma 1, lettere e) ed f), del D.Lgs. 81/2008 fissa la catena:
+
+1. **contestazione scritta** alle imprese e ai lavoratori autonomi che non
+   rispettano il PSC o gli artt. 94–97;
+2. se non si adeguano, **segnalazione al committente** o al responsabile dei
+   lavori, con la proposta di sospendere i lavori, allontanare le imprese o
+   risolvere il contratto;
+3. se il committente non fa niente e non lo motiva, **comunicazione all'ASL e
+   all'Ispettorato del lavoro**;
+
+e, a parte, la **sospensione** delle singole lavorazioni per un pericolo grave
+e imminente visto di persona, fino alla verifica degli adeguamenti (la
+**ripresa**). Sono le domande 4–9 della checklist del CSE.
+
+### Una specie di verbale, non una tabella
+
+`verbali.tipo = 'provvedimento'`, modulo `sicurezza`, elenco suo nella linguetta
+Sicurezza sotto i sopralluoghi. Un provvedimento ha la forma di un verbale —
+data, testo, foto, a chi va, PDF che parte per mail e poi non si tocca più — e
+così eredita tutto: l'«Inviato a», l'archivio ZIP, l'eliminazione delle foto,
+lo spostamento fra studi. Le colonne in più restano vuote sugli altri verbali:
+
+| Colonna | Cosa |
+|---|---|
+| `provvedimento` | quale dei cinque |
+| `inosservanze` | le voci spuntate, per chiave (artt. 94, 95, 96, 97 c.1 e PSC) |
+| `proposte` | solo sulla segnalazione: sospensione, allontanamento, risoluzione |
+| `termine_adeguamento` | solo sulla contestazione; vuoto vuol dire «immediatamente» |
+| `precedente_id` | il provvedimento da cui discende, dello **stesso** cantiere |
+| `esito`, `esito_il`, `esito_note` | com'è andata, scritto **dopo** l'invio |
+
+Il catalogo — specie, inosservanze, proposte, esiti e la formula d'apertura —
+sta in [`App\Support\ProvvedimentiCse`](../src/app/Support/ProvvedimentiCse.php)
+e non in una tabella: è la legge, non una scelta dello studio. Le chiavi sono
+nel database e non si rinominano. L'interfaccia lo legge da
+`GET provvedimenti-cse/catalogo`.
+
+### Il documento
+
+Il PDF è quello dei verbali, con in più: il riferimento normativo sotto il
+titolo, **la formula d'apertura** («Il coordinatore per la sicurezza in fase di
+esecuzione dei lavori, …, ai sensi dell'art. 92, comma 1, lettera e)… contesta
+alle imprese…»), il provvedimento a cui fa seguito, le inosservanze sotto il
+titolo del loro articolo, le proposte, e in fondo lo spazio per la firma. La
+formula si compone da sola perché scriverla a mano ogni volta è il modo di
+dimenticare la norma o il termine.
+
+Un provvedimento **non parte a metà**: senza imprese interessate (contestazione,
+sospensione, ripresa), senza inosservanze (contestazione, segnalazione,
+comunicazione) o senza proposta (segnalazione) l'invio si rifiuta. La bozza si
+salva com'è.
+
+### A chi va
+
+| Provvedimento | Destinatari |
+|---|---|
+| contestazione, sospensione, ripresa | imprese **e lavoratori autonomi** interessati, committente, DL, CSE |
+| segnalazione | committente, RUP nei lavori pubblici, DL, CSE — **non** le imprese |
+| comunicazione all'ASL | CSE, più gli indirizzi aggiunti a mano |
+
+Qui gli artigiani ricevono la mail, a differenza dei verbali: un lavoratore
+autonomo contestato è il destinatario. La segnalazione non va alle imprese
+perché propone di allontanarle, e decide il committente. Gli indirizzi
+dell'ASL e dell'Ispettorato cambiano da provincia a provincia e si scrivono
+fra gli aggiuntivi.
+
+**La PEC.** Il gestionale manda posta normale, e molte caselle PEC la
+rifiutano. Quando serve il valore legale della PEC si scarica il PDF, lo si
+manda dalla propria casella PEC e poi si invia anche qui, perché resti nella
+catena. Un invio PEC dal gestionale è una possibilità per dopo.
+
+### L'esito e il passo dopo
+
+Dopo l'invio, sotto il provvedimento, si registra com'è andata
+(`PUT verbali/{id}/esito`): l'impresa si è adeguata o no; il committente ha
+adottato, ha motivato, non ha fatto niente (le tre caselle della domanda 8);
+la sospensione è finita. L'esito **non** tocca il documento spedito: è la
+risposta che si aspettava.
+
+Un esito negativo propone il passo successivo — «→ Scrivi la segnalazione al
+committente», «→ Scrivi la comunicazione all'ASL» — con il collegamento al
+precedente, le imprese e le inosservanze già riportate. Inviare una ripresa
+collegata a una sospensione ne registra da sola l'esito, con la data della
+ripresa: è la «verifica degli avvenuti adeguamenti».
+
+Nell'elenco la catena si legge senza aprire niente: «fa seguito a», «seguito
+da», l'esito colorato, il termine se si è ancora in attesa.
+
+I provvedimenti **non** compaiono nella pagina pubblica del cantiere: nominano
+imprese e inadempienze, e quell'indirizzo si gira a chiunque.
 
 ## Le verifiche ricorrenti del sopralluogo
 

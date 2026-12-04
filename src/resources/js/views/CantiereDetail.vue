@@ -2032,6 +2032,19 @@ async function salvaCantiere() {
             @aperto="dimenticaVerbaleChiesto"
         />
 
+        <!-- I provvedimenti del CSE subito sotto i sopralluoghi: di solito
+             nascono da quello che un sopralluogo ha visto. Elenco a sé, perché
+             chi cerca la contestazione all'impresa non vuole scorrere dieci
+             sopralluoghi per trovarla. -->
+        <Verbali
+            tipo="provvedimento"
+            :cantiere-id="props.id"
+            :cantiere="cantiere"
+            :modificabile="puoSicurezza"
+            :da-aprire="route.query.verbale ?? null"
+            @aperto="dimenticaVerbaleChiesto"
+        />
+
         <!-- La legenda dei puntini, una volta sola sopra le sezioni: sono
              cinque, e «in scadenza» e «scaduto» sono la stessa cosa a due
              momenti diversi — la differenza è tutta nel colore, e un colore

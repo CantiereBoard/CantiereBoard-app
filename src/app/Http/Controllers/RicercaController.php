@@ -237,7 +237,7 @@ class RicercaController extends Controller
                 'titolo' => $v->titolo ?: 'Verbale del '.$v->data_verbale->format('d/m/Y'),
                 'dettaglio' => implode(' · ', array_filter([
                     $v->cantiere?->nome,
-                    $v->isDiCantiere() ? 'di cantiere' : 'di sopralluogo',
+                    mb_strtolower($v->nomeSpecie()),
                     $v->data_verbale->format('d/m/Y'),
                     $v->isInviato() ? null : 'bozza',
                 ])),
@@ -248,7 +248,7 @@ class RicercaController extends Controller
                 'rotta' => 'cantiere',
                 'parametri' => ['id' => $v->cantiere_id],
                 'query' => [
-                    'scheda' => $v->isDiCantiere() ? 'verbali' : 'sicurezza',
+                    'scheda' => $v->scheda(),
                     'verbale' => $v->id,
                 ],
             ])

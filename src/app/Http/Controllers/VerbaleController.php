@@ -14,6 +14,7 @@ use App\Services\AlleggerimentoFoto;
 use App\Services\FotoPerStampa;
 use App\Services\MiniatureFoto;
 use App\Services\SpazioOccupato;
+use App\Support\ProvvedimentiCse;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,13 +25,18 @@ use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * I verbali di un cantiere, di due specie.
+ * I verbali di un cantiere, di tre specie.
  *
  * Il **verbale di sopralluogo** appartiene al modulo sicurezza: racconta cosa
  * si è visto quel giorno e risponde al coordinatore. Il **verbale di cantiere**
  * appartiene al modulo `verbali`: è la riunione, la visita del committente,
  * quello che ci si è detti. Sono due elenchi separati perché chi cerca l'uno
  * non sta cercando l'altro.
+ *
+ * Il **provvedimento del CSE** — contestazione, segnalazione al committente,
+ * comunicazione all'ASL, sospensione, ripresa — è della sicurezza come il
+ * sopralluogo, ha un elenco suo e qualche campo in più (vedi
+ * `App\Support\ProvvedimentiCse` e docs/verbali.md).
  *
  * Un controller solo perché la forma è la stessa — data, presenti, testo, foto,
  * destinatari, PDF che parte per mail — e due controller identici resterebbero
@@ -54,6 +60,17 @@ class VerbaleController extends Controller
     /** Dove finiscono le foto dei verbali sul disco `public`. */
     protected const CARTELLA_FOTO = 'verbali';
 
+    /**
+     * Quello che l'interfaccia riceve con ogni verbale. Il precedente e i
+     * seguiti servono ai provvedimenti: la catena contestazione → segnalazione
+     * → comunicazione si legge nell'elenco senza aprirli uno per uno.
+     */
+    protected const RELAZIONI = [
+        'impresePresenti', 'artigianiPresenti', 'creatore:id,name', 'foto', 'puntiNota', 'esitiVerifiche',
+        'precedente:id,provvedimento,data_verbale,titolo,stato',
+        'seguiti:id,precedente_id,provvedimento,data_verbale,titolo,stato',
+    ];
+
     /** Foto da telefono: 10 MB coprono abbondantemente uno scatto moderno. */
     protected const REGOLE_FOTO = ['required', 'image', 'max:10240'];
 
@@ -64,7 +81,7 @@ class VerbaleController extends Controller
 
         $verbali = $cantiere->verbali()
             ->where('tipo', $tipo)
-            ->with(['impresePresenti', 'artigianiPresenti', 'creatore:id,name', 'foto', 'puntiNota', 'esitiVerifiche'])
+            ->with(self::RELAZIONI)
             ->orderByDesc('data_verbale')
             ->orderByDesc('id')
             ->get();
@@ -138,6 +155,10 @@ class VerbaleController extends Controller
         $data = $this->validateData($request, $verbale->cantiere, $verbale->tipo);
         $this->applica($verbale, $data);
 
+        if ($verbale->isProvvedimento()) {
+            $this->assicuraCompleto($verbale);
+        }
+
         $verbale->load([
             'cantiere.direttoreLavori.indirizziEmail',
             'cantiere.cse.indirizziEmail',
@@ -147,6 +168,9 @@ class VerbaleController extends Controller
             'foto',
             'puntiNota',
             'esitiVerifiche',
+            'cantiere.rup.indirizziEmail',
+            'artigianiPresenti.indirizziEmail',
+            'precedente',
         ]);
 
         $destinatari = $this->destinatari($verbale);
@@ -170,7 +194,86 @@ class VerbaleController extends Controller
             'destinatari' => $destinatari,
         ]);
 
+        // La ripresa chiude la sospensione da cui discende: è la «verifica
+        // degli avvenuti adeguamenti» che la legge chiede, con la sua data.
+        // Solo se l'esito non era già stato scritto a mano.
+        $sospensione = $verbale->precedente;
+        if ($verbale->provvedimento === 'ripresa' && $sospensione?->provvedimento === 'sospensione' && $sospensione->esito === null) {
+            $sospensione->update(['esito' => 'ripresa', 'esito_il' => $verbale->data_verbale]);
+        }
+
         return response()->json($this->conRelazioni($verbale));
+    }
+
+    /**
+     * Com'è andata, dopo l'invio: l'impresa si è adeguata, il committente ha
+     * risposto o no, la sospensione è finita.
+     *
+     * Si scrive su un provvedimento **già inviato** e solo lì: è la risposta
+     * che si aspettava, non una parte del documento spedito, che resta
+     * com'era. Ed è quello che decide il passo dopo — un'impresa che non si
+     * adegua porta alla segnalazione, un committente che non risponde alla
+     * comunicazione all'ASL.
+     */
+    public function esito(Request $request, Verbale $verbale): JsonResponse
+    {
+        $this->assicuraAccesso($verbale->cantiere, $request, $verbale->tipo);
+        $this->assicuraScrittura($verbale->cantiere, $request, $verbale->tipo);
+        abort_unless($verbale->isProvvedimento(), 404);
+        abort_unless($verbale->isInviato(), 422, 'L\'esito si registra dopo l\'invio: prima il provvedimento deve partire.');
+
+        $possibili = array_keys(ProvvedimentiCse::ESITI[$verbale->provvedimento] ?? []);
+        abort_if($possibili === [], 422, 'Per questo provvedimento non c\'è un esito da registrare.');
+
+        $dati = $request->validate([
+            'esito' => ['nullable', Rule::in($possibili)],
+            'esito_il' => ['nullable', 'date', 'required_with:esito'],
+            'esito_note' => ['nullable', 'string', 'max:5000'],
+        ], [
+            'esito_il.required_with' => 'Scrivi anche la data: è quella che conta, se qualcuno la chiede.',
+        ]);
+
+        $verbale->update([
+            'esito' => $dati['esito'] ?? null,
+            'esito_il' => isset($dati['esito']) ? $dati['esito_il'] : null,
+            'esito_note' => trim((string) ($dati['esito_note'] ?? '')) ?: null,
+        ]);
+
+        return response()->json($this->conRelazioni($verbale));
+    }
+
+    /** Il catalogo dei provvedimenti per il modulo: specie, inosservanze, proposte, esiti. */
+    public function catalogoProvvedimenti(): JsonResponse
+    {
+        return response()->json(ProvvedimentiCse::perInterfaccia());
+    }
+
+    /**
+     * Un provvedimento non parte a metà: una contestazione senza impresa o
+     * senza inosservanze non contesta niente a nessuno, e una volta inviata
+     * non si corregge più. La bozza invece si salva com'è.
+     */
+    protected function assicuraCompleto(Verbale $verbale): void
+    {
+        $specie = $verbale->provvedimento;
+        $verbale->loadMissing(['impresePresenti', 'artigianiPresenti']);
+        $nessunoInteressato = $verbale->impresePresenti->isEmpty() && $verbale->artigianiPresenti->isEmpty();
+
+        abort_if(
+            in_array($specie, ['contestazione', 'sospensione', 'ripresa'], true) && $nessunoInteressato,
+            422,
+            'Indica a quali imprese o lavoratori autonomi si riferisce.'
+        );
+        abort_if(
+            in_array($specie, ['contestazione', 'segnalazione', 'comunicazione'], true) && empty($verbale->inosservanze),
+            422,
+            'Spunta almeno un\'inosservanza: è quello che si contesta.'
+        );
+        abort_if(
+            $specie === 'segnalazione' && empty($verbale->proposte),
+            422,
+            'La segnalazione al committente propone un provvedimento: sospensione, allontanamento o risoluzione del contratto.'
+        );
     }
 
     /**
@@ -191,7 +294,7 @@ class VerbaleController extends Controller
     {
         $this->assicuraAccesso($verbale->cantiere, $request, $verbale->tipo);
 
-        $verbale->load(['cantiere', 'impresePresenti', 'artigianiPresenti', 'creatore', 'foto', 'puntiNota', 'esitiVerifiche']);
+        $verbale->load(['cantiere', 'impresePresenti', 'artigianiPresenti', 'creatore', 'foto', 'puntiNota', 'esitiVerifiche', 'precedente']);
 
         // Niente `destinatari` esplicito: qui vale quello fissato all'invio,
         // che per una bozza non c'è ancora.
@@ -209,14 +312,16 @@ class VerbaleController extends Controller
      */
     protected function nomeFilePdf(Verbale $verbale): string
     {
-        $specie = $verbale->isDiCantiere() ? 'cantiere' : 'sopralluogo';
+        $specie = $verbale->isProvvedimento()
+            ? mb_strtolower(ProvvedimentiCse::nome($verbale->provvedimento))
+            : 'verbale '.$verbale->specie();
         $giorno = $verbale->data_verbale?->format('Y-m-d') ?? 'senza-data';
 
         // I caratteri che i sistemi operativi non accettano nei nomi di file:
         // il nome del cantiere lo scrive una persona e può contenerli.
         $cantiere = trim(preg_replace('~[\\/:*?"<>|]+~', '', (string) $verbale->cantiere?->nome));
 
-        return trim("{$cantiere} - verbale {$specie} {$giorno}")
+        return trim("{$cantiere} - {$specie} {$giorno}")
             .($verbale->isInviato() ? '' : ' (bozza)')
             .'.pdf';
     }
@@ -361,6 +466,10 @@ class VerbaleController extends Controller
      */
     protected function destinatari(Verbale $verbale): array
     {
+        if ($verbale->isProvvedimento()) {
+            return $this->destinatariProvvedimento($verbale);
+        }
+
         $cantiere = $verbale->cantiere;
 
         $imprese = $verbale->impresePresenti
@@ -377,6 +486,53 @@ class VerbaleController extends Controller
 
         return array_values(array_unique(array_filter(
             array_map('trim', $indirizzi),
+            fn ($mail) => $mail && filter_var($mail, FILTER_VALIDATE_EMAIL),
+        )));
+    }
+
+    /**
+     * A chi va un provvedimento: dipende da quale.
+     *
+     * - **contestazione, sospensione, ripresa** — alle imprese e ai lavoratori
+     *   autonomi interessati, che sono quelli che devono fare qualcosa, e in
+     *   copia a committente, direttore lavori e CSE. Qui gli artigiani lo
+     *   ricevono, a differenza dei verbali: un lavoratore autonomo contestato
+     *   è il destinatario, non uno dei presenti;
+     * - **segnalazione** — al committente e, nei lavori pubblici, al RUP che ne
+     *   è il responsabile dei lavori; in copia DL e CSE. Non alle imprese: la
+     *   segnalazione propone di allontanarle, e la decisione è del committente;
+     * - **comunicazione all'ASL** — al CSE soltanto, più gli indirizzi
+     *   aggiunti: quelli dell'ASL e dell'Ispettorato si scrivono a mano,
+     *   perché cambiano da provincia a provincia.
+     *
+     * Il CSE è sempre fra i destinatari: è il suo atto, e la copia nella
+     * casella è la prova che è partito.
+     */
+    protected function destinatariProvvedimento(Verbale $verbale): array
+    {
+        $cantiere = $verbale->cantiere;
+        $specie = $verbale->provvedimento;
+        $cse = $this->indirizziPer($verbale, 'tecnico', $cantiere->cse);
+
+        $indirizzi = match ($specie) {
+            'segnalazione' => array_merge(
+                [$cantiere->committente_email],
+                $cantiere->lavoro_pubblico ? $this->indirizziPer($verbale, 'tecnico', $cantiere->rup) : [],
+                $this->indirizziPer($verbale, 'tecnico', $cantiere->direttoreLavori),
+                $cse,
+            ),
+            'comunicazione' => $cse,
+            default => array_merge(
+                $verbale->impresePresenti->flatMap(fn ($i) => $this->indirizziPer($verbale, 'impresa', $i))->all(),
+                $verbale->artigianiPresenti->flatMap(fn ($a) => $this->indirizziPer($verbale, 'artigiano', $a))->all(),
+                [$cantiere->committente_email],
+                $this->indirizziPer($verbale, 'tecnico', $cantiere->direttoreLavori),
+                $cse,
+            ),
+        };
+
+        return array_values(array_unique(array_filter(
+            array_map('trim', array_merge($indirizzi, $verbale->email_extra ?? [])),
             fn ($mail) => $mail && filter_var($mail, FILTER_VALIDATE_EMAIL),
         )));
     }
@@ -416,6 +572,19 @@ class VerbaleController extends Controller
             'email_extra' => $data['email_extra'] ?? [],
             'indirizzi_scelti' => $this->scelteDaSalvare($data['indirizzi_scelti'] ?? []),
         ])->save();
+
+        if ($verbale->isProvvedimento()) {
+            $verbale->fill([
+                'provvedimento' => $data['provvedimento'],
+                'inosservanze' => array_values(array_unique($data['inosservanze'] ?? [])) ?: null,
+                // Le proposte sono della segnalazione: altrove non si salvano.
+                'proposte' => $data['provvedimento'] === 'segnalazione'
+                    ? (array_values(array_unique($data['proposte'] ?? [])) ?: null)
+                    : null,
+                'termine_adeguamento' => $data['provvedimento'] === 'contestazione' ? ($data['termine_adeguamento'] ?? null) : null,
+                'precedente_id' => $data['precedente_id'] ?? null,
+            ])->save();
+        }
 
         $verbale->impresePresenti()->sync($data['imprese_presenti'] ?? []);
         $verbale->artigianiPresenti()->sync($data['artigiani_presenti'] ?? []);
@@ -504,7 +673,7 @@ class VerbaleController extends Controller
         $pulite = [];
 
         foreach ($scelte as $chiave => $indirizzi) {
-            if (! is_string($chiave) || ! preg_match('/^(impresa|tecnico):\d+$/', $chiave) || ! is_array($indirizzi)) {
+            if (! is_string($chiave) || ! preg_match('/^(impresa|artigiano|tecnico):\d+$/', $chiave) || ! is_array($indirizzi)) {
                 continue;
             }
 
@@ -584,7 +753,7 @@ class VerbaleController extends Controller
 
     protected function conRelazioni(Verbale $verbale): Verbale
     {
-        return $verbale->fresh(['impresePresenti', 'artigianiPresenti', 'creatore:id,name', 'foto', 'puntiNota', 'esitiVerifiche']);
+        return $verbale->fresh(self::RELAZIONI);
     }
 
     protected function validateData(Request $request, Cantiere $cantiere, string $tipo): array
@@ -617,6 +786,20 @@ class VerbaleController extends Controller
             $regole['punti_nota.*'] = ['integer'];
         }
 
+        // I campi dei provvedimenti. Il precedente dev'essere un provvedimento
+        // dello stesso cantiere: la catena non attraversa i cantieri.
+        if ($tipo === Verbale::PROVVEDIMENTO) {
+            $regole['provvedimento'] = ['required', Rule::in(array_keys(ProvvedimentiCse::SPECIE))];
+            $regole['inosservanze'] = ['nullable', 'array'];
+            $regole['inosservanze.*'] = [Rule::in(array_keys(ProvvedimentiCse::inosservanzePiatte()))];
+            $regole['proposte'] = ['nullable', 'array'];
+            $regole['proposte.*'] = [Rule::in(array_keys(ProvvedimentiCse::PROPOSTE))];
+            $regole['termine_adeguamento'] = ['nullable', 'date'];
+            $regole['precedente_id'] = ['nullable', 'integer', Rule::exists('verbali', 'id')
+                ->where('cantiere_id', $cantiere->id)
+                ->where('tipo', Verbale::PROVVEDIMENTO)];
+        }
+
         // Le verifiche ricorrenti solo sui sopralluoghi, per la stessa ragione:
         // sono della sicurezza, e un verbale di riunione non le mostra.
         if ($tipo === Verbale::SICUREZZA) {
@@ -633,6 +816,8 @@ class VerbaleController extends Controller
             // a mano, e il messaggio di serie direbbe «indirizzi_scelti.impresa:12».
             'indirizzi_scelti.*.min' => 'Per ogni impresa va scelto almeno un indirizzo, oppure tutti.',
             'indirizzi_scelti.*.*.email' => 'Fra gli indirizzi scelti ce n\'è uno che non è un indirizzo email.',
+            'provvedimento.required' => 'Scegli quale provvedimento stai scrivendo.',
+            'precedente_id.exists' => 'Il provvedimento a cui fa seguito non è di questo cantiere.',
         ]);
     }
 
@@ -642,7 +827,7 @@ class VerbaleController extends Controller
         $tipo = $request->input('tipo', Verbale::SICUREZZA);
 
         abort_unless(
-            in_array($tipo, [Verbale::SICUREZZA, Verbale::CANTIERE], true),
+            in_array($tipo, [Verbale::SICUREZZA, Verbale::CANTIERE, Verbale::PROVVEDIMENTO], true),
             422,
             'Specie di verbale sconosciuta.'
         );
@@ -670,7 +855,7 @@ class VerbaleController extends Controller
         abort_unless($cantiere->isVisibleTo($request->user()), 403, 'Cantiere non accessibile.');
 
         $modulo = Verbale::MODULO[$tipo];
-        $nome = $tipo === Verbale::CANTIERE ? 'I verbali di cantiere non sono' : 'La sicurezza non è';
+        $nome = $tipo === Verbale::CANTIERE ? 'I verbali di cantiere non sono' : 'La sicurezza non è';  // i provvedimenti sono della sicurezza
 
         abort_unless($cantiere->usaModulo($modulo), 403, "{$nome} in uso su questo cantiere.");
         abort_unless(in_array($modulo, $request->user()->moduliAttivi(), true), 403, 'Modulo non attivo.');

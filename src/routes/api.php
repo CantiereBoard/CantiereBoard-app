@@ -538,6 +538,9 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
     Route::put('verbali/{verbale}', [VerbaleController::class, 'update']);
     Route::delete('verbali/{verbale}', [VerbaleController::class, 'destroy']);
     Route::post('verbali/{verbale}/invia', [VerbaleController::class, 'invia']);
+    // L'esito di un provvedimento del CSE, dopo l'invio: l'impresa si è
+    // adeguata, il committente ha risposto. Non tocca il documento spedito.
+    Route::put('verbali/{verbale}/esito', [VerbaleController::class, 'esito']);
 
     // Il PDF del verbale, lo stesso che parte allegato alla mail: si scarica
     // dall'elenco, bozze comprese — che lo dicono nel nome del file.
@@ -556,6 +559,10 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
 
         // Riepilogo di scadenze e documenti mancanti su tutti i cantieri
         Route::get('/dashboard', [DashboardController::class, 'index']);
+
+        // Il catalogo dei provvedimenti del CSE (art. 92 D.Lgs. 81/2008):
+        // specie, inosservanze, proposte, esiti. È la legge, non un dato.
+        Route::get('provvedimenti-cse/catalogo', [VerbaleController::class, 'catalogoProvvedimenti']);
 
         // Stato di completezza documentale di un cantiere
         Route::get('cantieri/{cantiere}/checklist', [CantiereController::class, 'checklist']);

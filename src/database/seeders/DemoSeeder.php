@@ -367,6 +367,39 @@ class DemoSeeder extends Seeder
             'imprese_presenti' => [$imp['edil'], $imp['termo']],
             'artigiani_presenti' => [$art['moretti']],
         ]);
+
+        // Un provvedimento del CSE con il suo seguito: la contestazione alla
+        // termoidraulica, inviata e rimasta senza adeguamento, e la
+        // segnalazione al committente ancora in bozza. È la catena che la
+        // linguetta Sicurezza mostra (docs/verbali.md).
+        $contestazione = [
+            'tipo' => 'provvedimento',
+            'provvedimento' => 'contestazione',
+            'titolo' => 'Lavorazioni senza DURC e senza POS aggiornato',
+            'data_verbale' => $this->giorno(-6),
+            'contenuto' => "Durante il sopralluogo del giorno la Termoidraulica Esempio & Figli operava al piano primo senza aver trasmesso il DURC aggiornato, già richiesto con il verbale di sopralluogo n. 4, e senza l'aggiornamento del POS per la posa dell'impianto di riscaldamento.",
+            'imprese_presenti' => [$imp['termo']],
+            'inosservanze' => ['pos', 'psc'],
+            'termine_adeguamento' => $this->giorno(-3),
+        ];
+        $id = $this->api($this->admin, 'POST', "cantieri/{$c}/verbali", $contestazione)['id'];
+        $this->api($this->admin, 'POST', "verbali/{$id}/invia", $contestazione);
+        $this->api($this->admin, 'PUT', "verbali/{$id}/esito", [
+            'esito' => 'non_adeguato',
+            'esito_il' => $this->giorno(-2),
+            'esito_note' => 'Al sopralluogo di verifica il POS aggiornato non era ancora arrivato.',
+        ]);
+        $this->api($this->admin, 'POST', "cantieri/{$c}/verbali", [
+            'tipo' => 'provvedimento',
+            'provvedimento' => 'segnalazione',
+            'titolo' => 'Lavorazioni senza DURC e senza POS aggiornato',
+            'data_verbale' => $this->giorno(-1),
+            'contenuto' => "La Termoidraulica Esempio & Figli non si è adeguata entro il termine indicato nella contestazione.",
+            'imprese_presenti' => [$imp['termo']],
+            'inosservanze' => ['pos', 'psc'],
+            'proposte' => ['sospensione_lavori'],
+            'precedente_id' => $id,
+        ]);
     }
 
     /** Il cantiere che sta per cominciare: progetto, planimetria, programma. */

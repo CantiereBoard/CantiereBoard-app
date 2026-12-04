@@ -18,7 +18,7 @@
         @include('emails.intestazione', ['intestazione' => $intestazione])
         <div style="padding:22px;">
             <h2 style="margin:0 0 12px; font-size:18px; color:#0F2231;">
-                {{ $verbale->isDiCantiere() ? 'Verbale di cantiere' : 'Verbale di sopralluogo' }}
+                {{ $verbale->nomeSpecie() }}
             </h2>
 
             <div style="margin:0 0 16px; color:#44505d; line-height:1.55;">
@@ -26,7 +26,7 @@
             </div>
 
             @if($verbale->impresePresenti->isNotEmpty())
-                <p style="margin:0 0 4px; color:#6b7785; font-size:13px;"><strong>Imprese presenti:</strong>
+                <p style="margin:0 0 4px; color:#6b7785; font-size:13px;"><strong>{{ $verbale->isProvvedimento() ? 'Imprese interessate' : 'Imprese presenti' }}:</strong>
                     {{ $verbale->impresePresenti->pluck('ragione_sociale')->join(', ') }}
                 </p>
             @endif

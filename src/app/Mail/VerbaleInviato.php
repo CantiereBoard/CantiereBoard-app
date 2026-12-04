@@ -42,9 +42,7 @@ class VerbaleInviato extends Mailable
                 : [],
             // L'oggetto dice di che verbale si tratta: chi riceve sia i
             // sopralluoghi sia le riunioni li distingue senza aprirli.
-            subject: $this->verbale->isDiCantiere()
-                ? "Verbale di cantiere {$this->verbale->cantiere->nome} — {$data}"
-                : "Verbale di sopralluogo {$this->verbale->cantiere->nome} — {$data}",
+            subject: "{$this->verbale->nomeSpecie()} {$this->verbale->cantiere->nome} — {$data}",
         );
     }
 
@@ -75,8 +73,7 @@ class VerbaleInviato extends Mailable
             'verbale' => $this->verbale,
             'destinatari' => $this->destinatari,
         ]);
-        $specie = $this->verbale->isDiCantiere() ? 'cantiere' : 'sopralluogo';
-        $nome = "verbale-{$specie}-".$this->verbale->data_verbale->format('Y-m-d').'.pdf';
+        $nome = $this->verbale->prefissoFile().'-'.$this->verbale->data_verbale->format('Y-m-d').'.pdf';
 
         return [
             Attachment::fromData(fn () => $pdf->output(), $nome)

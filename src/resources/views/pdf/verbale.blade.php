@@ -50,17 +50,26 @@
         .foto-num { font-weight: 700; color: #0F2231; font-size: 10px; }
         .foto-did { color: #44505d; font-size: 10px; }
         .foto-manca { color: #9aa3ad; font-size: 10px; font-style: italic; }
+
+        /* I provvedimenti del CSE: la formula d'apertura e la firma. */
+        .formula { line-height: 1.55; margin: 0 0 6px; }
+        .firma { margin-top: 36px; width: 100%; }
+        .firma td { width: 50%; vertical-align: bottom; font-size: 11px; }
+        .firma .riga { border-top: 1px solid #1c2733; padding-top: 3px; color: #44505d; }
     </style>
 </head>
 <body>
     <div class="header">
-        <h1>{{ $verbale->isDiCantiere() ? 'Verbale di cantiere' : 'Verbale di sopralluogo' }}</h1>
+        <h1>{{ $verbale->nomeSpecie() }}</h1>
         <div class="sub">{{ $verbale->cantiere->denominazione() }}@if($verbale->cantiere->codice) · {{ $verbale->cantiere->codice }}@endif</div>
+        @if($verbale->isProvvedimento())
+            <div class="sub">{{ \App\Support\ProvvedimentiCse::SPECIE[$verbale->provvedimento]['riferimento'] ?? '' }}</div>
+        @endif
     </div>
 
     <table class="meta">
         <tr>
-            <td class="label">Data verbale</td>
+            <td class="label">{{ $verbale->isProvvedimento() ? 'Data' : 'Data verbale' }}</td>
             <td>{{ $verbale->data_verbale->format('d/m/Y') }}</td>
         </tr>
         @if($verbale->titolo)
@@ -97,6 +106,18 @@
             <td>{{ $verbale->cantiere->rup_nome }}</td>
         </tr>
         @endif
+        @if($verbale->isProvvedimento() && $verbale->precedente)
+        <tr>
+            <td class="label">Fa seguito a</td>
+            <td>{{ \App\Support\ProvvedimentiCse::nome($verbale->precedente->provvedimento) }} del {{ $verbale->precedente->data_verbale?->format('d/m/Y') }}@if($verbale->precedente->titolo) — {{ $verbale->precedente->titolo }}@endif</td>
+        </tr>
+        @endif
+        @if($verbale->isProvvedimento() && $verbale->termine_adeguamento)
+        <tr>
+            <td class="label">Adeguarsi entro</td>
+            <td>{{ $verbale->termine_adeguamento->format('d/m/Y') }}</td>
+        </tr>
+        @endif
         @if(!empty($verbale->tags))
         <tr>
             <td class="label">Tag</td>
@@ -105,9 +126,15 @@
         @endif
     </table>
 
-    <h2>Presenti in cantiere</h2>
+    {{-- Su un provvedimento le stesse due liste dicono a chi si riferisce:
+         l'impresa contestata, quelle che devono fermarsi. --}}
+    @if($verbale->isProvvedimento())
+        <p class="formula">{{ \App\Support\ProvvedimentiCse::formula($verbale) }}</p>
+    @endif
+
+    <h2>{{ $verbale->isProvvedimento() ? 'Imprese e lavoratori autonomi interessati' : 'Presenti in cantiere' }}</h2>
     @if($verbale->impresePresenti->isEmpty() && $verbale->artigianiPresenti->isEmpty())
-        <p style="color:#6b7785;">Nessuna presenza segnalata.</p>
+        <p style="color:#6b7785;">{{ $verbale->isProvvedimento() ? 'Nessuna impresa indicata.' : 'Nessuna presenza segnalata.' }}</p>
     @else
         @if($verbale->impresePresenti->isNotEmpty())
             <strong style="font-size:11px;">Imprese</strong>
@@ -127,7 +154,33 @@
         @endif
     @endif
 
-    <h2>Contenuto</h2>
+    @if($verbale->isProvvedimento() && !empty($verbale->inosservanze))
+        <h2>Inosservanze</h2>
+        {{-- Sotto il titolo del loro articolo, come nel modulo: «(lett. g)»
+             da sola non dice di quale. --}}
+        @foreach(\App\Support\ProvvedimentiCse::INOSSERVANZE as $gruppo => $voci)
+            @php($scelte = array_values(array_intersect(array_keys($voci), $verbale->inosservanze)))
+            @if($scelte !== [])
+                <strong style="font-size:11px;">{{ $gruppo }}</strong>
+                <ul>
+                    @foreach($scelte as $k)
+                        <li>{{ $voci[$k] }}</li>
+                    @endforeach
+                </ul>
+            @endif
+        @endforeach
+    @endif
+
+    @if($verbale->isProvvedimento() && !empty($verbale->proposte))
+        <h2>Si propone</h2>
+        <ul>
+            @foreach($verbale->proposte as $k)
+                <li>{{ \App\Support\ProvvedimentiCse::PROPOSTE[$k] ?? $k }}</li>
+            @endforeach
+        </ul>
+    @endif
+
+    <h2>{{ $verbale->isProvvedimento() ? \App\Support\ProvvedimentiCse::titoloTesto($verbale->provvedimento) : 'Contenuto' }}</h2>
     <div class="contenuto">{{ \App\Support\Testo::citazioniInChiaro($verbale->contenuto) ?: '—' }}</div>
 
     {{-- I punti presi dalla lista note del cantiere.
@@ -223,8 +276,19 @@
         <p class="contenuto">{{ implode(', ', $aChiVa) }}</p>
     @endif
 
+    {{-- Un provvedimento si firma: spesso parte anche per PEC o si consegna
+         a mano, e la firma del coordinatore è quello che lo rende suo. --}}
+    @if($verbale->isProvvedimento())
+        <table class="firma">
+            <tr>
+                <td></td>
+                <td><div class="riga">Il coordinatore per l'esecuzione @if($verbale->cantiere->cse_nome)— {{ $verbale->cantiere->cse_nome }}@endif</div></td>
+            </tr>
+        </table>
+    @endif
+
     <div class="footer">
-        Verbale generato il {{ $verbale->inviato_at?->format('d/m/Y H:i') ?? now()->format('d/m/Y H:i') }} · CantiereBoard
+        Documento generato il {{ $verbale->inviato_at?->format('d/m/Y H:i') ?? now()->format('d/m/Y H:i') }} · CantiereBoard
     </div>
 </body>
 </html>

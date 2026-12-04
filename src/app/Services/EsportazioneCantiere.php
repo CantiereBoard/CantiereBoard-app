@@ -136,10 +136,11 @@ class EsportazioneCantiere
             $this->aggiungiDocumenti($zip, $radice, $cantiere);
         }
 
-        // I verbali sono di due specie e appartengono a due moduli diversi: si
+        // I verbali sono di tre specie (sopralluogo e provvedimenti del CSE della
+        // sicurezza, verbali DL del modulo verbali): si
         // esporta quello che il cantiere usa davvero, non l'una per l'altra.
         $specie = array_values(array_filter(
-            [Verbale::SICUREZZA, Verbale::CANTIERE],
+            [Verbale::SICUREZZA, Verbale::CANTIERE, Verbale::PROVVEDIMENTO],
             fn (string $tipo) => in_array(Verbale::MODULO[$tipo], $moduli, true),
         ));
 
@@ -511,16 +512,14 @@ class EsportazioneCantiere
         // due query per verbale, e senza del tutto il PDF uscirebbe monco.
         $verbali = $cantiere->verbali()
             ->whereIn('tipo', $specie)
-            ->with(['impresePresenti', 'artigianiPresenti', 'creatore', 'foto', 'puntiNota', 'esitiVerifiche'])
+            ->with(['impresePresenti', 'artigianiPresenti', 'creatore', 'foto', 'puntiNota', 'esitiVerifiche', 'precedente'])
             ->orderBy('data_verbale')
             ->get();
 
         foreach ($verbali as $verbale) {
             // La specie nel nome del file: in un fascicolo consegnato a terzi,
             // un verbale di riunione e uno di sopralluogo non si confondono.
-            $specie = $verbale->isDiCantiere() ? 'cantiere' : 'sopralluogo';
-
-            $nome = "verbale-{$specie}-".($verbale->data_verbale?->format('Y-m-d') ?? 'senza-data')
+            $nome = $verbale->prefissoFile().'-'.($verbale->data_verbale?->format('Y-m-d') ?? 'senza-data')
                 .($verbale->isInviato() ? '' : '-bozza').'.pdf';
 
             try {
@@ -536,7 +535,7 @@ class EsportazioneCantiere
             $percorso = $this->percorsoLibero("{$radice}/verbali", $nome);
             $zip->addFromString($percorso, $pdf);
             $this->allegati[$percorso] = $verbale->titolo
-                ?: ($verbale->isDiCantiere() ? 'verbale di cantiere' : 'verbale di sopralluogo');
+                ?: mb_strtolower($verbale->nomeSpecie());
         }
 
         $this->aggiungiFotoVerbali($zip, $radice, $verbali);

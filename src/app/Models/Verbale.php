@@ -27,18 +27,35 @@ class Verbale extends Model
 
     public const CANTIERE = 'cantiere';
 
+    /**
+     * Un provvedimento del CSE: contestazione, segnalazione al committente,
+     * comunicazione all'ASL, sospensione, ripresa. Quale dei cinque lo dice
+     * `provvedimento` (vedi `App\Support\ProvvedimentiCse`). È del modulo
+     * sicurezza come il sopralluogo, da cui di solito nasce.
+     */
+    public const PROVVEDIMENTO = 'provvedimento';
+
     /** Quale modulo dev'essere in uso sul cantiere per ciascuna specie. */
     public const MODULO = [
         self::SICUREZZA => 'sicurezza',
         self::CANTIERE => 'verbali',
+        self::PROVVEDIMENTO => 'sicurezza',
     ];
 
     protected $fillable = [
         'cantiere_id',
         'tipo',
+        'provvedimento',
         'titolo',
         'data_verbale',
         'contenuto',
+        'inosservanze',
+        'proposte',
+        'termine_adeguamento',
+        'precedente_id',
+        'esito',
+        'esito_il',
+        'esito_note',
         'tags',
         'email_extra',
         // Per chi ha più di un indirizzo, quali ricevono questo verbale:
@@ -62,6 +79,10 @@ class Verbale extends Model
         'indirizzi_scelti' => 'array',
         'destinatari' => 'array',
         'inviato_at' => 'datetime',
+        'inosservanze' => 'array',
+        'proposte' => 'array',
+        'termine_adeguamento' => 'date:Y-m-d',
+        'esito_il' => 'date:Y-m-d',
     ];
 
     public function isInviato(): bool
@@ -72,6 +93,67 @@ class Verbale extends Model
     public function isDiCantiere(): bool
     {
         return $this->tipo === self::CANTIERE;
+    }
+
+    public function isProvvedimento(): bool
+    {
+        return $this->tipo === self::PROVVEDIMENTO;
+    }
+
+    /**
+     * La specie in una parola, per i nomi dei file: «cantiere»,
+     * «sopralluogo», o quale provvedimento («contestazione», …).
+     */
+    public function specie(): string
+    {
+        return match ($this->tipo) {
+            self::CANTIERE => 'cantiere',
+            self::PROVVEDIMENTO => $this->provvedimento ?: 'provvedimento',
+            default => 'sopralluogo',
+        };
+    }
+
+    /**
+     * Il nome della specie come si scrive in testa a un documento: «Verbale
+     * di sopralluogo», «Contestazione scritta». Un posto solo, perché prima
+     * ogni vista ripeteva «di cantiere o di sopralluogo» e una terza specie
+     * sarebbe diventata un sopralluogo dappertutto.
+     */
+    public function nomeSpecie(): string
+    {
+        return match ($this->tipo) {
+            self::CANTIERE => 'Verbale di cantiere',
+            self::PROVVEDIMENTO => \App\Support\ProvvedimentiCse::nome($this->provvedimento),
+            default => 'Verbale di sopralluogo',
+        };
+    }
+
+    /**
+     * L'inizio del nome dei file: «verbale-sopralluogo», «verbale-cantiere»,
+     * «provvedimento-contestazione». In un fascicolo consegnato a terzi le
+     * specie non si confondono.
+     */
+    public function prefissoFile(): string
+    {
+        return ($this->isProvvedimento() ? 'provvedimento-' : 'verbale-').$this->specie();
+    }
+
+    /** La linguetta del cantiere in cui sta: la sicurezza o i verbali DL. */
+    public function scheda(): string
+    {
+        return $this->isDiCantiere() ? 'verbali' : 'sicurezza';
+    }
+
+    /** Il provvedimento da cui questo discende (la contestazione di una segnalazione). */
+    public function precedente(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'precedente_id');
+    }
+
+    /** I provvedimenti che ne discendono. */
+    public function seguiti(): HasMany
+    {
+        return $this->hasMany(self::class, 'precedente_id');
     }
 
     /** Il modulo che questo verbale richiede sul cantiere. */

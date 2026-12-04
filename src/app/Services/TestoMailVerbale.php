@@ -54,6 +54,7 @@ class TestoMailVerbale
             'indirizzo_cantiere' => 'Indirizzo del cantiere',
             'data_verbale' => 'Data del verbale (gg/mm/aaaa)',
             'titolo' => 'Titolo del verbale, se c\'è',
+            'provvedimento' => 'Sui provvedimenti del CSE, quale: «contestazione scritta», «sospensione per pericolo grave e imminente», …',
             'committente' => 'Nome del committente',
             'direttore_lavori' => 'Nome del direttore lavori',
             'cse' => 'Nome del coordinatore per l\'esecuzione',
@@ -76,6 +77,18 @@ class TestoMailVerbale
      */
     public static function predefinito(string $tipo): string
     {
+        // Un provvedimento del CSE è un atto, non un resoconto: la mail dice
+        // che cos'è e rimanda al documento, che ha la formula e la firma.
+        if ($tipo === Verbale::PROVVEDIMENTO) {
+            return "Buongiorno,\n\n"
+                ."in allegato la {{provvedimento}} del {{data_verbale}} "
+                ."relativa al cantiere {{cantiere}}.\n\n"
+                ."Si prega di prenderne visione e di dare riscontro scritto.\n\n"
+                ."{{autore}}\n"
+                ."Coordinatore per la sicurezza in fase di esecuzione\n"
+                .'{{organizzazione}}';
+        }
+
         if ($tipo === Verbale::CANTIERE) {
             return "Buongiorno,\n\n"
                 ."in allegato il verbale della riunione di cantiere del {{data_verbale}} "
@@ -156,6 +169,7 @@ class TestoMailVerbale
             'indirizzo_cantiere' => (string) ($cantiere?->indirizzo ?? ''),
             'data_verbale' => $verbale->data_verbale?->format('d/m/Y') ?? '',
             'titolo' => (string) ($verbale->titolo ?? ''),
+            'provvedimento' => $verbale->isProvvedimento() ? mb_strtolower(\App\Support\ProvvedimentiCse::nome($verbale->provvedimento)) : '',
             'committente' => (string) ($cantiere?->committente ?? ''),
             'direttore_lavori' => (string) ($cantiere?->direttore_lavori_nome ?? ''),
             'cse' => (string) ($cantiere?->cse_nome ?? ''),
@@ -187,6 +201,7 @@ class TestoMailVerbale
             'indirizzo_cantiere' => 'Via Roma 12, Bergamo',
             'data_verbale' => now()->format('d/m/Y'),
             'titolo' => 'Sopralluogo settimanale',
+            'provvedimento' => 'contestazione scritta',
             'committente' => 'Condominio Via Roma 12',
             'direttore_lavori' => 'Ing. Mario Rossi',
             'cse' => 'Arch. Laura Bianchi',

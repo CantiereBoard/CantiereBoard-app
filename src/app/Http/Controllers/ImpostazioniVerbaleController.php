@@ -54,7 +54,11 @@ class ImpostazioniVerbaleController extends Controller
 
             $sezioni[] = [
                 'tipo' => $tipo,
-                'nome' => $tipo === Verbale::CANTIERE ? 'Verbali di cantiere' : 'Verbali di sopralluogo',
+                'nome' => match ($tipo) {
+                    Verbale::CANTIERE => 'Verbali di cantiere',
+                    Verbale::PROVVEDIMENTO => 'Provvedimenti del CSE',
+                    default => 'Verbali di sopralluogo',
+                },
                 'modulo' => Verbale::MODULO[$tipo],
                 // Il testo com'è salvato, vuoto compreso: l'interfaccia deve
                 // poter dire «stai usando quello predefinito».
@@ -215,7 +219,7 @@ class ImpostazioniVerbaleController extends Controller
         $moduli = $utente->moduliAttivi();
 
         return array_values(array_filter(
-            [Verbale::SICUREZZA, Verbale::CANTIERE],
+            [Verbale::SICUREZZA, Verbale::PROVVEDIMENTO, Verbale::CANTIERE],
             fn (string $tipo) => in_array(Verbale::MODULO[$tipo], $moduli, true),
         ));
     }

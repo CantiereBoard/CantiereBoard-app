@@ -585,7 +585,7 @@ class FotografieController extends Controller
         if ($foto instanceof FotoVerbale) {
             $verbale = $foto->verbale;
 
-            return ($verbale->isDiCantiere() ? 'Verbale di cantiere' : 'Verbale di sopralluogo')
+            return $verbale->nomeSpecie()
                 .($verbale->data_verbale ? ' del '.$verbale->data_verbale->format('d/m/Y') : '')
                 .($verbale->titolo ? ' — '.$this->estratto($verbale->titolo) : '')
                 .($foto->didascalia ? ' — '.$foto->didascalia : '');
@@ -712,7 +712,7 @@ class FotografieController extends Controller
 
         return FotoVerbale::query()
             ->whereHas('verbale', fn ($q) => $q->where('cantiere_id', $cantiere->id)->whereIn('tipo', $tipi))
-            ->with(['verbale:id,cantiere_id,tipo,titolo,data_verbale', 'autore:id,name'])
+            ->with(['verbale:id,cantiere_id,tipo,provvedimento,titolo,data_verbale', 'autore:id,name'])
             ->get()
             ->map(fn (FotoVerbale $f) => [
                 'chiave' => "verbale-{$f->id}",
@@ -728,11 +728,11 @@ class FotografieController extends Controller
                 'file' => "/verbali/{$f->verbale_id}/foto/{$f->id}",
                 'fonte' => [
                     'tipo' => 'verbale',
-                    'etichetta' => ($f->verbale->isDiCantiere() ? 'Verbale di cantiere' : 'Verbale di sopralluogo')
+                    'etichetta' => $f->verbale->nomeSpecie()
                         .($f->verbale->data_verbale ? ' del '.$f->verbale->data_verbale->format('d/m/Y') : ''),
                     'dettaglio' => $this->estratto($f->verbale->titolo),
                     'collegamento' => [
-                        'scheda' => $f->verbale->isDiCantiere() ? 'verbali' : 'sicurezza',
+                        'scheda' => $f->verbale->scheda(),
                         'verbale' => $f->verbale_id,
                     ],
                 ],
