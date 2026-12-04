@@ -460,13 +460,19 @@ cd ~/CantiereBoard-demo && docker compose down && cd ~
 sudo fallocate -l 10G /srv/cantiereboard-demo.img
 sudo mkfs.ext4 -q /srv/cantiereboard-demo.img
 mv ~/CantiereBoard-demo ~/CantiereBoard-demo.vecchia && mkdir ~/CantiereBoard-demo
-echo "/srv/cantiereboard-demo.img $HOME/CantiereBoard-demo ext4 loop,nodev,nosuid 0 2" | sudo tee -a /etc/fstab
+echo "/srv/cantiereboard-demo.img $HOME/CantiereBoard-demo ext4 loop,nodev,nosuid,nofail 0 2" | sudo tee -a /etc/fstab
+sudo systemctl daemon-reload
 sudo mount ~/CantiereBoard-demo && sudo chown $USER: ~/CantiereBoard-demo
 sudo cp -a ~/CantiereBoard-demo.vecchia/. ~/CantiereBoard-demo/
 cd ~/CantiereBoard-demo && docker compose up -d
 ```
 
 `cp -a` da `sudo` tiene i proprietari, che per il database non sono i propri.
+`nofail` fa sì che, se l'immagine un giorno non si montasse, il server parta lo
+stesso e resti ferma solo la demo: senza, si fermerebbe all'avvio in modalità
+di emergenza. Il nome della cartella va scritto com'è sul server, maiuscole
+comprese: se non è `CantiereBoard-demo`, va cambiato in tutte le righe, quella
+di `/etc/fstab` per prima.
 Vista la demo funzionare, `CantiereBoard-demo.vecchia` si cancella (con `sudo`,
 per lo stesso motivo). Riempito quel disco si ferma la demo, non il server. Il `/tmp` dentro i
 container resta fuori (sta nel disco di Docker), ma se ne va a ogni riavvio del
