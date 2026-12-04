@@ -38,5 +38,11 @@ docker compose exec -T db sh -c '
 echo "==> prove"
 # Come www-data, il proprietario di storage/: i file che le prove scrivono
 # (storage/framework/testing) non devono restare di root.
-docker compose run --rm --no-deps -T --user www-data --entrypoint php app \
+#
+# DB_DATABASE va dato anche qui. Compose lo mette nell'ambiente del container
+# (docker-compose.yml), e PHP lo copia in $_SERVER, che Laravel legge prima di
+# $_ENV: il force="true" di phpunit.xml scrive solo $_ENV e putenv, e perdeva.
+# Le prove partivano sul database vero, e le fermava solo il controllo in
+# tests/TestCase.php.
+docker compose run --rm --no-deps -T --user www-data -e DB_DATABASE=cantiereboard_test --entrypoint php app \
     -d memory_limit=1G vendor/bin/phpunit "$@"
