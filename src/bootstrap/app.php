@@ -20,12 +20,22 @@ return Application::configure(basePath: dirname(__DIR__))
         // un X-Forwarded-For scritto dal client, e l'IP che ne usciva era
         // quello che il client voleva: il limite sui tentativi di login
         // (`throttle:accesso`) si aggirava cambiandolo a ogni richiesta.
-        $middleware->trustProxies(at: [
-            '127.0.0.1',
-            '10.0.0.0/8',
-            '172.16.0.0/12',
-            '192.168.0.0/16',
-        ]);
+        //
+        // E non di X-Forwarded-Host: NPM lo lascia passare com'è arrivato dal
+        // client, quindi l'host degli URL generati (link nelle email, nei
+        // feed .ics) lo sceglierebbe chi fa la richiesta. NPM inoltra già
+        // l'Host originale, che basta.
+        $middleware->trustProxies(
+            at: [
+                '127.0.0.1',
+                '10.0.0.0/8',
+                '172.16.0.0/12',
+                '192.168.0.0/16',
+            ],
+            headers: \Illuminate\Http\Request::HEADER_X_FORWARDED_FOR
+                | \Illuminate\Http\Request::HEADER_X_FORWARDED_PROTO
+                | \Illuminate\Http\Request::HEADER_X_FORWARDED_PORT,
+        );
 
         // Abilita l'autenticazione SPA stateful di Sanctum sul gruppo api.
         $middleware->statefulApi();
