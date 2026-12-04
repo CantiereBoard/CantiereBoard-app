@@ -381,8 +381,30 @@ demo segue `main` anche quando la produzione non è ancora stata aggiornata:
 30 2 * * * cd ~/CantiereBoard-demo && bash docker/demo/aggiorna.sh >> aggiorna.log 2>&1
 ```
 
+Il cron però non sa scrivere la passphrase: funziona solo se il `git pull`
+della demo usa una chiave senza passphrase, per esempio una *deploy key* di
+sola lettura dedicata. Se il pull chiede la password della propria chiave,
+il cron fallisce ogni notte in silenzio, e allora meglio lanciare lo script a
+mano insieme al rilascio. Il ripristino notturno non ne ha bisogno: lo fa lo
+scheduler, senza toccare git.
+
 Lo script si rifiuta di girare dove `src/.env` non ha `DEMO=true`, quindi
 lanciato per sbaglio nella cartella della produzione non fa niente.
+
+### Il riavvio dopo il ripristino
+
+Il ripristino gira come www-data, cioè con l'utente che avrebbe chi riuscisse
+a far eseguire comandi a LibreDWG o a poppler con un file costruito apposta.
+Quello che costui lasciasse nelle cache di Laravel (`bootstrap/cache`, le viste
+compilate) sopravviverebbe al ripristino. Le butta via l'entrypoint di `app`,
+da root, prima di ogni comando artisan: basta riavviare i container dopo il
+ripristino. Dal crontab del proprio utente, che sta nel gruppo `docker` e non
+ha bisogno né di `sudo` né della chiave:
+
+```bash
+# crontab -e
+15 3 * * * cd ~/CantiereBoard-demo && docker compose restart app scheduler >> riavvio.log 2>&1
+```
 
 ## Monitoraggio
 

@@ -5,6 +5,19 @@ cd /var/www/html
 
 echo "==> Gestionale Sicurezza Cantieri - avvio container app"
 
+# Le cache di Laravel sono PHP che il framework esegue a ogni avvio
+# (bootstrap/cache/*.php, le viste compilate) o dati che deserializza (la
+# cache su file), e stanno in cartelle scrivibili da www-data. Chi riuscisse a
+# eseguire comandi come www-data (nella demo, con un file costruito apposta
+# per LibreDWG o poppler) potrebbe lasciarci il suo codice: il ripristino
+# notturno gira come www-data e lo eseguirebbe senza toglierlo, e i comandi
+# artisan qui sotto, da root, gli darebbero root nel container, da cui src/ è
+# scrivibile. Quindi si buttano prima di qualunque comando artisan: Laravel le
+# ricostruisce da sé, e `optimize:clear` più sotto le svuotava già a ogni
+# avvio, solo troppo tardi.
+rm -f bootstrap/cache/*.php
+find storage/framework/views storage/framework/cache -mindepth 1 ! -name .gitignore -delete 2>/dev/null || true
+
 # Un dominio ospitato su questa stessa macchina (la propria istanza ntfy) va
 # fatto puntare al container del reverse proxy: dettagli e motivi nello script.
 # Non deve mai impedire l'avvio, da qui il `|| true`.
