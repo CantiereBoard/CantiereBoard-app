@@ -38,6 +38,47 @@ class ProtezioneDemoTest extends TestCase
         $this->getJson('/api/cantieri')->assertOk();
     }
 
+    /**
+     * Il router abbina il path decodificato: `%70assword` è `password`. Un
+     * blocco che guardasse il path com'è arrivato si aggirerebbe codificando
+     * una lettera, e chiunque potrebbe cambiare la password degli account
+     * pubblici e chiudere fuori tutti fino a notte.
+     */
+    public function test_i_blocchi_valgono_anche_con_il_percorso_codificato(): void
+    {
+        $cantiere = DueStudi::cantiereCondiviso();
+
+        foreach ([
+            ['PUT', '/api/profilo/password'],
+            ['PUT', '/api/profilo/%70assword'],
+            ['POST', '/api/password/%72ichiedi'],
+            ['POST', '/api/password/imp%6Fsta'],
+            ['POST', '/api/profilo/%63anali'],
+            ['POST', '/api/segnalazion%69'],
+            ['POST', "/api/cantieri/{$cantiere}/token-%70ubblico"],
+        ] as [$metodo, $indirizzo]) {
+            $this->json($metodo, $indirizzo, [])
+                ->assertStatus(403)
+                ->assertJson(['demo' => true]);
+        }
+    }
+
+    public function test_un_account_pubblico_non_si_tocca_neanche_con_l_id_codificato(): void
+    {
+        $editor = DueStudi::utente('editorA');
+        config(['demo.account' => [['email' => $editor->email]]]);
+
+        $codificato = implode('', array_map(fn ($cifra) => '%3'.$cifra, str_split((string) $editor->id)));
+
+        foreach (["/api/users/{$editor->id}", "/api/users/{$codificato}"] as $indirizzo) {
+            $this->putJson($indirizzo, ['name' => 'Preso'])->assertStatus(403)->assertJson(['demo' => true]);
+            $this->deleteJson($indirizzo)->assertStatus(403)->assertJson(['demo' => true]);
+            $this->postJson($indirizzo.'/reinvita')->assertStatus(403)->assertJson(['demo' => true]);
+        }
+
+        $this->assertNotSame('Preso', $editor->fresh()->name);
+    }
+
     public function test_fuori_dalla_demo_il_tetto_non_c_e(): void
     {
         config(['demo.attiva' => false]);

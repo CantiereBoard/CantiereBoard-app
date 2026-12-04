@@ -36,15 +36,24 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class ProtezioneDemo
 {
-    /** [metodi, percorso, motivo]: il percorso è un'espressione sul path della richiesta. */
+    /**
+     * [metodi, rotta, motivo]: la rotta è un'espressione sul modello della
+     * rotta abbinata (`api/users/{user}`), non sul path della richiesta.
+     *
+     * Il path arriva com'è stato scritto, ancora codificato, mentre il router
+     * lo abbina dopo averlo decodificato: `api/profilo/%70assword` raggiunge
+     * la rotta della password ma non somiglia a `api/profilo/password`. Con il
+     * path, una lettera codificata bastava a passare ogni blocco. Il modello
+     * della rotta è uno solo comunque sia scritto l'indirizzo.
+     */
     private const BLOCCATE = [
         [['PUT'], '#^api/profilo/password$#', 'Nella demo la password degli account non si cambia: la usano tutti i visitatori.'],
         [['POST'], '#^api/password/(richiedi|imposta)$#', 'Nella demo le password non si reimpostano: sono quelle scritte nella pagina di accesso.'],
         [['POST', 'PUT', 'PATCH', 'DELETE'], '#^api/profilo/canali(/|$)#', 'Nella demo le notifiche non escono dal server: niente email, Telegram, ntfy o notifiche push.'],
         [['POST', 'PUT', 'PATCH'], '#^api/profilo/giornata/calendari(/|$)#', 'Nella demo non ci si iscrive a calendari esterni.'],
         [['POST'], '#^api/segnalazioni(/|$)#', 'Nella demo le segnalazioni sono spente: per un problema scrivi sul repository del progetto.'],
-        [['POST'], '#^api/cantieri/\d+/token-pubblico$#', 'Nella demo i collegamenti pubblici sono spenti: renderebbero i file caricati raggiungibili da chiunque.'],
-        [['POST'], '#^api/gantt/\d+/pubblica$#', 'Nella demo i collegamenti pubblici sono spenti: renderebbero i dati raggiungibili da chiunque.'],
+        [['POST'], '#^api/cantieri/\{cantiere\}/token-pubblico$#', 'Nella demo i collegamenti pubblici sono spenti: renderebbero i file caricati raggiungibili da chiunque.'],
+        [['POST'], '#^api/gantt/\{gantt\}/pubblica$#', 'Nella demo i collegamenti pubblici sono spenti: renderebbero i dati raggiungibili da chiunque.'],
     ];
 
     /**
@@ -85,7 +94,10 @@ class ProtezioneDemo
             RateLimiter::hit($chiave, 60);
         }
 
-        $percorso = $request->path();
+        // Il middleware sta nel gruppo api, quindi la rotta è già abbinata. Se
+        // un giorno non lo fosse, il path decodificato è quello che vede il
+        // router.
+        $percorso = $request->route()?->uri() ?? $request->decodedPath();
         $metodo = $request->method();
 
         foreach (self::BLOCCATE as [$metodi, $schema, $motivo]) {
@@ -97,7 +109,7 @@ class ProtezioneDemo
         // Gli account pubblici, e il superadmin di chi gestisce la demo, non si
         // modificano, non si eliminano e non si reinvitano (l'invito
         // reimposterebbe la password).
-        if (preg_match('#^api/users/[^/]+(/reinvita)?$#', $percorso) && in_array($metodo, ['PUT', 'PATCH', 'DELETE', 'POST'], true)) {
+        if (preg_match('#^api/users/\{user\}(/reinvita)?$#', $percorso) && in_array($metodo, ['PUT', 'PATCH', 'DELETE', 'POST'], true)) {
             $bersaglio = $request->route('user');
             if (! $bersaglio instanceof User) {
                 $bersaglio = User::find($bersaglio);
