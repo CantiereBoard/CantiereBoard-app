@@ -839,6 +839,10 @@ async function eliminaRevisione(r) {
                                       :title="impresaVoce(v).daDefinire
                                           ? `Impresa da definire nel Gantt: ${impresaVoce(v).nome}`
                                           : `Impresa esecutrice: ${impresaVoce(v).nome}`">🏗 {{ impresaVoce(v).nome }}</span>
+                                <span v-if="v.adeguamenti?.length" class="pill adeguata"
+                                      :title="`Scheda II-2.${i + 1}: ${v.adeguamenti.length} adeguament${v.adeguamenti.length === 1 ? 'o' : 'i'}`">
+                                    II-2 · {{ v.adeguamenti.length }}
+                                </span>
                                 <span v-if="v.lavorazione" class="pill gantt" :title="titoloCollegamento(v.lavorazione)">
                                     <span class="programma">📅 {{ v.lavorazione.gantt ?? 'Gantt' }}</span>
                                     <span class="lavorazione">{{ v.lavorazione.nome }}</span>
@@ -861,6 +865,8 @@ async function eliminaRevisione(r) {
                             :modificabile="modificabile"
                             :lavorazioni-gantt="lavorazioniGantt"
                             :salvando="salvandoVoce"
+                            :coordinatore="piano.coordinatore"
+                            :numero="i + 1"
                             style="margin-top:10px;"
                             @salva="salvaVoce(v, $event)"
                             @annulla="aperta = null"
@@ -1357,6 +1363,7 @@ async function eliminaRevisione(r) {
 .titolo-voce { flex: 1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: none; border: 0; text-align: left; cursor: pointer; padding: 2px 0; font-size: .95rem; color: inherit; }
 .numero { background: var(--primary); color: #fff; border-radius: 50%; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: .75rem; flex: none; }
 .nome { font-weight: 600; }
+.pill.adeguata { background: #fdf0de; color: #8a5413; }
 /* Su due righe: sopra il programma, sotto la lavorazione. Due programmi
    possono avere lavorazioni con lo stesso nome. */
 .pill.gantt { background: #e8f1fb; color: #1f4f82; max-width: 24em; display: inline-flex; flex-direction: column; line-height: 1.2; padding-top: 2px; padding-bottom: 2px; }

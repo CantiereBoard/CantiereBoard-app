@@ -23,6 +23,11 @@ const props = defineProps({
     lavorazioniGantt: { type: Array, default: () => [] },
     inLibreria: { type: Boolean, default: false },
     salvando: { type: Boolean, default: false },
+    // Il CSE del cantiere: chi firma di solito un adeguamento scritto
+    // durante i lavori. Si propone, non si impone.
+    coordinatore: { type: String, default: null },
+    // Il numero della voce nel piano: la scheda II-2.n adegua la II-1.n.
+    numero: { type: Number, default: null },
 });
 
 const emit = defineEmits(['salva', 'annulla']);
@@ -41,7 +46,34 @@ function copia(v) {
         campi: { ...(v.campi ?? {}) },
         stima: v.stima ?? null,
         lavorazione_id: v.lavorazione_id ?? null,
+        adeguamenti: (v.adeguamenti ?? []).map((a) => ({
+            data: a.data ?? '', punto: a.punto ?? '', modifica: a.modifica ?? '',
+            dotazione: a.dotazione ?? '', ausiliarie: a.ausiliarie ?? '', autore: a.autore ?? '',
+        })),
     };
+}
+
+/*
+ * Le schede II-2 (docs/psc.md): solo per un intervento del fascicolo nel
+ * cantiere. In libreria no: gli adeguamenti sono di quell'opera.
+ */
+const conAdeguamenti = computed(() => props.tipo === 'fascicolo' && !props.inLibreria);
+
+function oggi() {
+    const d = new Date();
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+function aggiungiAdeguamento() {
+    bozza.value.adeguamenti.push({
+        data: oggi(), punto: '', modifica: '', dotazione: '', ausiliarie: '', autore: props.coordinatore ?? '',
+    });
+}
+
+function togliAdeguamento(i) {
+    const a = bozza.value.adeguamenti[i];
+    if ((a.modifica || a.dotazione || a.ausiliarie) && !confirm("Togliere questo adeguamento dalla scheda II-2?")) return;
+    bozza.value.adeguamenti.splice(i, 1);
 }
 
 watch(() => props.voce, (v) => { bozza.value = copia(v); }, { immediate: true });
@@ -84,6 +116,15 @@ function salva() {
     } else {
         delete dati.stima;
         delete dati.lavorazione_id;
+    }
+    if (conAdeguamenti.value) {
+        // Una riga aggiunta e lasciata vuota non è un adeguamento: si lascia
+        // cadere invece di farla rifiutare dal server.
+        dati.adeguamenti = bozza.value.adeguamenti
+            .filter((a) => [a.modifica, a.dotazione, a.ausiliarie].some((t) => t.trim() !== ''))
+            .map((a) => ({ ...a, punto: a.punto || null }));
+    } else {
+        delete dati.adeguamenti;
     }
     emit('salva', dati);
 }
@@ -202,6 +243,52 @@ const sceltaGantt = computed(() => props.lavorazioniGantt.find((l) => l.id === b
                 <textarea v-model="bozza.campi[chiave]" rows="3"></textarea>
             </div>
 
+            <div v-if="conAdeguamenti" class="form-field adeguamenti">
+                <label style="margin:0;">
+                    Adeguamenti <span class="muted">— scheda II-2{{ numero ? `.${numero}` : '' }}</span>
+                </label>
+                <p class="muted spiega">
+                    Quando l'opera realizzata cambia rispetto a questa scheda — un accesso spostato, un ancoraggio
+                    aggiunto, un impianto diverso — si scrive qui che cosa è cambiato e come cambiano le misure.
+                    Le misure scritte sopra restano quelle del progetto.
+                </p>
+                <div v-for="(a, i) in bozza.adeguamenti" :key="i" class="adeguamento">
+                    <div class="form-row tre">
+                        <div>
+                            <label>Data</label>
+                            <input v-model="a.data" type="date" required />
+                        </div>
+                        <div>
+                            <label>Punto critico</label>
+                            <select v-model="a.punto">
+                                <option value="">—</option>
+                                <option v-for="(nome, k) in catalogo.punti_critici" :key="k" :value="k">{{ nome }}</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label>Redatto da</label>
+                            <input v-model="a.autore" maxlength="255" />
+                        </div>
+                    </div>
+                    <div class="form-field">
+                        <label>Modifica intervenuta nell'opera</label>
+                        <textarea v-model="a.modifica" rows="2" required></textarea>
+                    </div>
+                    <div class="form-row">
+                        <div>
+                            <label>{{ catalogo.etichetta_misure }}</label>
+                            <textarea v-model="a.dotazione" rows="3"></textarea>
+                        </div>
+                        <div>
+                            <label>Misure preventive e protettive ausiliarie</label>
+                            <textarea v-model="a.ausiliarie" rows="3"></textarea>
+                        </div>
+                    </div>
+                    <button v-if="modificabile" type="button" class="btn btn-light btn-sm" @click="togliAdeguamento(i)">✕ Togli</button>
+                </div>
+                <button v-if="modificabile" type="button" class="btn btn-light btn-sm" @click="aggiungiAdeguamento">+ Aggiungi adeguamento</button>
+            </div>
+
             <div v-if="tipo === 'psc' && !inLibreria" class="form-field">
                 <label>Stima del rischio della fase</label>
                 <select v-model="bozza.stima" style="max-width:320px;">
@@ -240,4 +327,8 @@ const sceltaGantt = computed(() => props.lavorazioniGantt.find((l) => l.id === b
 .rischio select { width: 104px !important; flex: none; font-size: .8rem; padding: 2px; }
 .rischio.acceso { background: #fff4e5; border-color: #f2d3a6; }
 .azioni { display: flex; gap: 8px; margin-top: 6px; }
+.adeguamenti .spiega { font-size: .82rem; margin: 2px 0 8px; }
+.adeguamento { border: 1px solid var(--border); border-left: 3px solid #c9822b; border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; background: #fffaf3; }
+.adeguamento .form-row.tre { grid-template-columns: 160px 1fr 1fr; }
+@media (max-width: 720px) { .adeguamento .form-row.tre { grid-template-columns: 1fr; } }
 </style>

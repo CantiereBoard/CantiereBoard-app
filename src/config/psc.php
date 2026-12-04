@@ -820,6 +820,21 @@ return [
                     ],
                 ],
                 [
+                    // Una scheda II-2 per ogni intervento della II-1 la cui
+                    // opera è cambiata durante i lavori, con lo stesso numero:
+                    // la II-2.3 adegua la II-1.3. Le compila il CSE, poi il
+                    // committente (docs/psc.md, «Le schede II-2»).
+                    'titolo' => 'Schede II-2. Adeguamento delle misure preventive e protettive',
+                    'automatico' => 'adeguamenti',
+                    'sezioni' => [
+                        'criteri_adeguamento' => [
+                            'titolo' => 'Criteri',
+                            'tipo' => 'standard',
+                            'testo' => "Le schede II-2 registrano gli adeguamenti delle misure preventive e protettive delle schede II-1 quando l'opera realizzata è diversa da quella progettata, o cambia nel tempo: un accesso spostato, un ancoraggio aggiunto o tolto, un impianto modificato. Ogni scheda II-2 porta il numero della scheda II-1 che adegua.\n\nDurante i lavori le compila il coordinatore in fase di esecuzione; dopo la consegna il committente, a ogni lavoro che modifica l'opera. Le misure delle schede II-1 valgono per quanto non è adeguato qui.",
+                        ],
+                    ],
+                ],
+                [
                     'titolo' => 'Scheda II-3. Misure preventive in dotazione: controlli e manutenzione',
                     'automatico' => 'dotazioni',
                 ],
@@ -829,6 +844,21 @@ return [
                 ],
             ],
         ],
+    ],
+
+    /*
+    | I punti critici delle schede II dell'Allegato XVI: le voci sotto cui il
+    | fascicolo ordina le misure di un intervento. Un adeguamento (scheda II-2)
+    | dice quale tocca. Le chiavi finiscono nel database.
+    */
+    'punti_critici' => [
+        'accessi' => 'Accessi ai luoghi di lavoro',
+        'sicurezza_luoghi' => 'Sicurezza dei luoghi di lavoro',
+        'impianti' => 'Impianti di alimentazione e di scarico',
+        'materiali' => 'Approvvigionamento e movimentazione materiali',
+        'attrezzature' => 'Approvvigionamento e movimentazione attrezzature',
+        'igiene' => 'Igiene sul lavoro',
+        'interferenze' => 'Interferenze e protezione terzi',
     ],
 
     /*

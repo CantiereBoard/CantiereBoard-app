@@ -24,7 +24,7 @@ documentazione da correggere nello stesso commit.
 | [disegni.md](disegni.md) | Il modulo disegni: da DWG a DXF, le planimetrie PDF, i livelli, i limiti del visualizzatore |
 | [fotografie.md](fotografie.md) | Le foto sui punti delle tavole, le etichette e la cronologia di tutte le foto del cantiere |
 | [verbali.md](verbali.md) | Le specie di verbale, i provvedimenti del CSE, le foto numerate, i punti dalle note, il testo della mail |
-| [psc.md](psc.md) | Il modulo PSC e fascicolo: catalogo, libreria dello studio e piano del cantiere, revisioni congelate, PDF e Word |
+| [psc.md](psc.md) | Il modulo PSC e fascicolo: catalogo, libreria dello studio e piano del cantiere, schede II-2, revisioni congelate, PDF e Word |
 | [segnalazioni.md](segnalazioni.md) | Le segnalazioni degli utenti e il Redmine che le gestisce: installazione, giro dei ticket, risposte per mail |
 | [citazioni.md](citazioni.md) | Le citazioni con @ in note, cose da fare e verbali: chi si cita, come sta scritta, dove si legge |
 | [aggiornamento.md](aggiornamento.md) | I crediti di aggiornamento del CSP/CSE: la finestra di cinque anni, la linea del tempo, gli avvisi |

@@ -28,6 +28,7 @@ class VocePiano extends Model
         'altri_rischi',
         'misure',
         'campi',
+        'adeguamenti',
         'stima',
         'lavorazione_id',
         'voce_libreria_id',
@@ -36,6 +37,9 @@ class VocePiano extends Model
     protected $casts = [
         'rischi' => 'array',
         'campi' => 'array',
+        // Le schede II-2 di un intervento del fascicolo: vedi la migrazione
+        // adeguamenti_del_fascicolo. In ordine di data.
+        'adeguamenti' => 'array',
         'ordine' => 'integer',
         'stima' => 'integer',
     ];

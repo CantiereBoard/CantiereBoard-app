@@ -55,7 +55,7 @@ essere perfetta: la lavorazione scritta l'anno scorso è già lì.
   che tace su una linea aerea non dice che non c'è.
 
 I capitoli composti dai dati (anagrafica, lavorazioni, rischi particolari,
-interferenze, firme; per il fascicolo scheda I, schede II-1, II-3, III) hanno
+interferenze, firme; per il fascicolo scheda I, schede II-1, II-2, II-3, III) hanno
 `automatico` al posto delle sezioni.
 
 ### Un piano intero si copia da un altro cantiere
@@ -78,6 +78,9 @@ dello studio: il superadmin non si vede offrire il PSC di un altro studio.
 | Testi specifici (area, terreno) | no | di solito sono di quel cantiere |
 | Dati dell'opera (importo, durata, uomini-giorno…) | no | sono di quel cantiere, e finirebbero in un documento firmato |
 | Schede II-3 e III (fascicolo) | no | elaborati, autori e collocazioni sono di quell'opera |
+
+Gli adeguamenti delle schede II-2 non si copiano mai, nemmeno con le voci: sono
+la storia di quell'opera.
 
 Ogni parte copiata **prende il posto** della stessa parte di qui: «copia i testi
 da Villa Rossi» vuol dire averli come lì, non un misto. L'interfaccia avvisa
@@ -109,6 +112,47 @@ un'altra voce di libreria o nessuna. Le voci nuove prendono il nome del Gantt,
 il collegamento alla lavorazione e vanno in coda; dalla libreria non prendono
 l'impresa esecutrice, che dice il Gantt. Importare di nuovo più tardi aggiunge
 solo le lavorazioni che nel frattempo sono comparse nel Gantt.
+
+## Le schede II-2
+
+Il fascicolo lo scrive il CSP sul progetto, ma l'opera che si costruisce non è
+mai identica: la botola del tetto si sposta, la linea vita si allunga per un
+abbaino, un impianto cambia percorso. L'Allegato XVI prevede per questo la
+**scheda II-2**, «adeguamento delle misure preventive e protettive in
+dotazione dell'opera ed ausiliarie»: la compila il CSE durante i lavori e poi
+il committente per tutta la vita dell'opera. La checklist dello SPISAL chiede
+se il CSE ha aggiornato il fascicolo, e senza II-2 il fascicolo descrive
+l'edificio del progetto.
+
+**Un adeguamento sta sull'intervento che adegua.** Nell'editor di un
+intervento del fascicolo, sotto i campi, c'è l'elenco «Adeguamenti — scheda
+II-2.n». Ogni adeguamento ha:
+
+| Campo | |
+|---|---|
+| Data | obbligatoria; l'elenco si ordina da sé |
+| Punto critico | facoltativo: uno dei sette dell'Allegato XVI (accessi, sicurezza dei luoghi, impianti, materiali, attrezzature, igiene, interferenze e terzi), in `config/psc.php`, `punti_critici` |
+| Modifica intervenuta nell'opera | obbligatoria: che cosa è cambiato |
+| Misure in dotazione, misure ausiliarie | come cambiano |
+| Redatto da | proposto con il CSE del cantiere |
+
+Le misure scritte nella scheda II-1 **non si toccano**: restano quelle del
+progetto, e la II-2 dice che cosa vale al loro posto. Correggere la II-1
+cancellerebbe proprio la differenza che la vigilanza vuole vedere.
+
+**Nel documento** il capitolo «Schede II-2» segue le II-1: per ogni intervento
+che ha adeguamenti una «Scheda II-2.n», con lo stesso numero della II-1.n che
+adegua, e sotto gli adeguamenti in ordine di data. Senza adeguamenti il
+capitolo dice «Nessun adeguamento registrato», che per un fascicolo appena
+scritto dal CSP non è una mancanza. Nell'elenco degli interventi la pillola
+«II-2 · n» dice quali sono stati adeguati.
+
+**Dove sta.** Nella colonna JSON `voci_piano.adeguamenti`, e non in una tabella:
+un adeguamento non vive senza il suo intervento. Così si sposta con il
+cantiere, se ne va con lui e finisce nelle revisioni e nell'archivio ZIP con
+il resto del documento, senza codice in più. Non è fra i campi che una voce
+copia (`FormaDiVoce::CONTENUTO`): non arriva in libreria né nel fascicolo di
+un altro cantiere. Il PSC non ha adeguamenti, e il server li rifiuta.
 
 ## Lavori pubblici e RUP
 

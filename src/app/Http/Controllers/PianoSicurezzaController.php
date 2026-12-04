@@ -885,6 +885,9 @@ class PianoSicurezzaController extends Controller
             // Timbro e firma stanno sui tecnici: il PSC mostra quelli di CSP e
             // CSE e li fa caricare da qui, ma finiscono nell'anagrafica.
             'timbri' => $piano->tipo === PianoSicurezza::PSC ? $this->timbri($piano->cantiere) : null,
+            // Chi firma di solito una scheda II-2 scritta durante i lavori: il
+            // CSE. L'interfaccia lo propone, chi scrive lo cambia.
+            'coordinatore' => $piano->tipo === PianoSicurezza::FASCICOLO ? $piano->cantiere?->cse?->etichetta() : null,
             'sezioni' => $this->composizione->sezioni($piano),
             'testi_rischi' => $this->composizione->testiRischi($piano),
             'interferenze_proposte' => $piano->tipo === PianoSicurezza::PSC ? $this->composizione->proposteInterferenze($piano) : [],
@@ -923,6 +926,7 @@ class PianoSicurezzaController extends Controller
             'altri_rischi' => $voce->altri_rischi,
             'misure' => $voce->misure,
             'campi' => (object) ($voce->campi ?? []),
+            'adeguamenti' => $voce->adeguamenti ?? [],
             'stima' => $voce->stima,
             'stima_effettiva' => $voce->stimaEffettiva(),
             'lavorazione_id' => $voce->lavorazione_id,
@@ -943,6 +947,7 @@ class PianoSicurezzaController extends Controller
             'campi_voce' => config("psc.campi_voce.{$tipo}"),
             'etichetta_misure' => config("psc.etichetta_misure.{$tipo}"),
             'azioni_interferenza' => config('psc.azioni_interferenza'),
+            'punti_critici' => $tipo === PianoSicurezza::FASCICOLO ? config('psc.punti_critici') : null,
         ];
     }
 
@@ -1110,9 +1115,46 @@ class PianoSicurezzaController extends Controller
             'campi' => ['sometimes', 'nullable', 'array'],
             'stima' => ['sometimes', 'nullable', 'integer', Rule::in(array_keys(config('psc.stime')))],
             'lavorazione_id' => ['sometimes', 'nullable', 'integer'],
+            // Le schede II-2: solo sugli interventi del fascicolo.
+            'adeguamenti' => ['sometimes', 'nullable', 'array', 'max:100', Rule::prohibitedIf($tipo !== PianoSicurezza::FASCICOLO)],
+            'adeguamenti.*.data' => ['required', 'date'],
+            'adeguamenti.*.punto' => ['nullable', 'string', Rule::in(array_keys(config('psc.punti_critici')))],
+            'adeguamenti.*.modifica' => ['required', 'string', 'max:20000'],
+            'adeguamenti.*.dotazione' => ['nullable', 'string', 'max:20000'],
+            'adeguamenti.*.ausiliarie' => ['nullable', 'string', 'max:20000'],
+            'adeguamenti.*.autore' => ['nullable', 'string', 'max:255'],
+        ], [
+            'adeguamenti.*.data.required' => 'Ogni adeguamento ha una data.',
+            'adeguamenti.*.modifica.required' => "Ogni adeguamento dice che cosa è cambiato nell'opera.",
         ]);
 
+        if (array_key_exists('adeguamenti', $data)) {
+            $data['adeguamenti'] = self::adeguamentiPuliti($data['adeguamenti'] ?? []);
+        }
+
         return self::pulisciVoce($data, $tipo);
+    }
+
+    /**
+     * Gli adeguamenti di un intervento come si salvano: solo le chiavi note,
+     * testi senza spazi attorno, in ordine di data — l'ordine in cui il
+     * fascicolo li racconta — e null se non ne resta nessuno.
+     */
+    private static function adeguamentiPuliti(array $righe): ?array
+    {
+        $puliti = collect($righe)
+            ->map(fn (array $r) => [
+                'data' => Carbon::parse($r['data'])->toDateString(),
+                'punto' => ($r['punto'] ?? null) ?: null,
+                'modifica' => trim($r['modifica']),
+                'dotazione' => trim((string) ($r['dotazione'] ?? '')) ?: null,
+                'ausiliarie' => trim((string) ($r['ausiliarie'] ?? '')) ?: null,
+                'autore' => trim((string) ($r['autore'] ?? '')) ?: null,
+            ])
+            ->sortBy('data')
+            ->values()->all();
+
+        return $puliti ?: null;
     }
 
     /**

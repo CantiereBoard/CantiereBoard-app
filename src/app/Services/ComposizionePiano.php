@@ -279,6 +279,7 @@ class ComposizionePiano
             'interferenze' => $this->interferenze($piano),
             'firme' => $this->firme($cantiere),
             'interventi' => $this->interventi($piano),
+            'adeguamenti' => $this->adeguamenti($piano),
             'dotazioni' => $this->dotazioni($piano),
             'documentazione' => $this->documentazione($piano),
             default => [],
@@ -607,6 +608,56 @@ class ComposizionePiano
         }
 
         return $blocchi;
+    }
+
+    /**
+     * Le schede II-2: per ogni intervento che ne ha, i suoi adeguamenti in
+     * ordine di data. La II-2 porta il numero della II-1 che adegua, cioè la
+     * posizione dell'intervento: chi legge le mette una accanto all'altra.
+     */
+    private function adeguamenti(PianoSicurezza $piano): array
+    {
+        $punti = config('psc.punti_critici');
+        $blocchi = [];
+
+        foreach ($piano->voci->values() as $i => $voce) {
+            $righe = $voce->adeguamenti ?? [];
+            if ($righe === []) {
+                continue;
+            }
+
+            $numero = $i + 1;
+            $blocchi[] = ['tipo' => 'titolo', 'livello' => 2, 'testo' => "Scheda II-2.{$numero} {$voce->nome}"];
+            $blocchi[] = ['tipo' => 'testo', 'testo' => "Adegua la scheda II-1.{$numero}."];
+
+            foreach ($righe as $r) {
+                $blocchi[] = ['tipo' => 'titolo', 'livello' => 3, 'testo' => 'Adeguamento del '.Carbon::parse($r['data'])->format('d/m/Y')];
+                $campi = array_values(array_filter([
+                    ($r['autore'] ?? null) ? ['Redatto da', $r['autore']] : null,
+                    ($r['punto'] ?? null) && isset($punti[$r['punto']]) ? ['Punto critico', $punti[$r['punto']]] : null,
+                ]));
+                if ($campi !== []) {
+                    $blocchi[] = ['tipo' => 'campi', 'righe' => $campi];
+                }
+
+                foreach ([
+                    'modifica' => "Modifica intervenuta nell'opera",
+                    'dotazione' => "Misure preventive e protettive in dotazione dell'opera",
+                    'ausiliarie' => 'Misure preventive e protettive ausiliarie',
+                ] as $chiave => $etichetta) {
+                    if (($testo = $this->pieno($r[$chiave] ?? null)) !== null) {
+                        $blocchi[] = ['tipo' => 'titolo', 'livello' => 4, 'testo' => $etichetta];
+                        $blocchi[] = ['tipo' => 'testo', 'testo' => $testo];
+                    }
+                }
+            }
+        }
+
+        // Un fascicolo appena scritto dal CSP non ha adeguamenti, e non gli
+        // manca niente: non è una nota «da compilare».
+        return $blocchi !== []
+            ? $blocchi
+            : [['tipo' => 'testo', 'testo' => 'Nessun adeguamento registrato.']];
     }
 
     private function dotazioni(PianoSicurezza $piano): array
