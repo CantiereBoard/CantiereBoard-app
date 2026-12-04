@@ -27,6 +27,10 @@
         <env name="APP_DEBUG" value="true" force="true"/>
         <env name="DB_DATABASE" value="cantiereboard_test" force="true"/>
         <env name="CACHE_STORE" value="array" force="true"/>
+        <!-- config/cache.php legge CACHE_DRIVER, non CACHE_STORE: senza questa
+             riga le prove usano la cache del .env (su file), e il contatore
+             delle modifiche della demo resta pieno da un giro all altro. -->
+        <env name="CACHE_DRIVER" value="array" force="true"/>
         <env name="SESSION_DRIVER" value="array" force="true"/>
         <env name="QUEUE_CONNECTION" value="sync" force="true"/>
         <env name="MAIL_MAILER" value="array" force="true"/>
