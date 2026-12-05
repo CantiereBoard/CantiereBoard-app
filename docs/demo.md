@@ -39,8 +39,9 @@ passato.
 file passano dalle stesse elaborazioni di un caricamento vero, e se un'API
 cambia in modo incompatibile il ripristino fallisce e lo dice: la demo fa anche
 da prova del rilascio. La pianta, i PDF e le foto si generano al momento
-([`Demo/MaterialeDemo.php`](../src/database/seeders/Demo/MaterialeDemo.php)). Per
-usare foto vere basta metterle, in JPEG, in `src/database/seeders/Demo/foto/`.
+([`Demo/MaterialeDemo.php`](../src/database/seeders/Demo/MaterialeDemo.php)). A
+questi si aggiungono i disegni e le foto preparati da chi gestisce la demo: vedi
+[Il materiale della demo](#il-materiale-della-demo).
 
 ## Cosa non si può fare
 
@@ -75,8 +76,111 @@ Ogni indirizzo IP può fare al massimo **120 modifiche al minuto** (le letture
 non contano): una persona non ci arriva, uno script che crea note a raffica per
 riempire il database sì, e si ferma lì.
 
-Cancellare cantieri, creare utenti, caricare file: tutto permesso, perché è
-quello che chi prova vuole fare, e la notte rimette a posto.
+Cancellare cantieri, creare utenti, scrivere note, disegnare appunti su tavole e
+foto: tutto permesso, perché è quello che chi prova vuole fare, e la notte
+rimette a posto.
+
+## Il materiale della demo
+
+Tutto quello che sta nel database e in `data/file` il ripristino lo cancella.
+Quello che deve restare va **messo nel seeder**, che ogni notte lo ricrea: i
+dati scritti nel codice di [`DemoSeeder`](../src/database/seeders/DemoSeeder.php),
+i file nella cartella
+
+```
+src/database/seeders/Demo/materiale/
+```
+
+della copia della demo (per esempio `~/CantiereBoard-demo`). La cartella è fuori
+da git (`.gitignore`), quindi `git pull` e `aggiorna.sh` non la toccano, e non
+sta in `data/file`, quindi il ripristino non la svuota. Ci vanno i file e un
+`materiale.json` che dice cosa caricare e dove:
+
+```json
+{
+  "villa-aurora": {
+    "disegni": [
+      {
+        "file": "A01-pianta-piano-terra.dwg",
+        "nome": "Pianta piano terra - stato di progetto",
+        "descrizione": "Tavola A.01, scala 1:100",
+        "miniatura": "A01-pianta-piano-terra.png",
+        "punti": [
+          {
+            "x": 4.6, "y": 1.7,
+            "titolo": "Cucina: scarichi",
+            "giorni": -13,
+            "etichette": ["impianti"],
+            "foto": ["cucina-1.jpg", {"file": "cucina-2.jpg", "appunti": "cucina-2.appunti.json"}]
+          }
+        ]
+      },
+      { "file": "planimetria.pdf", "nome": "Planimetria di cantiere" }
+    ],
+    "foto": [
+      { "file": "getto-solaio.jpg", "giorni": -12, "etichette": ["strutture"], "appunti": "getto-solaio.appunti.json" }
+    ]
+  },
+  "palazzina": { "disegni": [], "foto": [] },
+  "scuola": { "disegni": [], "foto": [] }
+}
+```
+
+- **I cantieri** sono i tre del seeder: `villa-aurora`, `palazzina`, `scuola`.
+  Il materiale si aggiunge a quello generato; li carica chi possiede il
+  cantiere (Giulia, Marco per la scuola). Per sostituire le foto disegnate
+  di esempio con foto vere c'è anche `src/database/seeders/Demo/foto/`: i JPEG
+  messi lì prendono il loro posto, a giro.
+- **`disegni`**: DWG, DXF o PDF, fino a 50 MB. `nome` e `descrizione` sono
+  facoltativi (senza nome vale quello del file).
+- **`miniatura`**, facoltativa: un PNG di al massimo 1600 × 1600 pixel. In demo
+  i visitatori non possono generarla aprendo la tavola, quindi senza resta il
+  segnaposto. Il modo più semplice per averla: si carica la tavola da
+  superadmin, la si apre (la miniatura si fa da sola, o la si inquadra con il
+  pulsante) e la si copia nella cartella con
+  `php artisan demo:materiale --miniatura=ID`. Il numero della tavola lo dà
+  `php artisan demo:materiale --elenco`.
+- **`punti`**: punti foto sulla tavola. `x` e `y` sono coordinate del disegno,
+  le stesse del CAD; le foto del punto sono facoltative.
+- **`foto`**: foto della cronologia del cantiere, JPEG o PNG, fino a 10 MB.
+  Una foto si scrive con il solo nome del file oppure come oggetto, se ha gli
+  appunti.
+- **`giorni`**: quando è stata scattata, contando da oggi (`-12` è dodici giorni
+  fa). Come tutte le date della demo, si sposta ogni notte. Senza, vale la data
+  di scatto della foto (EXIF), o il momento del ripristino.
+- **`appunti`**: il file JSON degli appunti disegnati sopra la foto. Lo si
+  prepara nel programma: da superadmin si carica la foto, ci si disegna sopra e
+  si salva, poi lo si copia nella cartella con
+  `php artisan demo:materiale --appunti=ID`. Il numero della foto lo dà
+  `php artisan demo:materiale --elenco`, e il comando scrive il nome del file
+  da mettere nel `materiale.json`. Gli
+  appunti stanno in pixel della foto, quindi vanno con **lo stesso file** della
+  foto su cui sono stati disegnati. Va fatto prima della notte: alle tre la
+  foto caricata da superadmin sparisce.
+
+**Prima di aspettare la notte** si controlla il file:
+
+```bash
+docker compose exec app php artisan demo:materiale
+```
+
+Elenca cosa verrà caricato e cosa no, e perché. Una voce sbagliata (un file che
+non c'è, un formato che non va, un DWG che il server non riesce a leggere) al
+ripristino **si salta**, con una riga nel log, e la demo si riapre lo stesso:
+un errore di battitura in un file scritto a mano non deve tenerla in
+manutenzione. Per vedere tutto caricato davvero, subito:
+
+```bash
+docker compose exec app php artisan demo:ripristina --forza
+```
+
+Il materiale conta nello spazio dello studio della demo (`DEMO_QUOTA_MB`, 300
+MB): se serve, si alza nel `.env`.
+
+**Dati che non sono file** (un cantiere in più, un'impresa, una nota, un
+verbale) si aggiungono nel codice di `DemoSeeder`, con le date contate da oggi
+come gli altri. Quello che si inserisce dall'interfaccia, anche da superadmin,
+sparisce la notte dopo.
 
 ## Il ripristino notturno
 

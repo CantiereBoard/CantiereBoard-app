@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Support\Moduli;
 use Carbon\CarbonImmutable;
 use Database\Seeders\Demo\MaterialeDemo;
+use Database\Seeders\Demo\MaterialeProprio;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Database\Seeder;
 use Illuminate\Http\Request;
@@ -24,6 +25,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\PersonalAccessToken;
 use RuntimeException;
+use Throwable;
 
 /**
  * I dati della demo: uno studio, due persone, tre cantieri.
@@ -58,6 +60,8 @@ use RuntimeException;
 class DemoSeeder extends Seeder
 {
     private MaterialeDemo $materiale;
+
+    private ?MaterialeProprio $proprio = null;
 
     private CarbonImmutable $oggi;
 
@@ -102,12 +106,22 @@ class DemoSeeder extends Seeder
             $tecnici = $this->tecnici();
             $anagrafiche = $this->anagrafiche();
 
-            $this->villaAurora($tecnici, $anagrafiche);
-            $this->palazzina($tecnici, $anagrafiche);
-            $this->scuola($tecnici, $anagrafiche);
+            $cantieri = [
+                'villa-aurora' => $this->villaAurora($tecnici, $anagrafiche),
+                'palazzina' => $this->palazzina($tecnici, $anagrafiche),
+                'scuola' => $this->scuola($tecnici, $anagrafiche),
+            ];
             $this->coseDelloStudio();
+
+            // Il materiale di chi gestisce la demo, solo nella demo: le prove
+            // dell'isolamento (inStudio) non devono dipendere da una cartella
+            // che sta fuori dal repository.
+            if ($this->studioScelto === null) {
+                $this->materialeProprio($cantieri);
+            }
         } finally {
             $this->materiale->pulisci();
+            $this->proprio?->pulisci();
             // I token usati qui non devono restare validi, e il registro delle
             // attività non deve aprirsi con duecento righe scritte alle tre di
             // notte: il primo evento che il visitatore vede deve essere il suo.
@@ -256,7 +270,7 @@ class DemoSeeder extends Seeder
      * Il cantiere a metà strada: ristrutturazione in corso da un mese e mezzo,
      * con tutto quello che si può guardare.
      */
-    private function villaAurora(array $tecnici, array $anagrafiche): void
+    private function villaAurora(array $tecnici, array $anagrafiche): int
     {
         ['imprese' => $imp, 'artigiani' => $art] = $anagrafiche;
 
@@ -415,10 +429,12 @@ class DemoSeeder extends Seeder
             'proposte' => ['sospensione_lavori'],
             'precedente_id' => $id,
         ]);
+
+        return $c;
     }
 
     /** Il cantiere che sta per cominciare: progetto, planimetria, programma. */
-    private function palazzina(array $tecnici, array $anagrafiche): void
+    private function palazzina(array $tecnici, array $anagrafiche): int
     {
         ['imprese' => $imp] = $anagrafiche;
 
@@ -460,10 +476,12 @@ class DemoSeeder extends Seeder
         $this->nota($this->admin, $c, $this->categoria('Appunto'), -5, 'Il comune ha rilasciato il permesso di costruire. In attesa della notifica preliminare per fissare la data di inizio lavori.');
         $this->cosa($this->admin, $c, 'Inviare la notifica preliminare all\'ASL e all\'Ispettorato', $this->admin, -3);
         $this->cosa($this->editor, $c, 'Raccogliere i POS delle imprese prima dell\'inizio lavori', $this->editor, -2);
+
+        return $c;
     }
 
     /** Il cantiere di Marco, piccolo e pubblico: un editor ha anche i suoi. */
-    private function scuola(array $tecnici, array $anagrafiche): void
+    private function scuola(array $tecnici, array $anagrafiche): int
     {
         ['imprese' => $imp, 'artigiani' => $art] = $anagrafiche;
 
@@ -495,6 +513,111 @@ class DemoSeeder extends Seeder
 
         $this->nota($this->editor, $c, $this->categoria('Rilievo'), -8, 'Trovata una tubazione in ferro corrosa sotto il pavimento del bagno maschile: sostituita in giornata, documentato con foto.');
         $this->cosa($this->editor, $c, 'Verbale di sospensione per il collaudo dell\'impianto', $this->editor, -1);
+
+        return $c;
+    }
+
+    // --- Il materiale di chi gestisce la demo --------------------------------
+
+    /**
+     * Disegni e foto da `Demo/materiale/` (vedi MaterialeProprio), in aggiunta
+     * a quelli generati.
+     *
+     * Li carica chi il cantiere lo possiede: Giulia, e Marco per la scuola.
+     * Una voce che non va si salta e lo si scrive nel log: un nome sbagliato
+     * in un file scritto a mano non deve tenere la demo in manutenzione.
+     *
+     * @param  array<string, int>  $cantieri  chiave di materiale.json => id
+     */
+    private function materialeProprio(array $cantieri): void
+    {
+        $this->proprio = new MaterialeProprio;
+        ['cantieri' => $materiale, 'problemi' => $problemi] = $this->proprio->leggi();
+
+        foreach ($materiale as $chiave => ['disegni' => $disegni, 'foto' => $foto]) {
+            $c = $cantieri[$chiave];
+            $chi = $chiave === 'scuola' ? $this->editor : $this->admin;
+
+            foreach ($disegni as $d) {
+                $this->provaMateriale($problemi, basename($d['file']), fn () => $this->disegnoProprio($chi, $c, $d, $problemi));
+            }
+
+            foreach ($foto as $f) {
+                $this->provaMateriale($problemi, basename($f['file']), function () use ($chi, $c, $f) {
+                    $risposta = $this->api($chi, 'POST', "cantieri/{$c}/fotografie", array_filter([
+                        'etichette' => $f['etichette'],
+                    ]), ['foto' => [$this->proprio->file($f['file'])]]);
+
+                    foreach ($risposta['foto'] ?? [] as $caricata) {
+                        if ($f['giorni'] !== null) {
+                            Allegato::whereKey($caricata['id'])->update([
+                                'scattata_il' => $this->oggi->addDays($f['giorni'])->setTime(11, 20),
+                                'created_at' => $this->oggi->addDays($f['giorni'])->setTime(17, 40),
+                            ]);
+                        }
+                        $this->appuntiProprio($chi, $caricata['id'], $f['appunti']);
+                    }
+                });
+            }
+        }
+
+        foreach ($problemi as $problema) {
+            $this->command?->warn('Materiale della demo: '.$problema);
+            logger()->warning('Materiale della demo: '.$problema);
+        }
+    }
+
+    private function disegnoProprio(User $chi, int $cantiere, array $d, array &$problemi): void
+    {
+        $tavola = $this->api($chi, 'POST', "cantieri/{$cantiere}/disegni", array_filter([
+            'nome' => $d['nome'],
+            'descrizione' => $d['descrizione'],
+        ], fn ($v) => $v !== null), ['file' => $this->proprio->file($d['file'])]);
+
+        if ($d['miniatura'] !== null) {
+            $this->provaMateriale($problemi, basename($d['miniatura']), fn () => $this->api($chi, 'POST', "disegni/{$tavola['id']}/miniatura", [], [
+                'immagine' => $this->proprio->file($d['miniatura']),
+            ]));
+        }
+
+        foreach ($d['punti'] as $p) {
+            $this->provaMateriale($problemi, basename($d['file']).' (punto '.($p['titolo'] ?? "{$p['x']}, {$p['y']}").')', function () use ($chi, $tavola, $p) {
+                $punto = $this->api($chi, 'POST', "disegni/{$tavola['id']}/punti-foto", array_filter([
+                    'x' => $p['x'],
+                    'y' => $p['y'],
+                    'titolo' => $p['titolo'],
+                    'etichette' => $p['etichette'],
+                ], fn ($v) => $v !== null && $v !== []), $p['foto'] === [] ? [] : [
+                    'foto' => array_map(fn (array $f) => $this->proprio->file($f['file']), $p['foto']),
+                ]);
+
+                if ($p['giorni'] !== null) {
+                    $this->retrodata('punto_foto', $punto['id'], $p['giorni']);
+                }
+
+                // Le foto tornano nell'ordine in cui sono partite.
+                foreach (array_values($punto['foto'] ?? []) as $i => $caricata) {
+                    $this->appuntiProprio($chi, $caricata['id'], $p['foto'][$i]['appunti'] ?? null);
+                }
+            });
+        }
+    }
+
+    private function appuntiProprio(User $chi, int $allegato, ?array $appunti): void
+    {
+        if ($appunti !== null) {
+            $this->api($chi, 'PUT', "fotografie/allegato/{$allegato}/appunti", ['appunti' => $appunti]);
+        }
+    }
+
+    /** Una voce del materiale: se l'API la rifiuta, si annota e si va avanti. */
+    private function provaMateriale(array &$problemi, string $cosa, callable $fai): void
+    {
+        try {
+            $fai();
+        } catch (Throwable $e) {
+            $problemi[] = "{$cosa}: ".$e->getMessage();
+        }
     }
 
     /** Le cose dello studio, che non appartengono a nessun cantiere. */

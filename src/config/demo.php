@@ -20,7 +20,9 @@
 | - si bloccano le operazioni che rovinerebbero la demo agli altri visitatori
 |   (cambiare la password degli account pubblici, eliminarli) o che
 |   porterebbero fuori qualcosa (collegamenti pubblici, canali di notifica,
-|   calendari esterni, segnalazioni): vedi ProtezioneDemo;
+|   calendari esterni, segnalazioni), e i visitatori non caricano file di
+|   nessun tipo: disegni e foto li mette il seeder, compresi quelli in
+|   database/seeders/Demo/materiale. Vedi ProtezioneDemo;
 | - la pagina di accesso mostra le credenziali, e in cima a ogni pagina una
 |   fascia dice che è una demo e quando si azzera.
 |
@@ -73,8 +75,8 @@ return [
         'password' => env('DEMO_SUPERADMIN_PASSWORD'),
     ],
 
-    // Lo spazio dello studio della demo, in megabyte. Basso di proposito:
-    // chiunque può caricare, e non deve diventare un posto dove parcheggiare
-    // file.
+    // Lo spazio dello studio della demo, in megabyte. I visitatori non
+    // caricano: lo occupano i file di esempio e il materiale di chi gestisce
+    // la demo, e il superadmin quando prova un disegno.
     'quota_mb' => (int) env('DEMO_QUOTA_MB', 300),
 ];

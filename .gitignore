@@ -44,3 +44,6 @@ Makefile
 /docker/redmine/data/
 /docker/redmine/.env
 /docker/redmine/configuration.yml
+
+# ===== Materiale della demo (disegni e foto di chi la gestisce) =====
+/src/database/seeders/Demo/materiale/
