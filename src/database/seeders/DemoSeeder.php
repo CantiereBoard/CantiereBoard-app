@@ -13,6 +13,7 @@ use App\Models\NotaCantiere;
 use App\Models\Organization;
 use App\Models\Tecnico;
 use App\Models\User;
+use App\Models\Verbale;
 use App\Support\Moduli;
 use Carbon\CarbonImmutable;
 use Database\Seeders\Demo\MaterialeDemo;
@@ -380,7 +381,22 @@ class DemoSeeder extends Seeder
         $this->cosa($this->editor, $c, 'Foto dello stato dei massetti prima della posa', null, -2);
         $this->cosa($this->admin, $c, 'Programmare il sopralluogo del CSE per il cappotto', $this->admin, -1);
 
-        // I verbali: uno di sicurezza in bozza, uno di cantiere.
+        // I verbali, di sicurezza e di cantiere: per ciascuno uno già inviato
+        // e uno ancora in bozza, così si vedono tutti e due gli stati.
+        $this->verbaleInviato([
+            'tipo' => 'sicurezza',
+            'titolo' => 'Sopralluogo CSE n. 3',
+            'data_verbale' => $this->giorno(-21),
+            'contenuto' => "Presenti in cantiere Edil Costruzioni, Lumen e la Termoidraulica.\n\nConclusa la demolizione dei tramezzi interni: macerie allontanate, aperture verso il vano scala protette con parapetti provvisori.\n\nLumen opera con il quadro di cantiere verificato e le prolunghe sollevate da terra: conforme.\n\nLa Termoidraulica inizia le tracce al piano primo: si ricorda l'uso degli otoprotettori e delle mascherine durante il taglio delle murature.",
+            'imprese_presenti' => [$imp['edil'], $imp['lumen'], $imp['termo']],
+        ], $c);
+        $this->verbaleInviato([
+            'tipo' => 'cantiere',
+            'titolo' => 'Riunione di avvio degli impianti',
+            'data_verbale' => $this->giorno(-28),
+            'contenuto' => "Terminate le demolizioni nei tempi previsti.\n\nConcordata la sequenza degli impianti: prima le tracce elettriche di Lumen, poi idraulica e riscaldamento della Termoidraulica, in modo da non sovrapporre le squadre nelle stesse stanze.\n\nIl committente conferma la posizione dei sanitari nel bagno padronale come da tavola di progetto.",
+            'imprese_presenti' => [$imp['edil'], $imp['lumen'], $imp['termo']],
+        ], $c);
         $this->api($this->admin, 'POST', "cantieri/{$c}/verbali", [
             'tipo' => 'sicurezza',
             'titolo' => 'Sopralluogo CSE n. 4',
@@ -719,6 +735,21 @@ class DemoSeeder extends Seeder
             'cantiere_id' => $cantiere,
             'data_scadenza' => $scadeFraGiorni !== null ? $this->giorno($scadeFraGiorni) : null,
         ], fn ($v) => $v !== null), ['file' => $this->materiale->pdf($nomeFile, $titolo, $righe)]);
+    }
+
+    /**
+     * Un verbale scritto e inviato il giorno della riunione: l'invio passa
+     * dalla rotta vera, poi la data d'invio si riporta a quel giorno, se no
+     * risulterebbero tutti partiti «stanotte».
+     */
+    private function verbaleInviato(array $dati, int $cantiere): void
+    {
+        $id = $this->api($this->admin, 'POST', "cantieri/{$cantiere}/verbali", $dati)['id'];
+        $this->api($this->admin, 'POST', "verbali/{$id}/invia", $dati);
+
+        Verbale::whereKey($id)->update([
+            'inviato_at' => CarbonImmutable::parse($dati['data_verbale'])->setTime(18, 30),
+        ]);
     }
 
     private function nota(User $chi, int $cantiere, int $categoria, int $giorni, string $testo, array $allegati = []): void

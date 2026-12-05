@@ -63,7 +63,8 @@ final class AltriDati
         $cosa = CosaDaFare::where('cantiere_id', $c)->orderBy('id')->firstOrFail();
         self::api($admin, 'POST', "cantieri/{$c}/cose-da-fare/{$cosa->id}/commenti", ['testo' => 'Ci penso io']);
 
-        $verbale = Verbale::where('cantiere_id', $c)->orderBy('id')->firstOrFail();
+        // Una bozza: sul verbale inviato le foto non si toccano più.
+        $verbale = Verbale::where('cantiere_id', $c)->where('stato', '!=', 'inviato')->orderBy('id')->firstOrFail();
         self::api($admin, 'POST', "verbali/{$verbale->id}/foto", [], ['foto' => UploadedFile::fake()->image('ponteggio.jpg', 64, 48)]);
 
         // Il piano di sicurezza, una voce, una revisione emessa, e una voce
