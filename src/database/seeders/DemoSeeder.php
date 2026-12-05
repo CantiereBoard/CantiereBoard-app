@@ -650,18 +650,37 @@ class DemoSeeder extends Seeder
 
     // --- Pezzi riusati ------------------------------------------------------
 
+    /**
+     * Un colore per ogni figura che lavora nei cantieri della demo, tutti
+     * diversi: senza, imprese e artigiani escono dello stesso colore e nel
+     * Gantt e nel calendario non si distingue chi fa cosa. È lo stesso in
+     * ogni cantiere, così un'impresa si riconosce passando dall'uno all'altro;
+     * per i tecnici ripete quello della loro scheda.
+     */
+    private const COLORI = [
+        'giulia' => '#1f6feb',
+        'marco' => '#8250df',
+        'paolo' => '#bf3989',
+        'edil' => '#d4572a',
+        'lumen' => '#d4a106',
+        'termo' => '#1a7f64',
+        'ponteggi' => '#8a5a2b',
+        'moretti' => '#2f9e44',
+        'conti' => '#0b8ec2',
+    ];
+
     private function collega(int $cantiere, array $tecnici, array $imprese, array $artigiani, array $qualiImprese, array $qualiArtigiani, array $qualiTecnici, ?User $chi = null): void
     {
         $chi ??= $this->admin;
 
         foreach ($qualiImprese as $chiave => $ruolo) {
-            $this->api($chi, 'POST', "cantieri/{$cantiere}/imprese", ['impresa_id' => $imprese[$chiave], 'ruolo' => $ruolo]);
+            $this->api($chi, 'POST', "cantieri/{$cantiere}/imprese", ['impresa_id' => $imprese[$chiave], 'ruolo' => $ruolo, 'colore' => self::COLORI[$chiave]]);
         }
         foreach ($qualiArtigiani as $chiave) {
-            $this->api($chi, 'POST', "cantieri/{$cantiere}/artigiani", ['artigiano_id' => $artigiani[$chiave]]);
+            $this->api($chi, 'POST', "cantieri/{$cantiere}/artigiani", ['artigiano_id' => $artigiani[$chiave], 'colore' => self::COLORI[$chiave]]);
         }
         foreach ($qualiTecnici as $chiave) {
-            $this->api($chi, 'POST', "cantieri/{$cantiere}/tecnici", ['tecnico_id' => $tecnici[$chiave]]);
+            $this->api($chi, 'POST', "cantieri/{$cantiere}/tecnici", ['tecnico_id' => $tecnici[$chiave], 'colore' => self::COLORI[$chiave]]);
         }
     }
 
