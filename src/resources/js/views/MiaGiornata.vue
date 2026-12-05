@@ -80,6 +80,8 @@ const etichettaGiorno = computed(() => {
 });
 
 const eOggi = computed(() => giorno.value === oggiLocale());
+/** Un giorno già passato: le date ISO si confrontano come stringhe. */
+const ePassato = computed(() => giorno.value < oggiLocale());
 
 // ---------------------------------------------------------------------
 // Dati
@@ -398,7 +400,11 @@ async function salvaEditor() {
 
 /**
  * Rimanda l'impegno al giorno dopo, alle stesse ore: quello che non si è
- * fatto oggi si ritrova domattina sul foglio, senza riscriverlo. Porta con sé
+ * fatto oggi si ritrova domattina sul foglio, senza riscriverlo.
+ *
+ * Da un giorno passato invece lo porta a oggi: un impegno rimasto indietro
+ * di una settimana, spostato al giorno dopo, finirebbe ancora nel passato —
+ * e andrebbe rimandato sette volte per ritrovarlo. Porta con sé
  * anche quello che si è appena cambiato nel pannello — rimandare non deve
  * voler dire perdere una correzione.
  */
@@ -411,14 +417,16 @@ async function posticipa() {
         return;
     }
 
-    const domani = spostaGiorno(giorno.value, 1);
-    const campi = { data: domani, titolo: e.titolo, ora_inizio: e.ora_inizio, ora_fine: e.ora_fine, note: e.note || null, fatto: e.fatto };
+    const oggi = oggiLocale();
+    const verso = ePassato.value ? oggi : spostaGiorno(giorno.value, 1);
+    const campi = { data: verso, titolo: e.titolo, ora_inizio: e.ora_inizio, ora_fine: e.ora_fine, note: e.note || null, fatto: e.fatto };
 
     if (!(await salva(e.impegno, campi))) return;
 
     foglio.value.impegni = foglio.value.impegni.filter((i) => i.id !== e.impegno.id);
     editor.value = null;
-    avviso.value = { testo: `«${e.titolo}» rimandato a ${eOggi.value ? 'domani' : formatGiorno(domani)}.`, tipo: 'ok' };
+    const quando = verso === oggi ? 'oggi' : (eOggi.value ? 'domani' : formatGiorno(verso));
+    avviso.value = { testo: `«${e.titolo}» ${verso === oggi ? 'riportato' : 'rimandato'} a ${quando}.`, tipo: 'ok' };
 }
 
 // ---------------------------------------------------------------------
@@ -862,8 +870,10 @@ onBeforeUnmount(() => {
                 </p>
                 <div class="modal-actions">
                     <button v-if="editor.impegno" type="button" class="btn btn-danger" style="margin-right:auto;" @click="elimina(editor.impegno)">Elimina</button>
-                    <button v-if="editor.impegno" type="button" class="btn btn-light" title="Sposta l'impegno al giorno dopo, alle stesse ore" @click="posticipa">
-                        {{ eOggi ? 'A domani' : 'Al giorno dopo' }} →
+                    <button v-if="editor.impegno" type="button" class="btn btn-light"
+                            :title="ePassato ? 'Porta l\'impegno a oggi, alle stesse ore' : 'Sposta l\'impegno al giorno dopo, alle stesse ore'"
+                            @click="posticipa">
+                        {{ ePassato ? 'A oggi' : (eOggi ? 'A domani' : 'Al giorno dopo') }} →
                     </button>
                     <button type="button" class="btn btn-light" @click="editor = null">Annulla</button>
                     <button class="btn">Salva</button>
