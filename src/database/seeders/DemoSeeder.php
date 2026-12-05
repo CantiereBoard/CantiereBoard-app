@@ -112,7 +112,7 @@ class DemoSeeder extends Seeder
                 'palazzina' => $this->palazzina($tecnici, $anagrafiche),
                 'scuola' => $this->scuola($tecnici, $anagrafiche),
             ];
-            $this->coseDelloStudio();
+            $this->coseDelloStudio($cantieri);
 
             // Il materiale di chi gestisce la demo, solo nella demo: le prove
             // dell'isolamento (inStudio) non devono dipendere da una cartella
@@ -715,15 +715,26 @@ class DemoSeeder extends Seeder
     }
 
     /** Le cose dello studio, che non appartengono a nessun cantiere. */
-    private function coseDelloStudio(): void
+    /**
+     * Le cose da fare in studio: le sole che compaiono nel kanban e fra le
+     * proposte della giornata, e lì soltanto per chi le deve fare. Quasi
+     * tutte sono di Marco, così chi entra come editor trova la lavagna e il
+     * lato della giornata pieni; sono sparse fra le colonne e le priorità
+     * perché si vedano tutte.
+     *
+     * @param  array<string, int>  $cantieri
+     */
+    private function coseDelloStudio(array $cantieri): void
     {
-        $qualunque = DB::table('cantieri')->where('organization_id', $this->admin->organization_id)->orderBy('id')->value('id');
+        $this->cosaDiStudio($cantieri['villa-aurora'], 'Rinnovare la polizza RC professionale dello studio', 'media', null, -12);
 
-        $this->api($this->admin, 'POST', "cantieri/{$qualunque}/cose-da-fare", [
-            'testo' => 'Rinnovare la polizza RC professionale dello studio',
-            'ambito' => CosaDaFare::STUDIO,
-            'priorita' => 'media',
-        ]);
+        $this->cosaDiStudio($cantieri['villa-aurora'], 'Preparare il SAL n. 2 da mandare al committente', 'alta', $this->editor, -5, 'in_corso');
+        $this->cosaDiStudio($cantieri['villa-aurora'], 'Chiedere a Lumen il preventivo per i punti luce aggiunti', 'media', $this->editor, -8, 'in_attesa');
+        $this->cosaDiStudio($cantieri['palazzina'], 'Aggiornare il PSC con le fasi di scavo e sbancamento', 'alta', $this->editor, -3);
+        $this->cosaDiStudio($cantieri['palazzina'], 'Controllare la notifica preliminare prima dell\'avvio', 'media', $this->editor, -2);
+        $this->cosaDiStudio($cantieri['scuola'], 'Mandare al RUP il programma lavori aggiornato', 'alta', $this->editor, -1);
+        $this->cosaDiStudio($cantieri['scuola'], 'Archiviare le foto dello stato di fatto dei bagni', 'bassa', $this->editor, -9);
+        $this->cosaDiStudio($cantieri['villa-aurora'], 'Scrivere la relazione sull\'architrave per lo strutturista', 'media', $this->editor, -20, 'fatta');
     }
 
     // --- Pezzi riusati ------------------------------------------------------
@@ -875,6 +886,23 @@ class DemoSeeder extends Seeder
     }
 
     /** Una cosa da fare del cantiere: la priorità no, vale solo per quelle dello studio. */
+    /** Una cosa da fare in studio, scritta da Giulia, ed eventualmente spostata sulla lavagna. */
+    private function cosaDiStudio(int $cantiere, string $testo, string $priorita, ?User $incaricato, int $giorni, ?string $colonna = null): void
+    {
+        $cosa = $this->api($this->admin, 'POST', "cantieri/{$cantiere}/cose-da-fare", array_filter([
+            'testo' => $testo,
+            'ambito' => CosaDaFare::STUDIO,
+            'priorita' => $priorita,
+            'assegnato_a' => $incaricato?->id,
+        ], fn ($v) => $v !== null));
+
+        if ($colonna !== null) {
+            $this->api($incaricato ?? $this->admin, 'PUT', "kanban/{$cosa['id']}", ['colonna' => $colonna]);
+        }
+
+        CosaDaFare::whereKey($cosa['id'])->update(['created_at' => $this->oggi->addDays($giorni)->setTime(9, 15)]);
+    }
+
     private function cosa(User $chi, int $cantiere, string $testo, ?User $incaricato, int $giorni, bool $fatta = false): void
     {
         $cosa = $this->api($chi, 'POST', "cantieri/{$cantiere}/cose-da-fare", array_filter([
