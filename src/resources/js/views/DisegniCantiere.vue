@@ -251,9 +251,25 @@ const puntiFoto = ref([]);
 const pannelloPunto = ref(null);   // { punto } oppure { nuovo: { x, y, anteprima } }
 const puntoEvidenziato = ref(null);
 
-const etichetteUsate = computed(() => [...new Set(
-    puntiFoto.value.flatMap((p) => p.foto.flatMap((f) => f.etichette ?? [])),
-)].sort());
+/**
+ * Le etichette da suggerire: quelle di tutto il cantiere — note, verbali,
+ * altre tavole — più quelle messe adesso su questa, che il server ancora
+ * non ci ha ridato.
+ */
+const etichetteCantiere = ref([]);
+const etichetteUsate = computed(() => [...new Set([
+    ...etichetteCantiere.value,
+    ...puntiFoto.value.flatMap((p) => p.foto.flatMap((f) => f.etichette ?? [])),
+])].sort());
+
+async function caricaEtichetteCantiere() {
+    try {
+        const { data } = await api.get(`/cantieri/${props.id}/fotografie/etichette`);
+        etichetteCantiere.value = data.map((e) => e.nome);
+    } catch {
+        // Senza, si suggeriscono quelle della tavola: si scrive lo stesso.
+    }
+}
 
 watch(aperto, async (adesso, prima) => {
     if (adesso?.id === prima?.id) return;
@@ -262,6 +278,8 @@ watch(aperto, async (adesso, prima) => {
     pannelloPunto.value = null;
 
     if (!props.conFotografie || !adesso || adesso.temporaneo) return;
+
+    if (!etichetteCantiere.value.length) caricaEtichetteCantiere();
 
     try {
         puntiFoto.value = (await api.get(`/disegni/${adesso.id}/punti-foto`)).data;

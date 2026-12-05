@@ -821,6 +821,8 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
     // punti anche i disegni — lo controlla `FotografieController`.
     Route::middleware('module:fotografie')->group(function () {
         Route::get('cantieri/{cantiere}/fotografie', [FotografieController::class, 'cronologia']);
+        // Le sole etichette usate, per suggerirle sulle tavole.
+        Route::get('cantieri/{cantiere}/fotografie/etichette', [FotografieController::class, 'etichetteCantiere']);
         // Foto caricate dalla linguetta stessa, attaccate al cantiere e basta.
         Route::post('cantieri/{cantiere}/fotografie', [FotografieController::class, 'caricaFoto']);
         Route::delete('cantieri/{cantiere}/fotografie/{allegato}', [FotografieController::class, 'eliminaFotoCantiere']);

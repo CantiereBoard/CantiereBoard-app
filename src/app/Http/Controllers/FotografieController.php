@@ -633,24 +633,49 @@ class FotografieController extends Controller
         $utente = $request->user();
         $this->assicuraCantiere($cantiere, $utente);
 
-        $voci = collect()
-            ->merge($this->dalleNote($cantiere))
-            ->merge($this->dalleCoseDaFare($cantiere))
-            ->merge($this->daiVerbali($cantiere, $utente))
-            ->merge($this->daiPunti($cantiere, $utente))
-            ->merge($this->dalCantiere($cantiere, $utente))
+        $voci = $this->voci($cantiere, $utente)
             ->sortByDesc(fn (array $v) => $v['quando'].sprintf('%012d', $v['id']))
-            ->values();
-
-        $etichette = $voci->pluck('etichette')->flatten()->countBy()->sortKeys()
-            ->map(fn ($quante, $nome) => ['nome' => $nome, 'quante' => $quante])
             ->values();
 
         return response()->json([
             'foto' => $voci,
-            'etichette' => $etichette,
+            'etichette' => $this->conteggioEtichette($voci),
             'puo_scrivere' => $utente->puoScrivere(),
         ]);
+    }
+
+    /**
+     * Le sole etichette già usate nel cantiere, da suggerire mentre se ne
+     * scrive una: sulle tavole la pagina ha in mano i punti di una tavola
+     * sola, e suggerire solo quelle farebbe nascere «getto pilastri» e
+     * «getto pilastro» su due tavole diverse. Le foto contate sono quelle
+     * che la cronologia mostrerebbe a chi chiede, né una di più.
+     */
+    public function etichetteCantiere(Request $request, Cantiere $cantiere): JsonResponse
+    {
+        $utente = $request->user();
+        $this->assicuraCantiere($cantiere, $utente);
+
+        return response()->json($this->conteggioEtichette($this->voci($cantiere, $utente)));
+    }
+
+    /** Tutte le foto del cantiere che l'utente può vedere. @return Collection<int, array<string, mixed>> */
+    private function voci(Cantiere $cantiere, User $utente): Collection
+    {
+        return collect()
+            ->merge($this->dalleNote($cantiere))
+            ->merge($this->dalleCoseDaFare($cantiere))
+            ->merge($this->daiVerbali($cantiere, $utente))
+            ->merge($this->daiPunti($cantiere, $utente))
+            ->merge($this->dalCantiere($cantiere, $utente));
+    }
+
+    /** @return Collection<int, array{nome: string, quante: int}> in ordine alfabetico */
+    private function conteggioEtichette(Collection $voci): Collection
+    {
+        return $voci->pluck('etichette')->flatten()->countBy()->sortKeys()
+            ->map(fn ($quante, $nome) => ['nome' => $nome, 'quante' => $quante])
+            ->values();
     }
 
     /** @return Collection<int, array<string, mixed>> */
