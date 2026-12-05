@@ -93,33 +93,148 @@ HTML;
         return $this->file($nomeFile, Pdf::loadHTML($html)->setPaper('a4')->output(), 'application/pdf');
     }
 
+    /**
+     * Il disegno della planimetria, in un riquadro di 1000 x 640: un elenco
+     * solo da cui escono sia l'SVG che va nel PDF sia la miniatura, così le
+     * due cose non possono raccontare tavole diverse.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function formePlanimetria(): array
+    {
+        $blu = '#0F2231';
+        $rosso = '#c0392b';
+        $ocra = '#b07d12';
+        $scritta = '#7a5408';
+
+        return [
+            ['poligono', [80, 560, 120, 90, 900, 70, 940, 580], '#f3f6ef', '#6b8f4e', 3, true],
+            ['rett', 300, 200, 380, 250, '#e6ebf1', $blu, 6],
+            ['linea', 490, 200, 490, 450, $blu, 3],
+            ['linea', 300, 320, 680, 320, $blu, 3],
+            ['rett', 680, 270, 90, 110, '#ffffff', $blu, 3],
+            ['linea', 300, 490, 680, 490, $rosso, 2],
+            ['linea', 300, 480, 300, 500, $rosso, 2],
+            ['linea', 680, 480, 680, 500, $rosso, 2],
+            ['testo', 490, 520, 22, 'middle', $rosso, '19,00'],
+            ['linea', 260, 200, 260, 450, $rosso, 2],
+            ['testo', 235, 330, 22, 'middle', $rosso, '12,50'],
+            ['rett', 140, 470, 120, 70, '#fff4d6', $ocra, 2],
+            ['testo', 200, 512, 16, 'middle', $scritta, 'Baracca'],
+            ['cerchio', 820, 170, 40, $ocra, 3],
+            ['testo', 820, 176, 16, 'middle', $scritta, 'Gru'],
+            ['testo', 490, 270, 22, 'middle', $blu, 'EDIFICIO IN PROGETTO'],
+            ['testo', 140, 610, 18, 'start', '#55606d', 'Accesso carrabile da Via Roma'],
+            ['poligono', [930, 40, 945, 80, 915, 80], $blu, null, 0, false],
+            ['testo', 930, 30, 18, 'middle', $blu, 'N'],
+        ];
+    }
+
+    private function svgPlanimetria(): string
+    {
+        $corpo = '<rect x="0" y="0" width="1000" height="640" fill="#ffffff"/>';
+        foreach ($this->formePlanimetria() as $f) {
+            $corpo .= match ($f[0]) {
+                'poligono' => sprintf('<polygon points="%s" fill="%s"%s/>', implode(',', $f[1]), $f[2],
+                    $f[3] === null ? '' : sprintf(' stroke="%s" stroke-width="%d"%s', $f[3], $f[4], $f[5] ? ' stroke-dasharray="14 8"' : '')),
+                'rett' => sprintf('<rect x="%d" y="%d" width="%d" height="%d" fill="%s" stroke="%s" stroke-width="%d"/>', ...array_slice($f, 1)),
+                'linea' => sprintf('<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="%s" stroke-width="%d"/>', ...array_slice($f, 1)),
+                'cerchio' => sprintf('<circle cx="%d" cy="%d" r="%d" fill="none" stroke="%s" stroke-width="%d"/>', ...array_slice($f, 1)),
+                'testo' => sprintf('<text x="%d" y="%d" font-size="%d" text-anchor="%s" fill="%s">%s</text>', $f[1], $f[2], $f[3], $f[4], $f[5], $this->esc($f[6])),
+            };
+        }
+
+        return '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="640" viewBox="0 0 1000 640">'.$corpo.'</svg>';
+    }
+
+    /**
+     * La miniatura della planimetria: la prima pagina del PDF come la vede il
+     * browser, cioè un A4 orizzontale con il titolo in alto, il disegno e il
+     * cartiglio. Le proporzioni sono quelle della pagina, il resto è a occhio:
+     * deve far riconoscere la tavola nell'elenco, non sostituirla.
+     */
+    public function planimetriaMiniatura(string $nomeFile, string $titolo): UploadedFile
+    {
+        $k = 2;
+        $w = 480 * $k;
+        $h = (int) round($w * 210 / 297);
+        $img = imagecreatetruecolor($w, $h);
+        imagefill($img, 0, 0, imagecolorallocate($img, 255, 255, 255));
+        $col = function (string $hex) use ($img) {
+            [$r, $g, $b] = sscanf($hex, '#%02x%02x%02x');
+
+            return imagecolorallocate($img, $r, $g, $b);
+        };
+        $font = $this->font(regolare: true);
+
+        // Margini e posto del disegno come nella pagina: 20 px su 842 di lato.
+        $margine = $w * 20 / 842;
+        $s = ($w - 2 * $margine) / 1000;
+        $x0 = $margine;
+        $y0 = $margine + $w * 22 / 842;
+        $px = fn (float $x) => (int) round($x0 + $x * $s);
+        $py = fn (float $y) => (int) round($y0 + $y * $s);
+
+        if ($font !== null) {
+            imagettftext($img, $w * 12 / 842, 0, (int) $margine, (int) ($margine + $w * 14 / 842), $col('#1c2733'), $font, $titolo);
+        }
+
+        foreach ($this->formePlanimetria() as $f) {
+            imagesetthickness($img, max(1, (int) round(($f[0] === 'poligono' ? $f[4] : ($f[0] === 'testo' ? 1 : end($f))) * $s)));
+            switch ($f[0]) {
+                case 'poligono':
+                    $punti = [];
+                    foreach (array_chunk($f[1], 2) as [$x, $y]) {
+                        array_push($punti, $px($x), $py($y));
+                    }
+                    imagefilledpolygon($img, $punti, $col($f[2]));
+                    if ($f[3] !== null) {
+                        imagepolygon($img, $punti, $col($f[3]));
+                    }
+                    break;
+                case 'rett':
+                    imagefilledrectangle($img, $px($f[1]), $py($f[2]), $px($f[1] + $f[3]), $py($f[2] + $f[4]), $col($f[5]));
+                    imagerectangle($img, $px($f[1]), $py($f[2]), $px($f[1] + $f[3]), $py($f[2] + $f[4]), $col($f[6]));
+                    break;
+                case 'linea':
+                    imageline($img, $px($f[1]), $py($f[2]), $px($f[3]), $py($f[4]), $col($f[5]));
+                    break;
+                case 'cerchio':
+                    imagearc($img, $px($f[1]), $py($f[2]), (int) round(2 * $f[3] * $s), (int) round(2 * $f[3] * $s), 0, 360, $col($f[4]));
+                    break;
+                case 'testo':
+                    if ($font === null) {
+                        break;
+                    }
+                    $dimensione = $f[3] * $s * 0.75;
+                    $riquadro = imagettfbbox($dimensione, 0, $font, $f[6]);
+                    $larghezza = $riquadro[2] - $riquadro[0];
+                    $x = $px($f[1]) - ($f[4] === 'middle' ? (int) round($larghezza / 2) : 0);
+                    imagettftext($img, $dimensione, 0, $x, $py($f[2]), $col($f[5]), $font, $f[6]);
+                    break;
+            }
+        }
+
+        // Il cartiglio: la riga sotto il disegno.
+        $sotto = $py(640) + (int) round($w * 10 / 842);
+        imagesetthickness($img, 1);
+        imageline($img, (int) $margine, $sotto, (int) ($w - $margine), $sotto, $col('#0F2231'));
+
+        $piccola = imagecreatetruecolor(480, (int) round($h / $k));
+        imagecopyresampled($piccola, $img, 0, 0, 0, 0, imagesx($piccola), imagesy($piccola), $w, $h);
+        ob_start();
+        imagepng($piccola);
+        $png = (string) ob_get_clean();
+        imagedestroy($img);
+        imagedestroy($piccola);
+
+        return $this->file($nomeFile, $png, 'image/png');
+    }
+
     /** Una planimetria in PDF: il lotto, la sagoma dell'edificio, le quote. */
     public function planimetriaPdf(string $nomeFile, string $titolo): UploadedFile
     {
-        $svg = <<<'SVG'
-<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="640" viewBox="0 0 1000 640">
-  <rect x="0" y="0" width="1000" height="640" fill="#ffffff"/>
-  <polygon points="80,560 120,90 900,70 940,580" fill="#f3f6ef" stroke="#6b8f4e" stroke-width="3" stroke-dasharray="14 8"/>
-  <rect x="300" y="200" width="380" height="250" fill="#e6ebf1" stroke="#0F2231" stroke-width="6"/>
-  <line x1="490" y1="200" x2="490" y2="450" stroke="#0F2231" stroke-width="3"/>
-  <line x1="300" y1="320" x2="680" y2="320" stroke="#0F2231" stroke-width="3"/>
-  <rect x="680" y="270" width="90" height="110" fill="#ffffff" stroke="#0F2231" stroke-width="3"/>
-  <line x1="300" y1="490" x2="680" y2="490" stroke="#c0392b" stroke-width="2"/>
-  <line x1="300" y1="480" x2="300" y2="500" stroke="#c0392b" stroke-width="2"/>
-  <line x1="680" y1="480" x2="680" y2="500" stroke="#c0392b" stroke-width="2"/>
-  <text x="490" y="520" font-size="22" text-anchor="middle" fill="#c0392b">19,00</text>
-  <line x1="260" y1="200" x2="260" y2="450" stroke="#c0392b" stroke-width="2"/>
-  <text x="235" y="330" font-size="22" text-anchor="middle" fill="#c0392b">12,50</text>
-  <rect x="140" y="470" width="120" height="70" fill="#fff4d6" stroke="#b07d12" stroke-width="2"/>
-  <text x="200" y="512" font-size="16" text-anchor="middle" fill="#7a5408">Baracca</text>
-  <circle cx="820" cy="170" r="40" fill="none" stroke="#b07d12" stroke-width="3"/>
-  <text x="820" y="176" font-size="16" text-anchor="middle" fill="#7a5408">Gru</text>
-  <text x="490" y="270" font-size="22" text-anchor="middle" fill="#0F2231">EDIFICIO IN PROGETTO</text>
-  <text x="140" y="610" font-size="18" fill="#55606d">Accesso carrabile da Via Roma</text>
-  <polygon points="930,40 945,80 915,80" fill="#0F2231"/>
-  <text x="930" y="30" font-size="18" text-anchor="middle" fill="#0F2231">N</text>
-</svg>
-SVG;
+        $svg = $this->svgPlanimetria();
 
         $immagine = 'data:image/svg+xml;base64,'.base64_encode($svg);
 
@@ -155,6 +270,17 @@ HTML;
      * tratteggi).
      */
     public function piantaDxf(string $nomeFile): UploadedFile
+    {
+        return $this->file($nomeFile, $this->pianta()->contenuto(), 'image/vnd.dxf');
+    }
+
+    /** La miniatura della pianta, come la farebbe il browser aprendola. */
+    public function piantaMiniatura(string $nomeFile): UploadedFile
+    {
+        return $this->file($nomeFile, $this->pianta()->png(480, $this->font(regolare: true)), 'image/png');
+    }
+
+    private function pianta(): Dxf
     {
         $d = new Dxf;
 
@@ -207,7 +333,7 @@ HTML;
 
         $d->testo('CARTIGLIO', 0, -2.2, 0.4, 'PIANTA PIANO TERRA - SCALA 1:100 - DISEGNO DI ESEMPIO');
 
-        return $this->file($nomeFile, $d->contenuto(), 'image/vnd.dxf');
+        return $d;
     }
 
     // --- Foto --------------------------------------------------------------
@@ -315,12 +441,12 @@ HTML;
     }
 
     /** Il carattere che dompdf porta con sé: c'è dovunque ci sia il programma. */
-    private function font(): ?string
+    private function font(bool $regolare = false): ?string
     {
-        foreach ([
-            base_path('vendor/dompdf/dompdf/lib/fonts/DejaVuSans-Bold.ttf'),
-            base_path('vendor/dompdf/dompdf/lib/fonts/DejaVuSans.ttf'),
-        ] as $percorso) {
+        $grassetto = base_path('vendor/dompdf/dompdf/lib/fonts/DejaVuSans-Bold.ttf');
+        $normale = base_path('vendor/dompdf/dompdf/lib/fonts/DejaVuSans.ttf');
+
+        foreach ($regolare ? [$normale, $grassetto] : [$grassetto, $normale] as $percorso) {
             if (is_file($percorso) && function_exists('imagettftext')) {
                 return $percorso;
             }

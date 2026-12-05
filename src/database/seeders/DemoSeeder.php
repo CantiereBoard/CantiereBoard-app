@@ -324,6 +324,8 @@ class DemoSeeder extends Seeder
             'nome' => 'Pianta piano terra - stato di progetto',
             'descrizione' => 'Tavola A.02, scala 1:100',
         ], ['file' => $this->materiale->piantaDxf('A02-pianta-piano-terra.dxf')]);
+        $this->miniatura($tavola['id'], $this->materiale->piantaMiniatura('A02-miniatura.png'));
+        $this->appuntiSullaPianta($tavola['id']);
 
         // I punti stanno accanto ai nomi dei locali, non sopra: il segnaposto li
         // coprirebbe.
@@ -475,10 +477,12 @@ class DemoSeeder extends Seeder
         $this->collega($c, $tecnici, $imp, [], ['edil' => 'affidataria', 'ponteggi' => 'subappaltatrice'], [], ['giulia', 'paolo']);
         $this->condividi($c, $this->editor, ['pianificazione']);
 
-        $this->api($this->admin, 'POST', "cantieri/{$c}/disegni", [
+        $titolo = 'Nuova palazzina Via Roma - planimetria di cantiere';
+        $planimetria = $this->api($this->admin, 'POST', "cantieri/{$c}/disegni", [
             'nome' => 'Planimetria generale di cantiere',
             'descrizione' => 'Layout con baracca, gru e accesso carrabile',
-        ], ['file' => $this->materiale->planimetriaPdf('planimetria-cantiere.pdf', 'Nuova palazzina Via Roma - planimetria di cantiere')]);
+        ], ['file' => $this->materiale->planimetriaPdf('planimetria-cantiere.pdf', $titolo)]);
+        $this->miniatura($planimetria['id'], $this->materiale->planimetriaMiniatura('planimetria-miniatura.png', $titolo));
 
         $this->gantt($c, 'Cronoprogramma preliminare', [
             ['Allestimento area e recinzione', 20, 26, 0, 'impresa', $imp['edil']],
@@ -581,6 +585,80 @@ class DemoSeeder extends Seeder
             $this->command?->warn('Materiale della demo: '.$problema);
             logger()->warning('Materiale della demo: '.$problema);
         }
+    }
+
+    /**
+     * La miniatura di una tavola. Di solito la fa il browser del primo che la
+     * apre, ma nella demo i visitatori non caricano file, e l'elenco dei
+     * disegni resterebbe di riquadri vuoti per sempre.
+     */
+    private function miniatura(int $disegno, UploadedFile $png): void
+    {
+        $this->api($this->admin, 'POST', "disegni/{$disegno}/miniatura", [], ['immagine' => $png]);
+    }
+
+    /**
+     * Due fogli di appunti a mano salvati sulla pianta, come li lascerebbe chi
+     * ci ha scritto sopra col dito durante un sopralluogo. Le coordinate sono
+     * quelle del disegno, in metri; anche lo spessore, che per questo è
+     * qualche centimetro.
+     */
+    private function appuntiSullaPianta(int $disegno): void
+    {
+        $rosso = '#d92d20';
+        $blu = '#1570ef';
+
+        // Un tratto a mano: i punti di una curva, con un tremolio leggero
+        // sempre uguale, così il segno non sembra tirato col righello.
+        $mano = function (array $da, array $a, float $pancia = 0.0) {
+            $punti = [];
+            for ($i = 0; $i <= 16; $i++) {
+                $t = $i / 16;
+                $x = $da[0] + ($a[0] - $da[0]) * $t;
+                $y = $da[1] + ($a[1] - $da[1]) * $t;
+                $curva = sin(M_PI * $t) * $pancia + sin($i * 2.3) * 0.02;
+                $lunghezza = hypot($a[0] - $da[0], $a[1] - $da[1]) ?: 1;
+                array_push($punti, round($x - ($a[1] - $da[1]) / $lunghezza * $curva, 3), round($y + ($a[0] - $da[0]) / $lunghezza * $curva, 3));
+            }
+
+            return $punti;
+        };
+        $giro = function (float $cx, float $cy, float $rx, float $ry) {
+            $punti = [];
+            for ($i = 0; $i <= 26; $i++) {
+                $angolo = 2 * M_PI * $i / 24 + 0.3;
+                array_push($punti, round($cx + cos($angolo) * $rx * (1 + 0.03 * sin($i * 1.7)), 3), round($cy + sin($angolo) * $ry, 3));
+            }
+
+            return $punti;
+        };
+        $tratto = fn (string $colore, float $spessore, array $punti) => compact('colore', 'spessore', 'punti');
+
+        // L'architrave lesionato fra cucina e soggiorno: un cerchio sulla
+        // porta, una freccia e la scritta dei due segni a croce.
+        $this->api($this->editor, 'POST', "disegni/{$disegno}/lucidi", [
+            'nome' => 'Sopralluogo architrave',
+            'tratti' => [
+                $tratto($rosso, 0.06, $giro(2.95, 5.05, 0.9, 0.55)),
+                $tratto($rosso, 0.06, $mano([4.6, 6.4], [3.75, 5.45], 0.25)),
+                $tratto($rosso, 0.06, $mano([3.75, 5.45], [4.15, 5.55])),
+                $tratto($rosso, 0.06, $mano([3.75, 5.45], [3.8, 5.85])),
+                $tratto($rosso, 0.05, $mano([4.75, 6.25], [5.25, 6.75])),
+                $tratto($rosso, 0.05, $mano([4.75, 6.75], [5.25, 6.25])),
+            ],
+        ]);
+
+        // Il punto luce del soggiorno spostato di 50 cm verso la finestra.
+        $this->api($this->admin, 'POST', "disegni/{$disegno}/lucidi", [
+            'nome' => 'Punto luce soggiorno',
+            'tratti' => [
+                $tratto($blu, 0.05, $giro(3.2, 7.9, 0.22, 0.22)),
+                $tratto($blu, 0.05, $mano([3.2, 8.15], [3.2, 8.75], 0.05)),
+                $tratto($blu, 0.05, $mano([3.2, 8.75], [3.0, 8.5])),
+                $tratto($blu, 0.05, $mano([3.2, 8.75], [3.4, 8.5])),
+                $tratto($blu, 0.05, $giro(3.2, 8.95, 0.12, 0.12)),
+            ],
+        ]);
     }
 
     private function disegnoProprio(User $chi, int $cantiere, array $d, array &$problemi): void
