@@ -2,7 +2,9 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import api from '../lib/api';
 import { usaImmaginiProtette, vInVista } from '../lib/immaginiProtette';
+import { usaAppuntiFoto } from '../lib/segniFoto';
 import AppuntiFoto from './AppuntiFoto.vue';
+import AppuntiSopraFoto from './AppuntiSopraFoto.vue';
 import EtichetteFoto from './EtichetteFoto.vue';
 
 /**
@@ -23,6 +25,10 @@ import EtichetteFoto from './EtichetteFoto.vue';
  * stato dei luoghi, il giro della settimana. Chi le ha caricate, il
  * proprietario e chi amministra le possono togliere da qui.
  *
+ * Gli appunti scritti sopra una foto si vedono subito, sulla miniatura e
+ * sulla foto aperta: chi ha cerchiato la crepa voleva che la si notasse. Si
+ * spengono con un tasto, quando coprono quello che si vuole guardare.
+ *
  * Si filtra qui e non sul server: le foto di un cantiere sono al massimo
  * qualche migliaio di righe corte, e un filtro che risponde subito si usa;
  * uno che aspetta la rete, in cantiere, no. Le immagini invece si scaricano
@@ -33,6 +39,7 @@ const props = defineProps({
 });
 
 const { url, errori, carica, caricaSubito } = usaImmaginiProtette({ insieme: 5 });
+const appunti = usaAppuntiFoto();
 
 const foto = ref([]);
 const etichetteCantiere = ref([]);
@@ -45,6 +52,7 @@ const filtroFonte = ref('');
 const recentiPrima = ref(true);
 const aperta = ref(null);   // indice in `visibili` della foto a tutto schermo
 const annotando = ref(null);   // la foto su cui si scrivono appunti e quote
+const mostraAppunti = ref(true);
 
 // Il caricamento dalla linguetta: le foto scelte e le etichette della serie.
 const aggiungendo = ref(false);
@@ -128,6 +136,14 @@ function commutaEtichetta(nome) {
 function miniatura(f) {
     return `/fotografie/${f.tipo}/${f.id}/miniatura`;
 }
+
+/** La miniatura è entrata in vista: lei, e gli appunti da metterle sopra. */
+function inVista(f) {
+    carica(miniatura(f));
+    appunti.carica(f);
+}
+
+const qualcunaConAppunti = computed(() => foto.value.some((f) => f.con_appunti));
 
 function anteprimaPunto(f) {
     return f.punto?.anteprima ? `/punti-foto/${f.punto.id}/anteprima?v=${f.punto.anteprima}` : null;
@@ -237,9 +253,13 @@ const fotoAperta = computed(() => (aperta.value === null ? null : visibili.value
 function apri(indice) {
     aperta.value = indice;
     caricaSubito(visibili.value[indice].file);
+    appunti.carica(visibili.value[indice], true);
     // La successiva si prepara mentre si guarda questa: scorrendo arriva subito.
     const dopo = visibili.value[indice + 1];
-    if (dopo) carica(dopo.file);
+    if (dopo) {
+        carica(dopo.file);
+        appunti.carica(dopo);
+    }
 }
 
 /** Appunti e quote sopra la foto: si apre sulla foto intera, che serve comunque. */
@@ -254,6 +274,11 @@ function scorri(passo) {
     const nuovo = aperta.value + passo;
 
     if (nuovo >= 0 && nuovo < visibili.value.length) apri(nuovo);
+}
+
+function salvati(f, con, foglio) {
+    f.con_appunti = con;
+    appunti.aggiorna(f, foglio);
 }
 
 function tastiera(e) {
@@ -324,6 +349,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
                         <span class="muted conteggio">
                             {{ visibili.length }} foto
                         </span>
+                        <button
+                            v-if="qualcunaConAppunti"
+                            type="button"
+                            class="btn btn-light btn-sm"
+                            :title="mostraAppunti ? 'Nascondi gli appunti sopra le foto' : 'Mostra gli appunti sopra le foto'"
+                            @click="mostraAppunti = !mostraAppunti"
+                        >✏️ {{ mostraAppunti ? 'Nascondi appunti' : 'Mostra appunti' }}</button>
                         <button v-if="puoScrivere && !aggiungendo" type="button" class="btn btn-sm" @click="apriCaricamento">
                             📷 Aggiungi foto
                         </button>
@@ -349,7 +381,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
                     <div class="griglia">
                         <article v-for="{ f, indice } in g.foto" :key="f.chiave" class="voce">
                             <button
-                                v-in-vista="() => carica(miniatura(f))"
+                                v-in-vista="() => inVista(f)"
                                 type="button"
                                 class="francobollo"
                                 :title="f.nome"
@@ -357,6 +389,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
                             >
                                 <img v-if="url[miniatura(f)]" :src="url[miniatura(f)]" :alt="f.nome" loading="lazy" />
                                 <span v-else-if="errori[miniatura(f)]" class="muted">📷<br>{{ f.nome }}</span>
+                                <AppuntiSopraFoto
+                                    v-if="mostraAppunti && url[miniatura(f)] && appunti.di(f)"
+                                    :appunti="appunti.di(f)"
+                                    copri
+                                />
                                 <span v-if="f.con_appunti" class="con-appunti" title="Sopra questa foto ci sono appunti o quote">✏️</span>
                             </button>
 
@@ -410,14 +447,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
         <div v-if="fotoAperta" class="grande" @click.self="aperta = null">
             <button type="button" class="freccia sinistra" :disabled="aperta === 0" @click="scorri(-1)">‹</button>
             <figure>
-                <img v-if="url[fotoAperta.file]" :src="url[fotoAperta.file]" :alt="fotoAperta.nome" @click="aperta = null" />
+                <div v-if="url[fotoAperta.file]" class="cornice">
+                    <img :src="url[fotoAperta.file]" :alt="fotoAperta.nome" @click="aperta = null" />
+                    <AppuntiSopraFoto v-if="mostraAppunti && appunti.di(fotoAperta)" :appunti="appunti.di(fotoAperta)" />
+                </div>
                 <span v-else class="caricamento">Carico la foto…</span>
                 <figcaption>
                     {{ nomeGiorno((fotoAperta.quando ?? '').slice(0, 10)) }}, {{ ora(fotoAperta.quando) }}
                     · {{ fotoAperta.fonte.etichetta }}
                     <RouterLink v-if="collegamento(fotoAperta)" :to="collegamento(fotoAperta)" @click="aperta = null">apri ›</RouterLink>
+                    <button v-if="fotoAperta.con_appunti" type="button" class="annota" @click="mostraAppunti = !mostraAppunti">
+                        {{ mostraAppunti ? '🙈 Nascondi appunti' : '👁 Mostra appunti' }}
+                    </button>
                     <button type="button" class="annota" @click="apriAppunti(fotoAperta)">
-                        ✏️ {{ fotoAperta.con_appunti ? 'Vedi gli appunti' : 'Appunti e quote' }}
+                        ✏️ {{ fotoAperta.con_appunti ? 'Modifica gli appunti' : 'Appunti e quote' }}
                     </button>
                 </figcaption>
             </figure>
@@ -429,7 +472,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
             :foto="{ tipo: annotando.tipo, id: annotando.id, nome: annotando.nome }"
             :src="url[annotando.file]"
             :titolo="annotando.fonte.etichetta"
-            @salvati="annotando.con_appunti = $event"
+            @salvati="(con, foglio) => salvati(annotando, con, foglio)"
             @chiudi="annotando = null"
         />
     </div>
@@ -501,6 +544,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
     display: flex; align-items: center; justify-content: center; gap: 8px;
 }
 .grande figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 88vw; }
+.grande .cornice { position: relative; line-height: 0; }
+.grande .cornice img { display: block; }
 .grande img { max-width: 88vw; max-height: 84vh; object-fit: contain; cursor: zoom-out; }
 .grande figcaption { color: #e8ecf0; font-size: 13px; text-align: center; }
 .grande figcaption a { color: #9cc7ff; }

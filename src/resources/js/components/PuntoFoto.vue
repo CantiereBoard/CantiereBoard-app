@@ -4,7 +4,9 @@ import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import { formatDataOra } from '../lib/format';
 import { usaImmaginiProtette } from '../lib/immaginiProtette';
+import { usaAppuntiFoto } from '../lib/segniFoto';
 import AppuntiFoto from './AppuntiFoto.vue';
+import AppuntiSopraFoto from './AppuntiSopraFoto.vue';
 import EtichetteFoto from './EtichetteFoto.vue';
 
 /**
@@ -15,6 +17,9 @@ import EtichetteFoto from './EtichetteFoto.vue';
  * chi è in cantiere segna i punti prima del giro e scatta passando. Aperto da
  * un segno sulla tavola, è la galleria di quel punto, dove se ne aggiungono
  * altre e si sistemano le etichette.
+ *
+ * Gli appunti scritti sopra le foto si vedono subito, sulla miniatura e sulla
+ * foto aperta, e si spengono con un tasto.
  *
  * Le chiamate all'API le fa lui: chi lo apre deve solo sapere quando un punto
  * è nato, cambiato o sparito, per ridisegnare i segni.
@@ -34,6 +39,7 @@ const emit = defineEmits(['salvato', 'eliminato', 'chiudi']);
 const auth = useAuthStore();
 
 const { url, errori, carica, caricaSubito } = usaImmaginiProtette();
+const appunti = usaAppuntiFoto();
 
 const titolo = ref(props.punto?.titolo ?? '');
 const etichette = ref([]);
@@ -42,6 +48,7 @@ const salvando = ref(false);
 const errore = ref('');
 const grande = ref(null);   // la foto aperta a tutto schermo
 const annotando = ref(null);   // la foto su cui si scrivono appunti e quote
+const mostraAppunti = ref(true);
 
 /** L'anteprima del punto appena posato è un blob: si mostra da sé. */
 const anteprimaNuova = props.nuovo?.anteprima ? URL.createObjectURL(props.nuovo.anteprima) : null;
@@ -56,7 +63,10 @@ const indirizzoAnteprima = computed(() => (props.punto?.anteprima
 
 onMounted(() => {
     if (indirizzoAnteprima.value) caricaSubito(indirizzoAnteprima.value);
-    (props.punto?.foto ?? []).forEach((f) => carica(miniatura(f)));
+    (props.punto?.foto ?? []).forEach((f) => {
+        carica(miniatura(f));
+        appunti.carica(f);
+    });
 });
 
 function miniatura(foto) {
@@ -181,6 +191,12 @@ function apriAppunti(foto) {
 function apriGrande(foto) {
     grande.value = foto;
     caricaSubito(`/allegati/${foto.id}`);
+    appunti.carica(foto, true);
+}
+
+function salvati(f, con, foglio) {
+    f.con_appunti = con;
+    appunti.aggiorna(f, foglio);
 }
 </script>
 
@@ -221,6 +237,11 @@ function apriGrande(foto) {
                         <img v-if="url[miniatura(f)]" :src="url[miniatura(f)]" :alt="f.nome" />
                         <span v-else-if="errori[miniatura(f)]" class="muted">📷 {{ f.nome }}</span>
                         <span v-else class="muted">…</span>
+                        <AppuntiSopraFoto
+                            v-if="mostraAppunti && url[miniatura(f)] && appunti.di(f)"
+                            :appunti="appunti.di(f)"
+                            copri
+                        />
                         <span v-if="f.con_appunti" class="con-appunti" title="Sopra questa foto ci sono appunti o quote">✏️</span>
                     </button>
                     <figcaption>
@@ -278,8 +299,14 @@ function apriGrande(foto) {
 
         <!-- La foto intera, sopra tutto. Si chiude toccandola. -->
         <div v-if="grande" class="grande" @click="grande = null">
-            <img v-if="url[`/allegati/${grande.id}`]" :src="url[`/allegati/${grande.id}`]" :alt="grande.nome" />
+            <div v-if="url[`/allegati/${grande.id}`]" class="cornice">
+                <img :src="url[`/allegati/${grande.id}`]" :alt="grande.nome" />
+                <AppuntiSopraFoto v-if="mostraAppunti && appunti.di(grande)" :appunti="appunti.di(grande)" />
+            </div>
             <span v-else class="caricamento">Carico la foto…</span>
+            <button v-if="grande.con_appunti" type="button" class="interruttore" @click.stop="mostraAppunti = !mostraAppunti">
+                {{ mostraAppunti ? '🙈 Nascondi appunti' : '👁 Mostra appunti' }}
+            </button>
         </div>
 
         <AppuntiFoto
@@ -287,7 +314,7 @@ function apriGrande(foto) {
             :foto="{ tipo: 'allegato', id: annotando.id, nome: annotando.nome }"
             :src="url[`/allegati/${annotando.id}`]"
             :titolo="punto?.titolo || 'Punto foto'"
-            @salvati="annotando.con_appunti = $event"
+            @salvati="(con, foglio) => salvati(annotando, con, foglio)"
             @chiudi="annotando = null"
         />
     </div>
@@ -329,6 +356,13 @@ figcaption { display: flex; flex-direction: column; gap: 4px; position: relative
     position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, .88);
     display: flex; align-items: center; justify-content: center; cursor: zoom-out;
 }
+.grande .cornice { position: relative; line-height: 0; }
+.grande .cornice img { display: block; }
 .grande img { max-width: 96vw; max-height: 94vh; object-fit: contain; }
+.interruttore {
+    position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+    background: rgba(0, 0, 0, .6); color: #fff; border: 1px solid rgba(255, 255, 255, .35);
+    border-radius: 999px; padding: 6px 14px; font-size: 13px; cursor: pointer;
+}
 .caricamento { color: #fff; }
 </style>

@@ -1,6 +1,8 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import api from '../lib/api';
+import { geometriaQuota, n, righe, tracciato } from '../lib/segniFoto';
+import SegniFoto from './SegniFoto.vue';
 
 /**
  * Appunti e quote sopra una foto.
@@ -219,84 +221,6 @@ function componi() {
         return copia;
     });
     salvati = null;
-}
-
-// --- Disegno dei segni: lo stesso di AppuntiFotoSvg -----------------------
-
-const tracciati = new WeakMap();
-
-/** Curve per i punti di mezzo, come per i tratti sulle tavole. */
-function tracciato(p) {
-    let d = `M${n(p[0])} ${n(p[1])}`;
-    const quanti = p.length / 2;
-
-    for (let i = 1; i < quanti - 1; i++) {
-        d += ` Q${n(p[2 * i])} ${n(p[2 * i + 1])} ${n((p[2 * i] + p[2 * i + 2]) / 2)} ${n((p[2 * i + 1] + p[2 * i + 3]) / 2)}`;
-    }
-
-    return `${d} L${n(p[p.length - 2])} ${n(p[p.length - 1])}`;
-}
-
-function tracciatoDi(e) {
-    if (!tracciati.has(e)) tracciati.set(e, tracciato(e.punti));
-
-    return tracciati.get(e);
-}
-
-function n(v) {
-    return Math.round(v * 100) / 100;
-}
-
-/** Le misure di una quota: vedi `AppuntiFotoSvg::geometriaQuota()`. */
-function geometriaQuota(q) {
-    const [x1, y1, x2, y2] = q.punti;
-    const lunghezza = Math.hypot(x2 - x1, y2 - y1);
-
-    if (!lunghezza) return null;
-
-    const s = q.spessore;
-    const d = q.dimensione;
-    const ux = (x2 - x1) / lunghezza;
-    const uy = (y2 - y1) / lunghezza;
-    const nx = -uy;
-    const ny = ux;
-    const freccia = Math.min(Math.max(s * 4, d * 0.5), lunghezza / 3);
-    const mezza = freccia * 0.35;
-    const trattino = Math.max(freccia, d * 0.45);
-
-    // Mai a testa in giù, e le verticali si leggono dal basso in alto, come
-    // sulle tavole: l'angolo sta fra -90 (compreso) e 90 (escluso).
-    let angolo = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
-    if (angolo >= 90) angolo -= 180;
-    else if (angolo < -90) angolo += 180;
-
-    const segmenti = [
-        [x1, y1, x2, y2],
-        [x1 - nx * trattino, y1 - ny * trattino, x1 + nx * trattino, y1 + ny * trattino],
-        [x2 - nx * trattino, y2 - ny * trattino, x2 + nx * trattino, y2 + ny * trattino],
-    ];
-
-    return {
-        linee: segmenti.map(([a, b, c, e]) => `M${n(a)} ${n(b)} L${n(c)} ${n(e)}`).join(' '),
-        frecce: [
-            [x1, y1, x1 + ux * freccia + nx * mezza, y1 + uy * freccia + ny * mezza, x1 + ux * freccia - nx * mezza, y1 + uy * freccia - ny * mezza],
-            [x2, y2, x2 - ux * freccia + nx * mezza, y2 - uy * freccia + ny * mezza, x2 - ux * freccia - nx * mezza, y2 - uy * freccia - ny * mezza],
-        ].map((f) => `${n(f[0])},${n(f[1])} ${n(f[2])},${n(f[3])} ${n(f[4])},${n(f[5])}`),
-        trasforma: `translate(${n((x1 + x2) / 2)} ${n((y1 + y2) / 2)}) rotate(${n(angolo)})`,
-        testoY: n(-(s * 1.5 + d * 0.25)),
-    };
-}
-
-const geometrie = new WeakMap();
-
-function geometriaDi(q) {
-    if (!geometrie.has(q)) geometrie.set(q, geometriaQuota(q));
-
-    return geometrie.get(q);
-}
-
-function righe(testo) {
-    return testo.split('\n');
 }
 
 // --- Il segno che si sta facendo --------------------------------------------
@@ -691,7 +615,7 @@ async function salva() {
         });
         sporco.value = false;
         annuncia(data.con_appunti ? 'Appunti salvati sulla foto.' : 'Appunti tolti dalla foto.');
-        emit('salvati', data.con_appunti);
+        emit('salvati', data.con_appunti, data.appunti);
     } catch (e) {
         const errori = e.response?.data?.errors;
         errore.value = (errori && Object.values(errori)[0]?.[0]) || e.response?.data?.message || 'Non riesco a salvare gli appunti.';
@@ -938,37 +862,7 @@ const conColore = computed(() => ['penna', 'testo', 'quota'].includes(strumento.
                     :viewBox="`0 0 ${larghezza} ${altezza}`"
                     preserveAspectRatio="none"
                 >
-                    <template v-for="(el, i) in elementi" :key="i">
-                        <template v-if="el.tipo === 'tratto'">
-                            <circle v-if="el.punti.length < 4" :cx="el.punti[0]" :cy="el.punti[1]" :r="el.spessore / 2" :fill="el.colore" />
-                            <path v-else :d="tracciatoDi(el)" fill="none" :stroke="el.colore" :stroke-width="el.spessore"
-                                  stroke-linecap="round" stroke-linejoin="round" />
-                        </template>
-
-                        <text
-                            v-else-if="el.tipo === 'testo'"
-                            font-family="sans-serif"
-                            font-weight="600"
-                            :font-size="el.dimensione"
-                            :fill="el.colore"
-                            stroke="#ffffff"
-                            :stroke-width="el.dimensione * 0.18"
-                            stroke-linejoin="round"
-                            paint-order="stroke"
-                        ><tspan v-for="(riga, j) in righe(el.testo)" :key="j" :x="el.x"
-                                :y="el.y + el.dimensione * (0.85 + 1.2 * j)">{{ riga || ' ' }}</tspan></text>
-
-                        <g v-else-if="el.tipo === 'quota' && geometriaDi(el)">
-                            <path :d="geometriaDi(el).linee" fill="none" stroke="#ffffff" stroke-opacity="0.85"
-                                  :stroke-width="el.spessore * 2.4" stroke-linecap="round" />
-                            <path :d="geometriaDi(el).linee" fill="none" :stroke="el.colore" :stroke-width="el.spessore" stroke-linecap="round" />
-                            <polygon v-for="(f, k) in geometriaDi(el).frecce" :key="k" :points="f" :fill="el.colore" />
-                            <text :transform="geometriaDi(el).trasforma" x="0" :y="geometriaDi(el).testoY" text-anchor="middle"
-                                  font-family="sans-serif" font-weight="700" :font-size="el.dimensione" :fill="el.colore"
-                                  stroke="#ffffff" :stroke-width="el.dimensione * 0.18" stroke-linejoin="round"
-                                  paint-order="stroke">{{ el.valore }}</text>
-                        </g>
-                    </template>
+                    <SegniFoto :elementi="elementi" />
 
                     <!-- Il segno in corso e quello che si sta scrivendo:
                          l'esportazione li toglie. -->

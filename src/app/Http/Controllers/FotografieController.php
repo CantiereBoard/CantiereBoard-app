@@ -308,8 +308,9 @@ class FotografieController extends Controller
     /**
      * Gli appunti scritti sopra una foto, e se chi guarda li può cambiare.
      *
-     * A parte e non nell'elenco: sono migliaia di numeri per foto, e servono
-     * solo a foto aperta.
+     * A parte e non nell'elenco: sono migliaia di numeri per foto. Le pagine
+     * che li stendono sopra le miniature li chiedono quando la miniatura entra
+     * in vista, e solo per le foto che ne hanno.
      */
     public function appunti(Request $request, string $tipo, int $id): JsonResponse
     {
