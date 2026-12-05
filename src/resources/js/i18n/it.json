@@ -14,7 +14,7 @@
         "chiudi": "Chiudi",
         "demo": {
             "titolo": "Demo pubblica.",
-            "testo": "Questi account li usano tutti i visitatori: non inserire dati veri. Ogni notte alle {ora} tutto torna com'era."
+            "testo": "Questi account li usano tutti i visitatori: non inserire dati veri. Non si caricano file: disegni, foto e documenti sono quelli di esempio. Ogni notte alle {ora} tutto torna com'era."
         },
         "spazio": {
             "quanto": "{usato} di {quota}",

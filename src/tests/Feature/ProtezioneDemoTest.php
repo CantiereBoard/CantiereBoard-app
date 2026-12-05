@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Enums\Ruolo;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\DueStudi;
 use Tests\TestCase;
@@ -149,5 +151,67 @@ class ProtezioneDemoTest extends TestCase
         } finally {
             DB::table('users')->where('id', $admin->id)->update(['role' => Ruolo::Admin->value]);
         }
+    }
+
+    /**
+     * Nella demo un visitatore non carica file, su nessuna rotta: una foto o
+     * un PDF resterebbe sotto gli occhi di tutti fino alla notte. Il blocco
+     * guarda la richiesta, non la rotta, e vale anche per i file che il
+     * browser manda da solo (la miniatura di una tavola).
+     */
+    public function test_nella_demo_i_visitatori_non_caricano_file(): void
+    {
+        Storage::fake('public');
+        $cantiere = DueStudi::cantiereCondiviso();
+        $prima = count(Storage::disk('public')->allFiles());
+
+        foreach ([
+            ["/api/cantieri/{$cantiere}/fotografie", 'foto[]'],
+            ["/api/cantieri/{$cantiere}/disegni", 'file'],
+            ["/api/cantieri/{$cantiere}/foto", 'foto'],
+            ['/api/una-rotta-che-non-esiste-ancora', 'file'],
+        ] as [$indirizzo, $campo]) {
+            $file = UploadedFile::fake()->image('foto.jpg', 40, 40);
+            $dati = str_ends_with($campo, '[]') ? [substr($campo, 0, -2) => [$file]] : [$campo => $file];
+
+            $risposta = $this->post($indirizzo, $dati, ['Accept' => 'application/json']);
+
+            if ($indirizzo === '/api/una-rotta-che-non-esiste-ancora') {
+                $this->assertNotSame(201, $risposta->status());
+
+                continue;
+            }
+
+            $risposta->assertStatus(403)->assertJson(['demo' => true]);
+        }
+
+        $this->assertCount($prima, Storage::disk('public')->allFiles(), 'Nella demo nessun file deve arrivare sul disco.');
+
+        // Le richieste senza file passano come prima.
+        $this->postJson("/api/cantieri/{$cantiere}/note", [])->assertStatus(422);
+    }
+
+    public function test_nella_demo_il_superadmin_carica_lo_stesso(): void
+    {
+        Storage::fake('public');
+        $cantiere = DueStudi::cantiereCondiviso();
+        $superadmin = DueStudi::utente('adminA');
+        $superadmin->role = Ruolo::Superadmin;
+        Sanctum::actingAs($superadmin, ['*']);
+
+        $this->post("/api/cantieri/{$cantiere}/fotografie", [
+            'foto' => [UploadedFile::fake()->image('foto.jpg', 40, 40)],
+        ], ['Accept' => 'application/json'])->assertStatus(201);
+    }
+
+    public function test_fuori_dalla_demo_i_file_si_caricano(): void
+    {
+        config(['demo.attiva' => false]);
+        Storage::fake('public');
+        $cantiere = DueStudi::cantiereCondiviso();
+
+        $this->post("/api/cantieri/{$cantiere}/fotografie", [
+            'foto' => [UploadedFile::fake()->image('foto.jpg', 40, 40)],
+        ], ['Accept' => 'application/json'])->assertStatus(201);
     }
 }

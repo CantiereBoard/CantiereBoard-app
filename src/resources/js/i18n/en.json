@@ -14,7 +14,7 @@
         "chiudi": "Close",
         "demo": {
             "titolo": "Public demo.",
-            "testo": "These accounts are shared by every visitor: do not enter real data. Every night at {ora} everything is reset."
+            "testo": "These accounts are shared by every visitor: do not enter real data. Uploading files is disabled: drawings, photos and documents are the sample ones. Every night at {ora} everything is reset."
         },
         "spazio": {
             "quanto": "{usato} of {quota}",

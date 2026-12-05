@@ -378,8 +378,10 @@ async function carica() {
 
         // Una tavola senza miniatura se la fa adesso, con la vista d'insieme
         // che si è appena aperta. Non si aspetta: è un di più, e chi guarda
-        // non deve restare dietro il velo per un francobollo.
-        if (auth.canWrite && !props.disegno.miniatura_versione) {
+        // non deve restare dietro il velo per un francobollo. Nella demo solo
+        // il superadmin: i visitatori non caricano file, nemmeno questo
+        // (ProtezioneDemo).
+        if (auth.canWrite && (!auth.user?.demo || auth.isSuperadmin) && !props.disegno.miniatura_versione) {
             salvaMiniatura({ automatica: true });
         }
     } catch (e) {

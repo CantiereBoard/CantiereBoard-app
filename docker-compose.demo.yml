@@ -37,8 +37,10 @@
 #
 # ## Due reti, e PHP sta solo in quella chiusa
 #
-# Chiunque entra nella demo carica file che il server apre con programmi
-# scritti in C: DWG per LibreDWG, PDF per poppler, immagini per GD. Sono il
+# Il server apre i file della demo con programmi scritti in C: DWG per
+# LibreDWG, PDF per poppler, immagini per GD. I visitatori oggi non caricano
+# file (ProtezioneDemo), ma la difesa non deve dipendere da un controllo solo,
+# e la demo resta il posto dove arriva chiunque. Sono il
 # punto in cui un file costruito apposta può far eseguire codice, e LibreDWG
 # di difetti del genere ne ha avuti molti. Il caso da cui difendersi è quindi
 # «qualcuno esegue comandi come www-data dentro demo_app», e la domanda è cosa

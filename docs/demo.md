@@ -55,6 +55,15 @@ farebbe con il programma vero, **tranne**
 | creare collegamenti pubblici a cantieri e Gantt | si potrebbero pubblicare file a nome del dominio |
 | canali di notifica, calendari esterni | il server farebbe richieste verso indirizzi scelti da chiunque |
 | segnalazioni | finirebbero nel Redmine del progetto |
+| **caricare file**, di qualunque tipo e da qualunque pagina | resterebbero sotto gli occhi di tutti fino a notte: la demo diventerebbe un posto dove mettere materiale illegale o inappropriato |
+
+Il blocco dei file guarda la richiesta, non la rotta: vale anche per i
+caricamenti che verranno, e per le immagini che il browser manda da solo (la
+miniatura di una tavola, l'anteprima di un punto foto, che in demo non partono).
+I file nella demo li mette solo il ripristino notturno. Il superadmin di chi
+gestisce la demo (`DEMO_SUPERADMIN_EMAIL`) può caricare lo stesso, per provare
+un disegno prima di metterlo nel materiale; quello che carica sparisce di notte
+come il resto.
 
 In più la **posta si scarta** (un verbale «inviato» si può provare, ma non
 parte e non si scrive da nessuna parte) e **ogni richiesta HTTP del server si

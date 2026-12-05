@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import api from '../lib/api';
+import { useAuthStore } from '../stores/auth';
 import { formatDataOra } from '../lib/format';
 import { usaImmaginiProtette } from '../lib/immaginiProtette';
 import AppuntiFoto from './AppuntiFoto.vue';
@@ -30,6 +31,7 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['salvato', 'eliminato', 'chiudi']);
+const auth = useAuthStore();
 
 const { url, errori, carica, caricaSubito } = usaImmaginiProtette();
 
@@ -90,7 +92,9 @@ async function creaPunto() {
         modulo.append('x', props.nuovo.x);
         modulo.append('y', props.nuovo.y);
         if (titolo.value.trim()) modulo.append('titolo', titolo.value.trim());
-        if (props.nuovo.anteprima) modulo.append('anteprima', props.nuovo.anteprima, 'anteprima.png');
+        // Nella demo i visitatori non caricano file, e l'anteprima è un file:
+        // il punto si crea lo stesso, senza (vedi ProtezioneDemo).
+        if (props.nuovo.anteprima && (!auth.user?.demo || auth.isSuperadmin)) modulo.append('anteprima', props.nuovo.anteprima, 'anteprima.png');
 
         const { data } = await api.post(`/disegni/${props.disegnoId}/punti-foto`, modulo);
         emit('salvato', data, true);
