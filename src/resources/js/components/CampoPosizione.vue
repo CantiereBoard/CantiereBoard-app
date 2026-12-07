@@ -200,6 +200,7 @@ async function usaPosizione() {
 }
 
 function togli() {
+    if (!confirm('Togliere la posizione?')) return;
     testoLat.value = '';
     testoLng.value = '';
     messaggio.value = '';

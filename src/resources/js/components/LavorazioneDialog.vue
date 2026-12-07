@@ -275,6 +275,7 @@ function aggiungiPausa() {
 }
 
 function togliPausa(i) {
+    if (!confirm("Togliere questa interruzione?")) return;
     pause.value.splice(i, 1);
 }
 
@@ -460,6 +461,7 @@ function aggiungiDipendenza(evento) {
 }
 
 function togliDipendenza(id) {
+    if (!confirm('Togliere questa dipendenza?')) return;
     dipendeDa.value = dipendeDa.value.filter((d) => d !== id);
 }
 

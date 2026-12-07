@@ -449,6 +449,7 @@ function aggiungiTag() {
 }
 
 function rimuoviTag(t) {
+    if (!confirm(`Togliere il tag «${t}» da questo verbale?`)) return;
     verbale.value.tags = verbale.value.tags.filter((x) => x !== t);
 }
 
@@ -459,6 +460,7 @@ function aggiungiEmail() {
 }
 
 function rimuoviEmail(e) {
+    if (!confirm(`Togliere ${e} dai destinatari?`)) return;
     verbale.value.email_extra = verbale.value.email_extra.filter((x) => x !== e);
 }
 

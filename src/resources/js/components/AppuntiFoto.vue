@@ -548,6 +548,9 @@ function confermaScrittura() {
 function eliminaScritto() {
     if (scrittura.value?.indice === null) return chiudiScrittura();
 
+    const cosa = scrittura.value.tipo === 'quota' ? 'questa quota' : 'questo testo';
+    if (!confirm(`Togliere ${cosa} dagli appunti?`)) return;
+
     ricorda();
     elementi.value.splice(scrittura.value.indice, 1);
     sporco.value = true;

@@ -179,6 +179,8 @@ async function sostituisciDaDefinire(provvisoria) {
 
 /** Toglie un nome che non usa più nessuno, perché smetta di essere suggerito. */
 async function togliDaDefinire(provvisoria) {
+    if (!confirm(`Togliere «${provvisoria.nome}»? Non verrà più proposta fra le imprese da definire.`)) return;
+
     try {
         await api.delete(`/cantieri/${props.id}/imprese-da-definire/${provvisoria.id}`);
         dimenticaDaDefinire(provvisoria.id);

@@ -101,6 +101,7 @@ function tasto(e) {
 }
 
 function togli(etichetta) {
+    if (!confirm(`Togliere l'etichetta «${etichetta}» dalla foto?`)) return;
     emit('cambiate', props.etichette.filter((e) => e !== etichetta));
 }
 

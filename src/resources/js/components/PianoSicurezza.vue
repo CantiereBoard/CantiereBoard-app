@@ -166,6 +166,19 @@ async function eliminaVoce(voce) {
     }
 }
 
+/**
+ * Toglie una riga dalle tabelle scritte a mano. Una riga ancora vuota se ne va
+ * e basta; una con qualcosa dentro chiede prima, perché quello che c'era scritto
+ * non torna. La scheda della documentazione nasce già con un gruppo scelto: da
+ * solo non è contenuto.
+ */
+function togliRiga(righe, i) {
+    const scritta = Object.entries(righe[i]).some(([k, v]) => k !== 'gruppo' && String(v ?? '').trim() !== '');
+    if (scritta && !confirm('Togliere questa riga? Quello che c\'è scritto si perde.')) return;
+
+    righe.splice(i, 1);
+}
+
 async function sposta(voce, verso) {
     const voci = [...piano.value.voci];
     const i = voci.findIndex((v) => v.id === voce.id);
@@ -1026,7 +1039,7 @@ async function eliminaRevisione(r) {
                                         </td>
                                         <td><textarea v-model="r.misure" rows="2" placeholder="Es. in zone separate da recinzione; la seconda entra a getto finito"></textarea></td>
                                         <td><input v-model="r.imprese" /></td>
-                                        <td><button type="button" class="btn btn-light btn-sm" title="Togli la riga" @click="interferenze.splice(i, 1)">✕</button></td>
+                                        <td><button type="button" class="btn btn-light btn-sm" title="Togli la riga" @click="togliRiga(interferenze, i)">✕</button></td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -1108,7 +1121,7 @@ async function eliminaRevisione(r) {
                                             <td><input v-model="r.ubicazione" /></td>
                                             <td><input v-model="r.verifiche" /></td>
                                             <td><input v-model="r.periodicita" /></td>
-                                            <td><button type="button" class="btn btn-light btn-sm" @click="dati.dotazioni.splice(i, 1)">✕</button></td>
+                                            <td><button type="button" class="btn btn-light btn-sm" @click="togliRiga(dati.dotazioni, i)">✕</button></td>
                                         </tr>
                                     </tbody>
                                 </table>
@@ -1128,7 +1141,7 @@ async function eliminaRevisione(r) {
                                             <td><input v-model="r.autore" /></td>
                                             <td><input v-model="r.data" placeholder="gg/mm/aaaa" /></td>
                                             <td><input v-model="r.collocazione" /></td>
-                                            <td><button type="button" class="btn btn-light btn-sm" @click="dati.documentazione.splice(i, 1)">✕</button></td>
+                                            <td><button type="button" class="btn btn-light btn-sm" @click="togliRiga(dati.documentazione, i)">✕</button></td>
                                         </tr>
                                     </tbody>
                                 </table>

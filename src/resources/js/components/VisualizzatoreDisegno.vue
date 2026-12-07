@@ -1614,6 +1614,18 @@ function trattiDaMandare(foglio) {
     return foglio.tratti.map((t) => versoAssoluto(t, origine));
 }
 
+function eliminaGruppo(gruppo) {
+    if (!window.confirm(`Elimino il gruppo di livelli «${gruppo.nome}»? Sparisce per chiunque apra questa tavola.`)) return;
+
+    emit('elimina-gruppo', gruppo.id);
+}
+
+function eliminaInquadratura(inquadratura) {
+    if (!window.confirm(`Elimino l'inquadratura «${inquadratura.nome}»? Sparisce per chiunque apra questa tavola.`)) return;
+
+    emit('elimina-inquadratura', inquadratura.id);
+}
+
 function eliminaFoglio(foglio) {
     if (!window.confirm(`Elimino gli appunti «${foglio.nome}»? Li vedeva chiunque apra questa tavola.`)) return;
 
@@ -3630,7 +3642,7 @@ function zoom(fattore) {
                             <button v-if="auth.canWrite" class="rifai" title="Risalva con i livelli accesi adesso"
                                     @click="chiediNome('gruppo', g)">⟳</button>
                             <button v-if="auth.canWrite" class="togli" title="Elimina il gruppo"
-                                    @click="emit('elimina-gruppo', g.id)">×</button>
+                                    @click="eliminaGruppo(g)">×</button>
                         </span>
                     </div>
                 </div>
@@ -3661,7 +3673,7 @@ function zoom(fattore) {
                         <span v-for="i in inquadrature" :key="i.id" class="scorciatoia">
                             <button class="applica" @click="applicaInquadratura(i)">{{ i.nome }}</button>
                             <button v-if="auth.canWrite" class="togli" title="Elimina l'inquadratura"
-                                    @click="emit('elimina-inquadratura', i.id)">×</button>
+                                    @click="eliminaInquadratura(i)">×</button>
                         </span>
                     </div>
                 </div>

@@ -29,6 +29,8 @@ function aggiungiIndirizzo() {
 }
 
 function togliIndirizzo(i) {
+    const r = props.indirizzi[i];
+    if ((r.email || r.etichetta) && !confirm(r.email ? `Togliere l'indirizzo ${r.email}?` : 'Togliere questo indirizzo?')) return;
     emit('update:indirizzi', props.indirizzi.filter((_, j) => j !== i));
 }
 
@@ -41,6 +43,8 @@ function aggiungiReferente() {
 }
 
 function togliReferente(i) {
+    const r = props.referenti[i];
+    if ((r.nome || r.ruolo || r.telefono) && !confirm(r.nome ? `Togliere il referente «${r.nome}»?` : 'Togliere questo referente?')) return;
     emit('update:referenti', props.referenti.filter((_, j) => j !== i));
 }
 </script>

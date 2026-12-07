@@ -285,6 +285,8 @@ async function salva(impegno, campi) {
 }
 
 async function elimina(impegno) {
+    if (!confirm(`Eliminare l'impegno «${impegno.titolo || 'senza titolo'}»?`)) return;
+
     try {
         await api.delete(`/profilo/giornata/impegni/${impegno.id}`);
         foglio.value.impegni = foglio.value.impegni.filter((i) => i.id !== impegno.id);
