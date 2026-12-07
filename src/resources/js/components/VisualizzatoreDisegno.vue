@@ -32,7 +32,7 @@ const props = defineProps({
 
 const emit = defineEmits([
     'salva-gruppo', 'aggiorna-gruppo', 'elimina-gruppo',
-    'salva-inquadratura', 'elimina-inquadratura',
+    'salva-inquadratura', 'aggiorna-inquadratura', 'elimina-inquadratura',
     'salva-lucido', 'aggiorna-lucido', 'elimina-lucido',
     'imposta-unita', 'imposta-calibrazione',
     'miniatura',
@@ -973,7 +973,13 @@ function componiFogli() {
     // tratti hanno un nome e una firma, e lasciarli anche qui li farebbe vedere
     // due volte, uno sopra l'altro. Si aspetta però che sia il server a
     // confermarlo — se il salvataggio fallisce, gli appunti sono ancora lì.
-    const arrivato = promessoAlDisegno && salvati.find((s) => s.nome === promessoAlDisegno);
+    //
+    // Il nome da solo non basta a riconoscerlo: aggiungendo a un foglio che
+    // c'era già, il nome è lo stesso di prima, e un elenco tornato per altri
+    // motivi (o un salvataggio fallito) svuoterebbe la sessione per niente.
+    // Il numero di tratti dice che è proprio la versione appena mandata.
+    const arrivato = promessoAlDisegno && salvati.find((s) => s.nome === promessoAlDisegno.nome
+        && s.tratti.length === promessoAlDisegno.tratti);
 
     if (arrivato && eraSessione) {
         promessoAlDisegno = null;
@@ -1594,8 +1600,15 @@ function chiediNomeFoglio(foglio) {
         id: foglio.id,
         chiave: foglio.chiave,
         nome: foglio.id ? foglio.nome : '',
+        // Dove vanno gli appunti della sessione: '' è un foglio nuovo, un id
+        // è un foglio già salvato a cui aggiungerli. Capita di prendere
+        // appunti, salvarli, e poco dopo averne altri che sono il seguito.
+        verso: '',
     };
 }
+
+/** I fogli già sul disegno a cui si possono aggiungere gli appunti della sessione. */
+const fogliSalvati = computed(() => fogli.value.filter((f) => f.id));
 
 function salvaFoglio(foglio) {
     if (!foglio.id) {
@@ -2346,8 +2359,11 @@ function chiediNome(tipo, gruppo = null) {
 
 function confermaNome() {
     const nome = battesimo.value.nome.trim();
+    const destinazione = battesimo.value.tipo === 'lucido' && battesimo.value.verso
+        ? fogli.value.find((f) => f.id === battesimo.value.verso)
+        : null;
 
-    if (!nome) return;
+    if (!nome && !destinazione) return;
 
     if (battesimo.value.tipo === 'lucido') {
         const foglio = fogli.value.find((f) => f.chiave === battesimo.value.chiave);
@@ -2355,14 +2371,25 @@ function confermaNome() {
         if (foglio) {
             if (foglio.id) {
                 emit('aggiorna-lucido', { id: foglio.id, nome, tratti: trattiDaMandare(foglio) });
+                salvataggio.value = `Salvo «${nome}»…`;
+            } else if (destinazione) {
+                // In coda a quelli che c'erano, compresi quelli non ancora
+                // salvati: il foglio si riscrive intero, e così ci finisce
+                // tutto quello che si vede.
+                const tratti = [...trattiDaMandare(destinazione), ...trattiDaMandare(foglio)];
+
+                // La sessione si svuota quando il disegno conferma, come per
+                // un foglio nuovo: vedi `componiFogli`.
+                promessoAlDisegno = { nome: destinazione.nome, tratti: tratti.length };
+                emit('aggiorna-lucido', { id: destinazione.id, nome: destinazione.nome, tratti });
+                salvataggio.value = `Aggiungo a «${destinazione.nome}»…`;
             } else {
                 // Il foglio di sessione si svuota solo quando il disegno
                 // risponde di averlo preso: vedi `componiFogli`.
-                promessoAlDisegno = nome;
+                promessoAlDisegno = { nome, tratti: foglio.tratti.length };
                 emit('salva-lucido', { nome, tratti: trattiDaMandare(foglio) });
+                salvataggio.value = `Salvo «${nome}»…`;
             }
-
-            salvataggio.value = `Salvo «${nome}»…`;
         }
     } else if (battesimo.value.tipo === 'gruppo') {
         // Un gruppo esistente si risalva con i livelli accesi adesso: è il modo
@@ -2377,6 +2404,9 @@ function confermaNome() {
 
         if (battesimo.value.id) emit('aggiorna-gruppo', { id: battesimo.value.id, nome, livelli: accesi.value, ...aspettoGruppo });
         else emit('salva-gruppo', { nome, livelli: accesi.value, ...aspettoGruppo });
+    } else if (battesimo.value.id) {
+        // Come un gruppo: si risalva con quello che si guarda adesso.
+        emit('aggiorna-inquadratura', { id: battesimo.value.id, nome, ...inquadraturaCorrente() });
     } else {
         emit('salva-inquadratura', { nome, ...inquadraturaCorrente() });
     }
@@ -3672,6 +3702,8 @@ function zoom(fattore) {
                     <div class="pastiglie">
                         <span v-for="i in inquadrature" :key="i.id" class="scorciatoia">
                             <button class="applica" @click="applicaInquadratura(i)">{{ i.nome }}</button>
+                            <button v-if="auth.canWrite" class="rifai" title="Risalva con quello che stai guardando adesso"
+                                    @click="chiediNome('inquadratura', i)">⟳</button>
                             <button v-if="auth.canWrite" class="togli" title="Elimina l'inquadratura"
                                     @click="eliminaInquadratura(i)">×</button>
                         </span>
@@ -3701,8 +3733,16 @@ function zoom(fattore) {
                          cui appartiene: in fondo al pannello, dopo tre elenchi,
                          non si capisce più che cosa si sta battezzando. -->
                     <form v-if="battesimo?.tipo === 'lucido'" class="battesimo" @submit.prevent="confermaNome">
-                        <input v-model="battesimo.nome" :placeholder="segnaposto" maxlength="60" autofocus />
-                        <button class="btn btn-sm">Salva</button>
+                        <!-- Gli appunti della sessione possono anche andare in
+                             coda a un foglio già salvato: è il seguito di
+                             quello che si stava annotando poco prima. -->
+                        <select v-if="!battesimo.id && fogliSalvati.length" v-model="battesimo.verso"
+                                title="Dove mettere questi appunti">
+                            <option value="">In un foglio nuovo</option>
+                            <option v-for="f in fogliSalvati" :key="f.id" :value="f.id">Aggiungi a «{{ f.nome }}»</option>
+                        </select>
+                        <input v-if="!battesimo.verso" v-model="battesimo.nome" :placeholder="segnaposto" maxlength="60" autofocus />
+                        <button class="btn btn-sm">{{ battesimo.verso ? 'Aggiungi' : 'Salva' }}</button>
                         <button type="button" class="btn btn-light btn-sm" @click="battesimo = null">Annulla</button>
                     </form>
 
@@ -3728,7 +3768,7 @@ function zoom(fattore) {
                              chi ha la sola lettura tiene il suo foglio di
                              sessione, che è suo e resta qui. -->
                         <button v-if="auth.canWrite && !foglio.id && foglio.tratti.length" class="rifai"
-                                title="Salva questi appunti sul disegno, con un nome"
+                                :title="fogliSalvati.length ? 'Salva questi appunti sul disegno, in un foglio nuovo o in coda a uno salvato' : 'Salva questi appunti sul disegno, con un nome'"
                                 @click="chiediNomeFoglio(foglio)">⤒ salva</button>
 
                         <button v-if="auth.canWrite && foglio.id && foglio.sporco" class="rifai"
@@ -4292,6 +4332,10 @@ function zoom(fattore) {
 
 .battesimo { display: flex; gap: 4px; padding: 4px 0 6px; }
 .battesimo input { flex: 1; min-width: 0; padding: 4px 7px; font-size: .82rem; }
+/* La scelta della destinazione prende la riga intera: con i nomi dei fogli
+   dentro, accanto al campo non ci starebbe. */
+.battesimo:has(select) { flex-wrap: wrap; }
+.battesimo select { flex: 1 0 100%; min-width: 0; padding: 4px 7px; font-size: .82rem; }
 
 /* Schermo intero: il visualizzatore prende tutto, e la tela con lui. */
 .visualizzatore.intero {

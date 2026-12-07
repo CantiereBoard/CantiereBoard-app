@@ -788,6 +788,7 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         Route::delete('gruppi-livelli/{gruppo}', [DisegnoController::class, 'eliminaGruppo']);
 
         Route::post('disegni/{disegno}/inquadrature', [DisegnoController::class, 'creaInquadratura']);
+        Route::put('inquadrature/{inquadratura}', [DisegnoController::class, 'aggiornaInquadratura']);
         Route::delete('inquadrature/{inquadratura}', [DisegnoController::class, 'eliminaInquadratura']);
 
         // Gli appunti presi a mano sopra la tavola. Salvarli sul disegno è una

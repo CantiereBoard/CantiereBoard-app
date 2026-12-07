@@ -451,6 +451,18 @@ async function salvaInquadratura(dati) {
     }
 }
 
+async function aggiornaInquadratura({ id, ...inquadratura }) {
+    try {
+        const { data } = await api.put(`/inquadrature/${id}`, inquadratura);
+
+        aggiornaRiga(aperto.value.id, {
+            inquadrature: (aperto.value.inquadrature ?? []).map((i) => (i.id === id ? data : i)),
+        });
+    } catch (e) {
+        avviso.value = { testo: messaggio(e, 'Non riesco a salvare l\'inquadratura.'), tipo: 'errore' };
+    }
+}
+
 async function eliminaInquadratura(id) {
     try {
         await api.delete(`/inquadrature/${id}`);
@@ -900,6 +912,7 @@ async function scaricaOriginale(disegno) {
                 @aggiorna-gruppo="aggiornaGruppo"
                 @elimina-gruppo="eliminaGruppo"
                 @salva-inquadratura="salvaInquadratura"
+                @aggiorna-inquadratura="aggiornaInquadratura"
                 @elimina-inquadratura="eliminaInquadratura"
                 @imposta-unita="impostaUnita"
                 @imposta-calibrazione="impostaCalibrazione"

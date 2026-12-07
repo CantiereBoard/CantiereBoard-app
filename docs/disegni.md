@@ -447,6 +447,10 @@ tutto vicino allo zero per non perdere precisione sui numeri grandi. Quella
 traslazione dipende dal file: salvarla renderebbe l'inquadratura inservibile su
 ogni altra tavola.
 
+Si corregge come un gruppo: il ⟳ accanto al nome la risalva con quello che si
+sta guardando adesso, e intanto si può cambiarle nome. Rifarla da capo e
+cancellare la vecchia sarebbe lo stesso risultato con due passi in più.
+
 ### Ereditare da un'altra tavola
 
 Gruppi e inquadrature appartengono al **disegno**, non al cantiere. Sarebbe
@@ -582,6 +586,14 @@ che sul cantiere non potrebbe scrivere niente. Gli altri fogli stanno sul
 disegno, con il nome di chi li ha scritti e la data, e li vede chiunque apra la
 tavola. Il foglio di sessione diventa un foglio salvato dandogli un nome, e a
 quel punto si svuota: gli stessi tratti in due posti si vedrebbero doppi.
+
+Salvando la sessione si può anche **aggiungerla a un foglio già salvato**,
+invece di farne uno nuovo: si prendono appunti, si salvano, e poco dopo ne
+vengono altri che sono il seguito degli stessi. I tratti vanno in coda a quelli
+del foglio scelto, che si riscrive intero come ogni volta. La sessione si svuota
+solo quando il server risponde con il foglio che ha *quel* nome e *quel* numero
+di tratti: il nome da solo non basterebbe, perché è lo stesso di prima, e un
+elenco tornato per altri motivi la svuoterebbe per niente.
 
 **L'inchiostro sta al disegno, non allo schermo.** Il tratto si conserva in
 coordinate del disegno e con uno spessore in unità del disegno: ingrandendo
