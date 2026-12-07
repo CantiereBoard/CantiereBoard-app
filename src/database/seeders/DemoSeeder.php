@@ -599,7 +599,8 @@ class DemoSeeder extends Seeder
 
     /**
      * Due fogli di appunti a mano salvati sulla pianta, come li lascerebbe chi
-     * ci ha scritto sopra col dito durante un sopralluogo. Le coordinate sono
+     * ci ha scritto sopra col dito durante un sopralluogo; il primo ripreso
+     * più tardi, con il seguito aggiunto in coda. Le coordinate sono
      * quelle del disegno, in metri; anche lo spessore, che per questo è
      * qualche centimetro.
      */
@@ -636,15 +637,36 @@ class DemoSeeder extends Seeder
 
         // L'architrave lesionato fra cucina e soggiorno: un cerchio sulla
         // porta, una freccia e la scritta dei due segni a croce.
-        $this->api($this->editor, 'POST', "disegni/{$disegno}/lucidi", [
+        $primi = [
+            $tratto($rosso, 0.06, $giro(2.95, 5.05, 0.9, 0.55)),
+            $tratto($rosso, 0.06, $mano([4.6, 6.4], [3.75, 5.45], 0.25)),
+            $tratto($rosso, 0.06, $mano([3.75, 5.45], [4.15, 5.55])),
+            $tratto($rosso, 0.06, $mano([3.75, 5.45], [3.8, 5.85])),
+            $tratto($rosso, 0.05, $mano([4.75, 6.25], [5.25, 6.75])),
+            $tratto($rosso, 0.05, $mano([4.75, 6.75], [5.25, 6.25])),
+        ];
+        $foglio = $this->api($this->editor, 'POST', "disegni/{$disegno}/lucidi", [
             'nome' => 'Sopralluogo architrave',
+            'tratti' => $primi,
+        ]);
+
+        // Il seguito, aggiunto allo stesso foglio come fa il visualizzatore
+        // con «Aggiungi a…»: il foglio si riscrive intero, con i tratti nuovi
+        // in coda. Tornati a vedere la lesione, si è segnato dove continua sul
+        // muro — una spezzata che scende a sinistra della porta — e la si è
+        // sottolineata due volte. Va dritto alla stessa rotta del browser,
+        // perché resti provata a ogni ripristino.
+        $crepa = [];
+        foreach ([[2.05, 5.6], [1.95, 5.85], [2.1, 6.05], [1.98, 6.3], [2.12, 6.5], [2.0, 6.75]] as [$x, $y]) {
+            array_push($crepa, $x, $y);
+        }
+        $this->api($this->editor, 'PUT', "lucidi/{$foglio['id']}", [
+            'nome' => $foglio['nome'],
             'tratti' => [
-                $tratto($rosso, 0.06, $giro(2.95, 5.05, 0.9, 0.55)),
-                $tratto($rosso, 0.06, $mano([4.6, 6.4], [3.75, 5.45], 0.25)),
-                $tratto($rosso, 0.06, $mano([3.75, 5.45], [4.15, 5.55])),
-                $tratto($rosso, 0.06, $mano([3.75, 5.45], [3.8, 5.85])),
-                $tratto($rosso, 0.05, $mano([4.75, 6.25], [5.25, 6.75])),
-                $tratto($rosso, 0.05, $mano([4.75, 6.75], [5.25, 6.25])),
+                ...$foglio['tratti'],
+                $tratto($rosso, 0.05, $crepa),
+                $tratto($rosso, 0.04, $mano([1.6, 6.95], [2.45, 6.95], 0.03)),
+                $tratto($rosso, 0.04, $mano([1.65, 7.07], [2.4, 7.07], -0.03)),
             ],
         ]);
 
