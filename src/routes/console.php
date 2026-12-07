@@ -88,8 +88,14 @@ Schedule::call(fn () => PersonalAccessToken::query()
 // comando si rifiuta da sé dove la demo non è configurata per intero (vedi
 // config/demo.php); la condizione qui evita solo di vederlo nell'elenco
 // delle attività di un'installazione vera.
+//
+// Anche in manutenzione: è il comando stesso a lasciarla in manutenzione
+// quando fallisce, e senza questa riga lo scheduler lo salterebbe da lì in
+// poi. La demo resterebbe sulla pagina «torno subito» per sempre invece di
+// riprovare la notte dopo.
 if (config('demo.attiva')) {
     Schedule::command('demo:ripristina --forza')
         ->dailyAt(config('demo.ora_ripristino'))
+        ->evenInMaintenanceMode()
         ->withoutOverlapping();
 }

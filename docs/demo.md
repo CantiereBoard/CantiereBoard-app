@@ -171,7 +171,7 @@ un errore di battitura in un file scritto a mano non deve tenerla in
 manutenzione. Per vedere tutto caricato davvero, subito:
 
 ```bash
-docker compose exec app php artisan demo:ripristina --forza
+docker compose exec -u www-data app php artisan demo:ripristina --forza
 ```
 
 Il materiale conta nello spazio dello studio della demo (`DEMO_QUOTA_MB`, 300
@@ -195,14 +195,22 @@ non è una demo» e non tocca niente.
 
 Se il ripristino fallisce (per esempio perché un'API è cambiata e il seeder non
 è stato aggiornato), la demo **resta in manutenzione**, con la pagina «torno
-subito». È meglio di un programma vuoto. La causa si legge in:
+subito». È meglio di un programma vuoto. La causa si legge nel log di
+Laravel:
 
 ```bash
-docker compose logs scheduler | tail -50
+docker compose exec app grep production.ERROR storage/logs/laravel.log
 ```
 
+Lo scheduler riprova comunque la notte dopo, anche in manutenzione.
+
+Il comando va lanciato come **www-data**, lo stesso utente dello scheduler, e
+da root si rifiuta di partire. Da root i file ricreati restavano di root, e la
+notte dopo lo scheduler non riusciva né a cancellarli né a scriverci: il
+ripristino falliva con «Non riesco a leggere il disegno convertito».
+
 Corretto il problema, si rilancia a mano:
-`docker compose exec app php artisan demo:ripristina --forza`.
+`docker compose exec -u www-data app php artisan demo:ripristina --forza`.
 
 ## Installarla sulla stessa macchina della produzione
 
@@ -307,7 +315,7 @@ docker compose build app
 docker compose run --rm composer install --no-interaction --prefer-dist --optimize-autoloader
 docker compose up -d
 docker compose run --rm --no-deps node sh -c "npm ci && npm run build"
-docker compose exec app php artisan demo:ripristina --forza
+docker compose exec -u www-data app php artisan demo:ripristina --forza
 ```
 
 La rete `cantiereboard_demo` è quella che la demo condivide con NPM, e si crea a

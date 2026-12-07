@@ -47,6 +47,18 @@ class DemoRipristina extends Command
             return self::FAILURE;
         }
 
+        // Da root i file e le cartelle ricreati restano di root, e la notte dopo
+        // lo scheduler, che gira come www-data, non riesce né a cancellarli né
+        // a scriverci dentro: il ripristino fallisce e la demo resta in
+        // manutenzione. Il chown all'avvio di `app` rimette a posto i
+        // proprietari e nasconde la causa.
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->error('Da root no: i file ricreati resterebbero di root e il ripristino notturno, che gira come www-data, fallirebbe.');
+            $this->line('Lancialo come www-data: docker compose exec -u www-data app php artisan demo:ripristina --forza');
+
+            return self::FAILURE;
+        }
+
         if (! $this->option('forza') && ! $this->confirm('Cancello database e file della demo e la ricreo?')) {
             return self::FAILURE;
         }

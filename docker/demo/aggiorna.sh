@@ -54,7 +54,7 @@ docker compose exec app php artisan migrate --force
 docker compose exec app php artisan optimize:clear
 
 if [ "${1:-}" = "--ripristina" ]; then
-    docker compose exec app php artisan demo:ripristina --forza
+    docker compose exec -u www-data app php artisan demo:ripristina --forza
 fi
 
 echo "==> demo aggiornata"
