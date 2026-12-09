@@ -803,6 +803,7 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         // modifica come le altre; annotare senza salvare no, e infatti non
         // passa di qui — il foglio di sessione vive nel browser di chi guarda.
         Route::post('disegni/{disegno}/lucidi', [DisegnoController::class, 'creaLucido']);
+        Route::post('disegni/{disegno}/lucidi/unisci', [DisegnoController::class, 'unisciLucidi']);
         Route::put('lucidi/{lucido}', [DisegnoController::class, 'aggiornaLucido']);
         Route::delete('lucidi/{lucido}', [DisegnoController::class, 'eliminaLucido']);
 

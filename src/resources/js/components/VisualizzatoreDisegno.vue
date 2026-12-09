@@ -50,7 +50,7 @@ const versioneVecchia = computed(() => props.versione != null && props.versione 
 const emit = defineEmits([
     'salva-gruppo', 'aggiorna-gruppo', 'elimina-gruppo',
     'salva-inquadratura', 'aggiorna-inquadratura', 'elimina-inquadratura',
-    'salva-lucido', 'aggiorna-lucido', 'elimina-lucido',
+    'salva-lucido', 'aggiorna-lucido', 'elimina-lucido', 'unisci-lucidi',
     'imposta-unita', 'imposta-calibrazione',
     'miniatura',
     'posa-punto-foto', 'apri-punto-foto',
@@ -1672,6 +1672,52 @@ function eliminaInquadratura(inquadratura) {
     if (!window.confirm(`Elimino l'inquadratura «${inquadratura.nome}»? Sparisce per chiunque apra questa tavola.`)) return;
 
     emit('elimina-inquadratura', inquadratura.id);
+}
+
+// --- Appunti: unire più fogli in uno ------------------------------------
+
+/**
+ * Il modulo per unire: `{ scelti: [id], nome, nomeScritto }` mentre è aperto.
+ *
+ * L'ordine dei `scelti` è quello in cui si spuntano, e conta: il primo è il
+ * foglio che resta — con il suo nome di base e i link che già lo mostrano — e
+ * gli altri gli vanno in coda. Finché non si scrive un nome si propone il suo.
+ */
+const unione = ref(null);
+
+function apriUnione() {
+    battesimo.value = null;
+    unione.value = { scelti: [], nome: '', nomeScritto: false };
+}
+
+function commutaUnione(foglio) {
+    const u = unione.value;
+
+    u.scelti = u.scelti.includes(foglio.id)
+        ? u.scelti.filter((id) => id !== foglio.id)
+        : [...u.scelti, foglio.id];
+
+    if (!u.nomeScritto) u.nome = fogli.value.find((f) => f.id === u.scelti[0])?.nome ?? '';
+}
+
+function confermaUnione() {
+    const u = unione.value;
+    const nome = u?.nome.trim();
+
+    if (!u || u.scelti.length < 2 || !nome) return;
+
+    const scelti = u.scelti.map((id) => fogli.value.find((f) => f.id === id)).filter(Boolean);
+    const altri = scelti.slice(1).map((f) => `«${f.nome}»`).join(', ');
+
+    if (!window.confirm(`Unisco ${scelti.length} fogli in «${nome}»? ${altri} ${scelti.length > 2 ? 'spariscono come fogli a sé' : 'sparisce come foglio a sé'}: i tratti restano, nel foglio unito.`)) return;
+
+    // Il foglio che resta si vede se se ne vedeva almeno uno: chi unisce
+    // vuole guardare il risultato, e un foglio spento sembrerebbe vuoto.
+    if (scelti.some((f) => f.visibile)) scelti[0].visibile = true;
+
+    emit('unisci-lucidi', { lucidi: u.scelti, nome });
+    salvataggio.value = `Unisco in «${nome}»…`;
+    unione.value = null;
 }
 
 function eliminaFoglio(foglio) {
@@ -4036,7 +4082,39 @@ function zoom(fattore) {
                                 :disabled="esportandoDxf" @click="esportaDxfConAppunti">
                             {{ esportandoDxf ? '…' : '↓ DXF' }}
                         </button>
+                        <button v-if="auth.canWrite && fogliSalvati.length > 1" class="aggiungi"
+                                title="Fai di più fogli salvati un foglio solo"
+                                @click="unione ? (unione = null) : apriUnione()">⇊ unisci</button>
                     </div>
+
+                    <!-- Unire: si spuntano i fogli, il primo spuntato resta.
+                         Un foglio con modifiche non salvate non si sceglie: il
+                         server unisce quello che ha, e le modifiche
+                         sparirebbero senza dirlo. -->
+                    <form v-if="unione" class="unione" @submit.prevent="confermaUnione">
+                        <p class="muted vuoto">
+                            Spunta i fogli da unire. Il primo che spunti resta: prende i tratti degli altri,
+                            e i link che mostravano gli altri mostrano lui.
+                        </p>
+                        <label v-for="f in fogliSalvati" :key="f.id" class="da-unire"
+                               :class="{ escluso: f.sporco }"
+                               :title="f.sporco ? 'Ha modifiche non salvate: salvale prima di unirlo' : ''">
+                            <input type="checkbox" :checked="unione.scelti.includes(f.id)" :disabled="f.sporco"
+                                   @change="commutaUnione(f)" />
+                            <span class="nome-unire">{{ f.nome }}</span>
+                            <small v-if="unione.scelti[0] === f.id" class="resta">resta</small>
+                            <small v-else-if="f.sporco" class="muted">da salvare</small>
+                            <small class="muted">{{ f.tratti.length }}</small>
+                        </label>
+                        <input v-model="unione.nome" maxlength="60" placeholder="Nome del foglio unito"
+                               aria-label="Nome del foglio unito" @input="unione.nomeScritto = true" />
+                        <div class="azioni-unione">
+                            <button class="btn btn-sm" :disabled="unione.scelti.length < 2 || !unione.nome.trim()">
+                                Unisci{{ unione.scelti.length > 1 ? ` ${unione.scelti.length} fogli` : '' }}
+                            </button>
+                            <button type="button" class="btn btn-light btn-sm" @click="unione = null">Annulla</button>
+                        </div>
+                    </form>
 
                     <!-- Il nome si chiede qui, sotto il titolo della sezione a
                          cui appartiene: in fondo al pannello, dopo tre elenchi,
@@ -4803,6 +4881,14 @@ function zoom(fattore) {
 .link-attivo { display: flex; align-items: center; gap: 6px; padding: 4px 0; }
 .link-chi { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: .88rem; }
 .link-chi small { font-size: .75rem; }
+.unione { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; }
+.unione .vuoto { margin: 0 0 2px; }
+.da-unire { display: flex; align-items: center; gap: 6px; font-size: .85rem; cursor: pointer; }
+.da-unire input { width: auto; }
+.da-unire.escluso { opacity: .55; cursor: not-allowed; }
+.nome-unire { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.resta { color: var(--primary, #1d3557); font-weight: 600; }
+.azioni-unione { display: flex; gap: 6px; }
 .link-attivo .link-versione { width: auto; font-size: .8rem; padding: 2px 4px; }
 .crea-link select { flex: 1; min-width: 0; }
 .avviso-link { font-size: .82rem; color: #8a5a00; background: #fff6e0; border-radius: 6px; padding: 6px 8px; margin: 0 0 8px; }

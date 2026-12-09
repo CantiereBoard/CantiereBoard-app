@@ -652,6 +652,26 @@ async function eliminaLucido(id) {
     }
 }
 
+/**
+ * Più fogli in uno: lo fa il server tutto insieme, e risponde con i fogli
+ * della tavola come sono dopo — quello unito al posto dei suoi pezzi.
+ */
+async function unisciLucidi({ lucidi, nome }) {
+    try {
+        const { data } = await api.post(`/disegni/${aperto.value.id}/lucidi/unisci`, { lucidi, nome });
+
+        aggiornaRiga(aperto.value.id, { lucidi: data });
+    } catch (e) {
+        avviso.value = {
+            testo: e.response?.data?.errors?.lucidi?.[0] || messaggio(e, 'Non riesco a unire gli appunti.'),
+            tipo: 'errore',
+        };
+        // Il «unisco…» nel pannello non deve restare lì a dire che sta
+        // ancora lavorando: si rimanda l'elenco com'era.
+        aggiornaRiga(aperto.value.id, { lucidi: [...(aperto.value.lucidi ?? [])] });
+    }
+}
+
 /** Il messaggio scritto dal server se c'è, il nostro se non c'è. */
 function messaggio(e, ripiego) {
     return e.response?.data?.errors?.nome?.[0] || e.response?.data?.message || ripiego;
@@ -1037,6 +1057,7 @@ async function scaricaOriginale(disegno) {
                 @salva-lucido="salvaLucido"
                 @aggiorna-lucido="aggiornaLucido"
                 @elimina-lucido="eliminaLucido"
+                @unisci-lucidi="unisciLucidi"
                 :punti-foto="conFotografie && !aperto.temporaneo ? puntiFoto : null"
                 :punto-evidenziato="puntoEvidenziato"
                 @posa-punto-foto="apriPannello({ nuovo: $event })"

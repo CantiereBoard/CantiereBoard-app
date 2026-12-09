@@ -631,6 +631,25 @@ solo quando il server risponde con il foglio che ha *quel* nome e *quel* numero
 di tratti: il nome da solo non basterebbe, perché è lo stesso di prima, e un
 elenco tornato per altri motivi la svuoterebbe per niente.
 
+**Più fogli salvati si uniscono in uno** con *⇊ unisci*: «Architrave 12/09»,
+«Architrave 19/09» e «seguito» sono lo stesso discorso, e accenderli uno per uno
+è lavoro inutile. Si spuntano i fogli; il **primo spuntato resta** — tiene il suo
+id e la sua firma, prende il nome scelto — e i tratti degli altri gli vanno in
+coda nell'ordine in cui sono stati spuntati. Gli altri si eliminano.
+
+- **Lo fa il server in una volta** (`POST disegni/{id}/lucidi/unisci`, in una
+  transazione), non il browser con un salvataggio e due eliminazioni: fallita a
+  metà, quella strada lascerebbe i tratti due volte.
+- **I link in sola lettura** che mostravano un foglio assorbito mostrano quello
+  unito, una volta sola: chi ha mandato il link non perde appunti per strada.
+- **Il nome** deve essere libero fra i fogli che restano; quello di un foglio
+  assorbito si può riprendere. Il tetto è quello di un foglio salvato a mano,
+  5000 tratti.
+- **Un foglio con modifiche non salvate non si può spuntare**: il server unisce
+  quello che ha, e le modifiche sparirebbero senza dirlo. Il foglio di sessione
+  non c'è: per lui c'è già *aggiungi a un foglio salvato*.
+- Il foglio unito si vede se se ne vedeva almeno uno dei pezzi.
+
 **L'inchiostro sta al disegno, non allo schermo.** Il tratto si conserva in
 coordinate del disegno e con uno spessore in unità del disegno: ingrandendo
 cresce con la tavola, come su un foglio vero, invece di restare un capello sopra

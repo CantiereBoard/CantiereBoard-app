@@ -17,6 +17,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Unique;
@@ -726,6 +727,79 @@ class DisegnoController extends Controller
         $lucido->delete();
 
         return response()->json(null, 204);
+    }
+
+    /**
+     * Più fogli di appunti diventano uno solo.
+     *
+     * Capita dopo qualche sopralluogo: «Architrave 12/09», «Architrave 19/09»,
+     * «Architrave, seguito» sono lo stesso discorso in tre fogli, e da
+     * accendere uno per uno. Si fa qui e non nel browser con un salvataggio e
+     * due eliminazioni, per due ragioni: è tutto o niente — un'eliminazione
+     * fallita a metà lascerebbe i tratti due volte — e i link in sola lettura
+     * che mostravano uno dei fogli assorbiti devono passare al foglio unito,
+     * invece di perderlo senza che chi li ha mandati se ne accorga.
+     *
+     * Il primo foglio dell'elenco è quello che resta: tiene il suo id, quindi i
+     * link che già lo mostravano non cambiano, e i tratti degli altri gli vanno
+     * in coda nell'ordine dato. La firma resta la sua, come quando qualcuno
+     * aggiunge a un foglio scritto da un altro.
+     */
+    public function unisciLucidi(Request $request, Disegno $disegno): JsonResponse
+    {
+        abort_unless($disegno->userCanWrite($request->user()), 403, 'Disegno non accessibile in scrittura.');
+
+        $request->validate([
+            'lucidi' => ['required', 'array', 'min:2', 'max:50'],
+            'lucidi.*' => ['integer', 'distinct', Rule::exists('lucidi', 'id')->where('disegno_id', $disegno->id)],
+        ], [
+            'lucidi.min' => 'Per unire servono almeno due fogli.',
+            'lucidi.*.exists' => 'Uno dei fogli non è più su questa tavola.',
+        ]);
+
+        $ids = array_map('intval', $request->input('lucidi'));
+        $tenuto = $ids[0];
+        $assorbiti = array_slice($ids, 1);
+
+        $data = $request->validate([
+            // Unico fra i fogli che restano: quelli che si uniscono se ne
+            // vanno, e il loro nome è libero.
+            'nome' => ['required', 'string', 'max:60', Rule::unique('lucidi', 'nome')->where('disegno_id', $disegno->id)->whereNotIn('id', $ids)],
+        ], ['nome.unique' => 'C\'è già un foglio di appunti con questo nome su questo disegno.']);
+
+        $fogli = $disegno->lucidi()->whereIn('id', $ids)->get()->keyBy('id');
+        $tratti = collect($ids)->flatMap(fn (int $id) => $fogli[$id]->tratti ?? [])->values()->all();
+
+        // Lo stesso tetto di un foglio salvato a mano: unire non è un modo per
+        // aggirarlo.
+        if (count($tratti) > 5000) {
+            throw ValidationException::withMessages([
+                'lucidi' => 'Insieme fanno '.count($tratti).' tratti, e un foglio ne tiene al massimo 5000.',
+            ]);
+        }
+
+        DB::transaction(function () use ($disegno, $fogli, $tenuto, $assorbiti, $tratti, $data) {
+            // Il nome prima si libera: i fogli assorbiti se ne vanno, e il
+            // nome scelto può essere proprio quello di uno di loro.
+            $disegno->lucidi()->whereIn('id', $assorbiti)->delete();
+
+            $fogli[$tenuto]->update(['nome' => $data['nome'], 'tratti' => $tratti]);
+
+            foreach ($disegno->link()->get() as $link) {
+                $prima = $link->lucidi ?? [];
+
+                if (! array_intersect($prima, $assorbiti)) {
+                    continue;
+                }
+
+                $link->update(['lucidi' => array_values(array_unique(array_map(
+                    fn ($id) => in_array((int) $id, $assorbiti, true) ? $tenuto : (int) $id,
+                    $prima,
+                )))]);
+            }
+        });
+
+        return response()->json($disegno->lucidi()->with('utente:id,name')->get());
     }
 
     /**
