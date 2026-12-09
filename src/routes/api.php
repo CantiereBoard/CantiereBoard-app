@@ -44,6 +44,7 @@ use App\Http\Controllers\PreventivoController;
 use App\Http\Controllers\PromemoriaController;
 use App\Http\Controllers\PubCantiereController;
 use App\Http\Controllers\PubGanttController;
+use App\Http\Controllers\LinkDisegnoController;
 use App\Http\Controllers\RapportoCspController;
 use App\Http\Controllers\RicercaController;
 use App\Http\Controllers\MaestranzeController;
@@ -77,6 +78,10 @@ Route::middleware('throttle:30,1')->group(function () {
     // Lo stesso token del feed .ics: pubblicare accende la pagina e il
     // calendario insieme, revocare li spegne insieme.
     Route::get('/pub/gantt/{token}', [PubGanttController::class, 'show']);
+    // Un link in sola lettura a una tavola: lo stato e il file. Due richieste
+    // per apertura, ben dentro i trenta al minuto.
+    Route::get('/pub/disegni/{token}', [LinkDisegnoController::class, 'pubblico']);
+    Route::get('/pub/disegni/{token}/file', [LinkDisegnoController::class, 'file']);
 });
 
 // Quello che la Content Security Policy ha bloccato: lo manda il browser da
@@ -817,6 +822,13 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         // campo del caricamento: capita di accorgersene dopo, e allora l'unica
         // alternativa sarebbe ricaricare il file.
         Route::post('disegni/{disegno}/eredita', [DisegnoController::class, 'ereditaDa']);
+
+        // I link in sola lettura: la tavola com'è adesso — livelli,
+        // inquadratura, appunti — per chi non ha un account. Crearli e
+        // revocarli è di chi scrive sul cantiere. Vedi LinkDisegnoController.
+        Route::get('disegni/{disegno}/link', [LinkDisegnoController::class, 'index']);
+        Route::post('disegni/{disegno}/link', [LinkDisegnoController::class, 'store']);
+        Route::delete('link-disegni/{link}', [LinkDisegnoController::class, 'destroy']);
     });
 
     // --- Modulo fotografie --------------------------------------------------

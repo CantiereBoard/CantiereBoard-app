@@ -2251,3 +2251,33 @@ sottotitolo, sito, logo) nelle proprie impostazioni.
 Scartato: un intestatario libero per cantiere (qualunque utente o un testo
 scritto a mano). Avrebbe permesso di intestare un cantiere a chi non ne
 risponde, e si sarebbe scollato dalla proprietà al primo passaggio di mano.
+
+## D68 — Una tavola si manda fuori con un link in sola lettura, che ne fotografa lo stato
+
+**2026-12-09 · accettata**
+
+Chi è in cantiere col telefono deve poter mandare a chi non ha un account —
+l'impresa, il committente — la tavola come la sta guardando, e chi la riceve
+deve potersi spostare e misurare. Un'immagine non basta (non si misura), e il
+token pubblico del cantiere apre un'altra pagina, con un altro scopo.
+
+- **Un link per invio, non un interruttore per tavola**: ogni link ha il suo
+  stato e il suo destinatario, e si revoca da solo. Un token unico per tavola
+  vorrebbe dire uno stato solo e una revoca che chiude tutti.
+- **Lo stato si copia** nella riga invece di puntare a gruppi e fogli: il link
+  dice «guarda questo», e il foglio di sessione sul server non esiste. Il prezzo
+  è che un foglio eliminato resta nei link già mandati; la revoca è a un tocco
+  dall'elenco.
+- **Il visitatore non tocca livelli né appunti**: la barra ha solo i comandi per
+  spostarsi e il metro, e il pannello non c'è. Il link è una scelta di chi lo
+  manda su cosa far vedere.
+- **Lo crea chi scrive sul cantiere**, non chi ha la sola lettura: mandare fuori
+  una tavola è una decisione sul cantiere. Gli ospiti che ci scrivono possono.
+- **Non scade.** Una scadenza fissa sarebbe stata un numero inventato, e un link
+  che smette di funzionare sul ponteggio è peggio di uno da revocare.
+- **Resta fuori dall'esportazione**: il token è una chiave, e l'archivio si
+  consegna al committente.
+
+Scartato: riusare la pagina pubblica del cantiere con un elenco di tavole.
+Avrebbe esposto tutte le tavole a chiunque abbia quel link, che nasce per la
+checklist della sicurezza e gira fra persone diverse.

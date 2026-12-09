@@ -28,6 +28,12 @@ const props = defineProps({
     // Il punto da far vedere all'apertura — si arriva dalla cronologia delle
     // foto — e da tenere evidenziato.
     puntoEvidenziato: { type: Number, default: null },
+    // Aperto da un link in sola lettura (vedi PubDisegno): `{ file, stato }`,
+    // con l'indirizzo pubblico del file e lo stato fotografato da chi l'ha
+    // condiviso. Il visualizzatore diventa un vetro: ci si sposta e si misura,
+    // e nient'altro — niente livelli da toccare, niente appunti da accendere,
+    // niente da salvare.
+    condiviso: { type: Object, default: null },
 });
 
 const emit = defineEmits([
@@ -338,9 +344,12 @@ async function carica() {
         // non c'è nessun derivato, e una seconda rotta che restituisse lo
         // stesso byte per byte sarebbe solo un altro posto dove sbagliare i
         // permessi.
-        const dove = ePdf.value
+        //
+        // Da un link condiviso il file arriva dalla rotta pubblica, che sa da
+        // sé se servire il DXF o il PDF.
+        const dove = props.condiviso?.file ?? (ePdf.value
             ? `/disegni/${props.disegno.id}/originale`
-            : `/disegni/${props.disegno.id}/dxf`;
+            : `/disegni/${props.disegno.id}/dxf`);
 
         // Il Blob non si tiene in una variabile: appena diventa un object URL
         // l'unico riferimento è quello, e revocandolo il file si può liberare.
@@ -371,7 +380,10 @@ async function carica() {
         // tutto in un angolo di quell'ingombro, si riparte da dove sta lui:
         // aprire una tavola e vedere il vuoto è come non averla aperta.
         decidiInquadratura();
-        if (disegnoSparso.value) zoomEstensioni();
+        // Da un link si parte da dove guardava chi l'ha mandato: è tutto il
+        // senso del link. «⤢ Tutto» resta lì per chi vuole il resto.
+        if (props.condiviso) applicaStatoCondiviso();
+        else if (disegnoSparso.value) zoomEstensioni();
         // La libreria ricostruisce i propri comandi a ogni caricamento: quello
         // che la penna gli aveva tolto va tolto di nuovo.
         comandiDelVisualizzatore();
@@ -381,7 +393,7 @@ async function carica() {
         // non deve restare dietro il velo per un francobollo. Nella demo solo
         // il superadmin: i visitatori non caricano file, nemmeno questo
         // (ProtezioneDemo).
-        if (auth.canWrite && (!auth.user?.demo || auth.isSuperadmin) && !props.disegno.miniatura_versione) {
+        if (!props.condiviso && auth.canWrite && (!auth.user?.demo || auth.isSuperadmin) && !props.disegno.miniatura_versione) {
             salvaMiniatura({ automatica: true });
         }
     } catch (e) {
@@ -391,7 +403,9 @@ async function carica() {
         // nascosta dietro «tavola pesante» proprio perché qui si buttava via.
         console.error('Disegno non aperto:', e);
 
-        if (e.response?.status === 403) {
+        if (props.condiviso && e.response?.status === 404) {
+            errore.value = 'Questo link non è più attivo.';
+        } else if (e.response?.status === 403) {
             errore.value = 'Non hai accesso a questo disegno.';
         } else if (ePdf.value) {
             // La memoria qui non c'entra: un PDF non costruisce una scena. Se
@@ -880,7 +894,7 @@ const annuncio = ref('');
  * ricomporla dopo vorrebbe dire consegnare qualcosa che l'utente non ha più
  * davanti agli occhi. Per questo il foglio la fa anche vedere.
  *
- * `{ immagine, nome, conApp, passo: 'scelta' | 'da-fare', compito, salvando, errore }`
+ * `{ immagine, nome, conApp, passo: 'scelta' | 'da-fare' | 'link', compito, statoLink, link, salvando, errore }`
  */
 const condivisione = ref(null);
 
@@ -968,6 +982,16 @@ function componiFogli() {
         visibile: visibili.get(`salvato:${l.id}`) ?? false,
         sporco: false,
     }));
+
+    // Da un link gli appunti sono quelli che chi l'ha mandato aveva accesi, e
+    // si vedono tutti: sono parte di quello che ha voluto far vedere. Niente
+    // foglio di sessione — chi guarda da un link non scrive.
+    if (props.condiviso) {
+        fogli.value = salvati.map((f) => ({ ...f, visibile: true }));
+        foglioAttivo.value = null;
+
+        return;
+    }
 
     // Il foglio di sessione appena salvato sul disegno si svuota: adesso quei
     // tratti hanno un nome e una firma, e lasciarli anche qui li farebbe vedere
@@ -1972,9 +1996,113 @@ function apriCondivisione() {
         conApp: puoAllegareFile(),
         passo: 'scelta',
         compito: null,
+        // Lo stato del link si fotografa adesso, insieme all'immagine e per
+        // la stessa ragione: è quello che l'anteprima mostra.
+        statoLink: puoCreareLink.value ? statoCondiviso() : null,
+        link: null,
         salvando: false,
         errore: '',
     };
+}
+
+/**
+ * Chi può mandare fuori un link: chi scrive sul cantiere, su una tavola che
+ * resta. Un temporaneo sparisce da solo dopo un giorno, e il link con lui.
+ */
+const puoCreareLink = computed(() => auth.canWrite && !props.disegno.temporaneo && !props.condiviso);
+
+/** Il passo del link: si apre con l'elenco di quelli già mandati. */
+async function apriLink() {
+    const foglio = condivisione.value;
+
+    if (!foglio) return;
+
+    foglio.passo = 'link';
+    foglio.errore = '';
+    foglio.link = { nome: '', creato: null, elenco: null, copiato: null };
+
+    try {
+        const { data } = await api.get(`/disegni/${props.disegno.id}/link`);
+
+        if (condivisione.value === foglio) foglio.link.elenco = data;
+    } catch (e) {
+        if (condivisione.value === foglio) foglio.link.elenco = [];
+    }
+}
+
+async function creaLink() {
+    const foglio = condivisione.value;
+
+    if (!foglio?.link || foglio.salvando || !foglio.statoLink) return;
+
+    foglio.salvando = true;
+    foglio.errore = '';
+
+    try {
+        const { data } = await api.post(`/disegni/${props.disegno.id}/link`, {
+            nome: foglio.link.nome.trim() || null,
+            ...foglio.statoLink,
+        });
+
+        foglio.link.creato = data;
+        foglio.link.elenco = [data, ...(foglio.link.elenco ?? [])];
+    } catch (e) {
+        foglio.errore = e.response?.data?.message ?? 'Non riesco a creare il link.';
+    } finally {
+        foglio.salvando = false;
+    }
+}
+
+/** L'indirizzo intero, da incollare in una chat. */
+function indirizzoLink(link) {
+    return `${window.location.origin}/pub/disegno/${link.token}`;
+}
+
+async function copiaLink(link) {
+    const foglio = condivisione.value;
+
+    try {
+        await navigator.clipboard.writeText(indirizzoLink(link));
+        if (foglio?.link) foglio.link.copiato = link.id;
+    } catch (e) {
+        // Senza appunti (pagina non sicura, permesso negato) resta il campo
+        // con l'indirizzo, da selezionare a mano.
+        if (foglio) foglio.errore = 'Non riesco a copiare: seleziona l\'indirizzo e copialo a mano.';
+    }
+}
+
+/**
+ * Lo manda con le app del telefono. Un indirizzo, al contrario di un file, lo
+ * sanno condividere anche molti browser da scrivania.
+ */
+function inviaLink(link) {
+    navigator.share?.({
+        title: nomeSicuro(),
+        text: `${nomeSicuro()} — in sola lettura`,
+        url: indirizzoLink(link),
+    }).catch(() => {});
+}
+
+async function revocaLink(link) {
+    const foglio = condivisione.value;
+
+    if (!foglio?.link) return;
+    if (!window.confirm(`Revocare il link${link.nome ? ` «${link.nome}»` : ''}? Chi l'ha ricevuto non potrà più aprire la tavola.`)) return;
+
+    try {
+        await api.delete(`/link-disegni/${link.id}`);
+        foglio.link.elenco = foglio.link.elenco.filter((l) => l.id !== link.id);
+        if (foglio.link.creato?.id === link.id) foglio.link.creato = null;
+    } catch (e) {
+        foglio.errore = e.response?.data?.message ?? 'Non riesco a revocare il link.';
+    }
+}
+
+/** Se il browser sa mandare un indirizzo alle app: quasi tutti i telefoni. */
+const navigatorConShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+function quandoLink(link) {
+    return new Date(link.created_at).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 /**
@@ -2450,6 +2578,57 @@ function applicaInquadratura(inquadratura) {
         0,
     );
     vista.Render();
+}
+
+// --- Link in sola lettura ----------------------------------------------
+
+/**
+ * Quello che si sta guardando, nella forma in cui il link lo conserva.
+ *
+ * È un gruppo di livelli — accesi, trasparenze, colori — più un'inquadratura,
+ * più i fogli di appunti accesi con i loro tratti. I tratti si mandano interi
+ * e non come riferimento ai fogli salvati: il link fotografa questo momento, e
+ * il foglio di sessione sul server non c'è.
+ *
+ * Il rettangolo è quello dello schermo di chi condivide; chi apre il link su
+ * un telefono, che è stretto e alto, se lo vede adattato: `FitView` lo fa
+ * stare tutto, e intorno c'è un po' di disegno in più.
+ */
+function statoCondiviso() {
+    return {
+        stato: {
+            livelli: accesi.value,
+            trasparenze: trasparenzeAttuali.value,
+            colori: colori.value,
+            livelli_a_colori: livelli.value.filter((l) => l.aColori).map((l) => l.nome),
+            vista: inquadraturaCorrente(),
+        },
+        fogli: fogli.value
+            .filter((f) => f.visibile && f.tratti.length)
+            .map((f) => ({ nome: f.nome, tratti: trattiDaMandare(f) })),
+    };
+}
+
+/**
+ * Riapplica lo stato fotografato, all'apertura da un link e quando chi
+ * guarda vuole tornare al punto da cui è partito.
+ *
+ * I livelli passano dalla stessa strada dei gruppi, perché lo stato *è* un
+ * gruppo: accesi quelli nominati, spenti gli altri, con le loro trasparenze e
+ * i loro colori.
+ */
+function applicaStatoCondiviso() {
+    const stato = props.condiviso?.stato;
+
+    if (!stato) return;
+
+    if (Array.isArray(stato.livelli)) applicaGruppo(stato);
+    if (stato.vista) applicaInquadratura(stato.vista);
+}
+
+/** Torna all'inquadratura del link: l'unico modo di ritrovarla dopo essersi persi. */
+function tornaAllaVistaCondivisa() {
+    if (props.condiviso?.stato?.vista) applicaInquadratura(props.condiviso.stato.vista);
 }
 
 // --- Schermo intero ------------------------------------------------------
@@ -3223,8 +3402,29 @@ function zoom(fattore) {
 </script>
 
 <template>
-    <div class="visualizzatore" ref="contenitore" :class="{ intero: aSchermoIntero }">
-        <div class="barra">
+    <div class="visualizzatore" ref="contenitore" :class="{ intero: aSchermoIntero, condiviso: !!condiviso }">
+        <!-- La barra di chi guarda da un link: spostarsi e misurare, nient'altro.
+             Una riga sola che scorre di lato invece di andare a capo: sul
+             telefono una barra che cambia altezza quando compare la misura
+             farebbe saltare la tavola sotto il dito. -->
+        <div v-if="condiviso" class="barra barra-condivisa">
+            <button class="btn btn-light btn-sm" title="Torna alla vista che ti è stata mandata"
+                    aria-label="Torna alla vista che ti è stata mandata"
+                    @click="tornaAllaVistaCondivisa">↩<span class="scritta"> Vista</span></button>
+            <button class="btn btn-light btn-sm" :title="disegnoSparso ? 'Inquadra dove sta il disegno' : 'Inquadra tutto il disegno'"
+                    aria-label="Inquadra tutto il disegno" @click="zoomEstensioni">⤢<span class="scritta"> Tutto</span></button>
+            <button class="btn btn-light btn-sm" title="Ingrandisci" aria-label="Ingrandisci" @click="zoom(1 / 1.4)">+</button>
+            <button class="btn btn-light btn-sm" title="Rimpicciolisci" aria-label="Rimpicciolisci" @click="zoom(1.4)">−</button>
+            <button class="btn btn-sm" :class="misurando ? 'btn-attivo' : 'btn-light'"
+                    title="Misura una distanza fra due punti" @click="prendi('metro')">📏 Misura</button>
+            <template v-if="misurando">
+                <span class="lettura">{{ distanza !== null ? misuraScritta : '' }}</span>
+                <button class="btn btn-light btn-sm" title="Cancella questa misura e comincia la prossima"
+                        aria-label="Nuova misura" :disabled="!misura" @click="azzeraMisura">↺<span class="scritta"> Nuova</span></button>
+            </template>
+        </div>
+
+        <div v-else class="barra">
             <button class="btn btn-light btn-sm" @click="zoomEstensioni"
                     :title="disegnoSparso ? 'Inquadra dove sta il disegno' : 'Inquadra tutto il disegno'">⤢ Tutto</button>
 
@@ -3621,7 +3821,15 @@ function zoom(fattore) {
                 </template>
             </div>
 
-            <aside v-show="pannello" class="livelli">
+            <!-- Unità che il metro non conosce: da un link non la si può
+                 dichiarare, e allora lo si dice, sopra la tavola e non nella
+                 barra, che resta di un'altezza sola. -->
+            <div v-if="condiviso && misurando && (ePdf ? daCalibrare : !disegno.unita) && !caricamento && !errore"
+                 class="nota-metro muted" :class="{ sopra: conMirino }">
+                {{ ePdf ? 'Planimetria non calibrata: le misure sono in punti del foglio.' : 'Il file non dice in che unità è disegnato.' }}
+            </div>
+
+            <aside v-if="!condiviso" v-show="pannello" class="livelli">
                 <div class="livelli-testa">
                     <strong>Livelli</strong>
                     <span class="muted">{{ livelli.length }}</span>
@@ -3871,12 +4079,76 @@ function zoom(fattore) {
                             <strong>✅ Crea una cosa da fare</strong>
                             <small class="muted">Su questo cantiere, con l'immagine allegata.</small>
                         </button>
+
+                        <!-- Il link porta la tavola vera, non una foto: chi lo
+                             apre si sposta e misura, ma vede quello che vedi tu
+                             adesso e non può cambiarlo. -->
+                        <button v-if="puoCreareLink && condivisione.statoLink" type="button" class="scelta" @click="apriLink">
+                            <strong>🔗 Link in sola lettura</strong>
+                            <small class="muted">La tavola com'è adesso, da aprire senza account: ci si sposta e si misura.</small>
+                        </button>
                     </div>
 
                     <div class="modal-actions">
                         <button type="button" class="btn btn-light" @click="condivisione = null">Chiudi</button>
                     </div>
                 </template>
+
+                <div v-else-if="condivisione.passo === 'link'" class="link-condiviso">
+                    <template v-if="!condivisione.link.creato">
+                        <p class="muted spiega-link">
+                            Chi apre il link vede questa tavola come la vedi adesso — livelli,
+                            inquadratura e appunti accesi — e può spostarsi e misurare. Non serve
+                            un account e non si può cambiare niente. Vale finché non lo revochi.
+                        </p>
+
+                        <form class="crea-link" @submit.prevent="creaLink">
+                            <label for="link-nome" class="muted">Per chi è <small>(facoltativo)</small></label>
+                            <input id="link-nome" v-model="condivisione.link.nome" maxlength="60"
+                                   placeholder="Es. Impresa Rossi" />
+                            <button class="btn" :disabled="condivisione.salvando">
+                                {{ condivisione.salvando ? 'Creo…' : 'Crea il link' }}
+                            </button>
+                        </form>
+                    </template>
+
+                    <div v-else class="link-pronto">
+                        <strong>Il link è pronto.</strong>
+                        <input :value="indirizzoLink(condivisione.link.creato)" readonly
+                               aria-label="Indirizzo del link" @focus="$event.target.select()" />
+                        <div class="link-azioni">
+                            <button type="button" class="btn" @click="copiaLink(condivisione.link.creato)">
+                                {{ condivisione.link.copiato === condivisione.link.creato.id ? '✓ Copiato' : '📋 Copia' }}
+                            </button>
+                            <button v-if="navigatorConShare" type="button" class="btn btn-light"
+                                    @click="inviaLink(condivisione.link.creato)">📤 Invia</button>
+                        </div>
+                    </div>
+
+                    <p v-if="condivisione.errore" class="error">{{ condivisione.errore }}</p>
+
+                    <!-- Quelli già mandati, per revocarli: un link non ha
+                         scadenza, e l'unico modo di chiuderlo è da qui. -->
+                    <div v-if="condivisione.link.elenco?.length" class="link-attivi">
+                        <div class="titoletto">Link attivi su questa tavola</div>
+                        <div v-for="l in condivisione.link.elenco" :key="l.id" class="link-attivo">
+                            <span class="link-chi">
+                                {{ l.nome || 'Senza nome' }}
+                                <small class="muted">{{ quandoLink(l) }}<template v-if="l.creato_da"> · {{ l.creato_da }}</template></small>
+                            </span>
+                            <button type="button" class="btn btn-light btn-sm" title="Copia l'indirizzo" @click="copiaLink(l)">
+                                {{ condivisione.link.copiato === l.id ? '✓' : '📋' }}
+                            </button>
+                            <button type="button" class="btn btn-light btn-sm" title="Revoca il link" @click="revocaLink(l)">Revoca</button>
+                        </div>
+                    </div>
+
+                    <div class="modal-actions">
+                        <button type="button" class="btn btn-light" :disabled="condivisione.salvando"
+                                @click="condivisione.passo = 'scelta'">Indietro</button>
+                        <button type="button" class="btn btn-light" @click="condivisione = null">Chiudi</button>
+                    </div>
+                </div>
 
                 <form v-else class="compito" @submit.prevent="creaCosaDaFare">
                     <!-- I due elenchi non si guardano nello stesso momento: uno
@@ -4336,6 +4608,72 @@ function zoom(fattore) {
    dentro, accanto al campo non ci starebbe. */
 .battesimo:has(select) { flex-wrap: wrap; }
 .battesimo select { flex: 1 0 100%; min-width: 0; padding: 4px 7px; font-size: .82rem; }
+
+/* Da un link: il visualizzatore è la pagina. Prende l'altezza che gli dà
+   chi lo contiene, senza cornice, e la barra sta in una riga sola. */
+.visualizzatore.condiviso { height: 100%; gap: 0; }
+.visualizzatore.condiviso .area {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+}
+/* La pagina non deve prendersi il pizzico o lo scorrimento: sulla tavola i
+   gesti sono tutti del disegno. */
+.visualizzatore.condiviso .tela,
+.visualizzatore.condiviso :deep(canvas) { touch-action: none; }
+
+.barra-condivisa {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 6px 8px;
+    gap: 6px;
+    background: #fff;
+    border-bottom: 1px solid var(--border);
+    scrollbar-width: none;
+}
+/* Pulsanti da dito: sul telefono quelli piccoli della barra normale si
+   mancano. */
+.barra-condivisa .btn { flex: none; min-height: 38px; min-width: 38px; white-space: nowrap; }
+.barra-condivisa .lettura { flex: none; white-space: nowrap; }
+
+/* Sul telefono la barra deve stare in una riga senza scorrere: i pulsanti
+   che si riconoscono dal segno perdono la scritta, e la lettura della misura
+   resta solo sopra la tavola, accanto al segmento, dove la si guarda già. */
+@media (max-width: 480px) {
+    .barra-condivisa .scritta,
+    .barra-condivisa .lettura { display: none; }
+}
+
+.nota-metro {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    z-index: 2;
+    max-width: calc(100% - 16px);
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, .92);
+    font-size: .8rem;
+    pointer-events: none;
+}
+/* Col mirino in fondo c'è «Posa il punto»: la nota gli sta sopra. */
+.nota-metro.sopra { bottom: 72px; left: 50%; transform: translateX(-50%); text-align: center; }
+
+/* Il passo del link nel foglio della condivisione. */
+.spiega-link { font-size: .88rem; margin: 0 0 10px; }
+.crea-link { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.crea-link label { flex: 1 0 100%; font-size: .85rem; }
+.crea-link input { flex: 1; min-width: 0; }
+.link-pronto { display: flex; flex-direction: column; gap: 6px; }
+.link-pronto input { width: 100%; font-family: monospace; font-size: .82rem; }
+.link-azioni { display: flex; gap: 6px; }
+.link-attivi { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 8px; }
+.link-attivi .titoletto { font-size: .82rem; font-weight: 600; margin-bottom: 4px; }
+.link-attivo { display: flex; align-items: center; gap: 6px; padding: 4px 0; }
+.link-chi { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: .88rem; }
+.link-chi small { font-size: .75rem; }
 
 /* Schermo intero: il visualizzatore prende tutto, e la tela con lui. */
 .visualizzatore.intero {

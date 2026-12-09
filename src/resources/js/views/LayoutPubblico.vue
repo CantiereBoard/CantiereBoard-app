@@ -28,7 +28,11 @@ const MARCHIO = {
 </script>
 
 <template>
-    <div class="pubblica">
+    <!-- Una pagina che è tutta schermo (la tavola di un link): testata e piede
+         le toglierebbero un terzo del telefono, e il marchio lo porta lei. -->
+    <router-view v-if="$route.meta.nuda" />
+
+    <div v-else class="pubblica">
         <header class="pubblica-testata">
             <!-- Il marchio porta al sito vetrina: chi arriva qui da un
                  collegamento e vuole sapere cos'è, lo scopre con un clic.

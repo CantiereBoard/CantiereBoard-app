@@ -30,6 +30,7 @@ import DocumentTypes from '../views/DocumentTypes.vue';
 import Users from '../views/Users.vue';
 import PubCantiere from '../views/PubCantiere.vue';
 import PubGantt from '../views/PubGantt.vue';
+import PubDisegno from '../views/PubDisegno.vue';
 import LayoutPubblico from '../views/LayoutPubblico.vue';
 import SonoInCantiere from '../views/SonoInCantiere.vue';
 import InCantiere from '../views/InCantiere.vue';
@@ -61,6 +62,10 @@ const routes = [
             // segmento suo rispetto alla pagina del cantiere: i due token sono
             // diversi e si revocano separatamente.
             { path: 'gantt/:token', name: 'pub-gantt', component: PubGantt },
+            // Una tavola mandata con un link in sola lettura. `nuda`: la
+            // cornice si fa da parte, perché sul telefono la tavola vuole
+            // tutto lo schermo (vedi LayoutPubblico).
+            { path: 'disegno/:token', name: 'pub-disegno', component: PubDisegno, meta: { nuda: true } },
             { path: ':token', name: 'pub-cantiere', component: PubCantiere },
 
             // Le informative: pubbliche perché si leggono anche senza account,

@@ -63,6 +63,7 @@ class ProtezioneDemo
         [['POST'], '#^api/segnalazioni(/|$)#', 'Nella demo le segnalazioni sono spente: per un problema scrivi sul repository del progetto.'],
         [['POST'], '#^api/cantieri/\{cantiere\}/token-pubblico$#', 'Nella demo i collegamenti pubblici sono spenti: renderebbero i file caricati raggiungibili da chiunque.'],
         [['POST'], '#^api/gantt/\{gantt\}/pubblica$#', 'Nella demo i collegamenti pubblici sono spenti: renderebbero i dati raggiungibili da chiunque.'],
+        [['POST'], '#^api/disegni/\{disegno\}/link$#', 'Nella demo i link alle tavole sono spenti: renderebbero i disegni raggiungibili da chiunque.'],
     ];
 
     /**

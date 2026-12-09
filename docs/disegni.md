@@ -776,6 +776,51 @@ L'immagine la compone il browser, perché la tavola la sa disegnare solo lui; il
 PDF lo compone il server, che ha il cartiglio. Non c'è un export in DXF: chi ha
 un CAD ha già il file originale, che non è cambiato.
 
+### Il link in sola lettura
+
+Dal foglio *Condividi* si può mandare la tavola **vera**, non una foto: un
+indirizzo che si apre senza account, dal telefono, e mostra il disegno com'era
+sullo schermo di chi l'ha mandato — livelli accesi e spenti, trasparenze e
+colori, inquadratura, fogli di appunti accesi. Chi lo apre si sposta, ingrandisce
+e **misura**, e nient'altro: non tocca i livelli, non accende né spegne appunti,
+non scrive. È il caso dell'impresa che deve leggere una quota in cantiere: con
+l'immagine vede il particolare, con il link ci gira intorno e prende la misura che
+le serve.
+
+- **Lo stato è un'istantanea**, copiata nella riga (`link_disegni`) al momento
+  della condivisione: il link dice «guarda questo», e deve restare questo anche
+  se domani qualcuno accende un livello o ritocca un foglio. È anche l'unico modo
+  di portarsi dietro il foglio di sessione, che sul server non c'è. Per lo stesso
+  motivo, **eliminare un foglio di appunti non lo toglie dai link già mandati**:
+  si revoca il link e se ne manda uno nuovo.
+- **Lo stato ha la forma di un gruppo più un'inquadratura** (livelli accesi,
+  trasparenze, colori, livelli a colori, rettangolo in coordinate del disegno),
+  e il visualizzatore lo riapplica con le stesse funzioni. Il rettangolo è
+  quello dello schermo di chi condivide; su un telefono, stretto e alto,
+  `FitView` lo fa stare tutto e intorno resta un po' di disegno in più.
+- **Il token è la chiave**: quaranta caratteri casuali, nessuna password. Lo crea
+  e lo revoca chi scrive sul cantiere; nell'elenco del foglio *Condividi* ci sono
+  quelli attivi su quella tavola, con il nome facoltativo («Impresa Rossi»), chi
+  l'ha creato e quando. Non scade: si chiude revocandolo.
+- **Si spegne come una pagina pubblica**: cantiere archiviato, studio sospeso,
+  modulo spento — risponde 404, come un link mai esistito
+  (`Cantiere::pubblicabile`). Nella demo non si creano (`ProtezioneDemo`).
+- **Dalla pagina pubblica escono** il file che il visualizzatore legge (il DXF
+  derivato, o il PDF), il nome della tavola e del cantiere, l'unità e la
+  calibrazione — senza, il metro parlerebbe in «unità di disegno». **Non
+  escono** gli id, chi ha caricato o condiviso, gli altri fogli, i gruppi, le
+  inquadrature, i punti delle foto e l'originale di un DWG.
+- La pagina (`/pub/disegno/{token}`, `PubDisegno.vue`) non ha la cornice delle
+  altre pagine pubbliche (`meta.nuda`): sul telefono testata e piede si
+  mangerebbero un terzo dello schermo. Sopra c'è una riga con il nome e il
+  marchio, sotto la tavola a tutta altezza. La barra sta in una riga sola che non
+  cambia altezza quando compare la misura, e sotto i 480 px i pulsanti si
+  riducono al segno.
+
+Le rotte: `GET|POST disegni/{id}/link`, `DELETE link-disegni/{id}`, e le due
+pubbliche `GET pub/disegni/{token}` e `GET pub/disegni/{token}/file`, nel gruppo
+con il limite di trenta richieste al minuto. Vedi D68.
+
 ### Schermo intero
 
 Una tavola sta stretta in mezza pagina. A schermo intero ci va tutto il
@@ -966,14 +1011,17 @@ le ha caricate e quando, e accanto a ognuna mostra la miniatura, che sta in
 tavola prima di aprirla. Gruppi e inquadrature restano fuori: sono il modo in
 cui si guarda una tavola qui dentro, non qualcosa che si apra altrove.
 
+I **link in sola lettura** restano fuori anche loro, e per una ragione in più:
+il token è la chiave della tavola, e l'archivio si consegna al committente.
+
 Gli **appunti** invece la scheda li elenca — quale foglio, di chi, di quando —
 perché sono contenuto e non un modo di guardare. L'immagine no: la tavola con
 sopra i tratti la sa comporre solo il browser, e chi la vuole se la esporta dal
 visualizzatore.
 
 **Eliminando il cantiere** spariscono anche i file, tutti e tre per tavola —
-l'originale, il derivato e la miniatura. Lo stesso eliminando una tavola sola. Gli appunti non sono file e se ne vanno da soli con la
-foreign key sul disegno. Se ne occupa
+l'originale, il derivato e la miniatura. Lo stesso eliminando una tavola sola. Gli appunti e i link non sono file e se ne vanno da soli con la
+foreign key sul disegno: un link a una tavola eliminata risponde 404. Se ne occupa
 [`EliminazioneCantiere`](../src/app/Services/EliminazioneCantiere.php), perché
 le righe del database se ne vanno da sole con le foreign key ma i file no.
 

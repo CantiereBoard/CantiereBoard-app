@@ -193,6 +193,16 @@ class Disegno extends Model
         return $presi;
     }
 
+    /**
+     * I link in sola lettura mandati fuori dallo studio (vedi `LinkDisegno`).
+     *
+     * Se ne vanno con la riga, per foreign key: non hanno file.
+     */
+    public function link(): HasMany
+    {
+        return $this->hasMany(LinkDisegno::class);
+    }
+
     /** Chi l'ha caricato. Null se quell'utente è stato eliminato. */
     /** I punti a cui sono attaccate le foto (modulo fotografie). */
     public function puntiFoto(): HasMany
