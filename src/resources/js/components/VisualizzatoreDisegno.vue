@@ -1684,10 +1684,16 @@ function eliminaInquadratura(inquadratura) {
  * gli altri gli vanno in coda. Finché non si scrive un nome si propone il suo.
  */
 const unione = ref(null);
+const moduloUnione = ref(null);
 
-function apriUnione() {
+async function apriUnione() {
     battesimo.value = null;
     unione.value = { scelti: [], nome: '', nomeScritto: false };
+
+    // Il modulo nasce in mezzo al pannello e con molti fogli finisce sotto il
+    // bordo: lo si porta in vista, pulsante compreso.
+    await nextTick();
+    moduloUnione.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
 function commutaUnione(foglio) {
@@ -4091,7 +4097,7 @@ function zoom(fattore) {
                          Un foglio con modifiche non salvate non si sceglie: il
                          server unisce quello che ha, e le modifiche
                          sparirebbero senza dirlo. -->
-                    <form v-if="unione" class="unione" @submit.prevent="confermaUnione">
+                    <form v-if="unione" ref="moduloUnione" class="unione" @submit.prevent="confermaUnione">
                         <p class="muted vuoto">
                             Spunta i fogli da unire. Il primo che spunti resta: prende i tratti degli altri,
                             e i link che mostravano gli altri mostrano lui.
@@ -4938,7 +4944,11 @@ function zoom(fattore) {
     background: #fcfcfd;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    /* Scorre tutta la colonna quando non ci sta: gruppi, inquadrature e
+       appunti hanno la loro altezza, e con molti fogli — o con il modulo per
+       unirli aperto — andavano oltre il fondo, tagliati e irraggiungibili. */
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 .livelli-testa {
@@ -4953,12 +4963,13 @@ function zoom(fattore) {
 
 .vuoto { padding: 0 12px; font-size: .88rem; }
 
-.livelli ul { list-style: none; margin: 0; padding: 0 4px 8px; overflow-y: auto; flex: 1 1 auto; min-height: 0; }
+.livelli ul { list-style: none; margin: 0; padding: 0 4px 8px; overflow-y: auto; flex: 1 1 auto; min-height: 160px; }
 
 /* Nella colonna del pannello si restringe solo l'elenco dei livelli, che
    scorre. Tutto il resto tiene la sua altezza: con quaranta livelli la
    colonna è piena, e i comandi sopra — il selettore dei colori per primo —
-   venivano schiacciati fino a tagliare le scritte. */
+   venivano schiacciati fino a tagliare le scritte. L'elenco però non scende
+   sotto qualche riga: quando sopra c'è troppo, scorre la colonna intera. */
 .livelli > :not(ul) { flex: none; }
 
 .livelli li {
