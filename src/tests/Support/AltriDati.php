@@ -79,8 +79,8 @@ final class AltriDati
         self::api($admin, 'POST', "disegni/{$disegno->id}/lucidi", ['nome' => 'Appunti', 'tratti' => []]);
         self::api($admin, 'POST', "disegni/{$disegno->id}/link", [
             'nome' => 'Impresa',
-            'stato' => ['livelli' => [], 'colori' => 'originali', 'vista' => ['min_x' => 0, 'min_y' => 0, 'max_x' => 10, 'max_y' => 10]],
-            'fogli' => [],
+            'stato' => ['accesi' => [], 'spenti' => [], 'colori' => 'originali', 'vista' => ['min_x' => 0, 'min_y' => 0, 'max_x' => 10, 'max_y' => 10]],
+            'lucidi' => [],
         ]);
 
     }

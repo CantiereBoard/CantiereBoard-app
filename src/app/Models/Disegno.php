@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -75,6 +76,8 @@ class Disegno extends Model
         'unita',
         'calibrazione',
         'temporaneo',
+        'versione',
+        'versione_del',
     ];
 
     protected $casts = [
@@ -82,6 +85,8 @@ class Disegno extends Model
         'dimensione' => 'integer',
         'calibrazione' => 'float',
         'temporaneo' => 'boolean',
+        'versione' => 'integer',
+        'versione_del' => 'datetime',
     ];
 
     /** Dopo quante ore un temporaneo rimasto indietro si considera abbandonato. */
@@ -194,6 +199,86 @@ class Disegno extends Model
     }
 
     /**
+     * Le versioni **precedenti**, dalla più recente: quella attuale sta su
+     * questa riga (vedi la migrazione di `versioni_disegni`).
+     */
+    public function versioni(): HasMany
+    {
+        return $this->hasMany(VersioneDisegno::class)->orderByDesc('numero');
+    }
+
+    /**
+     * La versione con quel numero, o quella attuale con null: il disegno
+     * stesso, o una riga di `versioni_disegni`. Tutti e due rispondono a
+     * `formato`, `file_path`, `dxf_path`, `layers` ed `ePdf()`.
+     *
+     * Null se il numero non c'è (più): una versione eliminata.
+     */
+    public function versioneNumero(?int $numero): self|VersioneDisegno|null
+    {
+        if ($numero === null || $numero === $this->versione) {
+            return $this;
+        }
+
+        return $this->versioni()->where('numero', $numero)->first();
+    }
+
+    /**
+     * Mette una versione nuova al posto di quella attuale, che passa fra le
+     * precedenti.
+     *
+     * I file sono già sul disco (li ha preparati il controller, come al primo
+     * caricamento): qui si spostano solo le righe, in una transazione, perché
+     * a metà strada la tavola avrebbe due versioni attuali o nessuna.
+     *
+     * La miniatura si butta: era della versione vecchia, e il visualizzatore
+     * ne rifà una alla prima apertura. L'unità resta quella della tavola — il
+     * controller ha già controllato che la nuova non ne dichiari un'altra — e
+     * si prende quella del file solo se la tavola non ne aveva.
+     *
+     * @param  array{formato: string, file_path: string, nome_file: string, dimensione: int|null, dxf_path: string|null, layers: array|null, unita: string|null}  $nuova
+     */
+    public function nuovaVersione(array $nuova, User $chi): void
+    {
+        $miniatura = $this->miniatura_path;
+
+        DB::transaction(function () use ($nuova, $chi) {
+            $this->versioni()->create([
+                'numero' => $this->versione,
+                'user_id' => $this->user_id,
+                'formato' => $this->formato,
+                'file_path' => $this->file_path,
+                'nome_file' => $this->nome_file,
+                'dimensione' => $this->dimensione,
+                'dxf_path' => $this->dxf_path,
+                'layers' => $this->layers,
+                'caricata_il' => $this->versione_del ?? $this->created_at,
+            ]);
+
+            $this->forceFill([
+                // Chi ha caricato la versione che si guarda: è quello che
+                // l'elenco racconta. Chi aveva caricato la prima resta nella
+                // sua riga fra le precedenti.
+                'user_id' => $chi->id,
+                'formato' => $nuova['formato'],
+                'file_path' => $nuova['file_path'],
+                'nome_file' => $nuova['nome_file'],
+                'dimensione' => $nuova['dimensione'],
+                'dxf_path' => $nuova['dxf_path'],
+                'layers' => $nuova['layers'],
+                'unita' => $this->unita ?? $nuova['unita'],
+                'miniatura_path' => null,
+                'versione' => $this->versione + 1,
+                'versione_del' => now(),
+            ])->save();
+        });
+
+        if ($miniatura) {
+            Storage::disk('public')->delete($miniatura);
+        }
+    }
+
+    /**
      * I link in sola lettura mandati fuori dallo studio (vedi `LinkDisegno`).
      *
      * Se ne vanno con la riga, per foreign key: non hanno file.
@@ -286,7 +371,7 @@ class Disegno extends Model
 
     /**
      * Elimina il disegno insieme ai suoi file: l'originale, il derivato e la
-     * miniatura.
+     * miniatura, e i due file di ogni versione precedente.
      *
      * Gruppi, inquadrature e lucidi se ne vanno con la riga, per foreign key.
      */
@@ -301,6 +386,10 @@ class Disegno extends Model
                 Storage::disk('public')->delete($percorso);
             }
         }
+
+        // Le versioni precedenti se ne andrebbero per foreign key, i loro
+        // file no.
+        $this->versioni()->get()->each->eliminaConIFile();
 
         $this->delete();
     }

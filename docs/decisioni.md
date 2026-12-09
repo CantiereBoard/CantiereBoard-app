@@ -2252,7 +2252,7 @@ Scartato: un intestatario libero per cantiere (qualunque utente o un testo
 scritto a mano). Avrebbe permesso di intestare un cantiere a chi non ne
 risponde, e si sarebbe scollato dalla proprietà al primo passaggio di mano.
 
-## D68 — Una tavola si manda fuori con un link in sola lettura, che ne fotografa lo stato
+## D68 — Una tavola si manda fuori con un link in sola lettura, che la segue
 
 **2026-12-09 · accettata**
 
@@ -2264,10 +2264,19 @@ token pubblico del cantiere apre un'altra pagina, con un altro scopo.
 - **Un link per invio, non un interruttore per tavola**: ogni link ha il suo
   stato e il suo destinatario, e si revoca da solo. Un token unico per tavola
   vorrebbe dire uno stato solo e una revoca che chiude tutti.
-- **Lo stato si copia** nella riga invece di puntare a gruppi e fogli: il link
-  dice «guarda questo», e il foglio di sessione sul server non esiste. Il prezzo
-  è che un foglio eliminato resta nei link già mandati; la revoca è a un tocco
-  dall'elenco.
+- **Il link conserva le scelte, non una copia**: livelli accesi e spenti,
+  inquadratura, i fogli per riferimento, la versione (o «l'ultima»). Chi lo
+  riceve vede le correzioni agli appunti e le revisioni della tavola senza un
+  indirizzo nuovo, e la pagina aperta se ne accorge da sola. La prima stesura
+  copiava stato e tratti nella riga — un'istantanea — e un foglio corretto o
+  eliminato restava com'era nei link già mandati: per chi segue un lavoro dal
+  link era il difetto, non la garanzia. Il prezzo: il foglio di sessione e le
+  modifiche non salvate non ci vanno, e lo si dice prima di creare il link.
+- **Accesi e spenti tutti e due**, non solo gli accesi: un livello nuovo, che il
+  link non nomina, resta come nel file invece di sparire.
+- **Si cambia senza cambiare indirizzo**: versione e vista si aggiornano
+  dall'elenco dei link. Mandare un link nuovo a ogni revisione è il modo sicuro
+  perché l'impresa guardi quello vecchio.
 - **Il visitatore non tocca livelli né appunti**: la barra ha solo i comandi per
   spostarsi e il metro, e il pannello non c'è. Il link è una scelta di chi lo
   manda su cosa far vedere.
@@ -2281,3 +2290,32 @@ token pubblico del cantiere apre un'altra pagina, con un altro scopo.
 Scartato: riusare la pagina pubblica del cantiere con un elenco di tavole.
 Avrebbe esposto tutte le tavole a chiunque abbia quel link, che nasce per la
 checklist della sicurezza e gira fra persone diverse.
+
+## D69 — La revisione di una tavola è una sua versione, non un disegno nuovo
+
+**2026-12-09 · accettata**
+
+Fin qui una tavola aggiornata si caricava come disegno nuovo, per non perdere la
+precedente. Ma appunti, gruppi, inquadrature, punti foto e link stanno sulla
+tavola, e con un disegno nuovo si ricominciava da zero — o si restava sulla
+revisione vecchia per non perderli.
+
+- **La riga di `disegni` è la versione corrente**, le precedenti stanno in
+  `versioni_disegni` con i loro file. Tutto quello che punta alla tavola —
+  appunti, link, foto, la cronologia — continua a puntare allo stesso id, e
+  nessuna di quelle tabelle ha dovuto sapere che le versioni esistono.
+- **Stesso tipo e stessa unità, controllati; stessa origine, raccomandata.** Gli
+  appunti sono in coordinate del disegno: con un'unità diversa cadrebbero fuori
+  di mille volte, e lo si rifiuta. L'origine non si può verificare — due
+  revisioni vere hanno ingombri diversi — e la si chiede nel modulo.
+- **Le precedenti restano, si guardano e si scaricano**: chi in cantiere lavora
+  ancora sulla revisione di prima deve poterla aprire. Si eliminano una per una;
+  i link fermi su una versione eliminata tornano a seguire l'ultima, invece di
+  spegnersi senza che chi li ha mandati lo sappia.
+- **Il numero, non l'id**, identifica una versione: è quello che si legge sulla
+  tavola, e resta lo stesso quando una corrente diventa precedente.
+
+Scartato: tenere tutte le versioni, corrente compresa, in `versioni_disegni` e
+lasciare in `disegni` solo il puntatore. Più pulito sulla carta, ma ogni
+lettura del file — visualizzatore, esportazione, spazio occupato, pagina
+pubblica — avrebbe dovuto passare da una tabella in più per il caso comune.

@@ -7,6 +7,7 @@ use App\Models\Disegno;
 use App\Models\GruppoLivelli;
 use App\Models\Inquadratura;
 use App\Models\Lucido;
+use App\Models\VersioneDisegno;
 use App\Services\AppuntiNelDxf;
 use App\Services\ConversioneDwg;
 use App\Services\SpazioOccupato;
@@ -91,6 +92,10 @@ class DisegnoController extends Controller
         // relazione non veniva caricata e quel nome restava sempre fuori.
         return response()->json($disegno->load([
             'cantiere:id,nome', 'utente:id,name', 'gruppi', 'inquadrature', 'lucidi.utente:id,name',
+            // Le versioni precedenti, per sceglierne una da guardare o da
+            // mandare con un link. Con i loro livelli: aprendone una, il
+            // visualizzatore li applica come quelli della versione attuale.
+            'versioni.utente:id,name',
         ]));
     }
 
@@ -115,35 +120,10 @@ class DisegnoController extends Controller
         }
 
         $file = $request->file('file');
-        $formato = $this->formato($file);
-
-        if ($formato === Disegno::FORMATO_PDF) {
-            $this->assicuraPdf($file);
-        }
 
         // Anche la tavola aperta solo per guardarla occupa il disco finché non
         // scade: conta come le altre.
-        app(SpazioOccupato::class)->assicuraPosto($request->user(), $file, $cantiere->organization_id);
-
-        // L'originale si salva comunque: è il documento, e va restituito tale e
-        // quale a chi lo scarica. Il derivato per il browser è un'altra cosa.
-        $percorsoOriginale = $file->store(self::CARTELLA_ORIGINALI, 'public');
-
-        try {
-            // Un PDF non si converte: lo legge il browser com'è. Niente DXF
-            // derivato, e niente livelli letti qui — quelli del PDF (i
-            // «gruppi di contenuto facoltativo») li conosce solo chi lo apre,
-            // e arrivano dal visualizzatore.
-            [$percorsoVista, $lettura] = $formato === Disegno::FORMATO_PDF
-                ? [null, ['livelli' => null, 'unita' => null]]
-                : $this->preparaVista($percorsoOriginale, $formato);
-        } catch (RuntimeException $e) {
-            // Niente disegno, niente file avanzati sul disco: un caricamento
-            // fallito non deve lasciare tracce da ripulire a mano.
-            Storage::disk('public')->delete($percorsoOriginale);
-
-            throw ValidationException::withMessages(['file' => $e->getMessage()]);
-        }
+        $preparato = $this->preparaFile($file, $request, $cantiere->organization_id);
 
         $nomeFile = $file->getClientOriginalName();
 
@@ -154,13 +134,13 @@ class DisegnoController extends Controller
             // esiste, ed è meglio troncarlo che rifiutare il caricamento.
             'nome' => $request->input('nome') ?: mb_substr(pathinfo($nomeFile, PATHINFO_FILENAME), 0, 255),
             'descrizione' => $request->input('descrizione'),
-            'formato' => $formato,
-            'file_path' => $percorsoOriginale,
-            'nome_file' => mb_substr($nomeFile, 0, 255),
-            'dimensione' => $file->getSize(),
-            'dxf_path' => $percorsoVista,
-            'layers' => $lettura['livelli'],
-            'unita' => $lettura['unita'],
+            'formato' => $preparato['formato'],
+            'file_path' => $preparato['file_path'],
+            'nome_file' => $preparato['nome_file'],
+            'dimensione' => $preparato['dimensione'],
+            'dxf_path' => $preparato['dxf_path'],
+            'layers' => $preparato['layers'],
+            'unita' => $preparato['unita'],
             'temporaneo' => $temporaneo,
         ]);
 
@@ -195,13 +175,106 @@ class DisegnoController extends Controller
         return response()->json($disegno->load(['utente:id,name', 'gruppi', 'inquadrature'])->makeHidden('layers'));
     }
 
+    // --- Versioni ------------------------------------------------------------
+
     /**
-     * Si cambiano il nome, la descrizione e l'unità di misura. Non il file.
+     * Una versione nuova della stessa tavola.
      *
-     * Sostituire il disegno lasciando la stessa riga vorrebbe dire far cambiare
-     * sotto i piedi il contenuto a chi lo sta guardando, e soprattutto perdere
-     * la revisione precedente: una tavola aggiornata è un disegno nuovo, e va
-     * caricata come tale.
+     * È la revisione della pianta che arriva dallo stesso file di CAD: stessa
+     * origine, stessa scala, stessa unità. Per questo appunti, inquadrature,
+     * gruppi, punti delle foto e link restano sulla tavola e cadono nello
+     * stesso punto — stanno tutti in coordinate del disegno. La versione che
+     * c'era passa fra le precedenti, con i suoi file, e si può ancora aprire.
+     *
+     * Che la revisione abbia davvero «la stessa impostazione» qui si controlla
+     * solo dove il file lo dice:
+     *
+     * - **lo stesso tipo**: un PDF dopo un PDF, un DWG o un DXF dopo un DWG o un
+     *   DXF. Le coordinate di un PDF sono punti del foglio, quelle di un CAD
+     *   metri o millimetri: passare dall'uno all'altro sposterebbe ogni appunto;
+     * - **la stessa unità**, se il file nuovo ne dichiara una e la tavola ne ha
+     *   già una: un DXF in millimetri al posto di uno in metri renderebbe gli
+     *   appunti mille volte più piccoli.
+     *
+     * Origine e scala il file non le dichiara in modo confrontabile: quelle le
+     * garantisce chi carica, e l'interfaccia lo dice nel momento in cui sceglie
+     * il file.
+     */
+    public function caricaVersione(Request $request, Disegno $disegno): JsonResponse
+    {
+        abort_unless($disegno->userCanWrite($request->user()), 403, 'Disegno non accessibile in scrittura.');
+        abort_if($disegno->temporaneo, 422, 'Questa tavola è aperta solo per guardarla: tienila fra quelle del cantiere prima di aggiornarla.');
+
+        $request->validate([
+            'file' => ['required', 'file', 'max:51200'],
+        ]);
+
+        $file = $request->file('file');
+        $formato = $this->formato($file);
+
+        if (($formato === Disegno::FORMATO_PDF) !== $disegno->ePdf()) {
+            throw ValidationException::withMessages([
+                'file' => $disegno->ePdf()
+                    ? 'Questa tavola è una planimetria PDF: la versione nuova deve essere anche lei un PDF.'
+                    : 'Questa tavola è un disegno di CAD: la versione nuova deve essere un DWG o un DXF.',
+            ]);
+        }
+
+        $preparato = $this->preparaFile($file, $request, $disegno->cantiere->organization_id);
+
+        if ($preparato['unita'] && $disegno->unita && $preparato['unita'] !== $disegno->unita) {
+            $this->cancellaPreparato($preparato);
+
+            throw ValidationException::withMessages([
+                'file' => "La versione nuova è disegnata in {$preparato['unita']}, la tavola in {$disegno->unita}: "
+                    .'gli appunti non cadrebbero più al loro posto. Esportala dal CAD con la stessa unità.',
+            ]);
+        }
+
+        $disegno->nuovaVersione($preparato, $request->user());
+
+        return response()->json($disegno->fresh()->load([
+            'cantiere:id,nome', 'utente:id,name', 'gruppi', 'inquadrature', 'lucidi.utente:id,name', 'versioni.utente:id,name',
+        ]));
+    }
+
+    /** Il file che il visualizzatore legge per una versione precedente. */
+    public function vistaVersione(Request $request, VersioneDisegno $versione): StreamedResponse
+    {
+        abort_unless($versione->isVisibleTo($request->user()), 403, 'Disegno non accessibile.');
+
+        return $this->rispondiVista($versione);
+    }
+
+    public function originaleVersione(Request $request, VersioneDisegno $versione): StreamedResponse
+    {
+        abort_unless($versione->isVisibleTo($request->user()), 403, 'Disegno non accessibile.');
+        abort_unless(Storage::disk('public')->exists($versione->file_path), 404);
+
+        return Storage::disk('public')->download($versione->file_path, $versione->nome_file);
+    }
+
+    /**
+     * Toglie una versione precedente, con i suoi file.
+     *
+     * Quella attuale non passa di qui: è il disegno, e si toglie eliminando la
+     * tavola. Un link fermo sulla versione tolta torna a seguire l'ultima —
+     * meglio una tavola più nuova di un link che smette di funzionare.
+     */
+    public function eliminaVersione(Request $request, VersioneDisegno $versione): JsonResponse
+    {
+        abort_unless($versione->userCanWrite($request->user()), 403, 'Disegno non accessibile in scrittura.');
+
+        $versione->disegno->link()->where('versione', $versione->numero)->update(['versione' => null]);
+        $versione->eliminaConIFile();
+
+        return response()->json(null, 204);
+    }
+
+    /**
+     * Si cambiano il nome, la descrizione e l'unità di misura. Non il file:
+     * quello si aggiorna caricando una versione nuova (`caricaVersione`), che
+     * tiene la precedente invece di sovrascriverla.
      *
      * **L'unità si può correggere** perché il file spesso non la dichiara:
      * `$INSUNITS` è facoltativo e in un DXF esportato di fretta vale zero, e
@@ -253,10 +326,22 @@ class DisegnoController extends Controller
         abort_unless($disegno->isVisibleTo($request->user()), 403, 'Disegno non accessibile.');
         // Una planimetria PDF si guarda dall'originale: vedi `originale()`.
         abort_if($disegno->ePdf(), 404, 'Questa tavola non ha un DXF: è una planimetria PDF.');
-        abort_unless($disegno->dxf_path && Storage::disk('public')->exists($disegno->dxf_path), 404);
 
-        return Storage::disk('public')->response($disegno->dxf_path, $disegno->nome.'.dxf', [
-            'Content-Type' => 'application/dxf',
+        return $this->rispondiVista($disegno);
+    }
+
+    /**
+     * Il file da mostrare di una versione, attuale o precedente: il DXF
+     * derivato, o il PDF stesso. Lo usano anche i link pubblici.
+     */
+    public static function rispondiVista(Disegno|VersioneDisegno $versione, array $intestazioni = []): StreamedResponse
+    {
+        $percorso = $versione->ePdf() ? $versione->file_path : $versione->dxf_path;
+
+        abort_unless($percorso && Storage::disk('public')->exists($percorso), 404, 'Disegno non trovato.');
+
+        return Storage::disk('public')->response($percorso, null, $intestazioni + [
+            'Content-Type' => $versione->ePdf() ? 'application/pdf' : 'application/dxf',
         ]);
     }
 
@@ -888,6 +973,60 @@ class DisegnoController extends Controller
                 'file' => 'Questo file non è un PDF.',
             ]);
         }
+    }
+
+    /**
+     * Mette sul disco un file caricato, originale e derivato, e restituisce le
+     * colonne che lo descrivono. Serve al primo caricamento e alle versioni
+     * nuove, che sono lo stesso lavoro.
+     *
+     * @return array{formato: string, file_path: string, nome_file: string, dimensione: int|null, dxf_path: string|null, layers: array|null, unita: string|null}
+     */
+    protected function preparaFile(UploadedFile $file, Request $request, ?int $organizzazione): array
+    {
+        $formato = $this->formato($file);
+
+        if ($formato === Disegno::FORMATO_PDF) {
+            $this->assicuraPdf($file);
+        }
+
+        app(SpazioOccupato::class)->assicuraPosto($request->user(), $file, $organizzazione);
+
+        // L'originale si salva comunque: è il documento, e va restituito tale e
+        // quale a chi lo scarica. Il derivato per il browser è un'altra cosa.
+        $percorsoOriginale = $file->store(self::CARTELLA_ORIGINALI, 'public');
+
+        try {
+            // Un PDF non si converte: lo legge il browser com'è. Niente DXF
+            // derivato, e niente livelli letti qui — quelli del PDF (i
+            // «gruppi di contenuto facoltativo») li conosce solo chi lo apre,
+            // e arrivano dal visualizzatore.
+            [$percorsoVista, $lettura] = $formato === Disegno::FORMATO_PDF
+                ? [null, ['livelli' => null, 'unita' => null]]
+                : $this->preparaVista($percorsoOriginale, $formato);
+        } catch (RuntimeException $e) {
+            // Niente disegno, niente file avanzati sul disco: un caricamento
+            // fallito non deve lasciare tracce da ripulire a mano.
+            Storage::disk('public')->delete($percorsoOriginale);
+
+            throw ValidationException::withMessages(['file' => $e->getMessage()]);
+        }
+
+        return [
+            'formato' => $formato,
+            'file_path' => $percorsoOriginale,
+            'nome_file' => mb_substr($file->getClientOriginalName(), 0, 255),
+            'dimensione' => $file->getSize(),
+            'dxf_path' => $percorsoVista,
+            'layers' => $lettura['livelli'],
+            'unita' => $lettura['unita'],
+        ];
+    }
+
+    /** Un file preparato che poi non serve: via dal disco. */
+    protected function cancellaPreparato(array $preparato): void
+    {
+        Storage::disk('public')->delete(array_filter([$preparato['file_path'], $preparato['dxf_path']]));
     }
 
     /**

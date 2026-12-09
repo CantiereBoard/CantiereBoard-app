@@ -401,10 +401,20 @@
                                 <img src="{{ $disegno->miniatura_in_archivio }}" alt="" class="miniatura-tavola">
                             @endif
                             {{ $disegno->nome }}
+                            {{-- Le versioni precedenti stanno in
+                                 disegni/versioni/: qui basta dire che ci
+                                 sono, e di quando. --}}
+                            @if ($disegno->versioni->isNotEmpty())
+                                <div class="muted">
+                                    Versione {{ $disegno->versione }}; le precedenti
+                                    ({{ $disegno->versioni->map(fn ($v) => 'v'.$v->numero.' del '.($v->caricata_il?->format('d/m/Y') ?? '—'))->implode(', ') }})
+                                    sono in <code>disegni/versioni/</code>.
+                                </div>
+                            @endif
                         </td>
                         <td data-label="File">{{ $disegno->nome_file }}</td>
                         <td data-label="Caricato da">{{ $disegno->utente?->name ?? '—' }}</td>
-                        <td data-label="Il">{{ $disegno->created_at->format('d/m/Y H:i') }}</td>
+                        <td data-label="Il">{{ ($disegno->versione_del ?? $disegno->created_at)->format('d/m/Y H:i') }}</td>
                         {{-- I fogli di appunti presi sopra la tavola. Qui c'è
                              l'elenco e non l'immagine: il disegno con sopra i
                              tratti lo compone il visualizzatore nel browser, e

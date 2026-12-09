@@ -42,6 +42,7 @@ use ZipArchive;
  *   pianificazione/…         un CSV per diagramma, più l'.ics dove ha senso
  *   disegni/…                le tavole come sono state caricate
  *   disegni/miniature/…      le loro miniature, che la scheda mostra
+ *   disegni/versioni/…       le versioni precedenti delle tavole, «nome - vN»
  *   fotografie/<tavola>/…    le foto dei punti sulle tavole, un punto per cartella
  * ```
  *
@@ -365,6 +366,7 @@ class EsportazioneCantiere
                 'lucidi' => fn ($q) => $q
                     ->select('id', 'disegno_id', 'user_id', 'nome', 'created_at', 'updated_at')
                     ->with('utente:id,name'),
+                'versioni.utente:id,name',
             ])
             ->get();
 
@@ -398,6 +400,19 @@ class EsportazioneCantiere
                     $this->pulisci($disegno->nome).'.dxf',
                     $disegno->dxf_path,
                     "{$disegno->nome} (in DXF, formato aperto)",
+                );
+            }
+
+            // Le versioni precedenti, a parte: chi apre `disegni/` deve
+            // trovare le tavole come sono adesso, e la storia di ognuna sta
+            // una cartella più in là, con il numero nel nome.
+            foreach ($disegno->versioni as $versione) {
+                $this->aggiungiFile(
+                    $zip,
+                    "{$radice}/disegni/versioni",
+                    "{$this->pulisci($disegno->nome)} - v{$versione->numero}.{$versione->formato}",
+                    $versione->file_path,
+                    "{$disegno->nome}, versione {$versione->numero}",
                 );
             }
         }

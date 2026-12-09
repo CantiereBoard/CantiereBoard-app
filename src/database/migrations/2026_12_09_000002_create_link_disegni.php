@@ -5,20 +5,22 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * I link in sola lettura a una tavola: chi li apre vede il disegno come lo
- * vedeva chi l'ha condiviso — livelli, inquadratura e appunti accesi — e può
- * spostarsi e misurare, senza account e senza poter cambiare niente.
+ * I link in sola lettura a una tavola: chi li apre vede il disegno come ha
+ * deciso chi l'ha condiviso — quale versione, quali livelli, quali fogli di
+ * appunti, dove guardare — e può spostarsi e misurare, senza account e senza
+ * poter cambiare niente.
  *
- * ## Un'istantanea, non un riferimento
+ * ## Un riferimento, non un'istantanea
  *
- * Lo stato si **copia** nella riga al momento della condivisione: quello che
- * si manda è «guarda questo», e deve restare questo anche se domani qualcuno
- * accende un livello o ritocca un foglio di appunti. Copiare è anche l'unico
- * modo di portarsi dietro il foglio di sessione, che vive nel browser di chi
- * l'ha scritto e sul server non c'è.
+ * Il link serve a **seguire** la tavola: chi lo riceve deve vedere gli appunti
+ * come sono adesso, e — se il link segue l'ultima versione — la revisione
+ * appena caricata. Per questo i fogli sono **id di lucidi** e non copie dei
+ * tratti: un foglio corretto si vede corretto, uno eliminato sparisce. Quello
+ * che resta del link è la scelta di chi lo manda (versione, livelli,
+ * inquadratura, quali fogli), e quella si cambia dall'elenco dei link.
  *
- * Per questo `fogli` contiene i tratti veri e propri, nella stessa forma di
- * `lucidi.tratti` (coordinate del disegno), e non gli id dei lucidi.
+ * Il foglio di sessione non può entrarci: vive nel browser di chi l'ha
+ * scritto. Per mandarlo lo si salva sul disegno.
  *
  * ## Il token è la chiave
  *
@@ -44,15 +46,24 @@ return new class extends Migration
             $table->string('token', 64)->unique();
 
             // Per chi è: «Impresa Rossi», «Committente». Facoltativo, serve a
-            // riconoscere il link nell'elenco quando si tratta di revocarlo.
+            // riconoscere il link nell'elenco quando si tratta di cambiarlo.
             $table->string('nome', 60)->nullable();
 
-            // Livelli accesi, trasparenze, colori e il rettangolo inquadrato:
-            // la stessa forma di un gruppo di livelli più un'inquadratura.
+            // Il numero della versione da mostrare; null vuol dire «sempre
+            // l'ultima», ed è quello che fa seguire le revisioni. Un numero e
+            // non un id: la versione attuale sta sulla riga del disegno e
+            // diventa una riga di `versioni_disegni` solo quando ne arriva una
+            // nuova, e il numero è l'unica cosa che non cambia in quel passaggio.
+            $table->unsignedInteger('versione')->nullable();
+
+            // Livelli accesi e spenti, trasparenze, colori e il rettangolo
+            // inquadrato. Accesi *e* spenti, e non solo gli uni: un livello che
+            // il link non nomina — arrivato con una versione nuova — prende lo
+            // stato che ha nel file.
             $table->json('stato');
 
-            // I fogli di appunti accesi: [{ nome, tratti }].
-            $table->json('fogli');
+            // Gli id dei fogli di appunti da mostrare.
+            $table->json('lucidi');
 
             $table->timestamps();
         });

@@ -28,13 +28,24 @@ const props = defineProps({
     // Il punto da far vedere all'apertura — si arriva dalla cronologia delle
     // foto — e da tenere evidenziato.
     puntoEvidenziato: { type: Number, default: null },
-    // Aperto da un link in sola lettura (vedi PubDisegno): `{ file, stato }`,
-    // con l'indirizzo pubblico del file e lo stato fotografato da chi l'ha
-    // condiviso. Il visualizzatore diventa un vetro: ci si sposta e si misura,
-    // e nient'altro — niente livelli da toccare, niente appunti da accendere,
-    // niente da salvare.
+    // Aperto da un link in sola lettura (vedi PubDisegno): `{ stato }`, i
+    // livelli e l'inquadratura scelti da chi l'ha condiviso. Il visualizzatore
+    // diventa un vetro: ci si sposta e si misura, e nient'altro — niente
+    // livelli da toccare, niente appunti da accendere, niente da salvare.
     condiviso: { type: Object, default: null },
+    // Da dove leggere il file, quando non è quello della versione corrente:
+    // una versione precedente, o la rotta pubblica di un link.
+    sorgente: { type: String, default: null },
+    // Il numero della versione che si sta guardando; null è la corrente.
+    versione: { type: Number, default: null },
 });
+
+/**
+ * Una versione precedente si guarda e basta: la miniatura e il DXF con gli
+ * appunti si fanno dal file corrente, e farli partire da qui mescolerebbe due
+ * revisioni senza dirlo.
+ */
+const versioneVecchia = computed(() => props.versione != null && props.versione !== props.disegno.versione);
 
 const emit = defineEmits([
     'salva-gruppo', 'aggiorna-gruppo', 'elimina-gruppo',
@@ -345,9 +356,9 @@ async function carica() {
         // stesso byte per byte sarebbe solo un altro posto dove sbagliare i
         // permessi.
         //
-        // Da un link condiviso il file arriva dalla rotta pubblica, che sa da
-        // sé se servire il DXF o il PDF.
-        const dove = props.condiviso?.file ?? (ePdf.value
+        // Una versione precedente, o un link condiviso, dicono loro da dove
+        // arriva il file: la rotta sa da sé se servire il DXF o il PDF.
+        const dove = props.sorgente ?? (ePdf.value
             ? `/disegni/${props.disegno.id}/originale`
             : `/disegni/${props.disegno.id}/dxf`);
 
@@ -393,7 +404,7 @@ async function carica() {
         // non deve restare dietro il velo per un francobollo. Nella demo solo
         // il superadmin: i visitatori non caricano file, nemmeno questo
         // (ProtezioneDemo).
-        if (!props.condiviso && auth.canWrite && (!auth.user?.demo || auth.isSuperadmin) && !props.disegno.miniatura_versione) {
+        if (!props.condiviso && !versioneVecchia.value && auth.canWrite && (!auth.user?.demo || auth.isSuperadmin) && !props.disegno.miniatura_versione) {
             salvaMiniatura({ automatica: true });
         }
     } catch (e) {
@@ -2019,7 +2030,17 @@ async function apriLink() {
 
     foglio.passo = 'link';
     foglio.errore = '';
-    foglio.link = { nome: '', creato: null, elenco: null, copiato: null };
+    // Di base la versione che si sta guardando: la corrente vuol dire «sempre
+    // l'ultima», che è quasi sempre quello che si intende — chi manda la
+    // tavola all'impresa vuole che l'impresa veda la revisione nuova.
+    foglio.link = {
+        nome: '',
+        versione: versioneVecchia.value ? props.versione : null,
+        creato: null,
+        elenco: null,
+        copiato: null,
+        aggiornato: null,
+    };
 
     try {
         const { data } = await api.get(`/disegni/${props.disegno.id}/link`);
@@ -2041,7 +2062,8 @@ async function creaLink() {
     try {
         const { data } = await api.post(`/disegni/${props.disegno.id}/link`, {
             nome: foglio.link.nome.trim() || null,
-            ...foglio.statoLink,
+            versione: foglio.link.versione,
+            ...statoPerIlServer(foglio.statoLink),
         });
 
         foglio.link.creato = data;
@@ -2052,6 +2074,47 @@ async function creaLink() {
         foglio.salvando = false;
     }
 }
+
+/**
+ * Cambia un link già mandato, senza cambiarne l'indirizzo: la versione che
+ * mostra, o — con «Come vedo ora» — livelli, inquadratura e fogli.
+ */
+async function aggiornaLink(link, modifiche, fatto) {
+    const foglio = condivisione.value;
+
+    if (!foglio?.link) return;
+
+    foglio.errore = '';
+
+    try {
+        const { data } = await api.put(`/link-disegni/${link.id}`, modifiche);
+
+        foglio.link.elenco = foglio.link.elenco.map((l) => (l.id === data.id ? data : l));
+        if (foglio.link.creato?.id === data.id) foglio.link.creato = data;
+        foglio.link.aggiornato = { id: data.id, fatto };
+    } catch (e) {
+        foglio.errore = e.response?.data?.message ?? 'Non riesco ad aggiornare il link.';
+    }
+}
+
+function versioneDelLink(link, valore) {
+    aggiornaLink(link, { versione: valore === '' ? null : Number(valore) }, 'versione');
+}
+
+function comeVedoOra(link) {
+    const foglio = condivisione.value;
+
+    if (!foglio?.statoLink) return;
+    if (!window.confirm(`Il link${link.nome ? ` «${link.nome}»` : ''} mostrerà livelli, inquadratura e appunti come li vedi adesso. Continuare?`)) return;
+
+    aggiornaLink(link, statoPerIlServer(foglio.statoLink), 'stato');
+}
+
+/** Le versioni fra cui scegliere, dalla più recente: la corrente e le precedenti. */
+const versioniPerLink = computed(() => [
+    { numero: props.disegno.versione ?? 1, corrente: true },
+    ...(props.disegno.versioni ?? []).map((v) => ({ numero: v.numero, corrente: false })),
+]);
 
 /** L'indirizzo intero, da incollare in una chat. */
 function indirizzoLink(link) {
@@ -2585,44 +2648,82 @@ function applicaInquadratura(inquadratura) {
 /**
  * Quello che si sta guardando, nella forma in cui il link lo conserva.
  *
- * È un gruppo di livelli — accesi, trasparenze, colori — più un'inquadratura,
- * più i fogli di appunti accesi con i loro tratti. I tratti si mandano interi
- * e non come riferimento ai fogli salvati: il link fotografa questo momento, e
- * il foglio di sessione sul server non c'è.
+ * I livelli si scrivono tutti e due, accesi e spenti: un livello che non c'è
+ * in nessuno dei due elenchi — arrivato con una versione nuova della tavola —
+ * resta come nel file, invece di sparire perché il link non lo conosceva.
+ *
+ * I fogli di appunti vanno per riferimento, non per copia: il link li segue,
+ * e un foglio corretto o eliminato si vede corretto o sparisce anche da lì.
+ * Per la stessa ragione ci vanno solo quelli salvati, e di quelli la versione
+ * salvata: il foglio di sessione e le modifiche non ancora salvate il server
+ * non li ha, e `avviso` lo dice prima di creare il link.
  *
  * Il rettangolo è quello dello schermo di chi condivide; chi apre il link su
  * un telefono, che è stretto e alto, se lo vede adattato: `FitView` lo fa
  * stare tutto, e intorno c'è un po' di disegno in più.
  */
 function statoCondiviso() {
+    const visibili = fogli.value.filter((f) => f.visibile && f.tratti.length);
+    const fuori = visibili.filter((f) => !f.id || f.sporco);
+
     return {
         stato: {
-            livelli: accesi.value,
+            accesi: livelli.value.filter((l) => l.acceso).map((l) => l.nome),
+            spenti: livelli.value.filter((l) => !l.acceso).map((l) => l.nome),
             trasparenze: trasparenzeAttuali.value,
             colori: colori.value,
             livelli_a_colori: livelli.value.filter((l) => l.aColori).map((l) => l.nome),
             vista: inquadraturaCorrente(),
         },
-        fogli: fogli.value
-            .filter((f) => f.visibile && f.tratti.length)
-            .map((f) => ({ nome: f.nome, tratti: trattiDaMandare(f) })),
+        lucidi: visibili.filter((f) => f.id).map((f) => f.id),
+        avviso: fuori.length
+            ? `${fuori.map((f) => `«${f.nome}»`).join(', ')}: ${fuori.length === 1 ? 'non è salvato' : 'non sono salvati'}`
+              + ' sulla tavola, e nel link non ci va' + (fuori.length === 1 ? '' : 'nno') + ' — o ci va l\'ultima versione salvata.'
+            : '',
     };
 }
 
+/** Lo stato senza l'avviso, che serve a chi condivide e non al server. */
+function statoPerIlServer(stato) {
+    const { avviso, ...resto } = stato;
+
+    return resto;
+}
+
 /**
- * Riapplica lo stato fotografato, all'apertura da un link e quando chi
- * guarda vuole tornare al punto da cui è partito.
+ * Riapplica lo stato del link, all'apertura e quando chi guarda vuole tornare
+ * al punto da cui è partito.
  *
- * I livelli passano dalla stessa strada dei gruppi, perché lo stato *è* un
- * gruppo: accesi quelli nominati, spenti gli altri, con le loro trasparenze e
- * i loro colori.
+ * Accesi quelli nominati come accesi, spenti quelli nominati come spenti, e
+ * gli altri come nel file; poi trasparenze e colori, come per un gruppo.
  */
 function applicaStatoCondiviso() {
     const stato = props.condiviso?.stato;
 
     if (!stato) return;
 
-    if (Array.isArray(stato.livelli)) applicaGruppo(stato);
+    if (Array.isArray(stato.accesi)) {
+        const accesi = new Set(stato.accesi);
+        const spenti = new Set(stato.spenti ?? []);
+        const trasparenze = stato.trasparenze ?? {};
+        const aColori = new Set(stato.livelli_a_colori ?? []);
+
+        for (const livello of livelli.value) {
+            const prima = livello.acceso;
+
+            if (accesi.has(livello.nome)) livello.acceso = true;
+            else if (spenti.has(livello.nome)) livello.acceso = false;
+            if (livello.acceso !== prima) applica(livello);
+
+            livello.trasparenza = trasparenze[livello.nome] ?? 0;
+            livello.aColori = aColori.has(livello.nome);
+        }
+
+        colori.value = stato.colori ?? 'originali';
+        aspetto();
+        vista.Render();
+    }
+
     if (stato.vista) applicaInquadratura(stato.vista);
 }
 
@@ -3657,7 +3758,7 @@ function zoom(fattore) {
                  fa riconoscere la tavola. Su un disegno temporaneo non c'è:
                  non ha una riga in elenco in cui farsi vedere. -->
             <button
-                v-if="auth.canWrite && !disegno.temporaneo"
+                v-if="auth.canWrite && !disegno.temporaneo && !versioneVecchia"
                 class="btn btn-light btn-sm"
                 :disabled="salvandoMiniatura || caricamento || !!errore"
                 title="Usa quello che vedi adesso — zoom, inquadratura e livelli accesi — come miniatura della tavola nell'elenco"
@@ -3930,7 +4031,7 @@ function zoom(fattore) {
                                 :disabled="esportando" @click="esportaPdf">↓ PDF</button>
                         <!-- Il disegno vero, non un'immagine: si riapre in CAD e
                              ha un livello per ogni foglio acceso. -->
-                        <button v-if="conAppunti && !ePdf" class="aggiungi"
+                        <button v-if="conAppunti && !ePdf && !versioneVecchia" class="aggiungi"
                                 title="Il disegno in DXF, con un livello per ogni foglio acceso: si riapre in CAD"
                                 :disabled="esportandoDxf" @click="esportaDxfConAppunti">
                             {{ esportandoDxf ? '…' : '↓ DXF' }}
@@ -4085,7 +4186,7 @@ function zoom(fattore) {
                              adesso e non può cambiarlo. -->
                         <button v-if="puoCreareLink && condivisione.statoLink" type="button" class="scelta" @click="apriLink">
                             <strong>🔗 Link in sola lettura</strong>
-                            <small class="muted">La tavola com'è adesso, da aprire senza account: ci si sposta e si misura.</small>
+                            <small class="muted">La tavola vera, da aprire senza account: ci si sposta, si misura e si seguono le modifiche.</small>
                         </button>
                     </div>
 
@@ -4097,15 +4198,27 @@ function zoom(fattore) {
                 <div v-else-if="condivisione.passo === 'link'" class="link-condiviso">
                     <template v-if="!condivisione.link.creato">
                         <p class="muted spiega-link">
-                            Chi apre il link vede questa tavola come la vedi adesso — livelli,
-                            inquadratura e appunti accesi — e può spostarsi e misurare. Non serve
-                            un account e non si può cambiare niente. Vale finché non lo revochi.
+                            Chi apre il link vede questa tavola con i livelli, l'inquadratura e gli
+                            appunti che hai accesi adesso, e può spostarsi e misurare. Non serve un
+                            account e non si può cambiare niente. Gli appunti corretti o eliminati
+                            si aggiornano anche lì; i livelli e la versione li cambi tu da qui.
+                            Vale finché non lo revochi.
                         </p>
+                        <p v-if="condivisione.statoLink.avviso" class="avviso-link">⚠ {{ condivisione.statoLink.avviso }}</p>
 
                         <form class="crea-link" @submit.prevent="creaLink">
                             <label for="link-nome" class="muted">Per chi è <small>(facoltativo)</small></label>
                             <input id="link-nome" v-model="condivisione.link.nome" maxlength="60"
                                    placeholder="Es. Impresa Rossi" />
+                            <template v-if="versioniPerLink.length > 1">
+                                <label for="link-versione" class="muted">Versione</label>
+                                <select id="link-versione" v-model="condivisione.link.versione">
+                                    <option :value="null">Sempre l'ultima</option>
+                                    <option v-for="v in versioniPerLink" :key="v.numero" :value="v.numero">
+                                        Solo la v{{ v.numero }}{{ v.corrente ? ' (attuale)' : '' }}
+                                    </option>
+                                </select>
+                            </template>
                             <button class="btn" :disabled="condivisione.salvando">
                                 {{ condivisione.salvando ? 'Creo…' : 'Crea il link' }}
                             </button>
@@ -4136,11 +4249,27 @@ function zoom(fattore) {
                                 {{ l.nome || 'Senza nome' }}
                                 <small class="muted">{{ quandoLink(l) }}<template v-if="l.creato_da"> · {{ l.creato_da }}</template></small>
                             </span>
+                            <select v-if="versioniPerLink.length > 1" class="link-versione"
+                                    :value="l.versione ?? ''" aria-label="Versione mostrata dal link"
+                                    @change="versioneDelLink(l, $event.target.value)">
+                                <option value="">Ultima</option>
+                                <option v-for="v in versioniPerLink" :key="v.numero" :value="v.numero">v{{ v.numero }}</option>
+                            </select>
+                            <button v-if="condivisione.statoLink" type="button" class="btn btn-light btn-sm"
+                                    title="Livelli, inquadratura e appunti come li vedi adesso"
+                                    @click="comeVedoOra(l)">
+                                {{ condivisione.link.aggiornato?.id === l.id && condivisione.link.aggiornato.fatto === 'stato' ? '✓' : '⟳' }}<span class="scritta"> Come vedo ora</span>
+                            </button>
                             <button type="button" class="btn btn-light btn-sm" title="Copia l'indirizzo" @click="copiaLink(l)">
                                 {{ condivisione.link.copiato === l.id ? '✓' : '📋' }}
                             </button>
+                            <a class="btn btn-light btn-sm" :href="indirizzoLink(l)" target="_blank" rel="noopener"
+                               title="Apri il link come lo vede chi l'ha ricevuto">↗</a>
                             <button type="button" class="btn btn-light btn-sm" title="Revoca il link" @click="revocaLink(l)">Revoca</button>
                         </div>
+                        <p v-if="condivisione.statoLink?.avviso && condivisione.link.aggiornato?.fatto === 'stato'" class="avviso-link">
+                            ⚠ {{ condivisione.statoLink.avviso }}
+                        </p>
                     </div>
 
                     <div class="modal-actions">
@@ -4674,6 +4803,13 @@ function zoom(fattore) {
 .link-attivo { display: flex; align-items: center; gap: 6px; padding: 4px 0; }
 .link-chi { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: .88rem; }
 .link-chi small { font-size: .75rem; }
+.link-attivo .link-versione { width: auto; font-size: .8rem; padding: 2px 4px; }
+.crea-link select { flex: 1; min-width: 0; }
+.avviso-link { font-size: .82rem; color: #8a5a00; background: #fff6e0; border-radius: 6px; padding: 6px 8px; margin: 0 0 8px; }
+@media (max-width: 480px) {
+    .link-attivo { flex-wrap: wrap; }
+    .link-attivo .scritta { display: none; }
+}
 
 /* Schermo intero: il visualizzatore prende tutto, e la tela con lui. */
 .visualizzatore.intero {

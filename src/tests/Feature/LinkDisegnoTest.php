@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Cantiere;
 use App\Models\Disegno;
+use App\Models\Lucido;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
@@ -11,13 +12,18 @@ use Tests\Support\DueStudi;
 use Tests\TestCase;
 
 /**
- * Il link in sola lettura a una tavola: chi ce l'ha vede la tavola com'era,
- * senza account; chi non ce l'ha, o ha un link revocato, non trova niente; e
- * dalla pagina pubblica non escono riferimenti all'archivio dello studio.
+ * Il link in sola lettura a una tavola: chi ce l'ha la vede come la vuole chi
+ * l'ha mandata — versione, livelli, fogli — e la segue: un foglio corretto si
+ * vede corretto, uno eliminato sparisce. Chi non ce l'ha, o ha un link
+ * revocato, non trova niente; e dalla pagina pubblica non escono riferimenti
+ * all'archivio dello studio.
  */
 class LinkDisegnoTest extends TestCase
 {
+    /** La pianta della demo: un DXF in due versioni, con due fogli di appunti. */
     private Disegno $disegno;
+
+    private Lucido $foglio;
 
     protected function setUp(): void
     {
@@ -28,9 +34,13 @@ class LinkDisegnoTest extends TestCase
         $this->disegno = Disegno::query()
             ->where('temporaneo', false)
             ->where('formato', '!=', Disegno::FORMATO_PDF)
+            ->where('versione', '>', 1)
             ->whereIn('cantiere_id', Cantiere::withoutGlobalScopes()->where('organization_id', DueStudi::studioA())->select('id'))
             ->orderBy('id')
             ->firstOrFail();
+        $this->foglio = $this->disegno->lucidi()->where('nome', 'like', 'Sopralluogo architrave%')->firstOrFail();
+
+        $this->come(DueStudi::utente('adminA'));
     }
 
     protected function tearDown(): void
@@ -39,97 +49,165 @@ class LinkDisegnoTest extends TestCase
         parent::tearDown();
     }
 
-    private function come(User $utente): void
+    private function come(?User $utente): void
     {
         app('auth')->forgetGuards();
-        Sanctum::actingAs($utente, ['*']);
+
+        if ($utente) {
+            Sanctum::actingAs($utente, ['*']);
+        }
     }
 
     /** @return array<string, mixed> */
-    private function corpo(): array
+    private function corpo(array $altro = []): array
     {
-        return [
+        return $altro + [
             'nome' => 'Impresa Rossi',
             'stato' => [
-                'livelli' => ['MURI', '0'],
+                'accesi' => ['MURI', '0'],
+                'spenti' => ['ARREDI'],
                 'trasparenze' => ['0' => 40, 'MURI' => 0],
                 'colori' => 'grigi',
                 'livelli_a_colori' => ['MURI'],
                 'vista' => ['min_x' => -5, 'min_y' => 2, 'max_x' => 120.5, 'max_y' => 80],
             ],
-            'fogli' => [
-                ['nome' => 'Questa sessione', 'tratti' => [['colore' => '#d32f2f', 'spessore' => 3, 'punti' => [1, 2, 3, 4]]]],
-            ],
+            'lucidi' => [$this->foglio->id],
         ];
     }
 
-    public function test_chi_ha_il_link_vede_la_tavola_com_era_e_niente_altro(): void
+    /** La pagina pubblica, chiesta da chi non è collegato. */
+    private function pubblica(string $token): array
     {
+        $this->come(null);
+        $json = $this->getJson("/api/pub/disegni/{$token}")->assertOk()->json();
         $this->come(DueStudi::utente('adminA'));
+
+        return $json;
+    }
+
+    public function test_chi_ha_il_link_vede_la_tavola_scelta_e_niente_altro(): void
+    {
         $link = $this->postJson("/api/disegni/{$this->disegno->id}/link", $this->corpo())->assertCreated()->json();
 
         $this->assertSame('Impresa Rossi', $link['nome']);
-        $this->assertArrayNotHasKey('stato', $link, 'L\'elenco non deve portarsi dietro i tratti.');
+        $this->assertNull($link['versione'], 'Senza scelta il link segue l\'ultima versione.');
         $this->assertGreaterThanOrEqual(40, strlen($link['token']));
 
         $this->getJson("/api/disegni/{$this->disegno->id}/link")->assertOk()->assertJsonFragment(['token' => $link['token']]);
 
-        // Da qui in poi nessuno è collegato.
-        app('auth')->forgetGuards();
-        $this->app['auth']->guard('sanctum')->forgetUser();
+        $pagina = $this->pubblica($link['token']);
 
-        $pagina = $this->getJson("/api/pub/disegni/{$link['token']}")->assertOk();
-        $pagina->assertJsonPath('disegno.nome', $this->disegno->nome)
-            ->assertJsonPath('stato.colori', 'grigi')
-            ->assertJsonPath('stato.livelli', ['MURI', '0'])
-            // Il livello «0» resta: è una chiave intera per PHP. Quello a zero no.
-            ->assertJsonPath('stato.trasparenze', ['0' => 40])
-            ->assertJsonPath('stato.vista.max_x', 120.5)
-            ->assertJsonPath('disegno.lucidi.0.tratti.0.punti', [1, 2, 3, 4]);
+        $this->assertSame($this->disegno->nome, $pagina['disegno']['nome']);
+        $this->assertSame('grigi', $pagina['stato']['colori']);
+        $this->assertSame(['ARREDI'], $pagina['stato']['spenti']);
+        // Il livello «0» resta: è una chiave intera per PHP. Quello a zero no.
+        $this->assertSame([40], array_values($pagina['stato']['trasparenze']));
+        $this->assertEquals(120.5, $pagina['stato']['vista']['max_x']);
+        $this->assertSame([$this->foglio->nome], array_column($pagina['disegno']['lucidi'], 'nome'));
+        $this->assertSame($this->disegno->versione, $pagina['versione']['numero']);
+        $this->assertTrue($pagina['versione']['ultima']);
 
-        $json = (string) $pagina->getContent();
-        $this->assertArrayNotHasKey('id', $pagina->json('disegno'));
-        $this->assertArrayNotHasKey('id', $pagina->json('cantiere'));
-        foreach (['cantiere_id', 'file_path', 'dxf_path', 'caricato_da', 'user_id', 'token'] as $vietato) {
+        $this->assertArrayNotHasKey('id', $pagina['cantiere']);
+        $this->assertArrayNotHasKey('id', $pagina['disegno']);
+        $json = json_encode($pagina);
+        foreach (['cantiere_id', 'file_path', 'dxf_path', 'caricato_da', 'scritto_da', 'user_id', 'token'] as $vietato) {
             $this->assertStringNotContainsString($vietato, $json);
         }
 
+        $this->come(null);
         $this->get("/api/pub/disegni/{$link['token']}/file")->assertOk();
+    }
+
+    public function test_il_link_segue_gli_appunti_corretti_ed_eliminati(): void
+    {
+        $link = $this->postJson("/api/disegni/{$this->disegno->id}/link", $this->corpo())->assertCreated()->json();
+        $prima = $this->pubblica($link['token']);
+
+        // Il foglio si corregge: chi ha il link vede la correzione, e la
+        // firma cambia, così la pagina aperta se ne accorge.
+        $tratto = ['colore' => '#1570ef', 'spessore' => 0.05, 'punti' => [1, 1, 2, 2]];
+        $this->travelTo(now()->addMinute());
+        $this->putJson("/api/lucidi/{$this->foglio->id}", ['nome' => $this->foglio->nome, 'tratti' => [$tratto]])->assertOk();
+
+        $dopo = $this->pubblica($link['token']);
+        $this->assertEquals([$tratto['punti']], array_column($dopo['disegno']['lucidi'][0]['tratti'], 'punti'));
+        $this->assertNotSame($prima['firma'], $dopo['firma']);
+
+        // Il foglio si elimina: dal link sparisce.
+        $this->deleteJson("/api/lucidi/{$this->foglio->id}")->assertStatus(204);
+        $this->assertSame([], $this->pubblica($link['token'])['disegno']['lucidi']);
+    }
+
+    public function test_la_versione_si_sceglie_e_si_cambia_senza_cambiare_indirizzo(): void
+    {
+        $link = $this->postJson("/api/disegni/{$this->disegno->id}/link", $this->corpo(['versione' => 1]))->assertCreated()->json();
+
+        $pagina = $this->pubblica($link['token']);
+        $this->assertSame(1, $pagina['versione']['numero']);
+        $this->assertFalse($pagina['versione']['ultima']);
+        $this->come(null);
+        $this->get("/api/pub/disegni/{$link['token']}/file")->assertOk();
+        $this->come(DueStudi::utente('adminA'));
+
+        // Torna a seguire l'ultima, poi cambia livelli e fogli: stesso token.
+        $this->putJson("/api/link-disegni/{$link['id']}", ['versione' => null])->assertOk()->assertJsonPath('token', $link['token']);
+        $this->assertTrue($this->pubblica($link['token'])['versione']['ultima']);
+
+        $nuovoStato = $this->corpo()['stato'];
+        $nuovoStato['spenti'] = ['MURI'];
+        $nuovoStato['accesi'] = ['ARREDI'];
+        $this->putJson("/api/link-disegni/{$link['id']}", ['stato' => $nuovoStato, 'lucidi' => []])->assertOk();
+
+        $pagina = $this->pubblica($link['token']);
+        $this->assertSame(['MURI'], $pagina['stato']['spenti']);
+        $this->assertSame([], $pagina['disegno']['lucidi']);
+
+        $this->putJson("/api/link-disegni/{$link['id']}", ['versione' => 99])
+            ->assertUnprocessable()->assertJsonValidationErrors('versione');
     }
 
     public function test_un_link_revocato_o_inventato_non_porta_a_niente(): void
     {
-        $this->come(DueStudi::utente('adminA'));
         $link = $this->postJson("/api/disegni/{$this->disegno->id}/link", $this->corpo())->assertCreated()->json();
 
         $this->getJson('/api/pub/disegni/'.str_repeat('x', 40))->assertNotFound();
 
-        $this->deleteJson("/api/link-disegni/{$link['id']}")->assertNoContent();
+        $this->deleteJson("/api/link-disegni/{$link['id']}")->assertStatus(204);
 
+        $this->come(null);
         $this->getJson("/api/pub/disegni/{$link['token']}")->assertNotFound();
         $this->get("/api/pub/disegni/{$link['token']}/file")->assertNotFound();
     }
 
     public function test_un_cantiere_archiviato_spegne_i_suoi_link(): void
     {
-        $this->come(DueStudi::utente('adminA'));
         $link = $this->postJson("/api/disegni/{$this->disegno->id}/link", $this->corpo())->assertCreated()->json();
 
         Cantiere::withoutGlobalScopes()->findOrFail($this->disegno->cantiere_id)->archivia();
 
+        $this->come(null);
         $this->getJson("/api/pub/disegni/{$link['token']}")->assertNotFound();
+    }
+
+    public function test_i_fogli_di_un_altra_tavola_non_entrano_nel_link(): void
+    {
+        $altro = Lucido::where('disegno_id', '!=', $this->disegno->id)->value('id');
+        $this->assertNotNull($altro);
+
+        $link = $this->postJson("/api/disegni/{$this->disegno->id}/link", $this->corpo(['lucidi' => [$altro, $this->foglio->id]]))
+            ->assertCreated()->json();
+
+        $this->assertSame([$this->foglio->id], $link['lucidi']);
     }
 
     public function test_lo_stato_va_validato(): void
     {
-        $this->come(DueStudi::utente('adminA'));
-
         $corpo = $this->corpo();
         $corpo['stato']['vista']['max_x'] = -10;
-        $corpo['fogli'][0]['tratti'][0]['colore'] = 'red" onload="x';
+        $corpo['stato']['colori'] = 'arcobaleno';
 
         $this->postJson("/api/disegni/{$this->disegno->id}/link", $corpo)
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['stato.vista.max_x', 'fogli.0.tratti.0.colore']);
+            ->assertJsonValidationErrors(['stato.vista.max_x', 'stato.colori']);
     }
 }

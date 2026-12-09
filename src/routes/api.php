@@ -828,7 +828,16 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         // revocarli è di chi scrive sul cantiere. Vedi LinkDisegnoController.
         Route::get('disegni/{disegno}/link', [LinkDisegnoController::class, 'index']);
         Route::post('disegni/{disegno}/link', [LinkDisegnoController::class, 'store']);
+        Route::put('link-disegni/{link}', [LinkDisegnoController::class, 'update']);
         Route::delete('link-disegni/{link}', [LinkDisegnoController::class, 'destroy']);
+
+        // Le versioni: la revisione della stessa tavola, con appunti, gruppi,
+        // inquadrature e link che restano dove sono. La versione attuale è il
+        // disegno; queste sono le precedenti, da guardare e da scaricare.
+        Route::post('disegni/{disegno}/versioni', [DisegnoController::class, 'caricaVersione']);
+        Route::get('versioni-disegni/{versione}/vista', [DisegnoController::class, 'vistaVersione']);
+        Route::get('versioni-disegni/{versione}/originale', [DisegnoController::class, 'originaleVersione']);
+        Route::delete('versioni-disegni/{versione}', [DisegnoController::class, 'eliminaVersione']);
     });
 
     // --- Modulo fotografie --------------------------------------------------

@@ -269,9 +269,14 @@ HTML;
      * programma lo tratta come un caricamento qualunque (livelli, unità,
      * tratteggi).
      */
-    public function piantaDxf(string $nomeFile): UploadedFile
+    /**
+     * La pianta in DXF. Con `primaVersione` è la revisione precedente della
+     * stessa tavola — bagno e studio ancora un locale solo — da caricare prima
+     * e poi aggiornare: stessa origine e stessa unità, come una revisione vera.
+     */
+    public function piantaDxf(string $nomeFile, bool $primaVersione = false): UploadedFile
     {
-        return $this->file($nomeFile, $this->pianta()->contenuto(), 'image/vnd.dxf');
+        return $this->file($nomeFile, $this->pianta($primaVersione)->contenuto(), 'image/vnd.dxf');
     }
 
     /** La miniatura della pianta, come la farebbe il browser aprendola. */
@@ -280,7 +285,7 @@ HTML;
         return $this->file($nomeFile, $this->pianta()->png(480, $this->font(regolare: true)), 'image/png');
     }
 
-    private function pianta(): Dxf
+    private function pianta(bool $primaVersione = false): Dxf
     {
         $d = new Dxf;
 
@@ -293,8 +298,10 @@ HTML;
         $d->linea('MURI', 0.3, 5.1, 6, 5.1);
         $d->linea('MURI', 6.1, 6.5, 13.7, 6.5);
         $d->linea('MURI', 6.1, 6.6, 13.7, 6.6);
-        $d->linea('MURI', 10, 6.6, 10, 9.7);
-        $d->linea('MURI', 10.1, 6.6, 10.1, 9.7);
+        if (! $primaVersione) {
+            $d->linea('MURI', 10, 6.6, 10, 9.7);
+            $d->linea('MURI', 10.1, 6.6, 10.1, 9.7);
+        }
 
         // Porte: un'apertura nel muro e l'arco della battuta.
         foreach ([[2.5, 5.05, 0], [6.05, 3, 90], [8, 6.55, 0], [11, 6.55, 0], [3, 0.15, 0]] as [$x, $y, $angolo]) {
@@ -313,7 +320,9 @@ HTML;
         $d->testo('LOCALI', 2.6, 2.6, 0.35, 'CUCINA');
         $d->testo('LOCALI', 8.6, 3.2, 0.35, 'CAMERA');
         $d->testo('LOCALI', 7.4, 8.1, 0.3, 'BAGNO');
-        $d->testo('LOCALI', 11.1, 8.1, 0.3, 'STUDIO');
+        if (! $primaVersione) {
+            $d->testo('LOCALI', 11.1, 8.1, 0.3, 'STUDIO');
+        }
 
         // Arredi essenziali, su un livello che si spegne volentieri.
         $d->rettangolo('ARREDI', 0.6, 0.6, 3.2, 1.2);

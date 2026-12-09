@@ -230,6 +230,11 @@ class SpazioOccupato
             DB::table('disegni as d')
                 ->join('cantieri as c', 'c.id', '=', 'd.cantiere_id')
                 ->selectRaw($colonne('c.organization_id', 'd.user_id', 'd.dimensione', 'disegni', 'c.id')),
+            // Le versioni precedenti di una tavola: file veri, che restano.
+            DB::table('versioni_disegni as v')
+                ->join('disegni as d', 'd.id', '=', 'v.disegno_id')
+                ->join('cantieri as c', 'c.id', '=', 'd.cantiere_id')
+                ->selectRaw($colonne('c.organization_id', 'v.user_id', 'v.dimensione', 'disegni', 'c.id')),
 
             DB::table('foto_verbale as f')
                 ->join('verbali as v', 'v.id', '=', 'f.verbale_id')

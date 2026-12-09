@@ -29,10 +29,12 @@ const VisualizzatoreDisegno = defineAsyncComponent(
  * divergono senza che nessuno se ne accorga. Qui si carica, si guarda, si
  * scarica l'originale per lavorarci altrove.
  *
- * Nemmeno la sostituzione esiste: una tavola aggiornata è un disegno nuovo e si
- * carica come tale. Sovrascrivere la riga cancellerebbe la revisione
- * precedente, che è esattamente quello che serve quando in cantiere qualcuno
- * sta ancora lavorando sulla versione di prima.
+ * Una tavola aggiornata si carica come **versione nuova** della stessa: gli
+ * appunti, i gruppi, le inquadrature e i link restano dove sono, e cadono al
+ * loro posto purché il file sia esportato con la stessa origine, scala e
+ * unità. La versione di prima non si perde: resta fra le precedenti, da
+ * guardare e da scaricare, perché in cantiere qualcuno può star lavorando
+ * ancora su quella.
  */
 const props = defineProps({
     id: { type: [String, Number], required: true },
@@ -74,6 +76,92 @@ watch(aperto, async (adesso) => {
     }
 });
 const inApertura = ref(false);
+
+// --- Versioni della tavola aperta ---------------------------------------
+
+/** Il numero della versione precedente che si sta guardando; null è la corrente. */
+const versioneAperta = ref(null);
+
+watch(() => aperto.value?.id, () => { versioneAperta.value = null; });
+
+const versioneVista = computed(() => (versioneAperta.value === null
+    ? null
+    : aperto.value?.versioni?.find((v) => v.numero === versioneAperta.value) ?? null));
+
+/**
+ * La tavola da dare al visualizzatore: per una versione precedente il formato
+ * e i livelli sono quelli del suo file, il resto — appunti, gruppi, unità —
+ * è della tavola, ed è proprio il punto.
+ */
+const disegnoVisto = computed(() => (versioneVista.value
+    ? { ...aperto.value, formato: versioneVista.value.formato, layers: versioneVista.value.layers }
+    : aperto.value));
+
+const sorgenteVista = computed(() => (versioneVista.value ? `/versioni-disegni/${versioneVista.value.id}/vista` : null));
+
+/** Il caricamento della versione nuova: { file } mentre lo si compila. */
+const nuovaVersione = ref(null);
+const caricandoVersione = ref(false);
+const pannelloVersioni = ref(false);
+
+/** La versione nuova dev'essere dello stesso tipo: PDF con PDF, CAD con CAD. */
+const formatiVersione = computed(() => (aperto.value?.formato === 'pdf'
+    ? '.pdf'
+    : (converteDwg.value ? '.dwg,.dxf' : '.dxf')));
+
+async function caricaVersione() {
+    if (!nuovaVersione.value?.file || caricandoVersione.value) return;
+
+    caricandoVersione.value = true;
+    avviso.value = null;
+
+    const modulo = new FormData();
+    modulo.append('file', nuovaVersione.value.file);
+
+    try {
+        const { data } = await api.post(`/disegni/${aperto.value.id}/versioni`, modulo);
+
+        aggiornaRiga(data.id, data);
+        versioneAperta.value = null;
+        nuovaVersione.value = null;
+        avviso.value = { testo: `Caricata la versione ${data.versione}: appunti, gruppi e link sono passati a lei.`, tipo: 'ok' };
+    } catch (e) {
+        nuovaVersione.value.errore = e.response?.data?.errors?.file?.[0]
+            || e.response?.data?.message
+            || 'Caricamento non riuscito.';
+    } finally {
+        caricandoVersione.value = false;
+    }
+}
+
+async function scaricaVersione(versione) {
+    try {
+        const risposta = await api.get(`/versioni-disegni/${versione.id}/originale`, { responseType: 'blob' });
+        const url = URL.createObjectURL(risposta.data);
+        const link = document.createElement('a');
+
+        link.href = url;
+        link.download = versione.nome_file;
+        link.click();
+
+        URL.revokeObjectURL(url);
+    } catch (e) {
+        avviso.value = { testo: 'Non riesco a scaricare il file.', tipo: 'errore' };
+    }
+}
+
+async function eliminaVersione(versione) {
+    if (!confirm(`Elimino la versione ${versione.numero}? Il suo file sparisce, e i link fermi su di lei passano all'ultima.`)) return;
+
+    try {
+        await api.delete(`/versioni-disegni/${versione.id}`);
+
+        if (versioneAperta.value === versione.numero) versioneAperta.value = null;
+        aggiornaRiga(aperto.value.id, { versioni: aperto.value.versioni.filter((v) => v.id !== versione.id) });
+    } catch (e) {
+        avviso.value = { testo: messaggio(e, 'Non riesco a eliminare la versione.'), tipo: 'errore' };
+    }
+}
 
 // Il modulo di caricamento, aperto solo quando serve.
 const nuovo = ref(null);
@@ -844,7 +932,9 @@ async function scaricaOriginale(disegno) {
                                  di prima che il nome si registrasse — e non
                                  sapendo quale delle due è meglio non inventare. -->
                             <div>{{ d.caricato_da ?? 'non indicato' }}</div>
-                            <div class="piccolo">{{ formatDataOra(d.created_at) }}</div>
+                            <div class="piccolo">
+                                {{ formatDataOra(d.versione_del ?? d.created_at) }}<template v-if="d.versione > 1"> · v{{ d.versione }}</template>
+                            </div>
                         </td>
                         <td class="azioni-riga">
                             <button class="btn btn-light btn-sm" @click="apri(d)">Apri</button>
@@ -866,13 +956,31 @@ async function scaricaOriginale(disegno) {
                 <div>
                     <h3 style="margin:0;">{{ aperto.nome }}</h3>
                     <div v-if="aperto.descrizione" class="muted piccolo">{{ aperto.descrizione }}</div>
-                    <div class="muted piccolo">
+                    <div v-if="versioneVista" class="muted piccolo">
+                        Versione {{ versioneVista.numero }}<template v-if="versioneVista.caricata_da">, caricata da {{ versioneVista.caricata_da }}</template>
+                        il {{ formatDataOra(versioneVista.caricata_il) }}
+                    </div>
+                    <div v-else class="muted piccolo">
+                        <template v-if="aperto.versione > 1">Versione {{ aperto.versione }} ·</template>
                         <template v-if="aperto.caricato_da">Caricato da {{ aperto.caricato_da }} il</template>
                         <template v-else>Caricato il</template>
-                        {{ formatDataOra(aperto.created_at) }}
+                        {{ formatDataOra(aperto.versione_del ?? aperto.created_at) }}
                     </div>
                 </div>
-                <div style="display:flex; gap:6px;">
+                <div class="azioni-tavola">
+                    <!-- Le versioni si scelgono qui, sopra la tavola: è la
+                         stessa tavola, e gli appunti le seguono. -->
+                    <select v-if="aperto.versioni?.length" v-model="versioneAperta" class="scegli-versione"
+                            aria-label="Versione da guardare">
+                        <option :value="null">v{{ aperto.versione }} (attuale)</option>
+                        <option v-for="v in aperto.versioni" :key="v.id" :value="v.numero">v{{ v.numero }}</option>
+                    </select>
+                    <button v-if="aperto.versioni?.length" class="btn btn-light btn-sm"
+                            title="Le versioni precedenti, da scaricare o eliminare"
+                            @click="pannelloVersioni = true">Versioni…</button>
+                    <button v-if="auth.canWrite && !aperto.temporaneo" class="btn btn-light btn-sm"
+                            title="Carica la revisione di questa tavola: appunti, gruppi e link restano"
+                            @click="nuovaVersione = { file: null, errore: '' }">⬆ Nuova versione</button>
                     <button v-if="auth.canWrite && !aperto.temporaneo && disegni.length > 1" class="btn btn-light btn-sm"
                             title="Prendi gruppi e inquadrature da un'altra tavola"
                             @click="apriEredita(aperto)">Eredita…</button>
@@ -903,11 +1011,20 @@ async function scaricaOriginale(disegno) {
                 </form>
             </div>
 
+            <p v-if="versioneVista" class="vecchia">
+                Stai guardando la versione {{ versioneVista.numero }}. Appunti, gruppi e inquadrature sono
+                quelli della tavola: se la revisione ha spostato qualcosa, qui li vedi su un disegno che non è più quello.
+                <a href="#" @click.prevent="versioneAperta = null">Torna all'attuale</a>
+            </p>
+
             <!-- La chiave rimonta il visualizzatore quando si passa a un'altra
-                 tavola: una scena vecchia mezza smontata è peggio di un'attesa. -->
+                 tavola, o a un'altra versione: una scena vecchia mezza
+                 smontata è peggio di un'attesa. -->
             <VisualizzatoreDisegno
-                :key="aperto.id"
-                :disegno="aperto"
+                :key="`${aperto.id}-${aperto.versione}-${versioneAperta ?? 'attuale'}`"
+                :disegno="disegnoVisto"
+                :sorgente="sorgenteVista"
+                :versione="versioneAperta"
                 @salva-gruppo="salvaGruppo"
                 @aggiorna-gruppo="aggiornaGruppo"
                 @elimina-gruppo="eliminaGruppo"
@@ -938,6 +1055,54 @@ async function scaricaOriginale(disegno) {
                 @eliminato="puntoEliminato"
                 @chiudi="pannelloPunto = null"
             />
+        </div>
+
+        <!-- La versione nuova: si spiega prima cosa serve perché gli appunti
+             restino al loro posto, perché dopo è tardi per accorgersene. -->
+        <div v-if="nuovaVersione && aperto" class="modal-backdrop" @click.self="!caricandoVersione && (nuovaVersione = null)">
+            <form class="modal" @submit.prevent="caricaVersione">
+                <h3>Nuova versione di «{{ aperto.nome }}»</h3>
+                <p class="muted nota">
+                    La revisione prende il posto dell'attuale, che resta fra le versioni precedenti.
+                    Appunti, gruppi, inquadrature e link passano alla nuova: perché gli appunti cadano
+                    al loro posto, esportala con <strong>la stessa origine, scala e unità</strong> della
+                    versione {{ aperto.versione }}<template v-if="aperto.formato === 'pdf'">, con lo stesso formato di pagina</template>.
+                </p>
+                <input type="file" :accept="formatiVersione" required
+                       @change="nuovaVersione.file = $event.target.files[0] ?? null; nuovaVersione.errore = ''" />
+                <p v-if="nuovaVersione.errore" class="error">{{ nuovaVersione.errore }}</p>
+                <div style="display:flex; gap:8px; margin-top:10px;">
+                    <button class="btn" :disabled="!nuovaVersione.file || caricandoVersione">
+                        {{ caricandoVersione ? 'Carico…' : 'Carica la versione' }}
+                    </button>
+                    <button type="button" class="btn btn-light" :disabled="caricandoVersione" @click="nuovaVersione = null">Annulla</button>
+                </div>
+            </form>
+        </div>
+
+        <div v-if="pannelloVersioni && aperto" class="modal-backdrop" @click.self="pannelloVersioni = false">
+            <div class="modal">
+                <h3>Versioni di «{{ aperto.nome }}»</h3>
+                <div class="versione-riga">
+                    <span class="versione-chi">
+                        <span><strong>v{{ aperto.versione }}</strong> · attuale</span>
+                        <small class="muted">{{ aperto.caricato_da ?? 'non indicato' }} · {{ formatDataOra(aperto.versione_del ?? aperto.created_at) }}</small>
+                    </span>
+                    <button class="btn btn-light btn-sm" @click="scaricaOriginale(aperto)">Scarica</button>
+                </div>
+                <div v-for="v in aperto.versioni" :key="v.id" class="versione-riga">
+                    <span class="versione-chi">
+                        <span><strong>v{{ v.numero }}</strong> · {{ v.nome_file }}</span>
+                        <small class="muted">{{ v.caricata_da ?? 'non indicato' }} · {{ formatDataOra(v.caricata_il) }}<template v-if="v.dimensione"> · {{ formatDimensione(v.dimensione) }}</template></small>
+                    </span>
+                    <button class="btn btn-light btn-sm" @click="versioneAperta = v.numero; pannelloVersioni = false">Guarda</button>
+                    <button class="btn btn-light btn-sm" @click="scaricaVersione(v)">Scarica</button>
+                    <button v-if="auth.canWrite" class="btn btn-light btn-sm" @click="eliminaVersione(v)">Elimina</button>
+                </div>
+                <div style="display:flex; justify-content:flex-end; margin-top:10px;">
+                    <button type="button" class="btn btn-light" @click="pannelloVersioni = false">Chiudi</button>
+                </div>
+            </div>
         </div>
 
         <!-- L'eredità su una tavola già caricata: stessa scelta, altra strada.
@@ -1028,4 +1193,11 @@ async function scaricaOriginale(disegno) {
 .azioni-riga { white-space: nowrap; }
 .azioni-riga .btn { margin-left: 4px; }
 tr.corrente { background: #eef3fa; }
+
+.azioni-tavola { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.scegli-versione { width: auto; font-size: .85rem; padding: 3px 6px; }
+.vecchia { margin: 0 0 8px; padding: 6px 10px; border-radius: 6px; background: #fcefd9; font-size: .85rem; }
+.versione-riga { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--border); }
+.versione-chi { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: .9rem; }
+.versione-chi small { font-size: .78rem; }
 </style>

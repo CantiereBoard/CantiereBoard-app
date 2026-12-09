@@ -319,11 +319,16 @@ class DemoSeeder extends Seeder
             ['Fine lavori', 75, 75, 0, null, null, 'milestone'],
         ]);
 
-        // La tavola, con tre punti fotografati sopra.
+        // La tavola, con tre punti fotografati sopra. In due versioni: la
+        // prima con bagno e studio ancora un locale solo, poi la revisione con
+        // il tramezzo, caricata sopra come versione nuova — è anche la prova,
+        // a ogni ripristino, che la rotta delle versioni funziona.
         $tavola = $this->api($this->admin, 'POST', "cantieri/{$c}/disegni", [
             'nome' => 'Pianta piano terra - stato di progetto',
             'descrizione' => 'Tavola A.02, scala 1:100',
-        ], ['file' => $this->materiale->piantaDxf('A02-pianta-piano-terra.dxf')]);
+        ], ['file' => $this->materiale->piantaDxf('A02-pianta-piano-terra-rev0.dxf', primaVersione: true)]);
+        $tavola = $this->api($this->admin, 'POST', "disegni/{$tavola['id']}/versioni", [],
+            ['file' => $this->materiale->piantaDxf('A02-pianta-piano-terra.dxf')]);
         $this->miniatura($tavola['id'], $this->materiale->piantaMiniatura('A02-miniatura.png'));
         $this->appuntiSullaPianta($tavola['id']);
 

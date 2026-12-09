@@ -7,12 +7,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 
 /**
- * Un link in sola lettura a una tavola, con lo stato in cui la si guardava.
+ * Un link in sola lettura a una tavola.
  *
  * Chi lo riceve non è un utente: non ha login, non ha un'organizzazione, non
- * vede il cantiere. Vede quella tavola, con i livelli, l'inquadratura e gli
- * appunti che erano accesi quando il link è stato creato, e può spostarsi e
- * misurare. Vedi la migrazione per il perché dell'istantanea.
+ * vede il cantiere. Vede quella tavola, nella versione, con i livelli,
+ * l'inquadratura e i fogli di appunti scelti da chi l'ha mandata, e può
+ * spostarsi e misurare. I fogli sono riferimenti: quello che ci si corregge
+ * sopra si vede anche dal link (vedi la migrazione).
  *
  * I permessi per crearlo e revocarlo sono quelli di scrittura sul disegno:
  * mandare una tavola fuori dallo studio è una decisione sul cantiere, non un
@@ -22,19 +23,20 @@ class LinkDisegno extends Model
 {
     protected $table = 'link_disegni';
 
-    protected $fillable = ['disegno_id', 'user_id', 'token', 'nome', 'stato', 'fogli'];
+    protected $fillable = ['disegno_id', 'user_id', 'token', 'nome', 'versione', 'stato', 'lucidi'];
 
     protected $casts = [
+        'versione' => 'integer',
         'stato' => 'array',
-        'fogli' => 'array',
+        'lucidi' => 'array',
     ];
 
     /**
-     * I tratti restano fuori dal JSON dell'elenco: sono migliaia di coordinate,
-     * e a chi gestisce i link servono nome, data e indirizzo. La pagina
-     * pubblica li legge per conto suo.
+     * Lo stato resta fuori dall'elenco: a chi gestisce i link servono nome,
+     * versione, quali fogli e indirizzo. La pagina pubblica lo legge per conto
+     * suo.
      */
-    protected $hidden = ['disegno_id', 'user_id', 'disegno', 'utente', 'stato', 'fogli'];
+    protected $hidden = ['disegno_id', 'user_id', 'disegno', 'utente', 'stato'];
 
     protected $appends = ['creato_da'];
 

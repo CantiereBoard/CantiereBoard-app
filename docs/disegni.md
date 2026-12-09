@@ -20,9 +20,9 @@ come è stato mandato.
 spessori di linea né i tipi di linea (vedi *Limiti*): serve a capire il
 disegno, non a verificarlo. Per la verifica c'è l'originale, che si scarica.
 
-**Non si sostituisce.** Una tavola aggiornata è un disegno nuovo e si carica
-come tale. Sovrascrivere la riga cancellerebbe la revisione precedente, che è
-proprio quella su cui in cantiere qualcuno sta ancora lavorando.
+**Non si sovrascrive.** Una tavola aggiornata si carica come *versione nuova*
+della stessa (vedi *Le versioni*): la precedente non si perde, perché è proprio
+quella su cui in cantiere qualcuno può star lavorando ancora.
 
 ## La catena, da DWG a schermo
 
@@ -105,6 +105,42 @@ figurina nell'elenco: vedi *La miniatura*.
 Una planimetria **PDF** ha `dxf_path` nullo: il file è uno solo, e a leggerlo è
 il browser. La rotta `disegni/{id}/dxf` su un PDF risponde 404 — non esiste — e
 il visualizzatore chiede l'originale.
+
+## Le versioni
+
+La revisione di una tavola si carica sopra la tavola stessa, con *⬆ Nuova
+versione* (`POST disegni/{id}/versioni`). La riga di `disegni` è sempre la
+**versione corrente** — numero in `versione`, data in `versione_del` — e quella
+che c'era prima passa in `versioni_disegni` con i suoi file, il formato, i
+livelli del file, chi l'aveva caricata e quando. Appunti, gruppi,
+inquadrature, punti foto e link restano attaccati alla tavola e passano alla
+versione nuova senza copiare niente: è il motivo per cui le versioni esistono,
+invece di caricare un disegno nuovo e ricominciare.
+
+- **Gli appunti sono in coordinate del disegno**, e cadono al loro posto solo se
+  la revisione è esportata con la stessa origine, scala e unità. Il modulo lo
+  dice prima del caricamento. Il server controlla quello che può: **stesso tipo**
+  (un PDF con un PDF, un DWG o DXF con un DWG o DXF) e **stessa unità** quando
+  tutti e due i file la dichiarano (`$INSUNITS`); altrimenti 422, e i file
+  appena scritti si cancellano. L'origine non si può controllare: due revisioni
+  vere hanno ingombri diversi.
+- **La miniatura si azzera**: era della versione di prima, e il visualizzatore
+  se ne rifà una alla prima apertura.
+- **Le versioni precedenti si guardano** dal menu sopra la tavola: il
+  visualizzatore legge `versioni-disegni/{id}/vista` con i livelli di quel
+  file, e sopra ci mette appunti e gruppi della tavola, con un avviso. Non ci
+  sono la miniatura né il DXF con gli appunti, che si fanno sul file corrente.
+- **Si scaricano e si eliminano** dal pannello *Versioni…*
+  (`versioni-disegni/{id}/originale`, `DELETE versioni-disegni/{id}`). Eliminare
+  una versione cancella i suoi file, e i link fermi su di lei tornano a seguire
+  l'ultima invece di spegnersi. La versione corrente non si elimina da qui: si
+  carica una revisione, o si elimina la tavola.
+- **Si identificano col numero**, non con l'id: è il numero che resta uguale
+  quando una versione da corrente diventa precedente, ed è quello che un link
+  ricorda.
+- Lo spazio occupato conta anche i file delle versioni (`SpazioOccupato`).
+
+Vedi D69.
 
 ## La miniatura
 
@@ -779,45 +815,59 @@ un CAD ha già il file originale, che non è cambiato.
 ### Il link in sola lettura
 
 Dal foglio *Condividi* si può mandare la tavola **vera**, non una foto: un
-indirizzo che si apre senza account, dal telefono, e mostra il disegno com'era
-sullo schermo di chi l'ha mandato — livelli accesi e spenti, trasparenze e
-colori, inquadratura, fogli di appunti accesi. Chi lo apre si sposta, ingrandisce
-e **misura**, e nient'altro: non tocca i livelli, non accende né spegne appunti,
-non scrive. È il caso dell'impresa che deve leggere una quota in cantiere: con
-l'immagine vede il particolare, con il link ci gira intorno e prende la misura che
-le serve.
+indirizzo che si apre senza account, dal telefono, e mostra il disegno come l'ha
+scelto chi l'ha mandato — livelli accesi e spenti, trasparenze e colori,
+inquadratura, fogli di appunti. Chi lo apre si sposta, ingrandisce e **misura**,
+e nient'altro: non tocca i livelli, non accende né spegne appunti, non scrive. È
+il caso dell'impresa che deve leggere una quota in cantiere: con l'immagine vede
+il particolare, con il link ci gira intorno e prende la misura che le serve.
 
-- **Lo stato è un'istantanea**, copiata nella riga (`link_disegni`) al momento
-  della condivisione: il link dice «guarda questo», e deve restare questo anche
-  se domani qualcuno accende un livello o ritocca un foglio. È anche l'unico modo
-  di portarsi dietro il foglio di sessione, che sul server non c'è. Per lo stesso
-  motivo, **eliminare un foglio di appunti non lo toglie dai link già mandati**:
-  si revoca il link e se ne manda uno nuovo.
-- **Lo stato ha la forma di un gruppo più un'inquadratura** (livelli accesi,
-  trasparenze, colori, livelli a colori, rettangolo in coordinate del disegno),
-  e il visualizzatore lo riapplica con le stesse funzioni. Il rettangolo è
-  quello dello schermo di chi condivide; su un telefono, stretto e alto,
-  `FitView` lo fa stare tutto e intorno resta un po' di disegno in più.
+- **Il link segue la tavola.** La riga (`link_disegni`) conserva le *scelte* —
+  quali livelli, quale inquadratura, quali fogli, quale versione — e non una
+  copia: un foglio corretto si vede corretto, uno eliminato sparisce, una
+  versione nuova arriva da sola se il link segue l'ultima. Per questo ci vanno
+  solo i fogli **salvati**, e di loro la versione salvata: il foglio di sessione
+  e le modifiche in sospeso il server non li ha, e il foglio *Condividi* lo dice
+  prima di creare il link.
+- **I livelli si scrivono accesi e spenti**, tutti e due. Un livello che il link
+  non nomina — arrivato con una versione nuova — resta come nel file, invece di
+  sparire perché il link non lo conosceva. Trasparenze, colori e livelli a
+  colori sono quelli di un gruppo; il rettangolo è in coordinate del disegno, e
+  su un telefono `FitView` lo fa stare tutto.
+- **Si cambia senza cambiare indirizzo** (`PUT link-disegni/{id}`): dall'elenco
+  dei link attivi si sceglie la versione — *Ultima*, o una fissa — e con
+  *⟳ Come vedo ora* si rimpiazzano livelli, inquadratura e fogli con quelli a
+  schermo. Il destinatario non deve ricevere un link nuovo.
+- **La pagina aperta se ne accorge.** Ogni 45 secondi, e quando il telefono
+  torna in primo piano, richiede lo stato e ne confronta la `firma` (data del
+  link, versione, unità, calibrazione, fogli e loro date). Se sono cambiati solo
+  gli appunti li rimpiazza al volo, senza spostare chi guarda; se sono cambiati
+  versione o vista lo propone con una riga e *Aggiorna*, perché ricaricare
+  vuol dire tornare alla vista del link, e farlo sotto le dita di chi sta
+  misurando sarebbe peggio che aspettare un tocco. Revocato mentre lo si
+  guarda, lo dice.
 - **Il token è la chiave**: quaranta caratteri casuali, nessuna password. Lo crea
   e lo revoca chi scrive sul cantiere; nell'elenco del foglio *Condividi* ci sono
   quelli attivi su quella tavola, con il nome facoltativo («Impresa Rossi»), chi
   l'ha creato e quando. Non scade: si chiude revocandolo.
 - **Si spegne come una pagina pubblica**: cantiere archiviato, studio sospeso,
-  modulo spento — risponde 404, come un link mai esistito
+  modulo spento, tavola temporanea — risponde 404, come un link mai esistito
   (`Cantiere::pubblicabile`). Nella demo non si creano (`ProtezioneDemo`).
 - **Dalla pagina pubblica escono** il file che il visualizzatore legge (il DXF
-  derivato, o il PDF), il nome della tavola e del cantiere, l'unità e la
-  calibrazione — senza, il metro parlerebbe in «unità di disegno». **Non
-  escono** gli id, chi ha caricato o condiviso, gli altri fogli, i gruppi, le
-  inquadrature, i punti delle foto e l'originale di un DWG.
+  derivato, o il PDF, della versione scelta), il nome della tavola e del
+  cantiere, il numero e la data della versione, l'unità e la calibrazione —
+  senza, il metro parlerebbe in «unità di disegno» — e i fogli scelti, con un
+  numero d'ordine al posto dell'id. **Non escono** gli id, chi ha caricato,
+  condiviso o scritto, gli altri fogli, i gruppi, le inquadrature, i punti delle
+  foto e l'originale di un DWG.
 - La pagina (`/pub/disegno/{token}`, `PubDisegno.vue`) non ha la cornice delle
   altre pagine pubbliche (`meta.nuda`): sul telefono testata e piede si
-  mangerebbero un terzo dello schermo. Sopra c'è una riga con il nome e il
-  marchio, sotto la tavola a tutta altezza. La barra sta in una riga sola che non
-  cambia altezza quando compare la misura, e sotto i 480 px i pulsanti si
-  riducono al segno.
+  mangerebbero un terzo dello schermo. Sopra c'è una riga con il nome, la
+  versione e il marchio, sotto la tavola a tutta altezza. La barra sta in una
+  riga sola che non cambia altezza quando compare la misura, e sotto i 480 px i
+  pulsanti si riducono al segno.
 
-Le rotte: `GET|POST disegni/{id}/link`, `DELETE link-disegni/{id}`, e le due
+Le rotte: `GET|POST disegni/{id}/link`, `PUT|DELETE link-disegni/{id}`, e le due
 pubbliche `GET pub/disegni/{token}` e `GET pub/disegni/{token}/file`, nel gruppo
 con il limite di trenta richieste al minuto. Vedi D68.
 
@@ -979,7 +1029,8 @@ per guardarlo.
 
 **I file stanno sul disco `public`**, come documenti e foto: `disegni/` gli
 originali, `disegni/vista/` i derivati (le planimetrie PDF non ne hanno),
-`disegni/miniature/` le miniature. Le
+`disegni/miniature/` le miniature. Le versioni precedenti tengono i loro file
+dov'erano: cambia solo la riga che li indica. Le
 rotte dell'API sono comunque l'unica via prevista per arrivarci, così i permessi
 del cantiere valgono anche per i disegni.
 
@@ -1011,6 +1062,10 @@ le ha caricate e quando, e accanto a ognuna mostra la miniatura, che sta in
 tavola prima di aprirla. Gruppi e inquadrature restano fuori: sono il modo in
 cui si guarda una tavola qui dentro, non qualcosa che si apra altrove.
 
+Le **versioni precedenti** ci sono, in `disegni/versioni/` con il numero nel nome
+(«Pianta piano terra - v1.dxf»), e la scheda le nomina sotto la tavola: il
+fascicolo del cantiere è anche la storia delle sue revisioni.
+
 I **link in sola lettura** restano fuori anche loro, e per una ragione in più:
 il token è la chiave della tavola, e l'archivio si consegna al committente.
 
@@ -1020,7 +1075,8 @@ sopra i tratti la sa comporre solo il browser, e chi la vuole se la esporta dal
 visualizzatore.
 
 **Eliminando il cantiere** spariscono anche i file, tutti e tre per tavola —
-l'originale, il derivato e la miniatura. Lo stesso eliminando una tavola sola. Gli appunti e i link non sono file e se ne vanno da soli con la
+l'originale, il derivato e la miniatura — più quelli di ogni versione
+precedente. Lo stesso eliminando una tavola sola. Gli appunti e i link non sono file e se ne vanno da soli con la
 foreign key sul disegno: un link a una tavola eliminata risponde 404. Se ne occupa
 [`EliminazioneCantiere`](../src/app/Services/EliminazioneCantiere.php), perché
 le righe del database se ne vanno da sole con le foreign key ma i file no.

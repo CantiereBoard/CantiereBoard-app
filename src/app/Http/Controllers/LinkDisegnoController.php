@@ -7,36 +7,44 @@ use App\Models\GruppoLivelli;
 use App\Models\LinkDisegno;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * I link in sola lettura a una tavola.
  *
  * Due metà che non si parlano: quella dello studio — creare, elencare,
- * revocare — dietro l'accesso e il modulo, e quella di chi riceve il link,
- * pubblica, che conosce solo il token. Stanno nello stesso controller perché
- * sono le due facce della stessa riga, e chi cambia la forma dello stato deve
- * vedere tutte e due le parti che la leggono.
+ * cambiare, revocare — dietro l'accesso e il modulo, e quella di chi riceve il
+ * link, pubblica, che conosce solo il token. Stanno nello stesso controller
+ * perché sono le due facce della stessa riga, e chi cambia la forma dello stato
+ * deve vedere tutte e due le parti che la leggono.
+ *
+ * ## Il link segue la tavola
+ *
+ * Chi riceve il link vede gli appunti **come sono adesso** (il link ne tiene
+ * gli id, non una copia) e, se il link segue l'ultima versione, la revisione
+ * appena caricata. Quello che il link fissa è la scelta di chi lo manda:
+ * quale versione, quali livelli, quali fogli, dove guardare. E anche quella si
+ * cambia, da `update()`, senza mandare un indirizzo nuovo.
  *
  * ## Cosa esce dalla pagina pubblica, e cosa no
  *
- * Esce la tavola (il file che il visualizzatore legge), il suo nome, il nome
- * del cantiere, l'unità e la calibrazione — senza, il metro parlerebbe in
- * «unità di disegno» — e lo stato fotografato alla condivisione.
+ * Esce la tavola (il file della versione scelta), il suo nome, il nome del
+ * cantiere, l'unità e la calibrazione — senza, il metro parlerebbe in «unità
+ * di disegno» — i fogli scelti con i loro tratti, e lo stato.
  *
- * Non escono, e non è una dimenticanza: l'id del disegno e del cantiere, che
- * sono riferimenti a un archivio che chi guarda non deve sapere che esiste;
- * chi ha caricato la tavola e chi ha creato il link; gli altri fogli di
- * appunti, i gruppi e le inquadrature, che sono il modo in cui lo studio
- * lavora sulla tavola; il file originale di un DWG, che chi riceve un link da
- * guardare non ha chiesto e che il mittente non ha scelto di mandare.
+ * Non escono, e non è una dimenticanza: gli id del disegno, del cantiere e dei
+ * fogli, che sono riferimenti a un archivio che chi guarda non deve sapere che
+ * esiste; chi ha caricato la tavola, chi ha scritto i fogli e chi ha creato il
+ * link; gli altri fogli, i gruppi e le inquadrature, che sono il modo in cui
+ * lo studio lavora sulla tavola; il file originale di un DWG, che chi riceve
+ * un link da guardare non ha chiesto.
  */
 class LinkDisegnoController extends Controller
 {
-    /** Quanti fogli di appunti può portarsi dietro un link. */
-    private const FOGLI_MASSIMI = 50;
+    /** Quanti fogli di appunti può mostrare un link. */
+    private const FOGLI_MASSIMI = 100;
 
     // --- Dentro lo studio ---------------------------------------------------
 
@@ -51,11 +59,10 @@ class LinkDisegnoController extends Controller
     }
 
     /**
-     * Crea un link con lo stato che si sta guardando adesso.
+     * Crea un link con quello che si sta guardando adesso.
      *
-     * Lo stato lo manda il browser, come per l'immagine e per il PDF degli
-     * appunti: è lui che sa cosa è acceso e dove si sta guardando, e il foglio
-     * di sessione esiste solo lì.
+     * Lo stato lo manda il browser: è lui che sa cosa è acceso e dove si sta
+     * guardando.
      */
     public function store(Request $request, Disegno $disegno): JsonResponse
     {
@@ -64,24 +71,54 @@ class LinkDisegnoController extends Controller
         // funzionare domattina è peggio di nessun link.
         abort_if($disegno->temporaneo, 422, 'Questa tavola è aperta solo per guardarla: tienila fra quelle del cantiere prima di condividerla.');
 
-        $data = $this->valida($request);
+        $data = $this->valida($request, $disegno, nuovo: true);
 
         $link = $disegno->link()->create([
             'user_id' => $request->user()->id,
             'token' => LinkDisegno::nuovoToken(),
             'nome' => $data['nome'] ?? null,
+            'versione' => $data['versione'] ?? null,
             'stato' => $this->stato($data['stato']),
-            'fogli' => array_map(fn (array $f) => [
-                'nome' => $f['nome'],
-                'tratti' => array_map(fn (array $t) => [
-                    'colore' => $t['colore'],
-                    'spessore' => (float) $t['spessore'],
-                    'punti' => array_map('floatval', $t['punti']),
-                ], $f['tratti']),
-            ], $data['fogli']),
+            'lucidi' => $this->lucidi($disegno, $data['lucidi']),
         ]);
 
         return response()->json($link->load('utente:id,name'), 201);
+    }
+
+    /**
+     * Cambia quello che il link mostra: il nome, la versione, oppure livelli,
+     * inquadratura e fogli tutti insieme («come vedo adesso»).
+     *
+     * Ogni parte è facoltativa perché arrivano da gesti diversi — la versione
+     * da un elenco a tendina, lo stato da un pulsante — e chi manda l'una non
+     * deve rimandare l'altra. L'indirizzo non cambia: chi l'ha ricevuto vede
+     * la tavola nuova alla prossima apertura, o subito se ha la pagina aperta.
+     */
+    public function update(Request $request, LinkDisegno $link): JsonResponse
+    {
+        abort_unless($link->userCanWrite($request->user()), 403, 'Link non accessibile.');
+
+        $disegno = $link->disegno;
+        $data = $this->valida($request, $disegno, nuovo: false);
+
+        if (array_key_exists('nome', $data)) {
+            $link->nome = $data['nome'];
+        }
+        if (array_key_exists('versione', $data)) {
+            $link->versione = $data['versione'];
+        }
+        if (isset($data['stato'])) {
+            $link->stato = $this->stato($data['stato']);
+        }
+        if (isset($data['lucidi'])) {
+            $link->lucidi = $this->lucidi($disegno, $data['lucidi']);
+        }
+
+        // Anche senza cambiamenti veri l'ora si sposta: è la firma con cui la
+        // pagina aperta si accorge che deve ricaricare.
+        $link->touch();
+
+        return response()->json($link->load('utente:id,name'));
     }
 
     /** Revocare è cancellare: un link revocato non torna. */
@@ -100,27 +137,44 @@ class LinkDisegnoController extends Controller
     {
         $link = $this->link($token);
         $disegno = $link->disegno;
+        $versione = $this->versione($link);
+
+        // I fogli scelti che esistono ancora, come sono adesso. Nell'ordine
+        // del disegno, che è dal più recente.
+        $lucidi = $disegno->lucidi()->whereIn('id', $link->lucidi ?? [])->get();
 
         return response()->json([
             'cantiere' => ['nome' => $disegno->cantiere->nome],
             'disegno' => [
                 'nome' => $disegno->nome,
-                'formato' => $disegno->formato,
+                'formato' => $versione->formato,
+                // Lo stato dei livelli nel file della versione mostrata: è
+                // quello che vale per i livelli che il link non nomina.
+                'layers' => $versione->layers,
                 'unita' => $disegno->unita,
                 'calibrazione' => $disegno->calibrazione,
-                // Gli appunti nella forma dei lucidi, così il visualizzatore li
-                // disegna con la strada di sempre. L'id è solo una chiave.
-                'lucidi' => collect($link->fogli ?? [])
-                    ->values()
-                    ->map(fn (array $f, int $i) => ['id' => $i + 1, 'nome' => $f['nome'], 'tratti' => $f['tratti']])
-                    ->all(),
+                // L'id è solo una chiave, in ordine: non è quello del lucido.
+                'lucidi' => $lucidi->values()->map(fn ($l, int $i) => [
+                    'id' => $i + 1,
+                    'nome' => $l->nome,
+                    'tratti' => $l->tratti,
+                    'updated_at' => $l->updated_at,
+                ])->all(),
+            ],
+            'versione' => [
+                'numero' => $versione === $disegno ? $disegno->versione : $versione->numero,
+                'del' => $versione === $disegno ? ($disegno->versione_del ?? $disegno->created_at) : $versione->caricata_il,
+                'ultima' => $versione === $disegno,
+                'segue_ultima' => $link->versione === null,
             ],
             'stato' => $link->stato,
+            'firma' => $this->firma($link, $disegno, $lucidi),
         ]);
     }
 
     /**
-     * Il file che il visualizzatore legge: il DXF derivato, o il PDF.
+     * Il file che il visualizzatore legge: il DXF derivato, o il PDF, della
+     * versione scelta.
      *
      * Lo stesso file delle rotte interne, per la stessa ragione: il disco
      * `public` è raggiungibile dal web, e passare da qui vuol dire che un link
@@ -128,14 +182,9 @@ class LinkDisegnoController extends Controller
      */
     public function file(string $token): StreamedResponse
     {
-        $disegno = $this->link($token)->disegno;
-        $percorso = $disegno->ePdf() ? $disegno->file_path : $disegno->dxf_path;
-
-        abort_unless($percorso && Storage::disk('public')->exists($percorso), 404, 'Disegno non trovato.');
-
-        return Storage::disk('public')->response($percorso, null, [
-            'Content-Type' => $disegno->ePdf() ? 'application/pdf' : 'application/dxf',
-            // Dietro c'è un token: una cache condivisa non deve tenerne copia.
+        return DisegnoController::rispondiVista($this->versione($this->link($token)), [
+            // Dietro c'è un token, e il file cambia con le versioni: niente
+            // copie, né condivise né del browser.
             'Cache-Control' => 'private, no-store',
         ]);
     }
@@ -166,42 +215,78 @@ class LinkDisegnoController extends Controller
     }
 
     /**
+     * La versione da mostrare. Una versione eliminata non spegne il link: si
+     * torna all'ultima, che è comunque la tavola (vedi `eliminaVersione`, che
+     * di solito ha già rimesso il link a seguire l'ultima).
+     */
+    private function versione(LinkDisegno $link)
+    {
+        return $link->disegno->versioneNumero($link->versione) ?? $link->disegno;
+    }
+
+    /**
+     * Un'impronta di quello che la pagina mostra: cambia se cambia il link, la
+     * versione, un foglio scelto, l'unità o la calibrazione. La pagina aperta
+     * la richiede ogni tanto, e quando cambia propone di ricaricare.
+     */
+    private function firma(LinkDisegno $link, Disegno $disegno, $lucidi): string
+    {
+        return substr(md5(json_encode([
+            $link->updated_at?->toIso8601String(),
+            $link->versione,
+            $disegno->versione,
+            $disegno->unita,
+            $disegno->calibrazione,
+            $lucidi->map(fn ($l) => [$l->id, $l->updated_at?->toIso8601String()])->all(),
+        ])), 0, 16);
+    }
+
+    /**
      * @return array<string, mixed>
      */
-    private function valida(Request $request): array
+    private function valida(Request $request, Disegno $disegno, bool $nuovo): array
     {
-        return $request->validate([
-            'nome' => ['nullable', 'string', 'max:60'],
+        $richiesto = $nuovo ? 'required' : 'sometimes';
 
-            'stato' => ['required', 'array'],
-            // I livelli accesi: la stessa forma di un gruppo.
-            'stato.livelli' => ['present', 'array'],
-            'stato.livelli.*' => ['string', 'max:255'],
+        $data = $request->validate([
+            'nome' => ['sometimes', 'nullable', 'string', 'max:60'],
+            // Null: segue l'ultima versione.
+            'versione' => ['sometimes', 'nullable', 'integer', 'min:1'],
+
+            'stato' => [$richiesto, 'array'],
+            // Accesi e spenti: un livello che non compare in nessuno dei due
+            // prende lo stato del file (vedi la migrazione).
+            'stato.accesi' => ['present_with:stato', 'array'],
+            'stato.accesi.*' => ['string', 'max:255'],
+            'stato.spenti' => ['present_with:stato', 'array'],
+            'stato.spenti.*' => ['string', 'max:255'],
             'stato.trasparenze' => ['nullable', 'array'],
             'stato.trasparenze.*' => ['integer', 'min:0', 'max:'.GruppoLivelli::TRASPARENZA_MASSIMA],
-            'stato.colori' => ['required', Rule::in(GruppoLivelli::COLORI)],
+            'stato.colori' => ['required_with:stato', Rule::in(GruppoLivelli::COLORI)],
             'stato.livelli_a_colori' => ['nullable', 'array'],
             'stato.livelli_a_colori.*' => ['string', 'max:255'],
             // Il rettangolo inquadrato, in coordinate del disegno.
-            'stato.vista' => ['required', 'array'],
-            'stato.vista.min_x' => ['required', 'numeric'],
-            'stato.vista.min_y' => ['required', 'numeric'],
-            'stato.vista.max_x' => ['required', 'numeric', 'gt:stato.vista.min_x'],
-            'stato.vista.max_y' => ['required', 'numeric', 'gt:stato.vista.min_y'],
+            'stato.vista' => ['required_with:stato', 'array'],
+            'stato.vista.min_x' => ['required_with:stato', 'numeric'],
+            'stato.vista.min_y' => ['required_with:stato', 'numeric'],
+            'stato.vista.max_x' => ['required_with:stato', 'numeric', 'gt:stato.vista.min_x'],
+            'stato.vista.max_y' => ['required_with:stato', 'numeric', 'gt:stato.vista.min_y'],
 
-            // Gli appunti accesi, con gli stessi limiti di un lucido.
-            'fogli' => ['present', 'array', 'max:'.self::FOGLI_MASSIMI],
-            'fogli.*.nome' => ['required', 'string', 'max:60'],
-            'fogli.*.tratti' => ['present', 'array', 'max:5000'],
-            'fogli.*.tratti.*.colore' => ['required', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
-            'fogli.*.tratti.*.spessore' => ['required', 'numeric', 'gt:0'],
-            'fogli.*.tratti.*.punti' => ['required', 'array', 'min:2', 'max:20000'],
-            'fogli.*.tratti.*.punti.*' => ['numeric'],
+            // Gli id dei fogli salvati da mostrare.
+            // `present` e non `required`, che rifiuterebbe un elenco vuoto: un
+            // link senza appunti è un link come un altro.
+            'lucidi' => [$nuovo ? 'present' : 'sometimes', 'array', 'max:'.self::FOGLI_MASSIMI],
+            'lucidi.*' => ['integer'],
         ], [
             'stato.vista.max_x.gt' => 'L\'inquadratura è vuota.',
             'stato.vista.max_y.gt' => 'L\'inquadratura è vuota.',
-            'fogli.*.tratti.*.colore.regex' => 'Il colore di un tratto non è uno di quelli della penna.',
         ]);
+
+        if (($data['versione'] ?? null) !== null && $disegno->versioneNumero((int) $data['versione']) === null) {
+            throw ValidationException::withMessages(['versione' => 'Questa versione della tavola non c\'è.']);
+        }
+
+        return $data;
     }
 
     /**
@@ -223,7 +308,8 @@ class LinkDisegnoController extends Controller
         );
 
         return [
-            'livelli' => array_values(array_unique($stato['livelli'])),
+            'accesi' => array_values(array_unique($stato['accesi'])),
+            'spenti' => array_values(array_unique($stato['spenti'])),
             'trasparenze' => array_map('intval', $trasparenze) ?: null,
             'colori' => $stato['colori'],
             'livelli_a_colori' => array_values(array_unique($stato['livelli_a_colori'] ?? [])) ?: null,
@@ -234,5 +320,17 @@ class LinkDisegnoController extends Controller
                 'max_y' => (float) $stato['vista']['max_y'],
             ],
         ];
+    }
+
+    /**
+     * Solo i fogli di questa tavola: un id indovinato non deve portare nel
+     * link gli appunti di un'altra.
+     *
+     * @param  list<int>  $ids
+     * @return list<int>
+     */
+    private function lucidi(Disegno $disegno, array $ids): array
+    {
+        return $disegno->lucidi()->whereIn('id', $ids)->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
     }
 }
