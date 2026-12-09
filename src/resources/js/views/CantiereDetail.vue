@@ -27,6 +27,7 @@ import PianoSicurezza from '../components/PianoSicurezza.vue';
 import InquadramentoArea from '../components/InquadramentoArea.vue';
 import VerificheRicorrenti from '../components/VerificheRicorrenti.vue';
 import NoteCantiere from '../components/NoteCantiere.vue';
+import { puoUscire } from '../lib/uscitaTavola';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -276,6 +277,16 @@ async function salvaModuli() {
 }
 
 const scheda = ref('cantiere');
+
+/**
+ * Lasciare la linguetta dei disegni smonta la tavola aperta senza passare
+ * dal router: gli appunti non salvati si chiedono qui (vedi `uscitaTavola`).
+ */
+async function cambiaScheda(chiave) {
+    if (scheda.value === 'disegni' && chiave !== 'disegni' && !(await puoUscire())) return;
+
+    scheda.value = chiave;
+}
 
 // Nella linguetta PSC e fascicolo, quale dei due documenti è aperto.
 const pianoAperto = ref('psc');
@@ -1276,7 +1287,7 @@ async function salvaCantiere() {
                 :key="s.chiave"
                 class="linguetta"
                 :class="{ attiva: scheda === s.chiave }"
-                @click="scheda = s.chiave"
+                @click="cambiaScheda(s.chiave)"
             >{{ s.etichetta }}</button>
         </div>
 

@@ -7,6 +7,7 @@ import Avviso from '../components/Avviso.vue';
 import MiniaturaDisegno from '../components/MiniaturaDisegno.vue';
 import PuntoFoto from '../components/PuntoFoto.vue';
 import { useRoute } from 'vue-router';
+import { puoUscire } from '../lib/uscitaTavola';
 
 /**
  * Il visualizzatore si scarica solo quando si apre un disegno.
@@ -111,6 +112,8 @@ const formatiVersione = computed(() => (aperto.value?.formato === 'pdf'
 
 async function caricaVersione() {
     if (!nuovaVersione.value?.file || caricandoVersione.value) return;
+    // La tavola si riapre sulla versione nuova: prima gli appunti in sospeso.
+    if (!(await puoUscire())) return;
 
     caricandoVersione.value = true;
     avviso.value = null;
@@ -148,6 +151,23 @@ async function scaricaVersione(versione) {
     } catch (e) {
         avviso.value = { testo: 'Non riesco a scaricare il file.', tipo: 'errore' };
     }
+}
+
+/** Passare a un'altra versione riapre la tavola: si chiede come per uscire. */
+async function guardaVersione(numero) {
+    if (numero === versioneAperta.value) return true;
+    if (!(await puoUscire())) return false;
+
+    versioneAperta.value = numero;
+
+    return true;
+}
+
+async function sceltaVersione(evento) {
+    const valore = evento.target.value === '' ? null : Number(evento.target.value);
+
+    // Rifiutato: il menu torna a dire la versione che si sta guardando.
+    if (!(await guardaVersione(valore))) evento.target.value = versioneAperta.value ?? '';
 }
 
 async function eliminaVersione(versione) {
@@ -280,7 +300,9 @@ async function conserva() {
  * Chiude la tavola. Su una temporanea con degli appunti salvati si chiede
  * prima: sono l'unica cosa che chiudendo si perde senza averla sotto gli occhi.
  */
-function chiudi() {
+async function chiudi() {
+    if (!(await puoUscire())) return;
+
     if (aperto.value?.temporaneo && aperto.value.lucidi?.length
         && !confirm('Questo disegno è temporaneo: chiudendolo si perdono anche gli appunti che ci hai salvato sopra. Chiudo?')) {
         return;
@@ -430,6 +452,8 @@ async function carica() {
 }
 
 async function apri(disegno) {
+    if (aperto.value && aperto.value.id !== disegno.id && !(await puoUscire())) return;
+
     inApertura.value = true;
 
     try {
@@ -630,15 +654,30 @@ async function salvaLucido({ nome, tratti }) {
     }
 }
 
-async function aggiornaLucido({ id, nome, tratti }) {
+/**
+ * `fatto` dice al visualizzatore com'è andata, **prima** che l'elenco si
+ * ricomponga: è così che sa quali tratti sono salvati e quali sono arrivati
+ * dopo. Un salvataggio automatico fallito non apre un avviso a ogni
+ * tentativo: lo dice l'etichetta in barra, e si riprova da solo.
+ */
+async function aggiornaLucido({ id, nome, tratti, automatico = false, fatto }) {
+    // La tavola può essere già chiusa quando arriva la risposta: il
+    // salvataggio parte anche all'uscita, ed è giusto che arrivi lo stesso.
+    const disegnoId = aperto.value?.id;
+
     try {
         const { data } = await api.put(`/lucidi/${id}`, { nome, tratti });
 
-        aggiornaRiga(aperto.value.id, {
-            lucidi: (aperto.value.lucidi ?? []).map((l) => (l.id === id ? data : l)),
-        });
+        fatto?.(true);
+
+        if (aperto.value?.id === disegnoId) {
+            aggiornaRiga(disegnoId, {
+                lucidi: (aperto.value.lucidi ?? []).map((l) => (l.id === id ? data : l)),
+            });
+        }
     } catch (e) {
-        avviso.value = { testo: messaggio(e, 'Non riesco a salvare gli appunti.'), tipo: 'errore' };
+        fatto?.(false);
+        if (!automatico) avviso.value = { testo: messaggio(e, 'Non riesco a salvare gli appunti.'), tipo: 'errore' };
     }
 }
 
@@ -990,9 +1029,9 @@ async function scaricaOriginale(disegno) {
                 <div class="azioni-tavola">
                     <!-- Le versioni si scelgono qui, sopra la tavola: è la
                          stessa tavola, e gli appunti le seguono. -->
-                    <select v-if="aperto.versioni?.length" v-model="versioneAperta" class="scegli-versione"
-                            aria-label="Versione da guardare">
-                        <option :value="null">v{{ aperto.versione }} (attuale)</option>
+                    <select v-if="aperto.versioni?.length" :value="versioneAperta ?? ''" class="scegli-versione"
+                            aria-label="Versione da guardare" @change="sceltaVersione">
+                        <option value="">v{{ aperto.versione }} (attuale)</option>
                         <option v-for="v in aperto.versioni" :key="v.id" :value="v.numero">v{{ v.numero }}</option>
                     </select>
                     <button v-if="aperto.versioni?.length" class="btn btn-light btn-sm"
@@ -1034,7 +1073,7 @@ async function scaricaOriginale(disegno) {
             <p v-if="versioneVista" class="vecchia">
                 Stai guardando la versione {{ versioneVista.numero }}. Appunti, gruppi e inquadrature sono
                 quelli della tavola: se la revisione ha spostato qualcosa, qui li vedi su un disegno che non è più quello.
-                <a href="#" @click.prevent="versioneAperta = null">Torna all'attuale</a>
+                <a href="#" @click.prevent="guardaVersione(null)">Torna all'attuale</a>
             </p>
 
             <!-- La chiave rimonta il visualizzatore quando si passa a un'altra
@@ -1116,7 +1155,7 @@ async function scaricaOriginale(disegno) {
                         <span><strong>v{{ v.numero }}</strong> · {{ v.nome_file }}</span>
                         <small class="muted">{{ v.caricata_da ?? 'non indicato' }} · {{ formatDataOra(v.caricata_il) }}<template v-if="v.dimensione"> · {{ formatDimensione(v.dimensione) }}</template></small>
                     </span>
-                    <button class="btn btn-light btn-sm" @click="versioneAperta = v.numero; pannelloVersioni = false">Guarda</button>
+                    <button class="btn btn-light btn-sm" @click="pannelloVersioni = false; guardaVersione(v.numero)">Guarda</button>
                     <button class="btn btn-light btn-sm" @click="scaricaVersione(v)">Scarica</button>
                     <button v-if="auth.canWrite" class="btn btn-light btn-sm" @click="eliminaVersione(v)">Elimina</button>
                 </div>

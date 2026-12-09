@@ -1,5 +1,7 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
+import { registraUscita } from '../lib/uscitaTavola';
 import { DxfViewer } from 'dxf-viewer';
 import * as three from 'three';
 import api from '../lib/api';
@@ -837,6 +839,16 @@ function riaccendiUltimo() {
  */
 const CHIAVE_SESSIONE = 'sessione';
 
+/**
+ * Lo stato di salvataggio di un foglio, pulito.
+ *
+ * `modifiche` conta i cambiamenti fatti qui, `confermate` fin dove il server
+ * ha detto di averli: finché sono diversi il foglio è `sporco`. Il contatore e
+ * non un sì/no perché si continua a scrivere mentre il salvataggio viaggia, e
+ * quei tratti nuovi non devono risultare salvati quando torna la risposta.
+ */
+const STATO_PULITO = { sporco: false, modifiche: 0, confermate: 0, inViaggio: false, errore: false };
+
 const COLORI = [
     { nome: 'Rosso', valore: '#d92d20' },
     { nome: 'Blu', valore: '#1570ef' },
@@ -991,8 +1003,31 @@ function componiFogli() {
         // Un foglio salvato parte spento: aprendo una tavola si vuole la
         // tavola. Chi cerca gli appunti li accende, e sono lì con un nome.
         visibile: visibili.get(`salvato:${l.id}`) ?? false,
-        sporco: false,
+        ...STATO_PULITO,
     }));
+
+    // Le modifiche non ancora salvate non si buttano via perché l'elenco è
+    // tornato dal server: torna anche quando si salva *un altro* foglio, e
+    // prima un foglio ritoccato perdeva i suoi tratti nuovi così, in silenzio.
+    // Si tiene la copia locale finché ha qualcosa che il server non ha
+    // confermato — vedi `inviaFoglio`.
+    const prima = new Map(fogli.value.filter((f) => f.id).map((f) => [f.id, f]));
+
+    for (const foglio of salvati) {
+        const vecchio = prima.get(foglio.id);
+
+        if (!vecchio) continue;
+
+        foglio.modifiche = vecchio.modifiche;
+        foglio.confermate = vecchio.confermate;
+        foglio.inViaggio = vecchio.inViaggio;
+        foglio.errore = vecchio.errore;
+
+        if (vecchio.sporco) {
+            foglio.tratti = vecchio.tratti;
+            foglio.sporco = true;
+        }
+    }
 
     // Da un link gli appunti sono quelli che chi l'ha mandato aveva accesi, e
     // si vedono tutti: sono parte di quello che ha voluto far vedere. Niente
@@ -1033,7 +1068,7 @@ function componiFogli() {
             quando: null,
             tratti: eraSessione ? eraSessione.tratti : riprendiSessione(origine),
             visibile: visibili.get(CHIAVE_SESSIONE) ?? true,
-            sporco: false,
+            ...STATO_PULITO,
         },
         ...salvati,
     ];
@@ -1565,8 +1600,15 @@ function svuotaFoglio(foglio) {
 function segnaCambiato(foglio) {
     salvataggio.value = '';
 
-    if (foglio.chiave === CHIAVE_SESSIONE) ricordaSessione(foglio);
-    else foglio.sporco = true;
+    if (foglio.chiave === CHIAVE_SESSIONE) {
+        ricordaSessione(foglio);
+
+        return;
+    }
+
+    foglio.sporco = true;
+    foglio.modifiche++;
+    programmaAutosalvataggio();
 }
 
 function scriviSu(foglio) {
@@ -1652,9 +1694,241 @@ function salvaFoglio(foglio) {
         return;
     }
 
-    emit('aggiorna-lucido', { id: foglio.id, nome: foglio.nome, tratti: trattiDaMandare(foglio) });
-    salvataggio.value = `Salvo «${foglio.nome}»…`;
+    inviaFoglio(foglio);
 }
+
+// --- Appunti: salvataggio automatico --------------------------------------
+
+/**
+ * Un foglio salvato e ritoccato si salva da solo, poco dopo l'ultimo tratto.
+ *
+ * Tre secondi di pausa e non a ogni tratto: chi annota fa una freccia e la
+ * scritta accanto, e due salvataggi per un gesto solo sono rumore. Non parte a
+ * tratto in corso, e riparte subito quando si esce, si cambia app o si chiude
+ * la pagina (vedi più sotto). Il foglio di sessione non c'entra: non ha un
+ * nome né un posto sul disegno, e resta nel browser finché non lo si salva.
+ */
+const ATTESA_AUTOSALVATAGGIO = 3000;
+const RIPROVA_AUTOSALVATAGGIO = 15000;
+let timerAutosalvataggio = null;
+
+/** «✓ Appunti salvati» per qualche secondo dopo un salvataggio riuscito. */
+const appenaSalvato = ref(false);
+let timerAppenaSalvato = null;
+
+function programmaAutosalvataggio(attesa = ATTESA_AUTOSALVATAGGIO) {
+    if (!auth.canWrite || props.condiviso) return;
+
+    clearTimeout(timerAutosalvataggio);
+    timerAutosalvataggio = setTimeout(autosalva, attesa);
+}
+
+function autosalva() {
+    clearTimeout(timerAutosalvataggio);
+    timerAutosalvataggio = null;
+
+    if (!auth.canWrite || props.condiviso) return;
+
+    // A metà di un tratto si aspetta che la mano si alzi.
+    if (puntiVivi) {
+        programmaAutosalvataggio(1000);
+
+        return;
+    }
+
+    for (const foglio of fogli.value) {
+        if (foglio.id && foglio.sporco && !foglio.inViaggio) inviaFoglio(foglio, { automatico: true });
+    }
+}
+
+/**
+ * Manda un foglio salvato al server, e quando risponde segna fin dove è
+ * salvato. Un salvataggio fallito si riprova da solo; quello automatico non
+ * lo annuncia con un errore a ogni giro — lo dice l'etichetta in barra.
+ */
+function inviaFoglio(foglio, { nome = foglio.nome, tratti = trattiDaMandare(foglio), automatico = false } = {}) {
+    const generazione = foglio.modifiche;
+
+    foglio.inViaggio = true;
+    if (!automatico) salvataggio.value = `Salvo «${nome}»…`;
+
+    emit('aggiorna-lucido', {
+        id: foglio.id,
+        nome,
+        tratti,
+        automatico,
+        fatto: (riuscito) => {
+            // Lo stesso oggetto, se c'è ancora: la risposta arriva prima che
+            // l'elenco si ricomponga.
+            const adesso = fogli.value.find((f) => f.id === foglio.id) ?? foglio;
+
+            adesso.inViaggio = false;
+
+            if (riuscito) {
+                adesso.errore = false;
+                adesso.confermate = generazione;
+                adesso.sporco = adesso.modifiche !== generazione;
+                if (adesso.sporco) programmaAutosalvataggio();
+
+                appenaSalvato.value = true;
+                clearTimeout(timerAppenaSalvato);
+                timerAppenaSalvato = setTimeout(() => { appenaSalvato.value = false; }, 2500);
+            } else {
+                adesso.errore = true;
+                if (!automatico) salvataggio.value = '';
+                programmaAutosalvataggio(RIPROVA_AUTOSALVATAGGIO);
+            }
+        },
+    });
+}
+
+const trattiDiSessione = computed(() => fogli.value.find((f) => f.chiave === CHIAVE_SESSIONE)?.tratti.length ?? 0);
+
+/**
+ * L'etichetta in barra: si vede anche col pannello chiuso, che sul telefono
+ * è il caso normale. Dice se c'è qualcosa che non è sulla tavola, e cosa.
+ */
+const statoAppunti = computed(() => {
+    if (props.condiviso) return null;
+
+    const daSalvare = fogli.value.filter((f) => f.id && f.sporco);
+
+    if (fogli.value.some((f) => f.inViaggio)) return { tipo: 'salvo', testo: 'Salvo gli appunti…' };
+
+    if (daSalvare.some((f) => f.errore)) {
+        return {
+            tipo: 'errore',
+            testo: '⚠ Appunti non salvati',
+            titolo: 'Il salvataggio non è riuscito: riprovo da solo fra poco, o tocca per riprovare adesso',
+        };
+    }
+
+    if (daSalvare.length) {
+        return auth.canWrite
+            ? { tipo: 'attesa', testo: '● Da salvare', titolo: 'Le modifiche si salvano da sole fra pochi secondi' }
+            : { tipo: 'sessione', testo: '● Modifiche non salvate', titolo: 'Con la sola lettura le modifiche ai fogli salvati restano qui e non si salvano' };
+    }
+
+    if (trattiDiSessione.value) {
+        const n = trattiDiSessione.value;
+
+        return {
+            tipo: 'sessione',
+            testo: `● ${n} ${n === 1 ? 'tratto non salvato' : 'tratti non salvati'}`,
+            titolo: 'Sono in «Questa sessione»: restano in questa scheda del browser e gli altri non li vedono.'
+                + (auth.canWrite ? ' Tocca per salvarli sulla tavola.' : ''),
+        };
+    }
+
+    if (appenaSalvato.value) return { tipo: 'ok', testo: '✓ Appunti salvati' };
+
+    return null;
+});
+
+function toccaStatoAppunti() {
+    const stato = statoAppunti.value;
+
+    if (stato?.tipo === 'errore' || stato?.tipo === 'attesa') {
+        autosalva();
+
+        return;
+    }
+
+    const sessione = fogli.value.find((f) => f.chiave === CHIAVE_SESSIONE);
+
+    if (stato?.tipo === 'sessione' && auth.canWrite && sessione?.tratti.length) {
+        pannello.value = true;
+        chiediNomeFoglio(sessione);
+    }
+}
+
+// --- Appunti: prima di lasciare la tavola ---------------------------------
+
+/**
+ * Prima che la tavola se ne vada: si salva quello che si può, si aspetta un
+ * attimo che arrivi, e si chiede solo se resta qualcosa da perdere.
+ *
+ * Il foglio di sessione si nomina anche se non si perde uscendo dalla tavola —
+ * resta nella scheda del browser — perché non è *sulla tavola*: gli altri non
+ * lo vedono, e chiudendo la scheda se ne va. Chi esce deve saperlo.
+ */
+async function lasciaLaTavola() {
+    if (props.condiviso) return true;
+
+    autosalva();
+
+    const limite = Date.now() + 5000;
+
+    while (fogli.value.some((f) => f.inViaggio) && Date.now() < limite) {
+        await new Promise((fatto) => { setTimeout(fatto, 150); });
+    }
+
+    const restano = fogli.value.filter((f) => f.id && f.sporco);
+    const sessione = trattiDiSessione.value;
+
+    if (!restano.length && !sessione) return true;
+
+    const righe = [];
+
+    if (restano.length) {
+        const nomi = restano.map((f) => `«${f.nome}»`).join(', ');
+
+        righe.push(auth.canWrite
+            ? `${nomi}: le ultime modifiche non sono salvate sulla tavola, il salvataggio non è riuscito. Uscendo si perdono.`
+            : `${nomi}: le modifiche fatte qui non si salvano con la sola lettura, e uscendo si perdono.`);
+    }
+
+    if (sessione) {
+        righe.push(`«Questa sessione» ha ${sessione} ${sessione === 1 ? 'tratto che non è' : 'tratti che non sono'} sulla tavola: `
+            + 'restano solo in questa scheda del browser, gli altri non li vedono, e chiudendo la scheda si perdono.');
+    }
+
+    return window.confirm(`${righe.join('\n\n')}\n\nEsco lo stesso?`);
+}
+
+/** Chiudere o ricaricare la pagina: il browser chiede con parole sue. */
+function primaDiChiudere(evento) {
+    if (props.condiviso) return;
+
+    autosalva();
+
+    if (fogli.value.some((f) => f.id && f.sporco) || trattiDiSessione.value) {
+        evento.preventDefault();
+        evento.returnValue = '';
+    }
+}
+
+/** Il telefono passa a un'altra app: può non tornare, si salva adesso. */
+function quandoSiNasconde() {
+    if (document.visibilityState === 'hidden') autosalva();
+}
+
+let togliUscita = null;
+
+onMounted(() => {
+    if (props.condiviso) return;
+
+    togliUscita = registraUscita(lasciaLaTavola);
+    window.addEventListener('beforeunload', primaDiChiudere);
+    document.addEventListener('visibilitychange', quandoSiNasconde);
+});
+
+onBeforeUnmount(() => {
+    // Quello che è ancora da salvare parte adesso: la risposta arriva anche a
+    // tavola chiusa, e i tratti sono al sicuro.
+    autosalva();
+    clearTimeout(timerAutosalvataggio);
+    clearTimeout(timerAppenaSalvato);
+    togliUscita?.();
+    window.removeEventListener('beforeunload', primaDiChiudere);
+    document.removeEventListener('visibilitychange', quandoSiNasconde);
+});
+
+// Uscire dal cantiere, o passare a un altro: stesso controllo. Le sole
+// modifiche dell'indirizzo — la linguetta, la tavola aperta — no: chi le fa
+// ha già chiesto, o non smonta la tavola.
+onBeforeRouteLeave(() => lasciaLaTavola());
+onBeforeRouteUpdate((verso, da) => (verso.path === da.path ? true : lasciaLaTavola()));
 
 function trattiDaMandare(foglio) {
     const origine = vista?.GetOrigin() ?? { x: 0, y: 0 };
@@ -2613,8 +2887,7 @@ function confermaNome() {
 
         if (foglio) {
             if (foglio.id) {
-                emit('aggiorna-lucido', { id: foglio.id, nome, tratti: trattiDaMandare(foglio) });
-                salvataggio.value = `Salvo «${nome}»…`;
+                inviaFoglio(foglio, { nome });
             } else if (destinazione) {
                 // In coda a quelli che c'erano, compresi quelli non ancora
                 // salvati: il foglio si riscrive intero, e così ci finisce
@@ -2624,7 +2897,7 @@ function confermaNome() {
                 // La sessione si svuota quando il disegno conferma, come per
                 // un foglio nuovo: vedi `componiFogli`.
                 promessoAlDisegno = { nome: destinazione.nome, tratti: tratti.length };
-                emit('aggiorna-lucido', { id: destinazione.id, nome: destinazione.nome, tratti });
+                inviaFoglio(destinazione, { tratti });
                 salvataggio.value = `Aggiungo a «${destinazione.nome}»…`;
             } else {
                 // Il foglio di sessione si svuota solo quando il disegno
@@ -3817,6 +4090,11 @@ function zoom(fattore) {
                 @click="salvaMiniatura()"
             >{{ salvandoMiniatura ? 'Salvo…' : '🖼 Miniatura' }}</button>
 
+            <!-- Se c'è qualcosa che non è sulla tavola, si vede da qui
+                 anche a pannello chiuso. -->
+            <button v-if="statoAppunti" type="button" class="stato-appunti" :class="statoAppunti.tipo"
+                    :title="statoAppunti.titolo" @click="toccaStatoAppunti">{{ statoAppunti.testo }}</button>
+
             <span v-if="annuncio" class="muted annuncio">{{ annuncio }}</span>
 
             <button class="btn btn-light btn-sm" @click="commutaSchermoIntero"
@@ -4151,6 +4429,17 @@ function zoom(fattore) {
                         <button class="applica" :title="firmaDi(foglio)" @click="scriviSu(foglio)">
                             {{ foglio.nome }}
                         </button>
+
+                        <!-- Un pallino e non una scritta: nella colonna stretta
+                             la scritta schiacciava il nome. La parola intera
+                             sta nell'etichetta in barra. -->
+                        <span v-if="foglio.chiave === CHIAVE_SESSIONE && foglio.tratti.length" class="non-salvato"
+                              title="Non salvato: solo in questa scheda del browser, gli altri non lo vedono"
+                              aria-label="non salvato">●</span>
+                        <span v-else-if="foglio.id && foglio.sporco" class="non-salvato"
+                              :class="{ errore: foglio.errore, salvo: foglio.inViaggio }"
+                              :title="foglio.inViaggio ? 'Salvo…' : foglio.errore ? 'Non salvato: riprovo fra poco' : 'Da salvare: parte da solo fra pochi secondi'"
+                              :aria-label="foglio.inViaggio ? 'salvo' : 'non salvato'">●</span>
 
                         <span class="muted quanti" :title="`${foglio.tratti.length} tratti`">{{ foglio.tratti.length }}</span>
 
@@ -4887,6 +5176,23 @@ function zoom(fattore) {
 .link-attivo { display: flex; align-items: center; gap: 6px; padding: 4px 0; }
 .link-chi { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: .88rem; }
 .link-chi small { font-size: .75rem; }
+.stato-appunti {
+    border: 1px solid transparent;
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: .8rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    background: #eef1f5;
+    color: #4a5562;
+}
+.stato-appunti.attesa, .stato-appunti.sessione { background: #fff3d6; color: #8a5a00; border-color: #f0d9a0; }
+.stato-appunti.errore { background: #fde8e8; color: #b42318; border-color: #f5b5b5; }
+.stato-appunti.ok { background: #e7f6ec; color: #1e7b3c; cursor: default; }
+.non-salvato { flex: none; font-size: .75rem; line-height: 1; color: #d99100; }
+.non-salvato.errore { color: #b42318; }
+.non-salvato.salvo { color: #9aa3ad; }
 .unione { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; }
 .unione .vuoto { margin: 0 0 2px; }
 .da-unire { display: flex; align-items: center; gap: 6px; font-size: .85rem; cursor: pointer; }

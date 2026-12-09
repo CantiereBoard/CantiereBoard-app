@@ -631,6 +631,35 @@ solo quando il server risponde con il foglio che ha *quel* nome e *quel* numero
 di tratti: il nome da solo non basterebbe, perché è lo stesso di prima, e un
 elenco tornato per altri motivi la svuoterebbe per niente.
 
+**Un foglio salvato e ritoccato si salva da solo**, tre secondi dopo l'ultimo
+tratto — non a ogni tratto, e mai a tratto in corso — e subito quando si lascia
+la tavola, si passa a un'altra app o si chiude la pagina. Un salvataggio
+fallito si riprova dopo quindici secondi, senza un avviso a ogni giro. Per
+sapere cosa è salvato, ogni foglio conta le modifiche fatte e quelle che il
+server ha confermato: si continua a scrivere mentre il salvataggio viaggia, e
+quei tratti nuovi restano da salvare. Le modifiche in sospeso sopravvivono
+anche all'elenco che torna dal server — prima, salvando un foglio, quelle di
+un altro sparivano in silenzio. Il foglio di sessione non si salva da solo:
+non ha un nome né un posto sul disegno, e resta nel browser finché non lo si
+salva (nella scheda il browser lo conserva da sé a ogni tratto).
+
+**Quello che non è sulla tavola si vede**: in barra un'etichetta — *● Da
+salvare*, *Salvo gli appunti…*, *⚠ Appunti non salvati*, *● 3 tratti non
+salvati* per la sessione, *✓ Appunti salvati* per un attimo — che si legge anche
+a pannello chiuso, cioè sempre sul telefono; toccata salva subito, o apre il
+nome per salvare la sessione. Nel pannello i fogli in sospeso hanno un pallino.
+
+**Prima di lasciare la tavola** si salva quello che si può, si aspetta qualche
+secondo che arrivi, e si chiede solo se resta qualcosa: un salvataggio non
+riuscito, modifiche di chi ha la sola lettura, o un foglio di sessione con dei
+tratti — che uscendo dalla tavola non si perde, ma non è sulla tavola, e chi
+esce deve saperlo. Vale per *Tutti i disegni*, il menu delle versioni, la
+versione nuova, le linguette del cantiere, l'uscita dal cantiere col router e
+la chiusura o ricarica della pagina (la domanda lì è quella del browser). Le
+linguette smontano la tavola senza passare dal router: per questo il
+visualizzatore aperto si registra in `lib/uscitaTavola.js`, e chi sta per
+toglierlo di mezzo gli chiede `puoUscire()`.
+
 **Più fogli salvati si uniscono in uno** con *⇊ unisci*: «Architrave 12/09»,
 «Architrave 19/09» e «seguito» sono lo stesso discorso, e accenderli uno per uno
 è lavoro inutile. Si spuntano i fogli; il **primo spuntato resta** — tiene il suo
