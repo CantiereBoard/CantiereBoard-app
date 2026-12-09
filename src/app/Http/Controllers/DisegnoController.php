@@ -791,9 +791,13 @@ class DisegnoController extends Controller
             // Solo i livelli che non sono pieni, e con un nome sensato: una
             // trasparenza a zero è l'assenza di trasparenza, e tenerla
             // vorrebbe dire due modi di scrivere la stessa cosa.
+            //
+            // La chiave come stringa e non `is_string`: il livello «0», che
+            // c'è in ogni DXF, arriva a PHP come chiave intera, e veniva
+            // scartato — la sua trasparenza spariva al salvataggio del gruppo.
             $trasparenze = array_filter(
                 $data['trasparenze'] ?? [],
-                fn ($valore, $livello) => $valore > 0 && is_string($livello) && mb_strlen($livello) <= 255,
+                fn ($valore, $livello) => $valore > 0 && mb_strlen((string) $livello) <= 255,
                 ARRAY_FILTER_USE_BOTH,
             );
             $data['trasparenze'] = $trasparenze ?: null;
