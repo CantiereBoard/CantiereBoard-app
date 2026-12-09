@@ -19,6 +19,12 @@
  * Le proposte di lato vengono dalla dashboard, che sa già cosa tocca a chi
  * guarda: si trascinano sul foglio all'ora voluta, o si mettono con il «+» nel
  * primo posto libero.
+ *
+ * **Le telefonate** non stanno fra gli impegni: hanno un riquadro loro, di
+ * lato sopra le proposte, perché sono un elenco da spuntare più che un tratto
+ * di giornata, e spesso un'ora non ce l'hanno. Quelle con l'ora lasciano sul
+ * foglio solo un segno ☎ al bordo destro, che non occupa posto: si vede
+ * quando cadono senza che rubino spazio agli impegni.
  */
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -89,7 +95,7 @@ const ePassato = computed(() => giorno.value < oggiLocale());
 
 const caricamento = ref(true);
 const avviso = ref(null);
-const foglio = ref({ ore: { inizio: 8, fine: 19 }, impegni: [], lavorazioni: null, eventi: [], errori_calendari: [], calendari: [] });
+const foglio = ref({ ore: { inizio: 8, fine: 19 }, impegni: [], telefonate: [], lavorazioni: null, eventi: [], errori_calendari: [], calendari: [] });
 const dashboard = ref(null);
 
 async function caricaFoglio() {
@@ -140,6 +146,14 @@ const finestra = computed(() => {
     for (const i of foglio.value.impegni) {
         dal = Math.min(dal, Math.floor(minuti(i.ora_inizio) / 60) * 60);
         al = Math.max(al, Math.ceil(minuti(i.ora_fine) / 60) * 60);
+    }
+
+    // Una telefonata con l'ora allarga il foglio come un impegno: un segno
+    // che cade fuori non si vedrebbe.
+    for (const t of foglio.value.telefonate) {
+        if (!t.ora) continue;
+        dal = Math.min(dal, Math.floor(minuti(t.ora) / 60) * 60);
+        al = Math.max(al, Math.min(Math.floor(minuti(t.ora) / 60) * 60 + 60, 1440));
     }
 
     return { dal, al, durata: al - dal };
@@ -299,7 +313,7 @@ async function elimina(impegno) {
 async function svuota() {
     const quanti = foglio.value.impegni.length;
     if (!quanti) return;
-    if (!confirm(`Cancellare tutto il foglio di ${etichettaGiorno.value.toLowerCase()}? ${quanti === 1 ? 'Se ne va 1 impegno' : `Se ne vanno ${quanti} impegni`}. Cose da fare, scadenze e calendari non cambiano.`)) return;
+    if (!confirm(`Cancellare tutto il foglio di ${etichettaGiorno.value.toLowerCase()}? ${quanti === 1 ? 'Se ne va 1 impegno' : `Se ne vanno ${quanti} impegni`}. Telefonate, cose da fare, scadenze e calendari non cambiano.`)) return;
 
     try {
         await api.delete('/profilo/giornata', { params: { data: giorno.value } });
@@ -429,6 +443,142 @@ async function posticipa() {
     editor.value = null;
     const quando = verso === oggi ? 'oggi' : (eOggi.value ? 'domani' : formatGiorno(verso));
     avviso.value = { testo: `«${e.titolo}» ${verso === oggi ? 'riportato' : 'rimandato'} a ${quando}.`, tipo: 'ok' };
+}
+
+// ---------------------------------------------------------------------
+// Le telefonate
+// ---------------------------------------------------------------------
+
+/**
+ * Da fare prima delle fatte; fra quelle da fare, prima quelle con l'ora in
+ * ordine di ora, poi quelle «quando capita» come sono state scritte.
+ */
+const telefonate = computed(() => [...foglio.value.telefonate].sort((a, b) =>
+    (a.fatto - b.fatto)
+    || ((a.ora === null) - (b.ora === null))
+    || String(a.ora ?? '').localeCompare(String(b.ora ?? ''))
+    || a.id - b.id));
+
+const telefonateDaFare = computed(() => foglio.value.telefonate.filter((t) => !t.fatto).length);
+
+const telefonateNelFoglio = computed(() => foglio.value.telefonate.filter((t) => t.ora));
+
+/** Rimasta indietro: l'ora è passata, o il giorno, e non è stata fatta. */
+function inRitardo(t) {
+    if (t.fatto) return false;
+    if (ePassato.value) return true;
+    return eOggi.value && t.ora !== null && minuti(t.ora) < minutoAdesso.value;
+}
+
+/** Il numero come lo vuole un link `tel:`: cifre e il «+» davanti. */
+function hrefTelefono(numero) {
+    return `tel:${String(numero).replace(/[^\d+]/g, '')}`;
+}
+
+async function creaTelefonata(dati) {
+    try {
+        const { data } = await api.post('/profilo/giornata/telefonate', { data: giorno.value, ...dati });
+        foglio.value.telefonate = [...foglio.value.telefonate, data];
+        return data;
+    } catch (e) {
+        avviso.value = { testo: errore(e, 'Telefonata non salvata.'), tipo: 'errore' };
+        return null;
+    }
+}
+
+async function salvaTelefonata(telefonata, campi) {
+    try {
+        const { data } = await api.put(`/profilo/giornata/telefonate/${telefonata.id}`, campi);
+        Object.assign(telefonata, data);
+        return true;
+    } catch (e) {
+        avviso.value = { testo: errore(e, 'Modifica non salvata.'), tipo: 'errore' };
+        return false;
+    }
+}
+
+async function eliminaTelefonata(telefonata) {
+    if (!confirm(`Eliminare la telefonata a «${telefonata.chi}»?`)) return;
+
+    try {
+        await api.delete(`/profilo/giornata/telefonate/${telefonata.id}`);
+        foglio.value.telefonate = foglio.value.telefonate.filter((t) => t.id !== telefonata.id);
+        editorTel.value = null;
+    } catch (e) {
+        avviso.value = { testo: errore(e, 'Telefonata non eliminata.'), tipo: 'errore' };
+    }
+}
+
+// Scrittura veloce in cima al riquadro: chi chiamare e, se si vuole, l'ora.
+const telVeloce = ref({ chi: '', ora: '' });
+
+async function aggiungiTelVeloce() {
+    const chi = telVeloce.value.chi.trim();
+    if (!chi) return;
+
+    if (await creaTelefonata({ chi, ora: telVeloce.value.ora || null })) telVeloce.value = { chi: '', ora: '' };
+}
+
+const editorTel = ref(null);   // { telefonata | null, chi, numero, ora, note, fatto, cantiere_id }
+
+function apriNuovaTelefonata(dati = {}) {
+    editorTel.value = { telefonata: null, chi: '', numero: '', ora: '', note: '', fatto: false, cantiere_id: null, ...dati };
+}
+
+function apriTelefonata(t) {
+    editorTel.value = { telefonata: t, chi: t.chi, numero: t.numero ?? '', ora: t.ora ?? '', note: t.note ?? '', fatto: t.fatto, cantiere_id: t.cantiere_id };
+}
+
+function campiTelefonata(e) {
+    return { chi: e.chi, numero: e.numero || null, ora: e.ora || null, note: e.note || null, fatto: e.fatto };
+}
+
+async function salvaEditorTel() {
+    const e = editorTel.value;
+    const fatto = e.telefonata
+        ? await salvaTelefonata(e.telefonata, campiTelefonata(e))
+        : !!(await creaTelefonata({ ...campiTelefonata(e), cantiere_id: e.cantiere_id }));
+    if (fatto) editorTel.value = null;
+}
+
+/** Come per gli impegni: al giorno dopo, o a oggi da un giorno passato. */
+async function posticipaTelefonata() {
+    const e = editorTel.value;
+    if (!e?.telefonata) return;
+
+    const oggi = oggiLocale();
+    const verso = ePassato.value ? oggi : spostaGiorno(giorno.value, 1);
+
+    if (!(await salvaTelefonata(e.telefonata, { ...campiTelefonata(e), data: verso }))) return;
+
+    foglio.value.telefonate = foglio.value.telefonate.filter((t) => t.id !== e.telefonata.id);
+    editorTel.value = null;
+    const quando = verso === oggi ? 'oggi' : (eOggi.value ? 'domani' : formatGiorno(verso));
+    avviso.value = { testo: `Telefonata a «${e.chi}» ${verso === oggi ? 'riportata' : 'rimandata'} a ${quando}.`, tipo: 'ok' };
+}
+
+/**
+ * Una proposta lasciata sul riquadro diventa una telefonata: la cosa da fare
+ * «sentire l'impresa per il ponteggio» è quasi sempre questo. Si apre il
+ * pannello, perché il numero e l'ora li sa solo chi chiama.
+ */
+const sopraTel = ref(false);
+
+function passaSopraTel(ev) {
+    if (!ev.dataTransfer.types.includes('application/x-giornata')) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = 'copy';
+    sopraTel.value = true;
+}
+
+function lasciaSuTel(ev) {
+    sopraTel.value = false;
+    const dati = ev.dataTransfer.getData('application/x-giornata');
+    if (!dati) return;
+    ev.preventDefault();
+
+    const p = JSON.parse(dati);
+    apriNuovaTelefonata({ chi: p.titolo, cantiere_id: p.cantiere_id ?? null, note: p.dettaglio ?? '' });
 }
 
 // ---------------------------------------------------------------------
@@ -700,6 +850,7 @@ onBeforeUnmount(() => {
                 <button type="button" class="btn btn-light btn-sm" :disabled="eOggi" @click="vaiA(oggiLocale())">Oggi</button>
                 <button type="button" class="btn btn-light btn-sm" title="Il giorno dopo" @click="vaiA(spostaGiorno(giorno, 1))">▶</button>
                 <button type="button" class="btn btn-sm" @click="apriNuovo(primoPostoLibero())">+ Impegno</button>
+                <button type="button" class="btn btn-sm" @click="apriNuovaTelefonata()">+ Telefonata</button>
                 <button type="button" class="btn btn-sm btn-danger" :disabled="!foglio.impegni.length" @click="svuota">
                     Svuota il foglio
                 </button>
@@ -776,6 +927,16 @@ onBeforeUnmount(() => {
                             <span class="allunga" title="Allunga o accorcia" @pointerdown="iniziaTrascina($event, v.impegno, 'allunga')"></span>
                         </div>
 
+                        <!-- Le telefonate con l'ora: un segno al bordo destro,
+                             che non occupa il foglio. -->
+                        <button v-for="t in telefonateNelFoglio" :key="`t${t.id}`" type="button" class="segno-telefonata"
+                                :class="{ fatto: t.fatto, ritardo: inRitardo(t) }"
+                                :style="{ top: `${percentuale(minuti(t.ora))}%` }"
+                                :title="`Telefonata a ${t.chi}${t.numero ? ` — ${t.numero}` : ''}`"
+                                @pointerdown.stop @click.stop="apriTelefonata(t)">
+                            ☎ {{ t.ora }} {{ t.chi }}
+                        </button>
+
                         <div v-if="eOggi && minutoAdesso >= finestra.dal && minutoAdesso <= finestra.al"
                              class="adesso" :style="{ top: `${percentuale(minutoAdesso)}%` }"></div>
                     </div>
@@ -789,6 +950,34 @@ onBeforeUnmount(() => {
                     ⚠ «{{ e.nome }}»: {{ e.errore }}
                     <router-link :to="{ name: 'impostazioni' }">Impostazioni</router-link>
                 </p>
+            </section>
+
+            <div class="lato">
+            <section class="telefonate card" :class="{ sopra: sopraTel }"
+                     @dragover="passaSopraTel" @dragleave="sopraTel = false" @drop="lasciaSuTel">
+                <h2 class="telefonate-titolo">
+                    ☎ Telefonate
+                    <span v-if="foglio.telefonate.length" class="conta">{{ telefonateDaFare }} da fare</span>
+                </h2>
+                <form class="veloce" @submit.prevent="aggiungiTelVeloce">
+                    <input v-model="telVeloce.chi" placeholder="Chi chiamare…" maxlength="255" />
+                    <input v-model="telVeloce.ora" type="time" step="300" title="Ora (facoltativa: senza, la fai quando capita)" />
+                    <button class="btn btn-sm" :disabled="!telVeloce.chi.trim()">+</button>
+                </form>
+                <ul class="elenco-telefonate">
+                    <li v-for="t in telefonate" :key="t.id" :class="{ fatto: t.fatto, ritardo: inRitardo(t) }" @click="apriTelefonata(t)">
+                        <label class="spunta" title="Fatta" @click.stop>
+                            <input type="checkbox" :checked="t.fatto" @change="salvaTelefonata(t, { fatto: $event.target.checked })" />
+                        </label>
+                        <span class="tel-ora" :class="{ libera: !t.ora }">{{ t.ora ?? 'quando capita' }}</span>
+                        <div class="voce-testo">
+                            <strong>{{ t.chi }}</strong>
+                            <small v-if="t.note || t.cantiere" class="muted">{{ [t.note, t.cantiere].filter(Boolean).join(' · ') }}</small>
+                        </div>
+                        <a v-if="t.numero" class="numero" :href="hrefTelefono(t.numero)" :title="`Chiama ${t.numero}`" @click.stop>{{ t.numero }}</a>
+                    </li>
+                    <li v-if="!telefonate.length" class="vuoto muted">Nessuna telefonata. Scrivila qui sopra, o trascina qui una cosa da fare.</li>
+                </ul>
             </section>
 
             <aside class="proposte card">
@@ -839,6 +1028,7 @@ onBeforeUnmount(() => {
                     </ul>
                 </template>
             </aside>
+            </div>
         </div>
 
         <!-- Il pannello di un impegno: nuovo o da modificare. -->
@@ -878,6 +1068,51 @@ onBeforeUnmount(() => {
                         {{ ePassato ? 'A oggi' : (eOggi ? 'A domani' : 'Al giorno dopo') }} →
                     </button>
                     <button type="button" class="btn btn-light" @click="editor = null">Annulla</button>
+                    <button class="btn">Salva</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Il pannello di una telefonata: nuova o da modificare. -->
+        <div v-if="editorTel" class="velo" @click.self="editorTel = null">
+            <form class="pannello card" @submit.prevent="salvaEditorTel">
+                <h3>{{ editorTel.telefonata ? 'Telefonata' : 'Nuova telefonata' }}</h3>
+                <div class="form-field">
+                    <label>Chi chiamare *</label>
+                    <input v-model="editorTel.chi" required maxlength="255" autofocus />
+                </div>
+                <div class="ore-editor">
+                    <div class="form-field">
+                        <label>Numero</label>
+                        <input v-model="editorTel.numero" type="tel" maxlength="40" />
+                    </div>
+                    <div class="form-field">
+                        <label>Ora <small class="muted">(facoltativa)</small></label>
+                        <div class="ora-facoltativa">
+                            <input v-model="editorTel.ora" type="time" step="300" />
+                            <button v-if="editorTel.ora" type="button" class="btn btn-light btn-sm" title="Senza ora: quando capita" @click="editorTel.ora = ''">✕</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="form-field">
+                    <label>Note</label>
+                    <textarea v-model="editorTel.note" rows="3" placeholder="Di cosa parlare, com'è andata…"></textarea>
+                </div>
+                <label class="riga-check">
+                    <input v-model="editorTel.fatto" type="checkbox" /> Fatta
+                </label>
+                <p v-if="editorTel.telefonata?.cantiere_id" class="muted">
+                    Dal cantiere
+                    <router-link :to="{ name: 'cantiere', params: { id: editorTel.telefonata.cantiere_id } }">{{ editorTel.telefonata.cantiere }}</router-link>
+                </p>
+                <div class="modal-actions">
+                    <button v-if="editorTel.telefonata" type="button" class="btn btn-danger" style="margin-right:auto;" @click="eliminaTelefonata(editorTel.telefonata)">Elimina</button>
+                    <button v-if="editorTel.telefonata" type="button" class="btn btn-light"
+                            :title="ePassato ? 'Porta la telefonata a oggi' : 'Sposta la telefonata al giorno dopo'"
+                            @click="posticipaTelefonata">
+                        {{ ePassato ? 'A oggi' : (eOggi ? 'A domani' : 'Al giorno dopo') }} →
+                    </button>
+                    <button type="button" class="btn btn-light" @click="editorTel = null">Annulla</button>
                     <button class="btn">Salva</button>
                 </div>
             </form>
@@ -965,6 +1200,18 @@ onBeforeUnmount(() => {
 .allunga { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; }
 .allunga:hover { background: rgba(31, 58, 95, .15); }
 
+/* Le telefonate sul foglio: un segno al bordo destro, sopra gli eventi, che
+   indica l'ora senza occupare un tratto di giornata. */
+.segno-telefonata {
+    position: absolute; right: 2px; transform: translateY(-50%); z-index: 3;
+    max-width: calc(28% - 6px); padding: 1px 7px; border: 1px solid #e0b25a; border-radius: 999px;
+    background: #fff6e0; color: #6b4a00; font-size: 11px; line-height: 1.4; cursor: pointer;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums;
+}
+.segno-telefonata:hover { background: #ffe9b8; }
+.segno-telefonata.fatto { opacity: .55; text-decoration: line-through; }
+.segno-telefonata.ritardo { border-color: var(--rosso); color: var(--rosso); }
+
 .adesso { position: absolute; left: 0; right: 0; border-top: 2px solid var(--rosso); pointer-events: none; z-index: 4; }
 .adesso::before { content: ''; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--rosso); }
 
@@ -973,7 +1220,33 @@ onBeforeUnmount(() => {
 
 /* --- Le proposte ------------------------------------------------------- */
 
-.proposte { margin: 0; padding: 12px; position: sticky; top: 12px; max-height: calc(100vh - 140px); display: flex; flex-direction: column; }
+/* La colonna di lato: telefonate sopra, proposte sotto, insieme nello
+   schermo. Le telefonate prendono al massimo poco meno di metà altezza. */
+.lato { position: sticky; top: 12px; max-height: calc(100vh - 140px); display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+/* --- Le telefonate ----------------------------------------------------- */
+
+.telefonate { margin: 0; padding: 12px; display: flex; flex-direction: column; flex: 0 1 auto; max-height: 45%; min-height: 0; border-top: 3px solid #e0b25a; }
+.telefonate.sopra { outline: 2px dashed var(--primary); outline-offset: -2px; }
+.telefonate-titolo { margin: 0 0 8px; font-size: 15px; display: flex; align-items: baseline; gap: 8px; }
+.telefonate-titolo .conta { font-size: 12px; font-weight: 400; color: #5d6873; }
+.elenco-telefonate { list-style: none; margin: 8px 0 0; padding: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.elenco-telefonate li {
+    display: flex; align-items: center; gap: 8px; padding: 5px 8px;
+    border: 1px solid var(--border); border-radius: 6px; background: #fffdf7; font-size: 13px; cursor: pointer;
+}
+.elenco-telefonate li:hover { border-color: #e0b25a; }
+.elenco-telefonate li.fatto { opacity: .6; }
+.elenco-telefonate li.fatto strong { text-decoration: line-through; }
+.elenco-telefonate li.ritardo .tel-ora { color: var(--rosso); font-weight: 700; }
+.elenco-telefonate li.vuoto { cursor: default; border-style: dashed; font-size: 12.5px; background: #fff; }
+.tel-ora { flex: 0 0 auto; font-size: 12px; font-variant-numeric: tabular-nums; color: #6b4a00; min-width: 38px; }
+.tel-ora.libera { font-size: 10.5px; color: #8a96a3; font-style: italic; min-width: 0; }
+.numero { flex: 0 0 auto; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ora-facoltativa { display: flex; gap: 6px; align-items: center; }
+.ora-facoltativa input { flex: 1; min-width: 0; }
+
+.proposte { margin: 0; padding: 12px; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .veloce { display: flex; gap: 6px; }
 .veloce input:first-child { flex: 1; min-width: 0; }
 .veloce input[type="time"] { width: 96px; }
@@ -1015,7 +1288,8 @@ onBeforeUnmount(() => {
 
 @media (max-width: 980px) {
     .corpo { grid-template-columns: 1fr; }
-    .proposte { position: static; max-height: none; }
+    .lato { position: static; max-height: none; }
+    .telefonate { max-height: none; }
     .voci { max-height: 50vh; }
 }
 </style>

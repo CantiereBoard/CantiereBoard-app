@@ -7,6 +7,7 @@ use App\Models\Cantiere;
 use App\Models\Gantt;
 use App\Models\ImpegnoGiornata;
 use App\Models\Lavorazione;
+use App\Models\TelefonataGiornata;
 use App\Models\User;
 use App\Services\CalendariPersonali;
 use Carbon\CarbonImmutable;
@@ -30,6 +31,9 @@ use RuntimeException;
  *
  * Gli strati di sotto si guardano e non si toccano: servono a mettere gli
  * impegni dove c'è posto, o sopra sapendo cosa si sovrappone.
+ *
+ * Accanto al foglio, e non sopra, **le telefonate**: un elenco a parte, con
+ * un'ora facoltativa (vedi la migrazione `telefonate_della_giornata`).
  *
  * Le proposte — cose da fare e scadenze — non le calcola questa classe: le
  * prende la pagina dalla dashboard, che le sceglie già con le regole giuste
@@ -60,6 +64,17 @@ class GiornataController extends Controller
             ->orderBy('ora_inizio')
             ->get();
 
+        // Prima quelle con l'ora, in ordine; poi quelle senza, come sono
+        // state scritte.
+        $telefonate = TelefonataGiornata::query()
+            ->where('user_id', $utente->id)
+            ->whereDate('data', $giorno->toDateString())
+            ->with('cantiere:id,nome')
+            ->orderByRaw('ora IS NULL')
+            ->orderBy('ora')
+            ->orderBy('id')
+            ->get();
+
         $calendari = CalendarioPersonale::query()->where('user_id', $utente->id)->orderBy('nome')->get();
         $esterni = $this->calendari->eventiDel($calendari, $giorno);
 
@@ -68,6 +83,7 @@ class GiornataController extends Controller
             'oggi' => $giorno->isToday(),
             'ore' => self::ore($utente),
             'impegni' => $impegni->map(fn (ImpegnoGiornata $i) => $i->perApi())->all(),
+            'telefonate' => $telefonate->map(fn (TelefonataGiornata $t) => $t->perApi())->all(),
             'lavorazioni' => in_array('gantt', $utente->moduliAttivi(), true)
                 ? $this->lavorazioni($utente, $giorno)
                 : null,
@@ -77,7 +93,12 @@ class GiornataController extends Controller
         ]);
     }
 
-    /** Cancella l'intero foglio di un giorno: tutti gli impegni, nient'altro. */
+    /**
+     * Cancella l'intero foglio di un giorno: tutti gli impegni, nient'altro.
+     *
+     * Le telefonate restano di proposito: svuotare il foglio vuol dire rifare
+     * il programma della giornata, non dimenticare chi si doveva chiamare.
+     */
     public function svuota(Request $request): JsonResponse
     {
         $giorno = $this->giorno($request);
@@ -113,6 +134,36 @@ class GiornataController extends Controller
     {
         $this->assicuraProprio($request, $impegno);
         $impegno->delete();
+
+        return response()->json(null, 204);
+    }
+
+    // ---------------------------------------------------------------------
+    // Telefonate
+    // ---------------------------------------------------------------------
+
+    public function aggiungiTelefonata(Request $request): JsonResponse
+    {
+        $dati = $this->validaTelefonata($request, true);
+
+        $telefonata = TelefonataGiornata::create([...$dati, 'user_id' => $request->user()->id]);
+
+        return response()->json($telefonata->load('cantiere:id,nome')->perApi(), 201);
+    }
+
+    public function modificaTelefonata(Request $request, TelefonataGiornata $telefonata): JsonResponse
+    {
+        abort_unless((int) $telefonata->user_id === (int) $request->user()->id, 404);
+
+        $telefonata->update($this->validaTelefonata($request, false));
+
+        return response()->json($telefonata->load('cantiere:id,nome')->perApi());
+    }
+
+    public function eliminaTelefonata(Request $request, TelefonataGiornata $telefonata): JsonResponse
+    {
+        abort_unless((int) $telefonata->user_id === (int) $request->user()->id, 404);
+        $telefonata->delete();
 
         return response()->json(null, 204);
     }
@@ -317,6 +368,32 @@ class GiornataController extends Controller
 
         // Un cantiere si lega solo se lo si vede: altrimenti dal nome
         // dell'impegno si leggerebbe quello di un cantiere altrui.
+        if (! empty($dati['cantiere_id'])
+            && ! Cantiere::visibiliA($request->user())->whereKey($dati['cantiere_id'])->exists()
+        ) {
+            throw ValidationException::withMessages(['cantiere_id' => ['Cantiere non trovato.']]);
+        }
+
+        return $dati;
+    }
+
+    /** @return array<string, mixed> */
+    private function validaTelefonata(Request $request, bool $nuova): array
+    {
+        $obbligo = $nuova ? 'required' : 'sometimes';
+
+        $dati = $request->validate([
+            'data' => [$obbligo, 'date_format:Y-m-d'],
+            // L'ora si può togliere: `null` vuol dire «quando capita».
+            'ora' => ['sometimes', 'nullable', 'date_format:H:i'],
+            'chi' => [$obbligo, 'string', 'max:255'],
+            'numero' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'note' => ['sometimes', 'nullable', 'string', 'max:5000'],
+            'cantiere_id' => ['sometimes', 'nullable', 'integer'],
+            'fatto' => ['sometimes', 'boolean'],
+        ]);
+
+        // Come per gli impegni: un cantiere che non si vede non si lega.
         if (! empty($dati['cantiere_id'])
             && ! Cantiere::visibiliA($request->user())->whereKey($dati['cantiere_id'])->exists()
         ) {

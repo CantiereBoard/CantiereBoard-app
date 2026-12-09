@@ -92,6 +92,7 @@ final class AltriDati
         self::api($admin, 'POST', 'profilo/aggiornamento/corsi', ['tipo' => 'abilitazione', 'ente' => 'Ordine degli ingegneri', 'data' => today()->subYears(2)->toDateString()]);
         self::api($admin, 'POST', 'profilo/aggiornamento/corsi', ['ente' => 'Ordine degli ingegneri', 'data' => $oggi, 'crediti' => 4]);
         self::api($admin, 'POST', 'profilo/giornata/impegni', ['data' => $oggi, 'ora_inizio' => '09:00', 'ora_fine' => '10:00', 'titolo' => 'Sopralluogo']);
+        self::api($admin, 'POST', 'profilo/giornata/telefonate', ['data' => $oggi, 'chi' => 'Geometra Rossi', 'numero' => '333 1234567', 'cantiere_id' => $c]);
 
         CalendarioPersonale::create([
             'user_id' => $admin->id, 'nome' => 'Personale', 'url' => 'https://calendario.example/personale.ics',

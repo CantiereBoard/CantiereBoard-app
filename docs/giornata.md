@@ -22,7 +22,27 @@ Un impegno fuori da quelle ore allarga il foglio; un evento dei calendari no —
 finisce nell'elenco «fuori orario» sotto il foglio.
 
 **Svuota il foglio** cancella tutti gli impegni di quel giorno, e niente altro:
-cose da fare, scadenze e calendari restano come sono.
+telefonate, cose da fare, scadenze e calendari restano come sono.
+
+## Le telefonate
+
+Una telefonata non è un impegno: dura pochi minuti e spesso un'ora non ce l'ha
+— «richiamare il geometra» si fa quando capita. Per questo ha una tabella sua
+(`telefonate_giornata`) e un riquadro suo, di lato sopra le proposte:
+
+- **chi chiamare** (obbligatorio), **numero**, **ora facoltativa**, note e la
+  spunta di fatta. Il numero è un link `tel:`: dal telefono si chiama con un
+  tocco.
+- L'elenco mette prima quelle da fare con l'ora, in ordine, poi quelle «quando
+  capita», poi le fatte. Una telefonata la cui ora è passata, o rimasta in un
+  giorno passato, si segna in rosso.
+- Quelle con l'ora lasciano sul foglio un **segno ☎** al bordo destro, all'ora
+  giusta, senza occupare un tratto di giornata; un'ora fuori dal foglio lo
+  allarga come farebbe un impegno.
+- Una proposta trascinata sul riquadro apre il pannello di una telefonata già
+  intestata (e legata al cantiere, se ne ha uno): il numero e l'ora li sa chi
+  chiama.
+- Come gli impegni si rimandano al giorno dopo, o a oggi da un giorno passato.
 
 ## Le proposte
 
@@ -74,12 +94,13 @@ rifiutato come ogni host interno.
 ## Di chi è
 
 Tutto è della persona: le tabelle `impegni_giornata` e `calendari_personali`
-hanno solo `user_id`, come i corsi di aggiornamento. Le rotte stanno sotto
+(e `telefonate_giornata`) hanno solo `user_id`, come i corsi di aggiornamento. Le rotte stanno sotto
 `profilo/giornata`, e quindi le scrive anche chi ha la sola lettura.
 
 - **Esportazione del cantiere**: niente, di proposito. L'agenda è personale e
   non fa parte del fascicolo che si consegna al committente.
-- **Eliminazione del cantiere**: nessun file; gli impegni legati al cantiere
-  restano con `cantiere_id` a null.
-- **Spostamento di un utente**: impegni e calendari lo seguono; gli impegni
-  legati a un cantiere che resta perdono il legame (`SpostamentoUtente`).
+- **Eliminazione del cantiere**: nessun file; impegni e telefonate legati al
+  cantiere restano con `cantiere_id` a null.
+- **Spostamento di un utente**: impegni, telefonate e calendari lo seguono;
+  impegni e telefonate legati a un cantiere che resta perdono il legame
+  (`SpostamentoUtente`).

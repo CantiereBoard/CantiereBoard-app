@@ -207,6 +207,9 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         Route::post('impegni', [GiornataController::class, 'store']);
         Route::put('impegni/{impegno}', [GiornataController::class, 'update']);
         Route::delete('impegni/{impegno}', [GiornataController::class, 'destroy']);
+        Route::post('telefonate', [GiornataController::class, 'aggiungiTelefonata']);
+        Route::put('telefonate/{telefonata}', [GiornataController::class, 'modificaTelefonata']);
+        Route::delete('telefonate/{telefonata}', [GiornataController::class, 'eliminaTelefonata']);
 
         Route::get('calendari', [GiornataController::class, 'calendari']);
         // Aggiungere un calendario lo scarica subito per controllarlo: una

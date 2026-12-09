@@ -616,6 +616,11 @@ class SpostamentoUtente
                     ->whereNotNull('cantiere_id')
                     ->whereNotIn('cantiere_id', $cantieri ?: [0])
                     ->update(['cantiere_id' => null, 'origine' => 'manuale', 'origine_id' => null, 'updated_at' => now()]);
+                // Lo stesso per le telefonate.
+                DB::table('telefonate_giornata')->where('user_id', $utente->id)
+                    ->whereNotNull('cantiere_id')
+                    ->whereNotIn('cantiere_id', $cantieri ?: [0])
+                    ->update(['cantiere_id' => null, 'updated_at' => now()]);
 
                 // 10. L'utente, e la sua scheda fra i tecnici della destinazione:
                 //    se di là non ne aveva una, qui la crea come per ogni accesso
