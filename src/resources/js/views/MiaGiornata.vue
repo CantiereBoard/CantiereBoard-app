@@ -25,6 +25,11 @@
  * di giornata, e spesso un'ora non ce l'hanno. Quelle con l'ora lasciano sul
  * foglio solo un segno ☎ al bordo destro, che non occupa posto: si vede
  * quando cadono senza che rubino spazio agli impegni.
+ *
+ * **Gli impegni rimasti indietro** — dei giorni prima, non spuntati — stanno
+ * in cima al lato, sopra le telefonate, finché non li si spunta o li si porta
+ * sul foglio che si guarda: un impegno saltato non deve sparire con il suo
+ * giorno.
  */
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -95,7 +100,7 @@ const ePassato = computed(() => giorno.value < oggiLocale());
 
 const caricamento = ref(true);
 const avviso = ref(null);
-const foglio = ref({ ore: { inizio: 8, fine: 19 }, impegni: [], telefonate: [], lavorazioni: null, eventi: [], errori_calendari: [], calendari: [] });
+const foglio = ref({ ore: { inizio: 8, fine: 19 }, impegni: [], rimasti: { voci: [], totale: 0 }, telefonate: [], lavorazioni: null, eventi: [], errori_calendari: [], calendari: [] });
 const dashboard = ref(null);
 
 async function caricaFoglio() {
@@ -443,6 +448,41 @@ async function posticipa() {
     editor.value = null;
     const quando = verso === oggi ? 'oggi' : (eOggi.value ? 'domani' : formatGiorno(verso));
     avviso.value = { testo: `«${e.titolo}» ${verso === oggi ? 'riportato' : 'rimandato'} a ${quando}.`, tipo: 'ok' };
+}
+
+// ---------------------------------------------------------------------
+// Gli impegni rimasti indietro
+// ---------------------------------------------------------------------
+
+function togliDaiRimasti(impegno) {
+    const r = foglio.value.rimasti;
+    r.voci = r.voci.filter((i) => i.id !== impegno.id);
+    r.totale = Math.max(0, r.totale - 1);
+}
+
+/** Spuntato dall'elenco: era fatto, solo non segnato. Resta nel suo giorno. */
+async function rimastoFatto(impegno) {
+    try {
+        await api.put(`/profilo/giornata/impegni/${impegno.id}`, { fatto: true });
+        togliDaiRimasti(impegno);
+    } catch (e) {
+        avviso.value = { testo: errore(e, 'Modifica non salvata.'), tipo: 'errore' };
+    }
+}
+
+/**
+ * Portato sul foglio che si guarda, alle stesse ore: se lì c'è già qualcosa
+ * si sovrappone, e lo si sposta trascinandolo — meglio che sceglierne un'ora
+ * a caso.
+ */
+async function portaQui(impegno) {
+    try {
+        const { data } = await api.put(`/profilo/giornata/impegni/${impegno.id}`, { data: giorno.value });
+        togliDaiRimasti(impegno);
+        foglio.value.impegni = [...foglio.value.impegni, data];
+    } catch (e) {
+        avviso.value = { testo: errore(e, 'Impegno non spostato.'), tipo: 'errore' };
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -953,6 +993,31 @@ onBeforeUnmount(() => {
             </section>
 
             <div class="lato">
+            <section v-if="foglio.rimasti?.totale" class="rimasti card">
+                <h2 class="rimasti-titolo">
+                    ⚠ Rimasti indietro
+                    <span class="conta">{{ foglio.rimasti.totale }} non {{ foglio.rimasti.totale === 1 ? 'fatto' : 'fatti' }}</span>
+                </h2>
+                <ul class="elenco-rimasti">
+                    <li v-for="i in foglio.rimasti.voci" :key="i.id" :title="i.note || ''">
+                        <label class="spunta" title="Era fatto: segnalo">
+                            <input type="checkbox" @change="rimastoFatto(i)" />
+                        </label>
+                        <button type="button" class="rimasto-quando" :title="`Apri il foglio del ${formatGiorno(i.data)}`" @click="vaiA(i.data)">
+                            {{ formatGiorno(i.data) }}<small>{{ i.ora_inizio }}</small>
+                        </button>
+                        <div class="voce-testo">
+                            <strong>{{ i.titolo }}</strong>
+                            <small v-if="i.cantiere" class="muted">{{ i.cantiere }}</small>
+                        </div>
+                        <button type="button" class="metti" :title="`Porta sul foglio ${eOggi ? 'di oggi' : 'di questo giorno'}, alle stesse ore`" @click="portaQui(i)">→</button>
+                    </li>
+                    <li v-if="foglio.rimasti.totale > foglio.rimasti.voci.length" class="vuoto muted">
+                        e altri {{ foglio.rimasti.totale - foglio.rimasti.voci.length }} più vecchi
+                    </li>
+                </ul>
+            </section>
+
             <section class="telefonate card" :class="{ sopra: sopraTel }"
                      @dragover="passaSopraTel" @dragleave="sopraTel = false" @drop="lasciaSuTel">
                 <h2 class="telefonate-titolo">
@@ -1224,6 +1289,25 @@ onBeforeUnmount(() => {
    schermo. Le telefonate prendono al massimo poco meno di metà altezza. */
 .lato { position: sticky; top: 12px; max-height: calc(100vh - 140px); display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 
+/* --- Gli impegni rimasti indietro ------------------------------------- */
+
+.rimasti { margin: 0; padding: 12px; display: flex; flex-direction: column; flex: 0 1 auto; max-height: 30%; min-height: 0; border-top: 3px solid var(--rosso); }
+.rimasti-titolo { margin: 0 0 8px; font-size: 15px; display: flex; align-items: baseline; gap: 8px; }
+.rimasti-titolo .conta { font-size: 12px; font-weight: 400; color: #5d6873; }
+.elenco-rimasti { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.elenco-rimasti li {
+    display: flex; align-items: center; gap: 8px; padding: 5px 8px;
+    border: 1px solid var(--border); border-radius: 6px; background: #fff7f6; font-size: 13px;
+}
+.elenco-rimasti li.vuoto { border-style: dashed; font-size: 12.5px; background: #fff; }
+.rimasto-quando {
+    flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-start; min-width: 44px;
+    border: 0; background: none; padding: 0; cursor: pointer;
+    font-size: 12px; font-weight: 700; color: var(--rosso); font-variant-numeric: tabular-nums;
+}
+.rimasto-quando small { font-weight: 400; color: #6b7681; }
+.rimasto-quando:hover { text-decoration: underline; }
+
 /* --- Le telefonate ----------------------------------------------------- */
 
 .telefonate { margin: 0; padding: 12px; display: flex; flex-direction: column; flex: 0 1 auto; max-height: 45%; min-height: 0; border-top: 3px solid #e0b25a; }
@@ -1289,7 +1373,7 @@ onBeforeUnmount(() => {
 @media (max-width: 980px) {
     .corpo { grid-template-columns: 1fr; }
     .lato { position: static; max-height: none; }
-    .telefonate { max-height: none; }
+    .telefonate, .rimasti { max-height: none; }
     .voci { max-height: 50vh; }
 }
 </style>

@@ -32,6 +32,11 @@ use RuntimeException;
  * Gli strati di sotto si guardano e non si toccano: servono a mettere gli
  * impegni dove c'è posto, o sopra sapendo cosa si sovrappone.
  *
+ * Di lato, in cima, **gli impegni rimasti indietro**: quelli dei giorni prima
+ * che non sono stati spuntati. Non spariscono con il loro giorno: si
+ * ripresentano su ogni foglio dopo, finché non li si spunta, li si porta sul
+ * giorno che si guarda o li si elimina.
+ *
  * Accanto al foglio, e non sopra, **le telefonate**: un elenco a parte, con
  * un'ora facoltativa (vedi la migrazione `telefonate_della_giornata`).
  *
@@ -49,6 +54,9 @@ class GiornataController extends Controller
     public const INIZIO_PREDEFINITO = 8;
 
     public const FINE_PREDEFINITA = 19;
+
+    /** Quanti impegni rimasti indietro si mandano al più. */
+    public const TETTO_RIMASTI = 50;
 
     public function __construct(private readonly CalendariPersonali $calendari) {}
 
@@ -83,6 +91,7 @@ class GiornataController extends Controller
             'oggi' => $giorno->isToday(),
             'ore' => self::ore($utente),
             'impegni' => $impegni->map(fn (ImpegnoGiornata $i) => $i->perApi())->all(),
+            'rimasti' => $this->rimasti($utente, $giorno),
             'telefonate' => $telefonate->map(fn (TelefonataGiornata $t) => $t->perApi())->all(),
             'lavorazioni' => in_array('gantt', $utente->moduliAttivi(), true)
                 ? $this->lavorazioni($utente, $giorno)
@@ -274,6 +283,41 @@ class GiornataController extends Controller
         }
 
         return ['inizio' => $inizio, 'fine' => $fine];
+    }
+
+    /**
+     * Gli impegni rimasti indietro: non spuntati, di un giorno prima di quello
+     * che si guarda **e** prima di oggi.
+     *
+     * Il secondo limite conta guardando avanti: sul foglio di venerdì, un
+     * impegno di domani non è rimasto indietro, deve ancora venire. Il più
+     * recente in cima, perché è quello che si ha ancora in mente; e un tetto,
+     * perché un elenco di cento cose arretrate non lo legge nessuno — ma il
+     * conto dice quanti sono davvero.
+     *
+     * @return array{voci: list<array<string, mixed>>, totale: int}
+     */
+    private function rimasti(User $utente, CarbonImmutable $giorno): array
+    {
+        $prima = $giorno->min(CarbonImmutable::today())->toDateString();
+
+        $query = ImpegnoGiornata::query()
+            ->where('user_id', $utente->id)
+            ->where('fatto', false)
+            ->whereDate('data', '<', $prima);
+
+        $totale = (clone $query)->count();
+
+        $voci = $query
+            ->with('cantiere:id,nome')
+            ->orderByDesc('data')
+            ->orderBy('ora_inizio')
+            ->limit(self::TETTO_RIMASTI)
+            ->get()
+            ->map(fn (ImpegnoGiornata $i) => $i->perApi())
+            ->all();
+
+        return ['voci' => $voci, 'totale' => $totale];
     }
 
     /**
