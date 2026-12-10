@@ -103,6 +103,16 @@ class MiaDashboardController extends Controller
         $cantieri = $tutti->reject(fn (string $nome, $id) => in_array((int) $id, $spenti, true));
         $idCantieri = array_map('intval', $cantieri->keys()->all());
 
+        // I riquadri si calcolano solo se servono: `?riquadri=` con un elenco
+        // separato da virgole fa rispondere solo quelli, gli altri a null. La
+        // giornata, per le sue proposte, non guarda il calendario della
+        // settimana, e calcolarlo per buttarlo via la rallentava. Senza il
+        // parametro la risposta resta quella intera.
+        $chiesti = $request->filled('riquadri')
+            ? array_map('trim', explode(',', (string) $request->query('riquadri')))
+            : null;
+        $serve = fn (string $riquadro) => $chiesti === null || in_array($riquadro, $chiesti, true);
+
         return response()->json([
             'cantieri' => $cantieri->count(),
             // L'elenco serve a disegnare gli interruttori: uno per cantiere,
@@ -118,14 +128,14 @@ class MiaDashboardController extends Controller
                 ])
                 ->values()
                 ->all(),
-            'documenti' => in_array('sicurezza', $moduli, true)
+            'documenti' => $serve('documenti') && in_array('sicurezza', $moduli, true)
                 ? $this->documenti($this->cantieriCoordinati($utente, $idCantieri))
                 : null,
             // I crediti di aggiornamento del coordinatore. È l'unico riquadro
             // che non parte da `$cantieri`, e non per eccezione alla regola:
             // non parla di nessun cantiere ma di chi guarda, e spegnere un
             // cantiere non cambia di un giorno la scadenza dei suoi corsi.
-            'aggiornamento' => in_array('aggiornamento', $moduli, true)
+            'aggiornamento' => $serve('aggiornamento') && in_array('aggiornamento', $moduli, true)
                 ? $this->aggiornamento($utente)
                 : null,
             // I preferiti, per i collegamenti rapidi in cima alla pagina. Passano
@@ -136,15 +146,15 @@ class MiaDashboardController extends Controller
                 ->map(fn (string $nome, $id) => ['id' => (int) $id, 'nome' => $nome])
                 ->values()
                 ->all(),
-            'da_fare' => $this->daFare($utente, $idCantieri, $cantieri),
-            'promemoria' => $this->promemoria($utente, $idCantieri),
-            'lavorazioni' => in_array('gantt', $moduli, true)
+            'da_fare' => $serve('da_fare') ? $this->daFare($utente, $idCantieri, $cantieri) : null,
+            'promemoria' => $serve('promemoria') ? $this->promemoria($utente, $idCantieri) : null,
+            'lavorazioni' => $serve('lavorazioni') && in_array('gantt', $moduli, true)
                 ? $this->lavorazioni($idCantieri, $utente)
                 : null,
-            'da_programmare' => in_array('gantt', $moduli, true)
+            'da_programmare' => $serve('da_programmare') && in_array('gantt', $moduli, true)
                 ? $this->daProgrammare($idCantieri, $cantieri, $utente)
                 : null,
-            'settimana' => in_array('gantt', $moduli, true)
+            'settimana' => $serve('settimana') && in_array('gantt', $moduli, true)
                 ? $this->settimana($idCantieri, $cantieri)
                 : null,
             // Le scelte che l'utente ha fatto su questa pagina viaggiano con i

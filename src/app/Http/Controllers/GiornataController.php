@@ -84,7 +84,6 @@ class GiornataController extends Controller
             ->get();
 
         $calendari = CalendarioPersonale::query()->where('user_id', $utente->id)->orderBy('nome')->get();
-        $esterni = $this->calendari->eventiDel($calendari, $giorno);
 
         return response()->json([
             'data' => $giorno->toDateString(),
@@ -96,9 +95,26 @@ class GiornataController extends Controller
             'lavorazioni' => in_array('gantt', $utente->moduliAttivi(), true)
                 ? $this->lavorazioni($utente, $giorno)
                 : null,
+            'calendari' => $calendari->map(fn (CalendarioPersonale $c) => $c->perApi())->all(),
+        ]);
+    }
+
+    /**
+     * Gli eventi dei calendari personali di un giorno.
+     *
+     * Stanno fuori da `index()` di proposito: quando la cache è scaduta vanno
+     * scaricati da Google o da chi li ospita, e un calendario lento teneva
+     * fermo l'intero foglio — impegni, telefonate, tutto — per secondi. Così
+     * il foglio si disegna subito e gli eventi ci arrivano sotto dopo.
+     */
+    public function eventi(Request $request): JsonResponse
+    {
+        $calendari = CalendarioPersonale::query()->where('user_id', $request->user()->id)->orderBy('nome')->get();
+        $esterni = $this->calendari->eventiDel($calendari, $this->giorno($request));
+
+        return response()->json([
             'eventi' => $esterni['eventi'],
             'errori_calendari' => $esterni['errori'],
-            'calendari' => $calendari->map(fn (CalendarioPersonale $c) => $c->perApi())->all(),
         ]);
     }
 

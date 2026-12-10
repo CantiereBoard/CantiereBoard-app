@@ -100,31 +100,61 @@ const ePassato = computed(() => giorno.value < oggiLocale());
 
 const caricamento = ref(true);
 const avviso = ref(null);
-const foglio = ref({ ore: { inizio: 8, fine: 19 }, impegni: [], rimasti: { voci: [], totale: 0 }, telefonate: [], lavorazioni: null, eventi: [], errori_calendari: [], calendari: [] });
+const foglio = ref({ ore: { inizio: 8, fine: 19 }, impegni: [], rimasti: { voci: [], totale: 0 }, telefonate: [], lavorazioni: null, calendari: [] });
 const dashboard = ref(null);
 
+/**
+ * Gli eventi dei calendari personali arrivano a parte e dopo: a cache scaduta
+ * il server li scarica da fuori, e il foglio non deve aspettarli. Restano
+ * quelli del giorno finché arrivano quelli nuovi, e una risposta di un giorno
+ * che non si guarda più si butta.
+ */
+const esterni = ref({ eventi: [], errori_calendari: [] });
+
 async function caricaFoglio() {
+    const chiesto = giorno.value;
     try {
-        const { data } = await api.get('/profilo/giornata', { params: { data: giorno.value } });
-        foglio.value = data;
+        const { data } = await api.get('/profilo/giornata', { params: { data: chiesto } });
+        if (chiesto === giorno.value) foglio.value = data;
     } catch (e) {
         avviso.value = { testo: e.response?.data?.message || 'Non riesco a leggere il foglio della giornata.', tipo: 'errore' };
     }
 }
 
+async function caricaEventi() {
+    const chiesto = giorno.value;
+    try {
+        const { data } = await api.get('/profilo/giornata/eventi', { params: { data: chiesto } });
+        if (chiesto === giorno.value) esterni.value = data;
+    } catch (e) {
+        // Senza eventi il foglio si usa lo stesso: è uno strato da guardare.
+        if (chiesto === giorno.value) esterni.value = { eventi: [], errori_calendari: [] };
+    }
+}
+
 async function caricaProposte() {
     try {
-        dashboard.value = (await api.get('/mia-dashboard')).data;
+        // Solo i riquadri che diventano proposte: il calendario della
+        // settimana costa e qui non si guarda.
+        dashboard.value = (await api.get('/mia-dashboard', { params: { riquadri: 'da_fare,documenti,promemoria,lavorazioni,da_programmare,aggiornamento' } })).data;
     } catch (e) {
         // Il foglio si usa anche senza proposte: si scrivono a mano.
         dashboard.value = null;
     }
 }
 
+/** Si aspetta solo il foglio: proposte ed eventi lo raggiungono quando arrivano. */
 async function carica() {
     caricamento.value = true;
-    await Promise.all([caricaFoglio(), dashboard.value ? null : caricaProposte()]);
+    caricaEventi();
+    if (!dashboard.value) caricaProposte();
+    await caricaFoglio();
     caricamento.value = false;
+}
+
+function ricaricaGiorno() {
+    caricaFoglio();
+    caricaEventi();
 }
 
 function vaiA(data) {
@@ -132,7 +162,7 @@ function vaiA(data) {
     router.replace({ query: data === oggiLocale() ? {} : { data } });
 }
 
-watch(giorno, caricaFoglio);
+watch(giorno, ricaricaGiorno);
 
 // ---------------------------------------------------------------------
 // La finestra delle ore
@@ -207,9 +237,9 @@ function trasparente(colore, alfa) {
     return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alfa})`;
 }
 
-const eventiTuttoIlGiorno = computed(() => foglio.value.eventi.filter((e) => e.tutto_il_giorno));
+const eventiTuttoIlGiorno = computed(() => esterni.value.eventi.filter((e) => e.tutto_il_giorno));
 
-const eventiOrari = computed(() => foglio.value.eventi
+const eventiOrari = computed(() => esterni.value.eventi
     .filter((e) => !e.tutto_il_giorno)
     .map((e) => ({ ...e, dal: minutiNelGiorno(e.inizio, giorno.value), al: minutiNelGiorno(e.fine, giorno.value) })));
 
@@ -847,7 +877,7 @@ const inCantiere = computed(() => lavorazioni.value.map((l) => ({
     cantiere_id: l.cantiere_id,
 })));
 
-const dalCalendario = computed(() => foglio.value.eventi.map((e, n) => {
+const dalCalendario = computed(() => esterni.value.eventi.map((e, n) => {
     const dal = e.tutto_il_giorno ? undefined : minutiNelGiorno(e.inizio, giorno.value);
     const al = e.tutto_il_giorno ? undefined : minutiNelGiorno(e.fine, giorno.value);
     return {
@@ -986,7 +1016,7 @@ onBeforeUnmount(() => {
                     Fuori orario:
                     <span v-for="(e, n) in eventiFuori" :key="n">{{ aOra(e.dal) }} {{ e.titolo }}{{ n < eventiFuori.length - 1 ? ' · ' : '' }}</span>
                 </p>
-                <p v-for="e in foglio.errori_calendari" :key="e.id" class="errore-calendario">
+                <p v-for="e in esterni.errori_calendari" :key="e.id" class="errore-calendario">
                     ⚠ «{{ e.nome }}»: {{ e.errore }}
                     <router-link :to="{ name: 'impostazioni' }">Impostazioni</router-link>
                 </p>

@@ -49,7 +49,9 @@ Una telefonata non è un impegno: dura pochi minuti e spesso un'ora non ce l'ha
 Il pannello di lato non le calcola da sé: le prende da `GET /api/mia-dashboard`,
 che già sceglie le cose da fare di competenza, non rinviate, dei cantieri accesi.
 Due elenchi con le stesse regole scritte due volte prima o poi direbbero cose
-diverse.
+diverse. La chiede con `?riquadri=da_fare,documenti,promemoria,lavorazioni,da_programmare,aggiornamento`,
+così il calendario della settimana, che qui non serve, non si calcola; e non la
+aspetta per disegnare il foglio: le proposte arrivano quando arrivano.
 
 - **Cose da fare**: quelle di studio, alte, medie e basse.
 - **Scadenze**: documenti scaduti o in scadenza, promemoria (quelli di oggi
@@ -88,6 +90,10 @@ rifiutato come ogni host interno.
 - Gli eventi della settimana restano in cache 15 minuti per calendario; un
   errore 5 minuti, perché un calendario che non risponde non faccia aspettare
   ogni apertura della pagina. «Rileggi» svuota la cache.
+- Gli eventi si chiedono a parte, con `GET profilo/giornata/eventi?data=`: a
+  cache scaduta il server li scarica da fuori, e un calendario lento non deve
+  tenere fermo il foglio. La pagina disegna impegni e telefonate subito e ci
+  mette sotto gli eventi quando arrivano.
 - L'ultimo errore resta scritto sul calendario e si vede nelle Impostazioni e
   sotto il foglio.
 

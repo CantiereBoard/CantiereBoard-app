@@ -207,6 +207,9 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
     // nessuno.
     Route::middleware('module:giornata')->prefix('profilo/giornata')->group(function () {
         Route::get('/', [GiornataController::class, 'index']);
+        // Gli eventi dei calendari personali, a parte: leggerli può voler dire
+        // scaricarli da fuori, e il foglio non deve aspettarli.
+        Route::get('eventi', [GiornataController::class, 'eventi']);
         // Cancella l'intero foglio del giorno indicato in `?data=`.
         Route::delete('/', [GiornataController::class, 'svuota']);
         Route::post('impegni', [GiornataController::class, 'store']);
