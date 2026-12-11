@@ -507,7 +507,27 @@ export class MotorePdf {
         this.camera.bottom = -alta / 2;
         this.camera.zoom = 1;
         this.camera.position.set(centro.x, centro.y, 1);
+        this.aggiornaCamera();
+    }
+
+    /**
+     * Rimette in pari le matrici della camera dopo averla mossa.
+     *
+     * **Tutte e due**, e la seconda è quella che mancava. three.js porta un
+     * punto sullo schermo con `matrixWorldInverse` — dove sta la camera — e
+     * poi con `projectionMatrix` — quanto si vede. La prima la ricalcola solo
+     * `updateMatrixWorld`, che in dxf-viewer chiama il renderer a ogni
+     * fotogramma e qui, dove WebGL non c'è, non chiamava nessuno: la camera
+     * per la pagina restava ferma nell'origine. Il foglio lo disegna questa
+     * classe coi suoi conti e si spostava giusto; gli appunti, il metro e la
+     * penna passano da `project`/`unproject` e non si accorgevano dello
+     * spostamento. Si vedeva come appunti che non seguono il foglio, e con
+     * due dita — che spostano mentre ingrandiscono — come uno zoom diverso fra
+     * i due.
+     */
+    aggiornaCamera() {
         this.camera.updateProjectionMatrix();
+        this.camera.updateMatrixWorld(true);
     }
 
     /** Dove finisce un punto del disegno, in pixel veri della tela. */
@@ -858,7 +878,7 @@ export class MotorePdf {
 
         this.camera.position.x += fermo.x - dopo.x;
         this.camera.position.y += fermo.y - dopo.y;
-        this.camera.updateProjectionMatrix();
+        this.aggiornaCamera();
 
         this.Render();
         this.annuncia('viewChanged');
@@ -896,10 +916,28 @@ export class MotorePdf {
 
         this.camera.position.x -= (adesso.x - precedente.x) / s;
         this.camera.position.y += (adesso.y - precedente.y) / s;
-        this.camera.updateProjectionMatrix();
+        this.aggiornaCamera();
 
         this.Render();
         this.annuncia('viewChanged');
+    }
+
+    /**
+     * Un dito che la pagina aveva tenuto per sé — ci stava scrivendo — e che
+     * diventa metà di un pizzico. Si conta come appoggiato da adesso, nel
+     * punto dov'è, e gli spostamenti successivi arrivano già qui: la pagina
+     * smette di fermarli appena non scrive più.
+     *
+     * Solo il tocco: uno stilo o un mouse non fanno pizzichi.
+     *
+     * @param {{pointerId: number, pointerType: string, clientX: number, clientY: number}} e
+     */
+    RestituisciDito(e) {
+        if (e.pointerType !== 'touch') return;
+
+        this.dita.set(e.pointerId, this.puntoLocale(e));
+
+        if (this.dita.size === 2) this.pizzico = this.misuraPizzico();
     }
 
     ditoSu(e) {

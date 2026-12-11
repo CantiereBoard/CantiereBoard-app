@@ -1007,6 +1007,12 @@ const stiloVisto = ref(false);
 /** Una scelta fatta a mano non si tocca più: vedi `scegliMano`. */
 let manoScelta = false;
 let premuto = false;
+
+/**
+ * Il puntatore che sta scrivendo, e dove si trova: serve a restituirlo al
+ * visualizzatore se diventa metà di un pizzico. Vedi `penGiu`.
+ */
+let chiScrive = null;
 /**
  * La sessione mandata al disegno, finché non torna: il nome, quanti tratti ha
  * il foglio mandato, e quanti di questi venivano dalla sessione. Quelli scritti
@@ -1352,6 +1358,15 @@ function penGiu(e) {
         fermaTrattoVivo();
         premuto = false;
 
+        // Il primo dito però il visualizzatore non l'ha mai visto: l'ha
+        // fermato la penna. dxf-viewer non se ne accorge, perché il pizzico lo
+        // legge dagli eventi touch; il motore dei PDF lo legge dai puntatori e
+        // senza il primo vedeva un dito solo — su un tablet, con la penna in
+        // mano, due dita non spostavano e non ingrandivano. Glielo si
+        // restituisce adesso, prima che arrivi il secondo.
+        if (chiScrive) vista?.RestituisciDito?.(chiScrive);
+        chiScrive = null;
+
         return;
     }
 
@@ -1364,6 +1379,7 @@ function penGiu(e) {
     e.stopPropagation();
     e.preventDefault();
     premuto = true;
+    chiScrive = { pointerId: e.pointerId, pointerType: e.pointerType, clientX: e.clientX, clientY: e.clientY };
 
     // Il dito che esce dalla tela mentre scrive deve continuare a essere
     // seguito: senza, il tratto resterebbe aperto e il rilascio non arriverebbe
@@ -1406,6 +1422,11 @@ function penMuovi(e) {
     if (!conInchiostro.value || !premuto || !vista || !scriveQuesto(e)) return;
 
     e.stopPropagation();
+
+    if (chiScrive?.pointerId === e.pointerId) {
+        chiScrive.clientX = e.clientX;
+        chiScrive.clientY = e.clientY;
+    }
 
     if (strumento.value === 'gomma') {
         cancellaSotto(puntoDaEvento(e));
@@ -1482,6 +1503,7 @@ function fermaTrattoVivo() {
 
 function penSu(e) {
     premuto = false;
+    chiScrive = null;
 
     if (gestoTesto) {
         e.stopPropagation();
