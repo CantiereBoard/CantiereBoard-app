@@ -7,6 +7,7 @@ import FiltroOrganizzazione from '../components/FiltroOrganizzazione.vue';
 import Recapito from '../components/Recapito.vue';
 import BarraSpazio from '../components/BarraSpazio.vue';
 import CampoQuota from '../components/CampoQuota.vue';
+import IconeModuli from '../components/IconeModuli.vue';
 import { filtraPerOrganizzazione } from '../lib/filtroSuperadmin';
 import { formatDimensione } from '../lib/format';
 
@@ -62,10 +63,6 @@ async function load() {
     }
 }
 onMounted(load);
-
-function nomeModulo(chiave) {
-    return moduliDisponibili.value.find((m) => m.chiave === chiave)?.nome ?? chiave;
-}
 
 function nuovo() {
     errore.value = '';
@@ -203,10 +200,7 @@ async function elimina(u) {
                             </span>
                         </td>
                         <td data-label="Moduli">
-                            <span v-for="m in (u.moduli ?? []).filter((k) => k !== 'core')" :key="m" class="pill" style="margin-right:4px;">
-                                {{ nomeModulo(m) }}
-                            </span>
-                            <span v-if="!(u.moduli ?? []).filter((k) => k !== 'core').length" class="muted">nessuno</span>
+                            <IconeModuli :chiavi="u.moduli ?? []" :catalogo="moduliDisponibili" />
                         </td>
                         <td v-if="conSpazio" data-label="Spazio">
                             <BarraSpazio v-if="u.spazio" :usato="u.spazio.usato" :quota="u.spazio.quota" compatta />

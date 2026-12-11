@@ -5,6 +5,7 @@ import { useAuthStore } from '../stores/auth';
 import NotaSpostamentoUtente from '../components/NotaSpostamentoUtente.vue';
 import BarraSpazio from '../components/BarraSpazio.vue';
 import CampoQuota from '../components/CampoQuota.vue';
+import IconeModuli from '../components/IconeModuli.vue';
 
 const auth = useAuthStore();
 
@@ -86,9 +87,6 @@ async function elimina(o) {
     }
 }
 
-function nomeModulo(chiave) {
-    return moduliDisponibili.value.find((m) => m.chiave === chiave)?.nome ?? chiave;
-}
 </script>
 
 <template>
@@ -127,10 +125,7 @@ function nomeModulo(chiave) {
                         <td data-label="Identificativo"><code>{{ o.slug }}</code></td>
                         <td data-label="Piano">{{ o.piano || '—' }}</td>
                         <td data-label="Moduli">
-                            <span v-for="m in o.moduli" :key="m" class="pill" style="margin-right:4px;">
-                                {{ nomeModulo(m) }}
-                            </span>
-                            <span v-if="!o.moduli.length" class="muted">nessuno</span>
+                            <IconeModuli :chiavi="o.moduli" :catalogo="moduliDisponibili" />
                         </td>
                         <td data-label="Utenti">{{ o.utenti_count }}</td>
                         <td data-label="Spazio">
