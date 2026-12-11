@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Cantiere;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -81,6 +82,35 @@ class PreferenzeController extends Controller
     public function index(Request $request): JsonResponse
     {
         return response()->json($request->user()->preferenze ?? []);
+    }
+
+    /**
+     * I cantieri preferiti col loro nome, per la barra in cima a ogni pagina.
+     *
+     * Le preferenze conservano solo gli id, e un id resta anche quando il
+     * cantiere non si vede più — archiviato, o tolta la condivisione: qui
+     * passano solo quelli che questa persona può ancora aprire. Gli spenti
+     * della dashboard invece ci sono: spegnere vuol dire «non me lo mettere
+     * fra le scadenze», non «non ci voglio più arrivare con un clic».
+     */
+    public function preferiti(Request $request): JsonResponse
+    {
+        $utente = $request->user();
+        $id = array_map('intval', (array) $utente->preferenza('cantieri_preferiti', []));
+
+        if ($id === []) {
+            return response()->json([]);
+        }
+
+        return response()->json(
+            Cantiere::visibiliA($utente)
+                ->attivi()
+                ->whereIn('id', $id)
+                ->orderBy('nome')
+                ->get(['id', 'nome'])
+                ->map(fn (Cantiere $c) => ['id' => $c->id, 'nome' => $c->nome])
+                ->values()
+        );
     }
 
     public function update(Request $request): JsonResponse

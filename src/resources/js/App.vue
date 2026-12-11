@@ -8,6 +8,7 @@ import RicercaGlobale from './components/RicercaGlobale.vue';
 import InvitoInstallazione from './components/InvitoInstallazione.vue';
 import SegnalaProblema from './components/SegnalaProblema.vue';
 import SceltaLingua from './components/SceltaLingua.vue';
+import BarraPreferiti from './components/BarraPreferiti.vue';
 import api from './lib/api';
 import { formatDimensione } from './lib/format';
 
@@ -327,6 +328,9 @@ async function logout() {
                  l'indirizzo di quello nuovo. Il percorso e non l'indirizzo
                  intero: cambiare linguetta tocca solo la query, e non deve
                  ricaricare niente. -->
+            <!-- I preferiti sopra il titolo di ogni pagina: ci si torna da dove
+                 si è, non passando dalla dashboard. -->
+            <BarraPreferiti />
             <router-view :key="$route.path" />
         </main>
         <!-- Solo dentro l'app: chi apre il link pubblico di un cantiere non

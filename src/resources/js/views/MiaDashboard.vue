@@ -235,18 +235,6 @@ const tuttoAPosto = computed(() => {
              perché è guardando la pagina che ci si accorge che quel cantiere
              fermo da tre mesi sta coprendo gli altri. Compare da due cantieri
              in su: con uno solo, spegnerlo vorrebbe dire svuotare la pagina. -->
-        <!-- I preferiti: i cantieri su cui si torna ogni giorno, a un clic. La
-             stellina si mette dall'elenco dei cantieri o dalla loro scheda. -->
-        <div v-if="dati?.preferiti?.length" class="preferiti">
-            <span class="muted didascalia">Preferiti:</span>
-            <router-link
-                v-for="c in dati.preferiti"
-                :key="c.id"
-                class="preferito"
-                :to="{ name: 'cantiere', params: { id: c.id } }"
-            >★ {{ c.nome }}</router-link>
-        </div>
-
         <!-- Spento vuol dire assente da tutta la pagina, non da un riquadro:
              vedi MiaDashboardController. -->
         <SceltaCantieri
@@ -711,26 +699,6 @@ const tuttoAPosto = computed(() => {
 
 <style scoped>
 .filtro-cantieri { margin: 10px 0 4px; }
-
-/* I collegamenti rapidi ai preferiti: la prima riga della pagina, perché sono
-   la scorciatoia e non un riepilogo. */
-.preferiti { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 10px; }
-
-.preferito {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 4px 11px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    background: #fff;
-    color: var(--primary);
-    font-size: 13px;
-    font-weight: 600;
-    text-decoration: none;
-}
-
-.preferito:hover { border-color: var(--arancio-marchio); color: var(--arancio-marchio); }
 
 /* Il calendario si prende tutta la larghezza della pagina, che ormai non ha
    più un tetto; il resto di questa pagina no, e il tetto se lo mette da sé.

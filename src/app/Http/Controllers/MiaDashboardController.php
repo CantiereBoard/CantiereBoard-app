@@ -138,14 +138,6 @@ class MiaDashboardController extends Controller
             'aggiornamento' => $serve('aggiornamento') && in_array('aggiornamento', $moduli, true)
                 ? $this->aggiornamento($utente)
                 : null,
-            // I preferiti, per i collegamenti rapidi in cima alla pagina. Passano
-            // dallo stesso elenco di tutto il resto: un cantiere nascosto non
-            // compare nemmeno se è fra i preferiti (vedi il commento in testa).
-            'preferiti' => $cantieri
-                ->filter(fn (string $nome, $id) => in_array((int) $id, $this->cantieriPreferiti($utente), true))
-                ->map(fn (string $nome, $id) => ['id' => (int) $id, 'nome' => $nome])
-                ->values()
-                ->all(),
             'da_fare' => $serve('da_fare') ? $this->daFare($utente, $idCantieri, $cantieri) : null,
             'promemoria' => $serve('promemoria') ? $this->promemoria($utente, $idCantieri) : null,
             'lavorazioni' => $serve('lavorazioni') && in_array('gantt', $moduli, true)

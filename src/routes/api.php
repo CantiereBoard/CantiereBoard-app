@@ -174,6 +174,8 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
 
     Route::get('profilo/preferenze', [PreferenzeController::class, 'index']);
     Route::put('profilo/preferenze', [PreferenzeController::class, 'update']);
+    // I preferiti col loro nome, per la barra in cima a ogni pagina.
+    Route::get('profilo/preferiti', [PreferenzeController::class, 'preferiti']);
 
     Route::get('profilo/canali', [CanaliNotificaController::class, 'index']);
     Route::post('profilo/canali', [CanaliNotificaController::class, 'store']);

@@ -5,8 +5,8 @@ import api from './api';
  * I cantieri preferiti: quelli con la stellina.
  *
  * Stanno nelle preferenze dell'utente — sono di chi li segna, non del cantiere —
- * e servono in tre pagine: l'elenco dei cantieri, la scheda di un cantiere e i
- * collegamenti rapidi della dashboard. Un elenco solo, condiviso fra i
+ * e servono in più posti: l'elenco dei cantieri, la scheda di un cantiere e la
+ * barra dei collegamenti rapidi in cima a ogni pagina. Un elenco solo, condiviso fra i
  * componenti, perché due copie si contraddirebbero appena si mette una stellina
  * da una parte e si guarda dall'altra.
  *
@@ -15,6 +15,18 @@ import api from './api';
  */
 const preferiti = ref([]);
 let caricati = null;
+
+/** I preferiti col nome, per la barra in cima alle pagine: [{ id, nome }]. */
+const elenco = ref([]);
+let elencoCaricato = null;
+
+function leggiElenco() {
+    elencoCaricato = api.get('/profilo/preferiti')
+        .then((r) => { elenco.value = r.data ?? []; })
+        .catch(() => { elenco.value = []; });
+
+    return elencoCaricato;
+}
 
 export function usaPreferiti() {
     /** Carica l'elenco una volta sola; le chiamate successive aspettano la stessa. */
@@ -30,6 +42,22 @@ export function usaPreferiti() {
             });
 
         return caricati;
+    }
+
+    /** Come `carica`, per l'elenco coi nomi. */
+    function caricaElenco() {
+        return elencoCaricato ?? leggiElenco();
+    }
+
+    /**
+     * Dimentica tutto: cambiando utente i preferiti sono di un altro, e la
+     * copia di sessione non deve sopravvivere al logout.
+     */
+    function azzera() {
+        caricati = null;
+        elencoCaricato = null;
+        preferiti.value = [];
+        elenco.value = [];
     }
 
     const preferito = (id) => preferiti.value.includes(Number(id));
@@ -53,8 +81,15 @@ export function usaPreferiti() {
             await api.put('/profilo/preferenze', { cantieri_preferiti: preferiti.value });
         } catch {
             preferiti.value = prima;
+            return;
+        }
+
+        // I nomi li sa il server: si rilegge l'elenco solo se la barra l'aveva
+        // già chiesto, così chi non la mostra non paga una richiesta in più.
+        if (elencoCaricato) {
+            leggiElenco();
         }
     }
 
-    return { preferiti, carica, preferito, commuta };
+    return { preferiti, elenco, carica, caricaElenco, azzera, preferito, commuta };
 }
