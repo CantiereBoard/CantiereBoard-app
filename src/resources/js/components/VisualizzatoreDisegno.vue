@@ -3832,6 +3832,10 @@ function centraSu(punto) {
 
 /** Il primo estremo, poi il secondo; il terzo ricomincia una misura nuova. */
 function posaPunto(punto) {
+    // Solo col metro in mano: un punto posato con un altro strumento
+    // farebbe comparire una misura che nessuno ha chiesto.
+    if (!misurando.value) return;
+
     if (!misura.value || misura.value.b) misura.value = { a: punto, b: null };
     else misura.value = { a: misura.value.a, b: punto };
 }
@@ -4037,6 +4041,13 @@ function chiudiGesto(e) {
 
         return;
     }
+
+    // Da qui in giù il tocco posa un estremo della misura, e quello è solo del
+    // metro. Con la penna, la gomma o il testo in mano il gesto che arriva
+    // fin qui non è loro — in modalità stilo è il palmo, che la penna lascia
+    // passare al visualizzatore — e cadeva qui: posato appena dopo un secondo
+    // e mezzo di penna ferma, faceva partire una misura sopra gli appunti.
+    if (!misurando.value) return;
 
     if (dom.pointerType === 'touch') {
         // Con la penna in mano il dito non posa: è il palmo appoggiato.
