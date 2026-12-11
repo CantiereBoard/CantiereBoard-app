@@ -71,5 +71,9 @@ cantiere da sole e non chiedono niente, finché non puntano a una delle cose
 sopra.
 
 È lo stesso genere di promemoria che vale per l'esportazione e l'eliminazione del
-cantiere (`EsportazioneCantiere`, `EliminazioneCantiere`): tre posti che nessuno
-guarda mentre scrive una funzione, e che si scoprono rotti mesi dopo.
+cantiere (`EsportazioneCantiere`, `EliminazioneCantiere`) e per l'eliminazione di
+uno studio intero (`EliminazioneOrganizzazione`, comando `org:elimina`, vedi
+[bunt.md](bunt.md)): posti che nessuno guarda mentre scrive una funzione, e che
+si scoprono rotti mesi dopo. Per l'ultimo c'è una prova che se ne accorge da
+sola: un file o una riga polimorfa di uno studio rimasti dopo
+l'eliminazione fanno fallire `EliminazioneOrganizzazioneTest`.
