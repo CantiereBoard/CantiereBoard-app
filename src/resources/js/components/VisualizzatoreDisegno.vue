@@ -826,11 +826,14 @@ function riaccendiUltimo() {
  *
  * Ci sono due tipi di foglio, e quello che cambia è dove finiscono i tratti.
  *
- * Il foglio **di sessione** resta nel browser di chi guarda: nasce quando
- * serve, se ne va chiudendo la scheda, e non chiede il permesso di scrivere sul
- * cantiere. È l'appunto che ci si prende per capire — «questi due muri, non
- * quelli» — mentre si è al telefono con l'impresa, e che dopo non interessa a
- * nessuno. Per questo lo può prendere anche chi ha la sola lettura.
+ * Il foglio **di sessione** è quello su cui si comincia a scrivere. Per chi
+ * può scrivere sul cantiere **si salva da solo** sulla tavola poco dopo il
+ * primo tratto, col nome della data, e da lì è un foglio salvato come gli
+ * altri, che si rinomina quando si vuole: prima restava nel browser finché
+ * qualcuno non si ricordava di dargli un nome, e chiudendo la scheda se ne
+ * andava. Per chi ha la sola lettura resta nel browser, e se ne va chiudendo la
+ * scheda: sul cantiere non può scrivere, ma l'appunto per capire — «questi due
+ * muri, non quelli» — lo prende lo stesso.
  *
  * I fogli **salvati** stanno sul disegno con un nome e una firma, e li vede
  * chiunque apra la tavola: sono quelli che si lasciano agli altri.
@@ -964,8 +967,15 @@ const stiloVisto = ref(false);
 /** Una scelta fatta a mano non si tocca più: vedi `scegliMano`. */
 let manoScelta = false;
 let premuto = false;
-/** Il nome con cui la sessione è stata mandata al disegno, finché non torna. */
+/**
+ * La sessione mandata al disegno, finché non torna: il nome, quanti tratti ha
+ * il foglio mandato, e quanti di questi venivano dalla sessione. Quelli scritti
+ * dopo, mentre il salvataggio viaggiava, non vanno persi: vedi `componiFogli`.
+ */
 let promessoAlDisegno = null;
+
+/** L'ora dell'ultimo salvataggio riuscito, per l'etichetta in barra. */
+const ultimoSalvataggio = ref(null);
 
 const conInchiostro = computed(() => strumento.value === 'penna' || strumento.value === 'gomma');
 const foglioCorrente = computed(() => fogli.value.find((f) => f.chiave === foglioAttivo.value) ?? null);
@@ -1048,11 +1058,23 @@ function componiFogli() {
         && s.tratti.length === promessoAlDisegno.tratti);
 
     if (arrivato && eraSessione) {
+        // I tratti scritti sulla sessione mentre il salvataggio viaggiava sono
+        // il seguito dello stesso foglio: ci vanno in coda, da salvare.
+        const avanzati = eraSessione.tratti.slice(promessoAlDisegno.daSessione ?? eraSessione.tratti.length);
+
         promessoAlDisegno = null;
         eraSessione.tratti = [];
+        eraSessione.errore = false;
         ricordaSessione(eraSessione);
         arrivato.visibile = true;
-        foglioAttivo.value = arrivato.chiave;
+        if (foglioAttivo.value === CHIAVE_SESSIONE) foglioAttivo.value = arrivato.chiave;
+
+        if (avanzati.length) {
+            arrivato.tratti = [...arrivato.tratti, ...avanzati];
+            arrivato.sporco = true;
+            arrivato.modifiche++;
+            programmaAutosalvataggio();
+        }
     }
 
     fogli.value = [
@@ -1065,6 +1087,10 @@ function componiFogli() {
             tratti: eraSessione ? eraSessione.tratti : riprendiSessione(origine),
             visibile: visibili.get(CHIAVE_SESSIONE) ?? true,
             ...STATO_PULITO,
+            // Il foglio si rifà a ogni elenco che torna, anche mentre la
+            // sessione sta andando sul disegno: lo stato del viaggio resta.
+            inViaggio: eraSessione?.inViaggio ?? false,
+            errore: eraSessione?.errore ?? false,
         },
         ...salvati,
     ];
@@ -1597,7 +1623,10 @@ function segnaCambiato(foglio) {
     salvataggio.value = '';
 
     if (foglio.chiave === CHIAVE_SESSIONE) {
+        // Nella scheda subito, sulla tavola fra poco: un ricaricamento nei
+        // tre secondi prima del salvataggio non deve portarsela via.
         ricordaSessione(foglio);
+        programmaAutosalvataggio();
 
         return;
     }
@@ -1649,6 +1678,14 @@ function ricordaSessione(foglio) {
     }
 }
 
+function togliSessioneDallaScheda() {
+    try {
+        window.sessionStorage.removeItem(chiaveSessione());
+    } catch (e) {
+        // Niente da togliere, o il browser non ce lo lascia fare: pazienza.
+    }
+}
+
 function riprendiSessione(origine) {
     try {
         const salvato = JSON.parse(window.sessionStorage.getItem(chiaveSessione()) ?? '[]');
@@ -1680,6 +1717,23 @@ function chiediNomeFoglio(foglio) {
     };
 }
 
+/**
+ * Dare un nome a un foglio salvato: quello che si è salvato da solo con la
+ * data, quando si sa cosa è diventato. Si apre il pannello, perché il nome si
+ * scrive lì e sul telefono il pannello è quasi sempre chiuso.
+ */
+function rinomina(foglio) {
+    if (!foglio?.id) return;
+
+    pannello.value = true;
+    chiediNomeFoglio(foglio);
+}
+
+// Chiuso il nome della sessione senza salvarla, torna a salvarsi da sola.
+watch(battesimo, (adesso) => {
+    if (!adesso) programmaAutosalvataggio();
+});
+
 /** I fogli già sul disegno a cui si possono aggiungere gli appunti della sessione. */
 const fogliSalvati = computed(() => fogli.value.filter((f) => f.id));
 
@@ -1701,16 +1755,16 @@ function salvaFoglio(foglio) {
  * Tre secondi di pausa e non a ogni tratto: chi annota fa una freccia e la
  * scritta accanto, e due salvataggi per un gesto solo sono rumore. Non parte a
  * tratto in corso, e riparte subito quando si esce, si cambia app o si chiude
- * la pagina (vedi più sotto). Il foglio di sessione non c'entra: non ha un
- * nome né un posto sul disegno, e resta nel browser finché non lo si salva.
+ * la pagina (vedi più sotto).
+ *
+ * Anche il foglio di sessione, per chi può scrivere: diventa un foglio
+ * salvato col nome della data (vedi `salvaSessioneDaSola`). Aspetta solo se
+ * gli si sta dando un nome, che è il modo di salvarlo con quello giusto.
  */
 const ATTESA_AUTOSALVATAGGIO = 3000;
 const RIPROVA_AUTOSALVATAGGIO = 15000;
 let timerAutosalvataggio = null;
 
-/** «✓ Appunti salvati» per qualche secondo dopo un salvataggio riuscito. */
-const appenaSalvato = ref(false);
-let timerAppenaSalvato = null;
 
 function programmaAutosalvataggio(attesa = ATTESA_AUTOSALVATAGGIO) {
     if (!auth.canWrite || props.condiviso) return;
@@ -1735,6 +1789,80 @@ function autosalva() {
     for (const foglio of fogli.value) {
         if (foglio.id && foglio.sporco && !foglio.inViaggio) inviaFoglio(foglio, { automatico: true });
     }
+
+    const sessione = fogli.value.find((f) => f.chiave === CHIAVE_SESSIONE);
+
+    if (sessione?.tratti.length && !sessione.inViaggio && !promessoAlDisegno
+        && battesimo.value?.chiave !== CHIAVE_SESSIONE) {
+        salvaSessioneDaSola(sessione);
+    }
+}
+
+/**
+ * Il nome di un foglio salvato da solo: la data, che è come lo si cerca dopo
+ * («gli appunti di martedì»). Se quel giorno ce n'è già uno si aggiunge l'ora,
+ * e dopo un nome rifiutato (un collega ha appena salvato lo stesso) anche i
+ * secondi: il nome è unico sulla tavola.
+ */
+function nomeDelGiorno(tentativo = 0) {
+    const adesso = new Date();
+    const giorno = adesso.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const ora = adesso.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', ...(tentativo > 1 ? { second: '2-digit' } : {}) });
+    const presi = new Set(fogli.value.filter((f) => f.id).map((f) => f.nome.toLowerCase()));
+
+    if (!tentativo && !presi.has(giorno.toLowerCase())) return giorno;
+
+    const conOra = `${giorno} ${ora}`;
+
+    return tentativo < 2 && presi.has(conOra.toLowerCase()) ? nomeDelGiorno(2) : conOra;
+}
+
+/**
+ * La sessione va sul disegno da sola, col nome della data.
+ *
+ * È lo stesso salvataggio del pulsante, senza chiedere il nome: chi prende
+ * appunti non deve ricordarsi di salvarli perché restino, e un nome lo si dà
+ * dopo, quando si sa cosa sono diventati. Il foglio salvato prende il posto
+ * della sessione come foglio su cui si scrive, e da lì si salva da solo come
+ * tutti gli altri.
+ */
+function salvaSessioneDaSola(sessione) {
+    const nome = nomeDelGiorno(sessione.tentativi ?? 0);
+    const tratti = trattiDaMandare(sessione);
+
+    promessoAlDisegno = { nome, tratti: tratti.length, daSessione: sessione.tratti.length };
+    sessione.inViaggio = true;
+
+    emit('salva-lucido', {
+        disegno: props.disegno.id,
+        nome,
+        tratti,
+        automatico: true,
+        fatto: (riuscito) => {
+            const adesso = fogli.value.find((f) => f.chiave === CHIAVE_SESSIONE) ?? sessione;
+
+            adesso.inViaggio = false;
+
+            if (riuscito) {
+                adesso.tentativi = 0;
+                segnaSalvato();
+
+                // A tavola già chiusa l'elenco non si ricompone, e la copia
+                // nella scheda tornerebbe alla prossima apertura come sessione,
+                // doppia del foglio appena salvato.
+                if (smontato) togliSessioneDallaScheda();
+            } else {
+                promessoAlDisegno = null;
+                adesso.errore = true;
+                adesso.tentativi = (adesso.tentativi ?? 0) + 1;
+                programmaAutosalvataggio(RIPROVA_AUTOSALVATAGGIO);
+            }
+        },
+    });
+}
+
+function segnaSalvato() {
+    ultimoSalvataggio.value = new Date();
 }
 
 /**
@@ -1766,9 +1894,7 @@ function inviaFoglio(foglio, { nome = foglio.nome, tratti = trattiDaMandare(fogl
                 adesso.sporco = adesso.modifiche !== generazione;
                 if (adesso.sporco) programmaAutosalvataggio();
 
-                appenaSalvato.value = true;
-                clearTimeout(timerAppenaSalvato);
-                timerAppenaSalvato = setTimeout(() => { appenaSalvato.value = false; }, 2500);
+                segnaSalvato();
             } else {
                 adesso.errore = true;
                 if (!automatico) salvataggio.value = '';
@@ -1780,6 +1906,9 @@ function inviaFoglio(foglio, { nome = foglio.nome, tratti = trattiDaMandare(fogl
 
 const trattiDiSessione = computed(() => fogli.value.find((f) => f.chiave === CHIAVE_SESSIONE)?.tratti.length ?? 0);
 
+/** «15:42»: l'ora dell'ultimo salvataggio, come la si legge su un orologio. */
+const oraSalvataggio = computed(() => ultimoSalvataggio.value?.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) ?? null);
+
 /**
  * L'etichetta in barra: si vede anche col pannello chiuso, che sul telefono
  * è il caso normale. Dice se c'è qualcosa che non è sulla tavola, e cosa.
@@ -1788,20 +1917,22 @@ const statoAppunti = computed(() => {
     if (props.condiviso) return null;
 
     const daSalvare = fogli.value.filter((f) => f.id && f.sporco);
+    const sessione = fogli.value.find((f) => f.chiave === CHIAVE_SESSIONE);
+    const prima = oraSalvataggio.value ? ` L'ultimo salvataggio è delle ${oraSalvataggio.value}.` : '';
 
-    if (fogli.value.some((f) => f.inViaggio)) return { tipo: 'salvo', testo: 'Salvo gli appunti…' };
+    if (fogli.value.some((f) => f.inViaggio)) return { tipo: 'salvo', testo: 'Salvo gli appunti…', titolo: prima.trim() };
 
-    if (daSalvare.some((f) => f.errore)) {
+    if (daSalvare.some((f) => f.errore) || (auth.canWrite && sessione?.tratti.length && sessione.errore)) {
         return {
             tipo: 'errore',
             testo: '⚠ Appunti non salvati',
-            titolo: 'Il salvataggio non è riuscito: riprovo da solo fra poco, o tocca per riprovare adesso',
+            titolo: `Il salvataggio non è riuscito: riprovo da solo fra poco, o tocca per riprovare adesso.${prima}`,
         };
     }
 
-    if (daSalvare.length) {
+    if (daSalvare.length || (auth.canWrite && trattiDiSessione.value)) {
         return auth.canWrite
-            ? { tipo: 'attesa', testo: '● Da salvare', titolo: 'Le modifiche si salvano da sole fra pochi secondi' }
+            ? { tipo: 'attesa', testo: '● Da salvare', titolo: `Le modifiche si salvano da sole fra pochi secondi.${prima}` }
             : { tipo: 'sessione', testo: '● Modifiche non salvate', titolo: 'Con la sola lettura le modifiche ai fogli salvati restano qui e non si salvano' };
     }
 
@@ -1816,7 +1947,15 @@ const statoAppunti = computed(() => {
         };
     }
 
-    if (appenaSalvato.value) return { tipo: 'ok', testo: '✓ Appunti salvati' };
+    // L'ora resta lì finché si sta sulla tavola: chi scrive sa fin dove è
+    // al sicuro senza aprire il pannello.
+    if (ultimoSalvataggio.value) {
+        return {
+            tipo: 'ok',
+            testo: `✓ Salvati alle ${oraSalvataggio.value}`,
+            titolo: `Ultimo salvataggio automatico degli appunti: alle ${ultimoSalvataggio.value.toLocaleTimeString('it-IT')}`,
+        };
+    }
 
     return null;
 });
@@ -1830,12 +1969,9 @@ function toccaStatoAppunti() {
         return;
     }
 
-    const sessione = fogli.value.find((f) => f.chiave === CHIAVE_SESSIONE);
-
-    if (stato?.tipo === 'sessione' && auth.canWrite && sessione?.tratti.length) {
-        pannello.value = true;
-        chiediNomeFoglio(sessione);
-    }
+    // Con la sola lettura la sessione non si salva: toccare l'etichetta apre
+    // il pannello, dove la si esporta.
+    if (stato?.tipo === 'sessione') pannello.value = true;
 }
 
 // --- Appunti: prima di lasciare la tavola ---------------------------------
@@ -1876,6 +2012,7 @@ async function lasciaLaTavola() {
 
     if (sessione) {
         righe.push(`«Questa sessione» ha ${sessione} ${sessione === 1 ? 'tratto che non è' : 'tratti che non sono'} sulla tavola: `
+            + (auth.canWrite ? 'il salvataggio non è riuscito, e ' : '')
             + 'restano solo in questa scheda del browser, gli altri non li vedono, e chiudendo la scheda si perdono.');
     }
 
@@ -1909,12 +2046,15 @@ onMounted(() => {
     document.addEventListener('visibilitychange', quandoSiNasconde);
 });
 
+/** La tavola non c'è più: le risposte che arrivano dopo non hanno un elenco da rifare. */
+let smontato = false;
+
 onBeforeUnmount(() => {
     // Quello che è ancora da salvare parte adesso: la risposta arriva anche a
     // tavola chiusa, e i tratti sono al sicuro.
     autosalva();
+    smontato = true;
     clearTimeout(timerAutosalvataggio);
-    clearTimeout(timerAppenaSalvato);
     togliUscita?.();
     window.removeEventListener('beforeunload', primaDiChiudere);
     document.removeEventListener('visibilitychange', quandoSiNasconde);
@@ -2854,7 +2994,11 @@ const segnaposto = computed(() => ({
 
 /** Chi ha scritto un foglio e quando: sta nel titolo, non in una riga in più. */
 function firmaDi(foglio) {
-    if (!foglio.id) return 'Appunti di questa sessione: restano nel tuo browser. Tocca per scriverci.';
+    if (!foglio.id) {
+        return auth.canWrite
+            ? 'Appunti nuovi: si salvano da soli sulla tavola col nome della data, che puoi cambiare. Tocca per scriverci.'
+            : 'Appunti di questa sessione: restano nel tuo browser. Tocca per scriverci.';
+    }
 
     const quando = foglio.quando ? new Date(foglio.quando).toLocaleDateString('it-IT') : null;
     const firma = [foglio.scrittoDa ?? 'senza firma', quando].filter(Boolean).join(', ');
@@ -2892,14 +3036,29 @@ function confermaNome() {
 
                 // La sessione si svuota quando il disegno conferma, come per
                 // un foglio nuovo: vedi `componiFogli`.
-                promessoAlDisegno = { nome: destinazione.nome, tratti: tratti.length };
+                promessoAlDisegno = { nome: destinazione.nome, tratti: tratti.length, daSessione: foglio.tratti.length };
                 inviaFoglio(destinazione, { tratti });
                 salvataggio.value = `Aggiungo a «${destinazione.nome}»…`;
             } else {
                 // Il foglio di sessione si svuota solo quando il disegno
                 // risponde di averlo preso: vedi `componiFogli`.
-                promessoAlDisegno = { nome, tratti: foglio.tratti.length };
-                emit('salva-lucido', { nome, tratti: trattiDaMandare(foglio) });
+                promessoAlDisegno = { nome, tratti: foglio.tratti.length, daSessione: foglio.tratti.length };
+                foglio.inViaggio = true;
+                emit('salva-lucido', {
+                    disegno: props.disegno.id,
+                    nome,
+                    tratti: trattiDaMandare(foglio),
+                    fatto: (riuscito) => {
+                        const adesso = fogli.value.find((f) => f.chiave === CHIAVE_SESSIONE) ?? foglio;
+
+                        adesso.inViaggio = false;
+
+                        if (riuscito) segnaSalvato();
+                        // Un nome rifiutato non deve fermare per sempre il
+                        // salvataggio da solo, che aspetta questo.
+                        else promessoAlDisegno = null;
+                    },
+                });
                 salvataggio.value = `Salvo «${nome}»…`;
             }
         }
@@ -4047,6 +4206,8 @@ function zoom(fattore) {
 
             <span v-else-if="conInchiostro" class="muted separatore">
                 Scrivi su <strong>{{ foglioCorrente?.nome ?? 'nessun foglio' }}</strong>.
+                <button v-if="auth.canWrite && foglioCorrente?.id" class="azzera"
+                        title="Dai a questo foglio un nome che dica cosa contiene" @click="rinomina(foglioCorrente)">✎ rinomina</button>
                 <template v-if="mano === 'stilo'">
                     La mano appoggiata non lascia segni. Per spostarti, due dita.
                 </template>
@@ -4452,13 +4613,22 @@ function zoom(fattore) {
                         <button v-if="auth.canWrite && foglio.id && foglio.sporco" class="rifai"
                                 title="Salva le modifiche sul disegno" @click="salvaFoglio(foglio)">⤒ salva</button>
 
+                        <button v-if="auth.canWrite && foglio.id" class="rifai" title="Cambia il nome di questo foglio"
+                                @click="rinomina(foglio)">✎</button>
+
                         <button v-if="auth.canWrite && foglio.id" class="togli" title="Elimina questi appunti"
                                 @click="eliminaFoglio(foglio)">×</button>
                     </div>
 
                     <p v-if="fogli.length && !fogli.some((f) => f.tratti.length)" class="muted vuoto">
-                        Prendi la penna e scrivi sopra il disegno. Gli appunti di questa
-                        sessione restano nel tuo browser finché non chiudi la scheda.
+                        Prendi la penna e scrivi sopra il disegno.
+                        <template v-if="auth.canWrite">
+                            Gli appunti si salvano da soli sulla tavola, col nome della data:
+                            puoi cambiarlo quando vuoi.
+                        </template>
+                        <template v-else>
+                            Gli appunti di questa sessione restano nel tuo browser finché non chiudi la scheda.
+                        </template>
                     </p>
 
                     <p v-if="salvataggio" class="muted vuoto">{{ salvataggio }}</p>

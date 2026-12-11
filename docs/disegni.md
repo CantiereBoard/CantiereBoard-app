@@ -613,15 +613,24 @@ committente» un'altra, e su un foglio unico si sovrapporrebbero fino a non
 leggersi. Un foglio salvato **parte spento**: aprendo una tavola si vuole la
 tavola, e sei mesi di sopralluoghi accesi insieme non si guardano.
 
-**Due durate.** Il primo foglio dell'elenco è sempre *Questa sessione* e non esce
-dal browser di chi sta guardando: nasce quando serve, sopravvive a un
+**Il foglio su cui si comincia.** Il primo foglio dell'elenco è sempre *Questa
+sessione*. Per chi può scrivere sul cantiere **si salva da solo** sulla tavola tre
+secondi dopo il primo tratto, **col nome della data** («11/12/2026»; se quel
+giorno ce n'è già uno, con l'ora: «11/12/2026 15:30»), e da lì è un foglio salvato
+come gli altri, quello su cui si continua a scrivere. Il nome si cambia quando si
+sa cosa è diventato: *✎* accanto al foglio, o *✎ rinomina* in barra. Prima la
+sessione restava nel browser finché qualcuno non si ricordava di dargli un nome,
+e chiudendo la scheda se ne andava. Chi vuole un nome subito lo dà con *⤒ salva*
+prima che parta: mentre il nome è aperto il salvataggio da solo aspetta.
+
+Per chi ha la **sola lettura** la sessione non esce dal browser: sopravvive a un
 ricaricamento della pagina — in cantiere la rete va e viene — e sparisce
 chiudendo la scheda. È l'appunto che ci si prende per capire mentre si è al
-telefono, e proprio per questo lo può prendere anche chi ha la **sola lettura**,
-che sul cantiere non potrebbe scrivere niente. Gli altri fogli stanno sul
+telefono, e sul cantiere non potrebbe scrivere niente. Gli altri fogli stanno sul
 disegno, con il nome di chi li ha scritti e la data, e li vede chiunque apra la
-tavola. Il foglio di sessione diventa un foglio salvato dandogli un nome, e a
-quel punto si svuota: gli stessi tratti in due posti si vedrebbero doppi.
+tavola. Quando la sessione diventa un foglio salvato si svuota: gli stessi tratti
+in due posti si vedrebbero doppi. I tratti scritti sulla sessione mentre il
+salvataggio viaggiava vanno in coda al foglio appena nato, da salvare.
 
 Salvando la sessione si può anche **aggiungerla a un foglio già salvato**,
 invece di farne uno nuovo: si prendono appunti, si salvano, e poco dopo ne
@@ -639,15 +648,17 @@ sapere cosa è salvato, ogni foglio conta le modifiche fatte e quelle che il
 server ha confermato: si continua a scrivere mentre il salvataggio viaggia, e
 quei tratti nuovi restano da salvare. Le modifiche in sospeso sopravvivono
 anche all'elenco che torna dal server — prima, salvando un foglio, quelle di
-un altro sparivano in silenzio. Il foglio di sessione non si salva da solo:
-non ha un nome né un posto sul disegno, e resta nel browser finché non lo si
-salva (nella scheda il browser lo conserva da sé a ogni tratto).
+un altro sparivano in silenzio. Il foglio di sessione, prima di diventare un
+foglio salvato, il browser lo conserva anche nella scheda a ogni tratto: un
+ricaricamento nei tre secondi prima del salvataggio non lo porta via.
 
 **Quello che non è sulla tavola si vede**: in barra un'etichetta — *● Da
 salvare*, *Salvo gli appunti…*, *⚠ Appunti non salvati*, *● 3 tratti non
-salvati* per la sessione, *✓ Appunti salvati* per un attimo — che si legge anche
-a pannello chiuso, cioè sempre sul telefono; toccata salva subito, o apre il
-nome per salvare la sessione. Nel pannello i fogli in sospeso hanno un pallino.
+salvati* per la sessione di chi ha la sola lettura, e dopo il primo salvataggio
+**l'ora dell'ultimo**, *✓ Salvati alle 15:42*, che resta finché si sta sulla
+tavola: chi scrive sa fin dove è al sicuro senza aprire niente. Si legge anche a
+pannello chiuso, cioè sempre sul telefono; toccata salva subito. Nel pannello i
+fogli in sospeso hanno un pallino.
 
 **Prima di lasciare la tavola** si salva quello che si può, si aspetta qualche
 secondo che arrivi, e si chiede solo se resta qualcosa: un salvataggio non

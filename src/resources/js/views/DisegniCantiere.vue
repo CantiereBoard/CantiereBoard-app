@@ -641,16 +641,28 @@ function miniaturaCambiata({ id, versione }) {
  * pagina: stessa divisione di gruppi e inquadrature. Quello che arriva qui sono
  * già tratti in coordinate del disegno, pronti da mandare.
  *
- * Il foglio di sessione non passa mai di qui: vive nel browser di chi guarda e
- * non è roba del cantiere finché qualcuno non decide che lo diventi.
+ * Il foglio di sessione passa di qui quando diventa un foglio salvato: con un
+ * nome scelto, o da solo col nome della data (`automatico`). Come per
+ * l'aggiornamento, `fatto` dice com'è andata prima che l'elenco si ricomponga,
+ * e il salvataggio automatico fallito non apre un avviso: lo dice la barra.
+ * Il disegno arriva con la richiesta perché la tavola può essere già chiusa.
  */
-async function salvaLucido({ nome, tratti }) {
-    try {
-        const { data } = await api.post(`/disegni/${aperto.value.id}/lucidi`, { nome, tratti });
+async function salvaLucido({ disegno, nome, tratti, automatico = false, fatto }) {
+    const disegnoId = disegno ?? aperto.value?.id;
 
-        aggiornaRiga(aperto.value.id, { lucidi: [data, ...(aperto.value.lucidi ?? [])] });
+    if (!disegnoId) return;
+
+    try {
+        const { data } = await api.post(`/disegni/${disegnoId}/lucidi`, { nome, tratti });
+
+        fatto?.(true);
+
+        if (aperto.value?.id === disegnoId) {
+            aggiornaRiga(disegnoId, { lucidi: [data, ...(aperto.value.lucidi ?? [])] });
+        }
     } catch (e) {
-        avviso.value = { testo: messaggio(e, 'Non riesco a salvare gli appunti.'), tipo: 'errore' };
+        fatto?.(false);
+        if (!automatico) avviso.value = { testo: messaggio(e, 'Non riesco a salvare gli appunti.'), tipo: 'errore' };
     }
 }
 
