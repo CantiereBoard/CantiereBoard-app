@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 import { registraUscita } from '../lib/uscitaTavola';
+import { COLORI_APPUNTI } from '../lib/coloriAppunti';
 import { DxfViewer } from 'dxf-viewer';
 import * as three from 'three';
 import api from '../lib/api';
@@ -849,12 +850,7 @@ const CHIAVE_SESSIONE = 'sessione';
  */
 const STATO_PULITO = { sporco: false, modifiche: 0, confermate: 0, inViaggio: false, errore: false };
 
-const COLORI = [
-    { nome: 'Rosso', valore: '#d92d20' },
-    { nome: 'Blu', valore: '#1570ef' },
-    { nome: 'Verde', valore: '#12b76a' },
-    { nome: 'Nero', valore: '#101828' },
-];
+const COLORI = COLORI_APPUNTI;
 
 /**
  * Lo spessore si sceglie in pixel, cioè in quello che si vede mentre si scrive,
@@ -4972,7 +4968,7 @@ function zoom(fattore) {
     max-width: 220px;
 }
 
-.penne { display: inline-flex; align-items: center; gap: 3px; margin-left: 2px; }
+.penne { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; margin-left: 2px; }
 
 /* Due posizioni affiancate, non un interruttore che cambia scritta: quale
    delle due è accesa si vede senza doverlo interpretare. */

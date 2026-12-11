@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import api from '../lib/api';
 import { geometriaQuota, n, righe, tracciato } from '../lib/segniFoto';
+import { COLORI_APPUNTI } from '../lib/coloriAppunti';
 import SegniFoto from './SegniFoto.vue';
 
 /**
@@ -45,14 +46,8 @@ const props = defineProps({
 
 const emit = defineEmits(['chiudi', 'salvati']);
 
-const COLORI = [
-    { nome: 'Rosso', valore: '#d92d20' },
-    { nome: 'Giallo', valore: '#fdb022' },
-    { nome: 'Blu', valore: '#1570ef' },
-    { nome: 'Verde', valore: '#12b76a' },
-    { nome: 'Nero', valore: '#101828' },
-    { nome: 'Bianco', valore: '#ffffff' },
-];
+// Il bianco solo qui: sopra una foto scura è il colore che si legge.
+const COLORI = [...COLORI_APPUNTI, { nome: 'Bianco', valore: '#ffffff' }];
 
 /** In pixel dello schermo: quello che si vede mentre si scrive. */
 const SPESSORI = [2, 4, 8];
