@@ -34,6 +34,7 @@ documentazione da correggere nello stesso commit.
 | [port-buntgant.md](port-buntgant.md) | Il port di BuntGant nel modulo pianificazione: mappatura, stato, cosa manca |
 | [spazio.md](spazio.md) | Le foto ridotte al caricamento, i contatori dello spazio e le quote di studio e persone |
 | [demo.md](demo.md) | La demo pubblica: cosa contiene, cosa blocca, il ripristino notturno, come installarla accanto alla produzione, statistiche e blocco degli abusi |
+| [bunt.md](bunt.md) | La seconda installazione che segue `main` mentre la produzione segue `stabile`: come portarci uno studio intero, il disco suo, backup e rilasci |
 | [prove-automatiche.md](prove-automatiche.md) | Le prove automatiche: come si lanciano, il database a parte, la prova dell'isolamento fra studi e cosa fare quando fallisce |
 | [traduzioni.md](traduzioni.md) | Le lingue dell'interfaccia: come si traduce, come si aggiunge una lingua, cosa è già tradotto |
 | [operazioni.md](operazioni.md) | Comandi quotidiani: avvio, migrazioni, build, amministratori |
