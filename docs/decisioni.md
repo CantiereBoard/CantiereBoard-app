@@ -2319,3 +2319,28 @@ Scartato: tenere tutte le versioni, corrente compresa, in `versioni_disegni` e
 lasciare in `disegni` solo il puntatore. Più pulito sulla carta, ma ogni
 lettura del file — visualizzatore, esportazione, spazio occupato, pagina
 pubblica — avrebbe dovuto passare da una tabella in più per il caso comune.
+
+## D70 — Una pagina per appunti è un PDF scritto dal server
+
+**2026-12-11 · accettata**
+
+Fra i disegni serviva una pagina su cui scrivere a mano — bianca, a righe, a
+quadretti o a puntini — con lo sfondo da cambiare in qualsiasi momento, e che
+stesse fra i file del cantiere come una tavola.
+
+- **Il server scrive un PDF vero** (`FoglioAppunti`) e la pagina è una
+  planimetria PDF con `sfondo` valorizzato. Così prende senza una riga in più
+  tutto quello che una tavola sa fare: appunti, metro, link, miniatura, ZIP,
+  eliminazione con il cantiere. Chi la scarica ha un foglio che si stampa.
+- **Cambiare sfondo riscrive il file al suo posto**, con la stessa pagina: gli
+  appunti stanno in coordinate del foglio e non si muovono. Il visualizzatore
+  sostituisce il documento sotto la vista invece di ricaricare la tavola, per
+  non perdere l'inquadratura e quello che si sta scrivendo.
+- **Gli appunti di una pagina si aprono accesi e finiscono nella miniatura**,
+  al contrario di una tavola: qui sono il contenuto, non un di più.
+
+Scartato: un foglio senza file, con la carta disegnata dal browser in un
+motore apposta. Lo sfondo cambierebbe senza passare dal server, ma ogni pezzo
+del modulo che legge il file — originale, link pubblici, esportazione, spazio
+occupato — avrebbe dovuto imparare un caso in più, e scaricandolo non ci
+sarebbe stato niente da scaricare.

@@ -68,6 +68,7 @@ class Disegno extends Model
         'nome',
         'descrizione',
         'formato',
+        'sfondo',
         'file_path',
         'nome_file',
         'dimensione',
@@ -328,6 +329,20 @@ class Disegno extends Model
     public function ePdf(): bool
     {
         return $this->formato === self::FORMATO_PDF;
+    }
+
+    /**
+     * Una pagina per appunti: un PDF che non ha caricato nessuno, l'ha scritto
+     * il server con lo sfondo scelto (vedi `FoglioAppunti`).
+     *
+     * Per tutto il resto è una planimetria PDF, ed è il punto: si apre, ci si
+     * scrive sopra, si condivide e si esporta con le strade che ci sono già.
+     * Le differenze sono due — lo sfondo si cambia, e una «versione nuova» da
+     * caricare non ha senso — e passano di qui.
+     */
+    public function eFoglio(): bool
+    {
+        return $this->sfondo !== null;
     }
 
     // --- Permessi (delegati al cantiere) -----------------------------------

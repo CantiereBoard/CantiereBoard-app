@@ -10,6 +10,7 @@ use App\Models\Lucido;
 use App\Models\VersioneDisegno;
 use App\Services\AppuntiNelDxf;
 use App\Services\ConversioneDwg;
+use App\Services\FoglioAppunti;
 use App\Services\SpazioOccupato;
 use App\Services\TabellaLayerDxf;
 use App\Services\TratteggiDxf;
@@ -19,6 +20,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Unique;
 use Illuminate\Validation\ValidationException;
@@ -149,6 +151,117 @@ class DisegnoController extends Controller
     }
 
     /**
+     * Una pagina per appunti, nuova: un A4 bianco, a righe, a quadretti o a
+     * puntini su cui scrivere a mano.
+     *
+     * Non si carica niente: il PDF lo scrive `FoglioAppunti`, e da lì in poi
+     * il foglio è una planimetria PDF come le altre — si apre, ci si scrive
+     * sopra con gli appunti, si condivide, finisce nello ZIP. È il motivo per
+     * cui è un file vero e non un foglio che il browser si inventa: chi lo
+     * scarica si porta via una pagina che si stampa, e il resto del modulo
+     * non deve sapere che esiste.
+     *
+     * Nasce **calibrato in centimetri**: le coordinate sono punti del foglio,
+     * e la misura vera del punto si conosce. Il metro su un foglio di appunti
+     * misura il foglio — che è quello che ci si aspetta da un righello.
+     */
+    public function creaFoglio(Request $request, Cantiere $cantiere): JsonResponse
+    {
+        $this->assicuraCantiere($cantiere, $request);
+        abort_unless($request->user()->puoScrivere(), 403, 'Accesso in sola lettura.');
+
+        $data = $request->validate([
+            'nome' => ['nullable', 'string', 'max:255'],
+            'descrizione' => ['nullable', 'string'],
+            'sfondo' => ['required', Rule::in(FoglioAppunti::SFONDI)],
+            'orizzontale' => ['sometimes', 'boolean'],
+        ], [
+            'sfondo.in' => 'Lo sfondo può essere bianco, a righe, a quadretti o a puntini.',
+        ]);
+
+        $pdf = app(FoglioAppunti::class)->scrivi($data['sfondo'], $request->boolean('orizzontale'));
+
+        app(SpazioOccupato::class)->assicuraPosto($request->user(), strlen($pdf), $cantiere->organization_id);
+
+        // Il nome di ripiego è quello che si scriverebbe in cima al foglio: di
+        // cosa sono questi appunti non lo sa nessuno, di quando sì.
+        $nome = ($data['nome'] ?? null) ?: 'Appunti del '.now()->format('d/m/Y');
+        $percorso = self::CARTELLA_ORIGINALI.'/'.Str::random(40).'.pdf';
+
+        Storage::disk('public')->put($percorso, $pdf);
+
+        $disegno = $cantiere->disegni()->create([
+            'user_id' => $request->user()->id,
+            'nome' => $nome,
+            'descrizione' => $data['descrizione'] ?? null,
+            'formato' => Disegno::FORMATO_PDF,
+            'sfondo' => $data['sfondo'],
+            'file_path' => $percorso,
+            'nome_file' => $this->nomeFileFoglio($nome),
+            'dimensione' => strlen($pdf),
+            'dxf_path' => null,
+            'layers' => null,
+            'unita' => 'cm',
+            'calibrazione' => 72 / 2.54,
+        ]);
+
+        return response()->json($disegno->load(['utente:id,name', 'gruppi', 'inquadrature']), 201);
+    }
+
+    /**
+     * Cambia lo sfondo di una pagina per appunti: si riscrive il PDF.
+     *
+     * La pagina resta della stessa misura e nello stesso verso, quindi gli
+     * appunti — che stanno in coordinate del foglio — restano esattamente dove
+     * sono: cambia la carta, non quello che ci si è scritto sopra.
+     *
+     * Il file si riscrive **al suo posto**, non accanto: i link in sola
+     * lettura e le copie aperte in altri browser lo richiedono allo stesso
+     * indirizzo e vedono lo sfondo nuovo alla prossima apertura. La miniatura
+     * invece se ne va: mostrava la carta di prima, e il visualizzatore ne
+     * rifà una appena ha ridisegnato.
+     */
+    public function cambiaSfondo(Request $request, Disegno $disegno): JsonResponse
+    {
+        abort_unless($disegno->userCanWrite($request->user()), 403, 'Disegno non accessibile in scrittura.');
+        abort_unless($disegno->eFoglio(), 422, 'Lo sfondo si cambia solo su una pagina per appunti.');
+
+        $data = $request->validate([
+            'sfondo' => ['required', Rule::in(FoglioAppunti::SFONDI)],
+        ], [
+            'sfondo.in' => 'Lo sfondo può essere bianco, a righe, a quadretti o a puntini.',
+        ]);
+
+        $disco = Storage::disk('public');
+        $foglio = app(FoglioAppunti::class);
+        $prima = $disegno->file_path && $disco->exists($disegno->file_path) ? $disco->get($disegno->file_path) : '';
+
+        $pdf = $foglio->scrivi($data['sfondo'], $foglio->eOrizzontale($prima));
+
+        // Solo quello che cresce: i puntini pesano più del foglio bianco, e uno
+        // studio senza più spazio non deve poterli aggiungere. Tornare al
+        // bianco invece libera, e non si nega mai.
+        $crescita = strlen($pdf) - strlen($prima);
+        if ($crescita > 0) {
+            app(SpazioOccupato::class)->assicuraPosto($request->user(), $crescita, $disegno->cantiere->organization_id, 'sfondo');
+        }
+
+        $disco->put($disegno->file_path, $pdf);
+
+        if ($disegno->miniatura_path) {
+            $disco->delete($disegno->miniatura_path);
+        }
+
+        $disegno->forceFill([
+            'sfondo' => $data['sfondo'],
+            'dimensione' => strlen($pdf),
+            'miniatura_path' => null,
+        ])->save();
+
+        return response()->json($disegno->load('utente:id,name')->makeHidden('layers'));
+    }
+
+    /**
      * Un disegno aperto solo per guardarlo diventa un disegno del cantiere.
      *
      * Il file è già stato caricato e convertito quando lo si è aperto: tenerlo
@@ -205,6 +318,9 @@ class DisegnoController extends Controller
     {
         abort_unless($disegno->userCanWrite($request->user()), 403, 'Disegno non accessibile in scrittura.');
         abort_if($disegno->temporaneo, 422, 'Questa tavola è aperta solo per guardarla: tienila fra quelle del cantiere prima di aggiornarla.');
+        // Una pagina per appunti non ha un file da cui arrivi una revisione:
+        // l'ha scritta il server, e si cambia cambiandone lo sfondo.
+        abort_if($disegno->eFoglio(), 422, 'Una pagina per appunti non ha versioni: se ne crea una nuova.');
 
         $request->validate([
             'file' => ['required', 'file', 'max:51200'],
@@ -310,7 +426,17 @@ class DisegnoController extends Controller
             'calibrazione.gt' => 'La misura di riferimento deve essere maggiore di zero.',
         ]);
 
-        $disegno->fill($data)->save();
+        $disegno->fill($data);
+
+        // Il file di una pagina per appunti non ha un nome suo — l'ha scritto
+        // il server — e scaricato deve chiamarsi come il foglio, anche dopo
+        // averlo rinominato. Quello di una tavola caricata invece è il nome
+        // con cui è arrivata, e resta.
+        if ($disegno->eFoglio() && $disegno->isDirty('nome')) {
+            $disegno->nome_file = $this->nomeFileFoglio($disegno->nome);
+        }
+
+        $disegno->save();
 
         return response()->json($disegno->load('utente:id,name')->makeHidden('layers'));
     }
@@ -942,6 +1068,12 @@ class DisegnoController extends Controller
     }
 
     /** Il nome della tavola ridotto a qualcosa che stia in un nome di file. */
+    /** «Appunti del 11/12/2026» → «Appunti del 11-12-2026.pdf». */
+    protected function nomeFileFoglio(string $nome): string
+    {
+        return $this->nomeFileSicuro(str_replace('/', '-', $nome)).'.pdf';
+    }
+
     protected function nomeFileSicuro(string $nome): string
     {
         $ripulito = preg_replace('/[^\p{L}\p{N} _.-]+/u', '', $nome) ?? '';

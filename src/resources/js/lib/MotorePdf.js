@@ -205,18 +205,7 @@ export class MotorePdf {
 
         progressCbk?.('parse');
 
-        this.documento = await pdfjs.getDocument({
-            data: dati,
-            // I quattordici caratteri standard del PDF — Helvetica, Times,
-            // Courier — non sono quasi mai incorporati nel file, e senza i
-            // loro dati il cartiglio e le quote resterebbero vuoti. I file li
-            // mette accanto alla build il plugin in `vite.config.js`.
-            standardFontDataUrl: '/build/pdfjs/standard_fonts/',
-            // Niente `eval` per i font di tipo 1: è un guadagno in velocità che
-            // si paga aprendo una porta all'esecuzione di codice che arriva
-            // dentro un file caricato da qualcun altro.
-            isEvalSupported: false,
-        }).promise;
+        this.documento = await MotorePdf.apri(dati);
 
         progressCbk?.('prepare');
 
@@ -240,6 +229,60 @@ export class MotorePdf {
         this.statoNelFile = this.leggiStato();
 
         this.inquadraTutto();
+    }
+
+    /**
+     * Mette un altro file al posto di quello aperto, **senza toccare la
+     * vista**: inquadratura, livelli spenti e tutto quello che la pagina ci ha
+     * posato sopra restano dove sono.
+     *
+     * Serve alla pagina per appunti quando se ne cambia lo sfondo: il server
+     * riscrive il PDF con la carta nuova, e la pagina è la stessa — stessa
+     * misura, stesse coordinate. Passare da `Load` vorrebbe dire ripartire da
+     * capo, cioè tornare a «Tutto» e, nel visualizzatore, ricomporre i fogli
+     * di appunti buttando via quello che si stava scrivendo.
+     *
+     * Il documento vecchio si chiude solo dopo che il nuovo è pronto: se la
+     * lettura fallisce resta a schermo quello di prima.
+     */
+    async Sostituisci({ url }) {
+        const dati = await (await fetch(url)).arrayBuffer();
+        const nuovo = await MotorePdf.apri(dati);
+        const vecchio = this.documento;
+
+        // Un ridisegno partito sul documento vecchio non deve finire sopra il
+        // nuovo: cambiare generazione lo fa scartare.
+        this.generazione++;
+        this.fermaCompiti();
+        this.documento = nuovo;
+
+        await this.disponiPagine();
+
+        try {
+            this.ocg = await this.documento.getOptionalContentConfig();
+        } catch (e) {
+            this.ocg = null;
+        }
+
+        vecchio?.loadingTask?.destroy();
+
+        this.programmaNitido();
+    }
+
+    /** Apre i byte di un PDF con pdf.js. */
+    static apri(dati) {
+        return pdfjs.getDocument({
+            data: dati,
+            // I quattordici caratteri standard del PDF — Helvetica, Times,
+            // Courier — non sono quasi mai incorporati nel file, e senza i
+            // loro dati il cartiglio e le quote resterebbero vuoti. I file li
+            // mette accanto alla build il plugin in `vite.config.js`.
+            standardFontDataUrl: '/build/pdfjs/standard_fonts/',
+            // Niente `eval` per i font di tipo 1: è un guadagno in velocità che
+            // si paga aprendo una porta all'esecuzione di codice che arriva
+            // dentro un file caricato da qualcun altro.
+            isEvalSupported: false,
+        }).promise;
     }
 
     /**

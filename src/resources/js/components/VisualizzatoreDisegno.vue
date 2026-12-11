@@ -57,7 +57,7 @@ const emit = defineEmits([
     'salva-inquadratura', 'aggiorna-inquadratura', 'elimina-inquadratura',
     'salva-lucido', 'aggiorna-lucido', 'elimina-lucido', 'unisci-lucidi',
     'imposta-unita', 'imposta-calibrazione',
-    'miniatura',
+    'miniatura', 'sfondo',
     'posa-punto-foto', 'apri-punto-foto',
 ]);
 
@@ -106,6 +106,23 @@ const spenti = computed(() => livelli.value.filter((l) => !l.acceso).length);
  * chiede al motore soltanto dove sta un punto sullo schermo.
  */
 const ePdf = computed(() => props.disegno.formato === 'pdf');
+
+/**
+ * Una pagina per appunti: per il motore è un PDF come gli altri, e lo è
+ * davvero — l'ha scritto il server (vedi `FoglioAppunti`). Cambia come la si
+ * usa: si apre con la penna in mano e gli appunti accesi, perché su un foglio
+ * di appunti gli appunti sono il contenuto e non un di più da cercare; e la
+ * carta si cambia dalla barra.
+ */
+const eFoglio = computed(() => !!props.disegno.sfondo);
+
+/** Le carte fra cui scegliere, con il segno che le fa riconoscere nel menu. */
+const SFONDI = [
+    { valore: 'bianco', nome: '▭ Foglio bianco' },
+    { valore: 'righe', nome: '☰ A righe' },
+    { valore: 'quadretti', nome: '▦ A quadretti' },
+    { valore: 'puntini', nome: '⠿ A puntini' },
+];
 
 // --- Metro -------------------------------------------------------------
 
@@ -412,8 +429,14 @@ async function carica() {
         // non deve restare dietro il velo per un francobollo. Nella demo solo
         // il superadmin: i visitatori non caricano file, nemmeno questo
         // (ProtezioneDemo).
-        if (!props.condiviso && !versioneVecchia.value && auth.canWrite && (!auth.user?.demo || auth.isSuperadmin) && !props.disegno.miniatura_versione) {
+        if (puoFareMiniatura.value && !props.disegno.miniatura_versione) {
             salvaMiniatura({ automatica: true });
+        }
+
+        // Una pagina per appunti si apre per scriverci: la penna è già in
+        // mano. Per spostarsi si posa, come su una tavola.
+        if (eFoglio.value && !props.condiviso && !versioneVecchia.value && strumento.value !== 'penna') {
+            prendi('penna');
         }
     } catch (e) {
         // Il guasto vero va in console: il messaggio a schermo è scritto per
@@ -1025,7 +1048,9 @@ function componiFogli() {
         tratti: (l.tratti ?? []).map((t) => versoLocale(t, origine)),
         // Un foglio salvato parte spento: aprendo una tavola si vuole la
         // tavola. Chi cerca gli appunti li accende, e sono lì con un nome.
-        visibile: visibili.get(`salvato:${l.id}`) ?? false,
+        // Su una pagina per appunti è il contrario: la tavola *sono* gli
+        // appunti, e aprirla per trovarla bianca sembrerebbe averli persi.
+        visibile: visibili.get(`salvato:${l.id}`) ?? eFoglio.value,
         ...STATO_PULITO,
     }));
 
@@ -2608,12 +2633,24 @@ const ATTESA_MINIATURA = 8000;
 const salvandoMiniatura = ref(false);
 
 /**
+ * Chi può comporre la miniatura: non da un link e non su una versione
+ * precedente, e nella demo solo il superadmin — i visitatori non caricano
+ * file, nemmeno questo (ProtezioneDemo).
+ */
+const puoFareMiniatura = computed(() => !props.condiviso && !versioneVecchia.value && auth.canWrite
+    && (!auth.user?.demo || auth.isSuperadmin));
+
+/**
  * La tavola come la si sta guardando, ridotta a miniatura.
  *
  * **Solo la tavola**, senza gli appunti e senza il metro: la miniatura serve a
  * riconoscere il disegno nell'elenco, e un cerchio rosso preso durante un
  * sopralluogo ci resterebbe sopra per sempre. I livelli spenti invece restano
  * spenti — è quello che si vede, ed è il modo di scegliere cosa mostrare.
+ *
+ * Una pagina per appunti invece **con** gli appunti accesi: senza, tutte le
+ * pagine a quadretti sarebbero la stessa casella, e quello che le distingue è
+ * proprio quello che ci si è scritto sopra.
  *
  * Tiene le proporzioni della tela e non ritaglia: chi ha inquadrato un
  * particolare vuole ritrovare quello, non la sua parte centrale.
@@ -2634,7 +2671,7 @@ async function componiMiniatura() {
     }
 
     // Nell'attesa la tavola può essere stata chiusa.
-    const tela = vista?.GetCanvas();
+    const tela = eFoglio.value && vista ? componiTela() : vista?.GetCanvas();
 
     if (!tela?.width || !tela.height) return null;
 
@@ -2716,7 +2753,7 @@ function tuttaBianca(pennello, larghezza, altezza) {
  * si inquadra il pezzo che fa riconoscere la tavola e lo si mette al posto di
  * quella che c'era.
  */
-async function salvaMiniatura({ automatica = false } = {}) {
+async function salvaMiniatura({ automatica = false, sostituisci = !automatica } = {}) {
     if (salvandoMiniatura.value) return;
 
     const id = props.disegno.id;
@@ -2735,7 +2772,7 @@ async function salvaMiniatura({ automatica = false } = {}) {
         const modulo = new FormData();
 
         modulo.append('immagine', immagine, 'miniatura.png');
-        if (automatica) modulo.append('solo_se_manca', '1');
+        if (!sostituisci) modulo.append('solo_se_manca', '1');
 
         const { data } = await api.post(`/disegni/${id}/miniatura`, modulo);
 
@@ -2746,6 +2783,75 @@ async function salvaMiniatura({ automatica = false } = {}) {
         if (!automatica) annuncia('Non riesco a salvare la miniatura.');
     } finally {
         salvandoMiniatura.value = false;
+    }
+}
+
+/**
+ * La miniatura di una pagina per appunti segue gli appunti.
+ *
+ * Su una tavola la miniatura è la tavola, e cambia solo se qualcuno la
+ * sceglie. Su un foglio di appunti è quello che ci si è scritto: ogni volta
+ * che un foglio arriva salvato dal server la si rifà, poco dopo e una volta
+ * sola anche se i salvataggi arrivano a raffica.
+ */
+let attesaMiniaturaFoglio = 0;
+
+watch(() => props.disegno.lucidi, () => {
+    if (!eFoglio.value || !puoFareMiniatura.value || caricamento.value) return;
+
+    window.clearTimeout(attesaMiniaturaFoglio);
+    attesaMiniaturaFoglio = window.setTimeout(
+        () => salvaMiniatura({ automatica: true, sostituisci: true }),
+        1500,
+    );
+});
+
+onBeforeUnmount(() => window.clearTimeout(attesaMiniaturaFoglio));
+
+const cambiandoSfondo = ref(false);
+
+/**
+ * Cambia la carta di una pagina per appunti.
+ *
+ * Il server riscrive il PDF; qui lo si rilegge e lo si mette al posto di
+ * quello aperto **senza ricaricare la tavola** (`MotorePdf.Sostituisci`):
+ * ricaricarla riporterebbe la vista a «Tutto» e ricomporrebbe gli appunti,
+ * e chi cambia carta a metà di una pagina vuole restare dov'è, con quello che
+ * sta scrivendo. La pagina ha la stessa misura, e i tratti restano al loro
+ * posto.
+ */
+async function cambiaSfondo(evento) {
+    const sfondo = evento.target.value;
+    const id = props.disegno.id;
+
+    if (sfondo === props.disegno.sfondo || cambiandoSfondo.value) return;
+
+    cambiandoSfondo.value = true;
+
+    try {
+        const { data } = await api.put(`/disegni/${id}/sfondo`, { sfondo });
+
+        // La miniatura l'ha tolta il server: era sulla carta di prima.
+        emit('sfondo', { id, sfondo, dimensione: data.dimensione });
+        emit('miniatura', { id, versione: null });
+
+        const url = URL.createObjectURL(
+            (await api.get(`/disegni/${id}/originale`, { responseType: 'blob' })).data
+        );
+
+        try {
+            await vista?.Sostituisci({ url });
+        } finally {
+            URL.revokeObjectURL(url);
+        }
+
+        if (puoFareMiniatura.value) salvaMiniatura({ automatica: true, sostituisci: true });
+    } catch (e) {
+        // Il menu ha già mostrato la scelta nuova: torna a dire la verità.
+        evento.target.value = props.disegno.sfondo;
+        annuncia(e.response?.data?.errors?.sfondo?.[0] ?? e.response?.data?.message ?? 'Non riesco a cambiare lo sfondo.');
+    } finally {
+        cambiandoSfondo.value = false;
     }
 }
 
@@ -4444,6 +4550,15 @@ function zoom(fattore) {
                 @click="prendi('penna')"
             >✏️ Appunti</button>
 
+            <!-- La carta della pagina per appunti: si cambia quando si vuole,
+                 e quello che ci si è scritto resta dov'è. -->
+            <select v-if="eFoglio && auth.canWrite && !versioneVecchia" class="scegli-sfondo"
+                    :value="disegno.sfondo" :disabled="cambiandoSfondo"
+                    title="Lo sfondo della pagina: gli appunti restano dove sono"
+                    aria-label="Sfondo della pagina" @change="cambiaSfondo">
+                <option v-for="s in SFONDI" :key="s.valore" :value="s.valore">{{ s.nome }}</option>
+            </select>
+
             <!-- Le fotografie: posare un punto è scrivere sul cantiere, quindi
                  non con la sola lettura e non su una tavola che non si tiene;
                  nascondere i segni invece serve a tutti. -->
@@ -5107,7 +5222,9 @@ function zoom(fattore) {
                     <p v-if="salvataggio" class="muted vuoto">{{ salvataggio }}</p>
                 </div>
 
-                <p v-if="!livelli.length && !caricamento" class="muted vuoto">
+                <!-- Una pagina per appunti non ha livelli e non deve averne:
+                     spiegare come esportarli da un CAD sarebbe fuori luogo. -->
+                <p v-if="!livelli.length && !caricamento && !eFoglio" class="muted vuoto">
                     <template v-if="ePdf">
                         Questa planimetria non porta livelli. Un PDF li ha solo se
                         chi l'ha esportato li ha inclusi: nel CAD è la spunta
@@ -5601,6 +5718,17 @@ function zoom(fattore) {
 }
 
 .calibra select { max-width: 160px; }
+
+.scegli-sfondo {
+    flex: none;
+    width: auto;
+    padding: 4px 6px;
+    font-size: .82rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #fff;
+    min-height: 30px;
+}
 
 .unita-misura select {
     padding: 2px 6px;

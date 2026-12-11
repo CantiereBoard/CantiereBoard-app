@@ -187,6 +187,62 @@ async function eliminaVersione(versione) {
 const nuovo = ref(null);
 const salvando = ref(false);
 
+// --- Pagina per appunti ------------------------------------------------
+
+/**
+ * Una pagina bianca, a righe, a quadretti o a puntini, per prendere appunti a
+ * mano: il conto fatto in cantiere, lo schizzo del particolare che sulla
+ * tavola non c'è. Non si carica niente — il PDF lo scrive il server — e da lì
+ * è una tavola come le altre: sta nell'elenco, si apre, ci si scrive sopra con
+ * gli appunti, si scarica e finisce nello ZIP del cantiere.
+ *
+ * `{ nome, sfondo, orizzontale }` mentre lo si compila. Lo sfondo scelto qui
+ * non è definitivo: si cambia dal foglio aperto, quando si vuole.
+ */
+const nuovoFoglio = ref(null);
+const creandoFoglio = ref(false);
+
+const SFONDI = [
+    { valore: 'bianco', nome: 'Bianco' },
+    { valore: 'righe', nome: 'Righe' },
+    { valore: 'quadretti', nome: 'Quadretti' },
+    { valore: 'puntini', nome: 'Puntini' },
+];
+
+function apriFoglio() {
+    nuovo.value = null;
+    nuovoFoglio.value = { nome: '', sfondo: 'quadretti', orizzontale: false };
+}
+
+async function creaFoglio() {
+    creandoFoglio.value = true;
+    avviso.value = null;
+
+    try {
+        const { data } = await api.post(`/cantieri/${props.id}/disegni/foglio`, {
+            // Vuoto lascia al server il nome con la data, che è il suo.
+            nome: nuovoFoglio.value.nome.trim() || null,
+            sfondo: nuovoFoglio.value.sfondo,
+            orizzontale: nuovoFoglio.value.orizzontale,
+        });
+
+        disegni.value = [data, ...disegni.value];
+        nuovoFoglio.value = null;
+
+        // Si crea per scriverci: si apre subito, con la penna in mano.
+        await apri(data);
+    } catch (e) {
+        avviso.value = { testo: messaggio(e, 'Non riesco a creare la pagina.'), tipo: 'errore' };
+    } finally {
+        creandoFoglio.value = false;
+    }
+}
+
+/** Il foglio aperto ha cambiato carta: l'elenco lo deve sapere. */
+function sfondoCambiato({ id, sfondo, dimensione }) {
+    aggiornaRiga(id, { sfondo, dimensione });
+}
+
 // La rinomina avviene nella riga stessa: aprire una finestra per cambiare una
 // parola è un giro lungo per un gesto corto.
 const inModifica = ref(null);
@@ -467,6 +523,7 @@ async function apri(disegno) {
 }
 
 function apriCaricamento() {
+    nuovoFoglio.value = null;
     nuovo.value = { file: null, nome: '', descrizione: '' };
     // Al caricamento l'eredità si compila prima che il disegno esista: la
     // destinazione si saprà solo dopo, e resta nulla fin lì.
@@ -865,7 +922,7 @@ async function scaricaOriginale(disegno) {
         <div v-show="!aperto && !inApertura" class="card">
             <div class="toolbar" style="margin-bottom:6px;">
                 <h3 style="margin:0;">Disegni</h3>
-                <div v-if="auth.canWrite && !nuovo" style="display:flex; gap:6px; flex-wrap:wrap;">
+                <div v-if="auth.canWrite && !nuovo && !nuovoFoglio" style="display:flex; gap:6px; flex-wrap:wrap;">
                     <!-- Solo per guardarlo: niente nome da dare, niente riga in
                          elenco. Il campo del file è nascosto e lo apre il
                          pulsante, perché qui non c'è un modulo da compilare. -->
@@ -875,9 +932,42 @@ async function scaricaOriginale(disegno) {
                         {{ aprendoTemporaneo ? 'Apro…' : 'Apri senza salvare' }}
                     </button>
                     <input ref="selettoreTemporaneo" type="file" :accept="formati" hidden @change="apriTemporaneo" />
+                    <button class="btn btn-light btn-sm" title="Una pagina bianca, a righe, a quadretti o a puntini su cui scrivere a mano"
+                            @click="apriFoglio">+ Pagina per appunti</button>
                     <button class="btn btn-sm" @click="apriCaricamento">+ Carica disegno</button>
                 </div>
             </div>
+
+            <form v-if="nuovoFoglio" class="caricamento" @submit.prevent="creaFoglio">
+                <div class="form-field">
+                    <label>Nome</label>
+                    <input v-model="nuovoFoglio.nome" maxlength="255" placeholder="Se lo lasci vuoto: «Appunti del» e la data" />
+                </div>
+
+                <div class="form-field">
+                    <label>Sfondo <span class="muted">(si cambia anche dopo, dal foglio aperto)</span></label>
+                    <div class="sfondi">
+                        <label v-for="f in SFONDI" :key="f.valore" class="sfondo" :class="{ scelto: nuovoFoglio.sfondo === f.valore }">
+                            <input v-model="nuovoFoglio.sfondo" type="radio" name="sfondo" :value="f.valore" />
+                            <span class="carta" :class="[`carta-${f.valore}`, { coricata: nuovoFoglio.orizzontale }]"></span>
+                            {{ f.nome }}
+                        </label>
+                    </div>
+                </div>
+
+                <div class="form-field">
+                    <label>Foglio</label>
+                    <div class="verso">
+                        <label><input v-model="nuovoFoglio.orizzontale" type="radio" :value="false" /> A4 verticale</label>
+                        <label><input v-model="nuovoFoglio.orizzontale" type="radio" :value="true" /> A4 orizzontale</label>
+                    </div>
+                </div>
+
+                <div style="display:flex; gap:8px;">
+                    <button class="btn" :disabled="creandoFoglio">{{ creandoFoglio ? 'Creo…' : 'Crea e apri' }}</button>
+                    <button type="button" class="btn btn-light" :disabled="creandoFoglio" @click="nuovoFoglio = null">Annulla</button>
+                </div>
+            </form>
 
             <p v-if="aprendoTemporaneo" class="muted nota">
                 Apro il file: un DWG grande può metterci qualche decina di secondi, perché va convertito.
@@ -996,7 +1086,10 @@ async function scaricaOriginale(disegno) {
                                 </div>
                             </div>
                         </td>
-                        <td><span class="pill">{{ d.formato.toUpperCase() }}</span></td>
+                        <td>
+                            <span v-if="d.sfondo" class="pill" title="Pagina per appunti">APPUNTI</span>
+                            <span v-else class="pill">{{ d.formato.toUpperCase() }}</span>
+                        </td>
                         <td class="muted">
                             <!-- Senza firma per due ragioni diverse — chi ha
                                  caricato è stato eliminato, oppure il disegno è
@@ -1049,7 +1142,7 @@ async function scaricaOriginale(disegno) {
                     <button v-if="aperto.versioni?.length" class="btn btn-light btn-sm"
                             title="Le versioni precedenti, da scaricare o eliminare"
                             @click="pannelloVersioni = true">Versioni…</button>
-                    <button v-if="auth.canWrite && !aperto.temporaneo" class="btn btn-light btn-sm"
+                    <button v-if="auth.canWrite && !aperto.temporaneo && !aperto.sfondo" class="btn btn-light btn-sm"
                             title="Carica la revisione di questa tavola: appunti, gruppi e link restano"
                             @click="nuovaVersione = { file: null, errore: '' }">⬆ Nuova versione</button>
                     <button v-if="auth.canWrite && !aperto.temporaneo && disegni.length > 1" class="btn btn-light btn-sm"
@@ -1105,6 +1198,7 @@ async function scaricaOriginale(disegno) {
                 @imposta-unita="impostaUnita"
                 @imposta-calibrazione="impostaCalibrazione"
                 @miniatura="miniaturaCambiata"
+                @sfondo="sfondoCambiato"
                 @salva-lucido="salvaLucido"
                 @aggiorna-lucido="aggiornaLucido"
                 @elimina-lucido="eliminaLucido"
@@ -1258,6 +1352,36 @@ async function scaricaOriginale(disegno) {
 .scelta { display: flex; align-items: center; gap: 5px; font-size: .85rem; }
 .scelta input { width: auto; }
 .nota { font-size: .85rem; margin: 6px 0 0; }
+
+/* Le carte fra cui scegliere, disegnate in piccolo: si sceglie guardando. */
+.sfondi { display: flex; flex-wrap: wrap; gap: 10px; }
+.sfondo {
+    position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px;
+    padding: 6px 8px; border: 2px solid transparent; border-radius: 8px;
+    font-size: .82rem; cursor: pointer;
+}
+.sfondo.scelto { border-color: var(--primary, #2563eb); }
+.sfondo input { position: absolute; opacity: 0; pointer-events: none; }
+.carta {
+    display: block; width: 42px; height: 58px;
+    background-color: #fff; border: 1px solid #c9d1da; border-radius: 2px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .08);
+}
+.carta.coricata { width: 58px; height: 42px; }
+.carta-righe { background-image: repeating-linear-gradient(to bottom, transparent 0 6px, #b5c9df 6px 7px); }
+.carta-quadretti {
+    background-image:
+        linear-gradient(to right, #c4d3e3 1px, transparent 1px),
+        linear-gradient(to bottom, #c4d3e3 1px, transparent 1px);
+    background-size: 5px 5px;
+}
+.carta-puntini {
+    background-image: radial-gradient(circle, #8c99a8 0.8px, transparent 1.2px);
+    background-size: 5px 5px;
+}
+.verso { display: flex; gap: 16px; font-size: .9rem; }
+.verso label { display: flex; align-items: center; gap: 4px; white-space: nowrap; font-weight: normal; margin: 0; }
+.verso input { width: auto; margin: 0; }
 .piccolo { font-size: .82rem; }
 .tavola { display: flex; align-items: center; gap: 12px; }
 .tavola-miniatura { flex: none; line-height: 0; }

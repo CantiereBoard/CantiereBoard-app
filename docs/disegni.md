@@ -5,7 +5,9 @@ Le tavole di un cantiere, da guardare nel browser senza avere un CAD installato.
 ## Cosa fa, e cosa non fa
 
 Si carica un disegno (DWG, DXF o **PDF**), lo si apre, ci si sposta dentro e si
-accendono e spengono i livelli. Nient'altro.
+accendono e spengono i livelli. Nient'altro. Accanto alle tavole si può creare
+una **pagina per appunti** — bianca, a righe, a quadretti o a puntini — su cui
+scrivere a mano (vedi *Le pagine per appunti*).
 
 **Non si modifica.** Chi disegna lo fa nel proprio programma, e un secondo posto
 dove modificare le tavole vorrebbe dire due versioni dello stesso disegno che
@@ -286,6 +288,56 @@ PDF invece sul server non lo apre nessuno — lo legge il browser — e senza un
 controllo basterebbe rinominare qualunque cosa in `.pdf` per depositarla sul
 disco. Al caricamento si guardano quindi i primi cinque byte: `%PDF-` è la firma
 che il formato impone in testa al file.
+
+## Le pagine per appunti
+
+Il conto fatto in cantiere, lo schizzo del particolare che sulla tavola non
+c'è, la lista delle cose viste al sopralluogo: con *+ Pagina per appunti*
+nell'elenco dei disegni nasce un A4, verticale o orizzontale, **bianco, a
+righe, a quadretti o a puntini**, e si apre subito con la penna in mano.
+
+**È una planimetria PDF che ha scritto il server**
+([`FoglioAppunti`](../src/app/Services/FoglioAppunti.php),
+`POST cantieri/{id}/disegni/foglio`), e non un foglio che si inventa il
+browser. È la scelta che fa funzionare tutto il resto senza un «se è un
+foglio» sparso per il codice: sta nell'elenco con miniatura e firma, ci si
+scrive con gli appunti, si misura, si condivide con un link, si scarica, entra
+nello ZIP del cantiere e se ne va con lui. In `disegni` ha `formato = pdf` e
+`sfondo` valorizzato; è la colonna `sfondo` a distinguerla da una planimetria
+caricata (`Disegno::eFoglio()`). Il PDF è scritto a mano, quattro oggetti: le
+righe a 8 mm, quadretti e puntini a 5 mm, come nei quaderni.
+
+**Lo sfondo si cambia quando si vuole**, dal menu nella barra del foglio aperto
+(`PUT disegni/{id}/sfondo`). Il server riscrive il PDF *al suo posto*, con la
+stessa pagina — stessa misura, stesso verso — e gli appunti, che stanno in
+coordinate del foglio, restano esattamente dove sono. Il visualizzatore non
+ricarica la tavola: `MotorePdf.Sostituisci()` mette il file nuovo sotto la
+vista di adesso, perché ricaricare riporterebbe a «Tutto» e ricomporrebbe i
+fogli di appunti, e chi cambia carta a metà pagina vuole restare dov'è con
+quello che sta scrivendo.
+
+Le differenze da una tavola, tutte volute:
+
+- **Gli appunti si aprono accesi.** Su una tavola un foglio salvato parte
+  spento, perché aprendola si vuole la tavola; qui la tavola *sono* gli
+  appunti, e aprirla bianca sembrerebbe averli persi.
+- **La miniatura porta gli appunti**, e si rifà da sola poco dopo ogni
+  salvataggio: senza, tutte le pagine a quadretti sarebbero la stessa
+  casella. Cambiando sfondo il server la butta, e il visualizzatore ne rifà
+  una appena ha ridisegnato. Una pagina bianca senza niente sopra resta senza
+  miniatura, come ogni tela tutta bianca.
+- **Niente versioni**: non c'è un file da cui arrivi una revisione. Il server
+  risponde 422 e il pulsante non compare.
+- **Nasce calibrata in centimetri**: le coordinate sono punti del foglio, e
+  quanto è lungo un punto si sa. Il metro misura il foglio, come un righello.
+- **Il file si chiama come la pagina**, anche dopo averla rinominata
+  («Sopralluogo 12/03» → `Sopralluogo 12-03.pdf`); quello di una tavola
+  caricata resta il nome con cui è arrivata.
+
+Il PDF che si scarica — e quello nello ZIP — è **la carta, senza gli
+appunti**, come per ogni tavola: i tratti stanno sui lucidi, e la scheda
+dell'archivio li elenca. Chi vuole la pagina scritta la esporta dal
+visualizzatore, in PNG o PDF.
 
 ## I livelli
 

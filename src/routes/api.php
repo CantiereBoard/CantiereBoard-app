@@ -764,6 +764,11 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         Route::get('cantieri/{cantiere}/disegni', [DisegnoController::class, 'index']);
         Route::post('cantieri/{cantiere}/disegni', [DisegnoController::class, 'store']);
 
+        // Una pagina per appunti: non si carica, la scrive il server con lo
+        // sfondo scelto. Lo sfondo si cambia dal foglio aperto, quando si vuole.
+        Route::post('cantieri/{cantiere}/disegni/foglio', [DisegnoController::class, 'creaFoglio']);
+        Route::put('disegni/{disegno}/sfondo', [DisegnoController::class, 'cambiaSfondo']);
+
         // Il singolo disegno porta con sé lo stato dei livelli, che l'elenco
         // non manda: sono decine di righe per tavola e servono solo a chi apre.
         Route::get('disegni/{disegno}', [DisegnoController::class, 'show']);
