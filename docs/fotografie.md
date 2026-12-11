@@ -99,7 +99,7 @@ un punto (**✏️ Annota**) — si apre l'editor a tutto schermo
 |---|---|
 | ✋ Sposta | sposta la foto ingrandita; la rotella e le due dita ingrandiscono con qualunque strumento |
 | ✏️ Penna | tratti a mano libera, con colore e spessore |
-| 🔤 Testo | si tocca dove scrivere, il testo si batte nella barra in basso (anche su più righe); toccare un testo lo riapre |
+| 🔤 Testo | si tocca dove scrivere, il testo si batte nella barra in basso (Invio va a capo, Ctrl+Invio conferma); va a capo da solo dentro un riquadro che si sposta trascinandolo e si allarga dal pallino a destra; toccare un testo lo riapre |
 | 📏 Quota | si tira la linea da un punto all'altro, poi si scrive la misura; frecce e trattini di fine li mette lei, il valore sta sopra la linea e non è mai a testa in giù |
 | 🧽 Gomma | toglie il segno intero sotto il dito |
 
@@ -125,6 +125,14 @@ Scelte che contano:
   foto dei sopralluoghi chi può modificare la sicurezza. Gli altri — la sola
   lettura compresa — scrivono lo stesso, per sé: gli appunti restano
   nell'editor finché non lo chiudono, e si esportano.
+- **Un testo sta in un riquadro** (`larghezza`, in pixel della foto) e ci va a
+  capo dentro: nasce largo dal punto toccato fino al bordo destro, e alla
+  conferma sale quanto serve a non uscire dal fondo. Prima il riquadro non
+  c'era, e una frase lunga scritta vicino al bordo usciva dalla foto. I testi
+  scritti allora non hanno `larghezza` e vanno a capo al bordo della foto. Le
+  righe le calcola `resources/js/lib/riquadroTesto.js` misurando le parole col
+  carattere vero; l'SVG dell'archivio, che compone il server, stima
+  (`AppuntiFotoSvg::aCapo()`), e lì una riga può spezzarsi una parola prima.
 - **Si riscrive il foglio intero** a ogni salvataggio, come per i lucidi sulle
   tavole. Il server lo ripulisce a mano (`validaAppunti()`): tiene solo i campi
   del formato, controlla colori e numeri e mette i tetti — mille segni,
@@ -138,7 +146,7 @@ Scelte che contano:
   "larghezza": 4032, "altezza": 3024,
   "elementi": [
     { "tipo": "tratto", "colore": "#d92d20", "spessore": 18, "punti": [x1, y1, x2, y2, …] },
-    { "tipo": "testo",  "colore": "#fdb022", "dimensione": 90, "x": 400, "y": 300, "testo": "Crepa\nda sigillare" },
+    { "tipo": "testo",  "colore": "#fdb022", "dimensione": 90, "x": 400, "y": 300, "larghezza": 1200, "testo": "Crepa\nda sigillare" },
     { "tipo": "quota",  "colore": "#d92d20", "spessore": 12, "dimensione": 80, "punti": [x1, y1, x2, y2], "valore": "2,40 m" }
   ]
 }

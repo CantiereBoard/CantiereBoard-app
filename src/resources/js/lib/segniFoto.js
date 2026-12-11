@@ -85,10 +85,6 @@ export function geometriaDi(q) {
     return geometrie.get(q);
 }
 
-export function righe(testo) {
-    return testo.split('\n');
-}
-
 /**
  * Gli appunti delle foto che li mostrano sopra: la cronologia, il pannello di
  * un punto.

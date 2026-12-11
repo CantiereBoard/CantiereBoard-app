@@ -487,12 +487,20 @@ class FotografieController extends Controller
                 $y = $this->coordinata($e['y'] ?? null);
                 $testo = is_string($e['testo'] ?? null) ? trim(str_replace("\r\n", "\n", $e['testo'])) : '';
 
+                // La larghezza del riquadro in cui il testo va a capo. Manca
+                // nei testi scritti prima che ci fosse, che vanno a capo al
+                // bordo della foto: vedi `AppuntiFotoSvg::testo()`.
+                $riquadro = isset($e['larghezza']) ? $this->misura($e['larghezza']) : null;
+
                 if ($x === null || $y === null) {
                     $errori[$chiave] = 'Un testo sopra la foto non ha una posizione valida.';
+                } elseif (isset($e['larghezza']) && $riquadro === null) {
+                    $errori["{$chiave}.larghezza"] = 'La larghezza del riquadro di un testo non è un numero valido.';
                 } elseif ($testo === '' || mb_strlen($testo) > 500 || substr_count($testo, "\n") >= 20) {
                     $errori["{$chiave}.testo"] = 'Un testo sopra la foto va da un carattere a cinquecento, in non più di venti righe.';
                 } else {
-                    $elementi[] = $pulito + ['x' => $x, 'y' => $y, 'testo' => $testo];
+                    $elementi[] = $pulito + ['x' => $x, 'y' => $y, 'testo' => $testo]
+                        + ($riquadro !== null ? ['larghezza' => $riquadro] : []);
                 }
 
                 continue;

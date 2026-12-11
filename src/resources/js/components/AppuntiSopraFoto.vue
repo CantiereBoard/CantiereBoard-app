@@ -22,7 +22,7 @@ defineProps({
         :preserveAspectRatio="copri ? 'xMidYMid slice' : 'xMidYMid meet'"
         aria-hidden="true"
     >
-        <SegniFoto :elementi="appunti.elementi" />
+        <SegniFoto :elementi="appunti.elementi" :limite="appunti.larghezza" />
     </svg>
 </template>
 

@@ -1,7 +1,8 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import api from '../lib/api';
-import { geometriaQuota, n, righe, tracciato } from '../lib/segniFoto';
+import { geometriaQuota, n, tracciato } from '../lib/segniFoto';
+import { LARGHEZZA_MINIMA, riquadroDi } from '../lib/riquadroTesto';
 import { COLORI_APPUNTI } from '../lib/coloriAppunti';
 import SegniFoto from './SegniFoto.vue';
 
@@ -245,8 +246,22 @@ function giu(e) {
     if (!larghezza.value) return;
 
     // Toccare la foto mentre si scrive conferma quello che si è scritto: è
-    // il gesto di chi passa al segno dopo. Il tocco non comincia altro.
+    // il gesto di chi passa al segno dopo. Il tocco non comincia altro —
+    // tranne sul riquadro del testo, che si allarga dal pallino e si sposta
+    // trascinandolo.
     if (scrittura.value) {
+        const presa = scrittura.value.tipo === 'testo' ? presaRiquadro(e) : null;
+
+        if (presa) {
+            palco.value.setPointerCapture?.(e.pointerId);
+            puntatori.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            // Si parte da dove il riquadro si vede, che in fondo alla foto è
+            // più in alto di dove lo si è toccato la prima volta.
+            gesto = { tipo: presa, x: e.clientX, y: e.clientY, inizio: inFoto(e), elemento: testoVivo.value };
+
+            return;
+        }
+
         confermaScrittura();
 
         return;
@@ -336,6 +351,8 @@ function muovi(e) {
         vivo.value = nuovaQuota(gesto.inizio, inFoto(e));
     } else if (gesto.tipo === 'gomma') {
         cancellaSotto(e);
+    } else if ((gesto.tipo === 'allarga' || gesto.tipo === 'trascina') && scrittura.value) {
+        muoviRiquadro(gesto, inFoto(e));
     }
 }
 
@@ -349,6 +366,14 @@ function su(e) {
     // Finito il pizzico, il dito che resta non comincia un segno.
     if (gesto.tipo === 'pizzico') {
         if (puntatori.size === 0) gesto = null;
+
+        return;
+    }
+
+    // Il riquadro sistemato: si torna a scrivere.
+    if (gesto.tipo === 'allarga' || gesto.tipo === 'trascina') {
+        gesto = null;
+        mettiFuoco();
 
         return;
     }
@@ -377,12 +402,7 @@ function su(e) {
 
         if (i !== null) apriScrittura('testo', i);
         else {
-            scrittura.value = {
-                tipo: 'testo',
-                indice: null,
-                elemento: { tipo: 'testo', colore: colore.value, dimensione: n(grandezza.value * fotoPerPixel()), x: n(p.x), y: n(p.y) },
-                testo: '',
-            };
+            scrittura.value = { tipo: 'testo', indice: null, elemento: nuovoTesto(p), testo: '' };
             mettiFuoco();
         }
     }
@@ -393,6 +413,131 @@ function su(e) {
     if (!scrittura.value) vivo.value = null;
     else if (scrittura.value.tipo === 'quota' && scrittura.value.indice === null) vivo.value = { ...scrittura.value.elemento, valore: '…' };
     else vivo.value = null;
+}
+
+/**
+ * Un testo nuovo, col riquadro che va dal punto toccato al bordo della foto:
+ * è lo spazio che c'è, e il testo ci va a capo dentro invece di uscirne.
+ * Toccando troppo vicino al bordo il riquadro si sposta a sinistra quanto
+ * basta a tenere almeno qualche parola per riga.
+ */
+function nuovoTesto(p) {
+    const dimensione = n(grandezza.value * fotoPerPixel());
+    const minimo = Math.min(dimensione * 8, larghezza.value);
+    const x = Math.min(p.x, larghezza.value - minimo);
+
+    return {
+        tipo: 'testo',
+        colore: colore.value,
+        dimensione,
+        x: n(Math.max(0, x)),
+        y: n(p.y),
+        larghezza: n(larghezza.value - Math.max(0, x)),
+    };
+}
+
+/** Il pallino che allarga il riquadro: a metà del lato destro. */
+function manigliaDi(r) {
+    return { x: r.x + r.l, y: r.y + r.a / 2 };
+}
+
+/**
+ * Cosa si è preso del riquadro del testo che si sta scrivendo: il pallino
+ * (`allarga`), il riquadro (`trascina`) o niente. Il pallino ha un margine
+ * largo quanto un dito, il riquadro no: toccare appena fuori dal testo vuol
+ * dire aver finito di scriverlo.
+ */
+function presaRiquadro(e) {
+    const r = riquadroVivo.value;
+
+    if (!r) return null;
+
+    const p = inFoto(e);
+    const m = manigliaDi(r);
+    const k = fotoPerPixel();
+
+    if (Math.hypot(p.x - m.x, p.y - m.y) <= 18 * k) return 'allarga';
+    if (p.x >= r.x - 4 * k && p.x <= r.x + r.l + 4 * k && p.y >= r.y - 4 * k && p.y <= r.y + r.a + 4 * k) return 'trascina';
+
+    return null;
+}
+
+/**
+ * Allarga o sposta il riquadro, senza farlo uscire dalla foto: la larghezza
+ * si ferma al bordo destro, e spostandolo non si porta oltre i bordi.
+ */
+function muoviRiquadro(g, p) {
+    const el = g.elemento;
+    const s = scrittura.value;
+
+    if (g.tipo === 'allarga') {
+        const l = Math.min(Math.max(p.x - el.x, el.dimensione * LARGHEZZA_MINIMA), larghezza.value - el.x);
+
+        s.elemento = { ...s.elemento, larghezza: n(l) };
+
+        return;
+    }
+
+    const r = riquadroDi({ ...el, testo: s.testo || ' ' });
+    const x = Math.min(Math.max(el.x + p.x - g.inizio.x, 0), Math.max(larghezza.value - r.l, 0));
+    const y = Math.min(Math.max(el.y + p.y - g.inizio.y, 0), Math.max(altezza.value - r.a, 0));
+
+    s.elemento = { ...s.elemento, x: n(x), y: n(y) };
+}
+
+/**
+ * Il testo come andrà sulla foto: dentro i bordi anche in basso. Un testo di
+ * molte righe scritto in fondo alla foto sale quanto serve, invece di finire
+ * tagliato sotto il bordo.
+ */
+function testoDentro(el) {
+    const l = Math.min(el.larghezza ?? larghezza.value - el.x, larghezza.value - el.x);
+    const dentro = { ...el, larghezza: n(Math.max(l, Math.min(el.dimensione * LARGHEZZA_MINIMA, larghezza.value))) };
+    const r = riquadroDi(dentro);
+
+    if (r.y + r.a > altezza.value) dentro.y = n(Math.max(0, altezza.value - r.a));
+
+    return dentro;
+}
+
+/** Il riquadro del testo che si sta scrivendo, con quello che c'è scritto adesso. */
+const testoVivo = computed(() => {
+    const s = scrittura.value;
+
+    // Già dentro i bordi, come andrà alla conferma: un testo in fondo alla
+    // foto sale mentre lo si batte, invece di uscire e rientrare dopo.
+    return s?.tipo === 'testo' ? testoDentro({ ...s.elemento, testo: s.testo }) : null;
+});
+
+const riquadroVivo = computed(() => {
+    if (!testoVivo.value) return null;
+
+    const r = riquadroDi({ ...testoVivo.value, testo: testoVivo.value.testo || ' ' });
+
+    return { ...r, a: Math.max(r.a, testoVivo.value.dimensione * 1.2) };
+});
+
+/** I segni a schermo: il testo che si sta correggendo si vede nel suo riquadro, non due volte. */
+const elementiMostrati = computed(() => {
+    const s = scrittura.value;
+
+    return s?.tipo === 'testo' && s.indice !== null ? elementi.value.filter((_, i) => i !== s.indice) : elementi.value;
+});
+
+/** Colore e grandezza scelti mentre si scrive un testo valgono per quel testo. */
+function scegliColore(valore) {
+    colore.value = valore;
+
+    if (scrittura.value?.tipo === 'testo') scrittura.value.elemento = { ...scrittura.value.elemento, colore: valore };
+}
+
+function scegliGrandezza(valore) {
+    grandezza.value = valore;
+
+    if (scrittura.value?.tipo === 'testo') {
+        scrittura.value.elemento = { ...scrittura.value.elemento, dimensione: n(valore * fotoPerPixel()) };
+        mettiFuoco();
+    }
 }
 
 function nuovaQuota(a, b) {
@@ -475,11 +620,10 @@ function sotto(e, tipi = ['tratto', 'testo', 'quota']) {
 
 function colpito(el, p, raggio) {
     if (el.tipo === 'testo') {
-        const r = righe(el.testo);
-        const largo = Math.max(...r.map((x) => x.length)) * el.dimensione * 0.6;
+        const r = riquadroDi(el, el.larghezza ? null : larghezza.value - el.x);
 
-        return p.x >= el.x - raggio && p.x <= el.x + largo + raggio
-            && p.y >= el.y - raggio && p.y <= el.y + r.length * el.dimensione * 1.2 + raggio;
+        return p.x >= r.x - raggio && p.x <= r.x + r.l + raggio
+            && p.y >= r.y - raggio && p.y <= r.y + r.a + raggio;
     }
 
     const q = el.punti;
@@ -508,7 +652,15 @@ function cancellaSotto(e) {
 
 function apriScrittura(tipo, indice) {
     const el = elementi.value[indice];
-    scrittura.value = { tipo, indice, elemento: el, testo: tipo === 'quota' ? el.valore : el.testo };
+    // Una copia: il riquadro si allarga e si sposta mentre si scrive, e
+    // l'originale resta com'era finché non si conferma.
+    const elemento = { ...el };
+
+    // Un testo scritto prima dei riquadri andava a capo al bordo della foto:
+    // il suo riquadro è quello.
+    if (tipo === 'testo' && !elemento.larghezza) elemento.larghezza = n(larghezza.value - el.x);
+
+    scrittura.value = { tipo, indice, elemento, testo: tipo === 'quota' ? el.valore : el.testo };
     mettiFuoco();
 }
 
@@ -521,7 +673,9 @@ function confermaScrittura() {
 
     if (!s) return;
 
-    const testo = s.testo.trim();
+    const testo = s.tipo === 'testo' ? s.testo.replace(/\s+$/, '').replace(/^\n+/, '') : s.testo.trim();
+
+    if (s.tipo === 'testo') s.elemento = testoDentro({ ...s.elemento, testo });
 
     if (s.indice === null) {
         if (testo) aggiungi({ ...s.elemento, [s.tipo === 'quota' ? 'valore' : 'testo']: testo });
@@ -786,7 +940,7 @@ const conColore = computed(() => ['penna', 'testo', 'quota'].includes(strumento.
                     :style="{ background: c.valore }"
                     :title="c.nome"
                     :aria-label="c.nome"
-                    @click="colore = c.valore"
+                    @click="scegliColore(c.valore)"
                 ></button>
             </div>
 
@@ -809,7 +963,7 @@ const conColore = computed(() => ['penna', 'testo', 'quota'].includes(strumento.
                     :class="{ scelto: grandezza === g.valore }"
                     :title="`Testo ${g.nome.toLowerCase()}`"
                     :style="{ fontSize: `${g.valore * 0.65}px` }"
-                    @click="grandezza = g.valore"
+                    @click="scegliGrandezza(g.valore)"
                 >A</button>
             </div>
 
@@ -860,7 +1014,7 @@ const conColore = computed(() => ['penna', 'testo', 'quota'].includes(strumento.
                     :viewBox="`0 0 ${larghezza} ${altezza}`"
                     preserveAspectRatio="none"
                 >
-                    <SegniFoto :elementi="elementi" />
+                    <SegniFoto :elementi="elementiMostrati" :limite="larghezza" />
 
                     <!-- Il segno in corso e quello che si sta scrivendo:
                          l'esportazione li toglie. -->
@@ -878,14 +1032,19 @@ const conColore = computed(() => ['penna', 'testo', 'quota'].includes(strumento.
                                   paint-order="stroke">{{ vivo.valore }}</text>
                         </g>
                     </g>
-                    <circle
-                        v-if="scrittura?.tipo === 'testo' && scrittura.indice === null"
-                        data-vivo="1"
-                        :cx="scrittura.elemento.x"
-                        :cy="scrittura.elemento.y"
-                        :r="scrittura.elemento.dimensione * 0.25"
-                        :fill="scrittura.elemento.colore"
-                    />
+                    <!-- Il testo che si sta scrivendo, nel suo riquadro: si
+                         vede andare a capo mentre si batte, e il pallino a
+                         destra lo allarga o lo stringe. -->
+                    <g v-if="riquadroVivo" data-vivo="1">
+                        <SegniFoto v-if="testoVivo.testo" :elementi="[testoVivo]" />
+                        <rect :x="riquadroVivo.x" :y="riquadroVivo.y" :width="riquadroVivo.l" :height="riquadroVivo.a"
+                              fill="none" stroke="#ffffff" :stroke-width="3 * fotoPerPixel()" />
+                        <rect :x="riquadroVivo.x" :y="riquadroVivo.y" :width="riquadroVivo.l" :height="riquadroVivo.a"
+                              fill="none" stroke="#2a6fb0" :stroke-width="1.5 * fotoPerPixel()"
+                              :stroke-dasharray="`${6 * fotoPerPixel()} ${4 * fotoPerPixel()}`" />
+                        <circle :cx="manigliaDi(riquadroVivo).x" :cy="manigliaDi(riquadroVivo).y" :r="8 * fotoPerPixel()"
+                                fill="#ffffff" stroke="#2a6fb0" :stroke-width="2.5 * fotoPerPixel()" />
+                    </g>
                 </svg>
             </div>
         </div>
@@ -910,9 +1069,12 @@ const conColore = computed(() => ['penna', 'testo', 'quota'].includes(strumento.
                 v-model="scrittura.testo"
                 rows="2"
                 maxlength="500"
-                placeholder="Cosa scrivere sulla foto (Ctrl+Invio per confermare)"
+                placeholder="Cosa scrivere sulla foto: Invio va a capo, Ctrl+Invio conferma"
                 @keydown="tastoScrittura"
             ></textarea>
+            <small v-if="scrittura.tipo === 'testo'" class="tenue suggerimento">
+                Il testo va a capo dentro il riquadro: trascinalo per spostarlo, tira il pallino per allargarlo o stringerlo.
+            </small>
             <button type="submit" class="primario">Fatto</button>
             <button type="button" @click="chiudiScrittura">Annulla</button>
             <button v-if="scrittura.indice !== null" type="button" title="Togli" @click="eliminaScritto">🗑</button>
@@ -973,6 +1135,7 @@ const conColore = computed(() => ['penna', 'testo', 'quota'].includes(strumento.
     border-radius: 6px; border: 1px solid #364250; background: #fff; color: #101828;
 }
 .scrittura textarea { resize: vertical; }
+.scrittura .suggerimento { flex-basis: 100%; order: 10; }
 .scrittura button {
     height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid #364250;
     background: #252e38; color: #e8ecf0; cursor: pointer;

@@ -44,7 +44,7 @@ class AppuntiFotoSvg
         foreach ($appunti['elementi'] ?? [] as $elemento) {
             $svg .= match ($elemento['tipo'] ?? null) {
                 'tratto' => $this->tratto($elemento),
-                'testo' => $this->testo($elemento),
+                'testo' => $this->testo($elemento, (float) ($appunti['larghezza'] ?? 0)),
                 'quota' => $this->quota($elemento),
                 default => '',
             };
@@ -84,13 +84,20 @@ class AppuntiFotoSvg
         );
     }
 
-    /** Un testo, con l'alone bianco che lo fa leggere su qualunque foto. */
-    private function testo(array $t): string
+    /**
+     * Un testo, con l'alone bianco che lo fa leggere su qualunque foto.
+     *
+     * Va a capo dentro il suo riquadro, come a schermo; un testo scritto prima
+     * che ci fossero i riquadri va a capo al bordo della foto, che è dove a
+     * schermo lo si vede andare a capo.
+     */
+    private function testo(array $t, float $foto): string
     {
         $d = (float) ($t['dimensione'] ?? 12);
         $x = (float) ($t['x'] ?? 0);
         $y = (float) ($t['y'] ?? 0);
-        $righe = preg_split('/\r\n|\r|\n/', (string) ($t['testo'] ?? '')) ?: [];
+        $riquadro = isset($t['larghezza']) ? (float) $t['larghezza'] : ($foto > 0 ? max($foto - $x, $d * 3) : 0.0);
+        $righe = self::aCapo((string) ($t['testo'] ?? ''), $riquadro, $d);
 
         $tspan = '';
 
@@ -105,6 +112,60 @@ class AppuntiFotoSvg
             "<text font-family=\"sans-serif\" font-weight=\"600\" font-size=\"%s\" fill=\"%s\" stroke=\"#ffffff\" stroke-width=\"%s\" stroke-linejoin=\"round\" paint-order=\"stroke\" xml:space=\"preserve\">%s</text>\n",
             $this->n($d), $this->colore($t['colore'] ?? ''), $this->n($d * 0.18), $tspan,
         );
+    }
+
+    /**
+     * Le righe di un testo dentro una larghezza, come `aCapo()` in
+     * `resources/js/lib/riquadroTesto.js`.
+     *
+     * Là le parole si misurano col carattere vero; qui non c'è un browser, e
+     * si stima: un carattere seminero senza grazie è largo in media poco più di
+     * mezza grandezza. Le righe possono cadere una parola prima o dopo che a
+     * schermo, ma restano dentro il riquadro, che è quello che conta: la stima
+     * è un po' larga apposta.
+     *
+     * @return list<string>
+     */
+    public static function aCapo(string $testo, float $larghezza, float $dimensione): array
+    {
+        $battute = preg_split('/\r\n|\r|\n/', $testo) ?: [''];
+
+        if ($larghezza <= 0 || $dimensione <= 0) {
+            return $battute;
+        }
+
+        $perRiga = max(1, (int) floor($larghezza / ($dimensione * 0.6)));
+        $righe = [];
+
+        foreach ($battute as $battuta) {
+            $riga = '';
+
+            foreach (preg_split('/\s+/u', trim($battuta), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $parola) {
+                $prova = $riga === '' ? $parola : $riga.' '.$parola;
+
+                if (mb_strlen($prova) <= $perRiga) {
+                    $riga = $prova;
+
+                    continue;
+                }
+
+                if ($riga !== '') {
+                    $righe[] = $riga;
+                }
+
+                // Una parola che da sola non ci sta si spezza a lettere.
+                while (mb_strlen($parola) > $perRiga) {
+                    $righe[] = mb_substr($parola, 0, $perRiga);
+                    $parola = mb_substr($parola, $perRiga);
+                }
+
+                $riga = $parola;
+            }
+
+            $righe[] = $riga;
+        }
+
+        return $righe;
     }
 
     /**

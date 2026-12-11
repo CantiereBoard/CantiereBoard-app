@@ -1,14 +1,22 @@
 <script setup>
-import { geometriaDi, righe, tracciatoDi } from '../lib/segniFoto';
+import { geometriaDi, tracciatoDi } from '../lib/segniFoto';
+import { basaleDi, righeDi } from '../lib/riquadroTesto';
 
 /**
  * I segni degli appunti di una foto, da mettere dentro un `<svg>` che ha per
  * `viewBox` le misure della foto: lo usano l'editor degli appunti e le foto
  * che li mostrano sopra, la miniatura come la foto aperta.
  */
-defineProps({
+const props = defineProps({
     elementi: { type: Array, default: () => [] },
+    // La larghezza della foto: un testo scritto prima che i testi avessero un
+    // riquadro va a capo al bordo, invece di uscirne.
+    limite: { type: Number, default: null },
 });
+
+function righe(el) {
+    return righeDi(el, el.larghezza || !props.limite ? null : Math.max(props.limite - el.x, el.dimensione * 3));
+}
 </script>
 
 <template>
@@ -30,8 +38,8 @@ defineProps({
                 :stroke-width="el.dimensione * 0.18"
                 stroke-linejoin="round"
                 paint-order="stroke"
-            ><tspan v-for="(riga, j) in righe(el.testo)" :key="j" :x="el.x"
-                    :y="el.y + el.dimensione * (0.85 + 1.2 * j)">{{ riga || ' ' }}</tspan></text>
+            ><tspan v-for="(riga, j) in righe(el)" :key="j" :x="el.x"
+                    :y="el.y + basaleDi(j, el.dimensione)">{{ riga || ' ' }}</tspan></text>
 
             <g v-else-if="el.tipo === 'quota' && geometriaDi(el)">
                 <path :d="geometriaDi(el).linee" fill="none" stroke="#ffffff" stroke-opacity="0.85"
