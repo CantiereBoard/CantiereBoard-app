@@ -47,3 +47,9 @@ Makefile
 
 # ===== Materiale della demo (disegni e foto di chi la gestisce) =====
 /src/database/seeders/Demo/materiale/
+
+# ===== Disco montato =====
+# La cartella di un'installazione su un disco suo (docs/bunt.md, la demo) è la
+# radice di un filesystem ext4, che porta sempre lost+found: di root, vuota,
+# e da non committare.
+/lost+found/

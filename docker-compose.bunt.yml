@@ -1,45 +1,28 @@
-# bunt: la seconda installazione, quella che segue `main`, accanto alla
-# produzione che segue le versioni stabili.
+# bunt: l'installazione che segue `main`, quella dove il codice nuovo arriva
+# per primo. È la cartella di sempre (~/FoscoDocker/CantiereBoard), con i nomi
+# di sempre (`bcse_*`, `buntcse`); questo file le aggiunge solo dei tetti.
+# Si attiva dal `.env` della radice:
 #
-# Si usa da una **seconda copia** del repository (~/CantiereBoard-bunt), il cui
-# `.env` della radice dice a Compose di leggere anche questo file:
-#
-#   COMPOSE_PROJECT_NAME=cantiereboard-bunt
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.bunt.yml
 #
-# Da lì in poi i comandi sono quelli di sempre (`docker compose up -d`,
-# `docker compose exec app ...`, gli script in docker/dati) e toccano solo
-# bunt. La ricetta completa, compreso il passaggio dello studio, è in
-# docs/bunt.md.
+# La ricetta completa, dominio e disco compresi, è in docs/bunt.md.
 #
-# ## Cosa cambia rispetto alla demo
+# ## Perché dei tetti, e solo qui
 #
-# La demo (docker-compose.demo.yml) è il posto dove arriva chiunque, e per
-# questo PHP sta su una rete chiusa. Su bunt lavorano persone di uno studio
-# vero, che devono ricevere posta, notifiche e risposte alle segnalazioni:
-# PHP deve uscire. Quello da cui difendersi qui non è un visitatore ma il
-# codice nuovo, che arriva su bunt prima che altrove:
+# Sulla stessa macchina gira la produzione (docker-compose.stabile.yml). Quello
+# da cui difenderla non è un visitatore ma il codice non ancora collaudato,
+# che arriva qui prima che lì. Un errore che scrive senza fine o che si mangia
+# la memoria deve fermare bunt, non la macchina:
 #
-# - **i nomi**: container `bunt_*`, rete `cantiereboard_bunt` e immagine
-#   `cantiereboard-bunt-app`. Con quelli del file principale le due copie si
-#   scontrerebbero, e un build di bunt sostituirebbe l'immagine della
-#   produzione;
-# - **la rete**: una sola, sua. Ci si attacca NPM, come alla rete della
-#   produzione; i container di bunt non vedono quelli della produzione e
-#   quindi nemmeno il suo database;
+# - **il disco**: database e file stanno su un disco suo, di dimensione fissa
+#   (docs/bunt.md, «Il disco di bunt»). Restano fuori i log dei container,
+#   che Docker tiene sul disco principale in un file che di suo non ruota
+#   mai: qui hanno un tetto di 3 × 10 MB per container;
 # - **la memoria**: un tetto largo, che non dà fastidio al lavoro normale ma
-#   ferma un errore che si mangiasse la memoria della macchina. Se una tavola
-#   grossa non si converte più, è il primo numero da alzare;
-# - **i log dei container**: Docker li tiene in un file che di suo non ruota
-#   mai. Qui hanno un tetto di 3 × 10 MB per container.
-#
-# Il disco è l'ultimo pezzo, e non sta qui: un file immagine di dimensione
-# fissa montato sulla cartella di bunt (docs/bunt.md, «Il disco»).
-#
-# Il file principale non cambia: la produzione non sa che bunt esiste.
+#   ferma un errore che la consumasse tutta. Se una tavola grossa non si
+#   converte più, è il primo numero da alzare.
 
 x-limiti: &limiti
-  restart: unless-stopped
   logging:
     driver: json-file
     options:
@@ -49,35 +32,18 @@ x-limiti: &limiti
 services:
   db:
     <<: *limiti
-    container_name: bunt_db
     mem_limit: 1g
 
   app:
     <<: *limiti
-    image: cantiereboard-bunt-app
-    container_name: bunt_app
     # PHP ha memory_limit 512M per processo, e la conversione di un DWG grosso
     # ne chiede altrettanto fuori da PHP.
     mem_limit: 2g
 
   scheduler:
     <<: *limiti
-    image: cantiereboard-bunt-app
-    container_name: bunt_scheduler
     mem_limit: 1g
 
   web:
     <<: *limiti
-    container_name: bunt_web
     mem_limit: 256m
-
-  node:
-    container_name: bunt_node
-
-networks:
-  bcse:
-    # Creata a mano (docs/bunt.md, passo 3) e non da Compose: NPM ci è
-    # attaccato, e un `docker compose down` non riesce a togliere una rete
-    # con un container estraneo dentro.
-    name: cantiereboard_bunt
-    external: true

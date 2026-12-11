@@ -1,0 +1,67 @@
+# app: la produzione stabile, quella che segue il ramo `stabile`, accanto a
+# bunt che segue `main`.
+#
+# Si usa da una **seconda copia** del repository (~/CantiereBoard-app), il cui
+# `.env` della radice dice a Compose di leggere anche questo file:
+#
+#   COMPOSE_PROJECT_NAME=cantiereboard-stabile
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.stabile.yml
+#
+# Da lì in poi i comandi sono quelli di sempre (`docker compose up -d`,
+# `docker compose exec app ...`, gli script in docker/dati) e toccano solo
+# questa installazione. L'installazione passo per passo è in docs/bunt.md.
+#
+# ## Cosa cambia rispetto al file principale
+#
+# Solo quello che serve a stare accanto a bunt senza toccarlo:
+#
+# - **i nomi**: container `stabile_*`, rete `cantiereboard_stabile` e immagine
+#   `cantiereboard-stabile-app`. Con quelli del file principale (`bcse_*`,
+#   `buntcse`, `cantiereboard-app`), che restano a bunt perché NPM li conosce
+#   già, le due copie si scontrerebbero; e un build di una sostituirebbe
+#   l'immagine dell'altra, con il codice di un ramo sotto quello dell'altro;
+# - **la rete**: una sola, sua, creata a mano. Ci si attacca NPM; i container
+#   non vedono quelli di bunt e quindi nemmeno il suo database;
+# - **i log dei container**: un tetto di 3 × 10 MB per container, perché
+#   Docker di suo non li ruota mai.
+#
+# Niente tetti alla memoria: qui arriva solo codice già passato da bunt, e un
+# tetto stretto farebbe fallire la conversione di una tavola grossa a un
+# cliente.
+
+x-log: &log
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  db:
+    <<: *log
+    container_name: stabile_db
+
+  app:
+    <<: *log
+    image: cantiereboard-stabile-app
+    container_name: stabile_app
+
+  scheduler:
+    <<: *log
+    image: cantiereboard-stabile-app
+    container_name: stabile_scheduler
+
+  web:
+    <<: *log
+    container_name: stabile_web
+
+  node:
+    container_name: stabile_node
+
+networks:
+  bcse:
+    # Creata a mano (docs/bunt.md) e non da Compose: NPM ci è attaccato, e un
+    # `docker compose down` non riesce a togliere una rete con un container
+    # estraneo dentro.
+    name: cantiereboard_stabile
+    external: true
