@@ -63,12 +63,37 @@ export class MotorePdf {
     static MARGINE = 0.05;
 
     /**
+     * Su un foglio infinito, quanti fogli al massimo si vedono da bordo a
+     * bordo rimpicciolendo. Più in là la carta è un grigio uniforme, e il
+     * conto dei fogli da ridisegnare cresce col quadrato.
+     */
+    static FOGLI_IN_VISTA = 24;
+
+    /**
+     * Oltre questo lato, in pixel, il foglio non si dipinge una volta per
+     * ricopiarlo: si dipinge ogni copia, che vicini sono poche. Un A4 visto da
+     * vicino sono decine di migliaia di pixel, e una tela così il browser non
+     * la dà.
+     */
+    static PIASTRELLA_MASSIMA = 2048;
+
+    /**
      * @param {HTMLElement} contenitore  dove appendere la tela
      * @param {{clearColor?: three.Color}} opzioni  le stesse di dxf-viewer; si
      *        usa il solo colore di fondo, il resto non ha senso qui
      */
     constructor(contenitore, opzioni = {}) {
         this.contenitore = contenitore;
+
+        /**
+         * Il foglio si ripete in tutte le direzioni: è la pagina per appunti,
+         * dove si scrive oltre il bordo come su un rotolo di carta. Vedi
+         * `tasselliIn`.
+         */
+        this.infinito = !!opzioni.infinito;
+
+        /** La prima pagina dipinta una volta a una scala, da ricopiare. */
+        this.piastrella = null;
         this.fondo = `#${(opzioni.clearColor ?? new three.Color('#ffffff')).getHexString()}`;
 
         this.tela = document.createElement('canvas');
@@ -255,6 +280,8 @@ export class MotorePdf {
         this.generazione++;
         this.fermaCompiti();
         this.documento = nuovo;
+
+        this.piastrella = null;
 
         await this.disponiPagine();
 
@@ -481,6 +508,13 @@ export class MotorePdf {
         return (this.camera.zoom * larghezza / frustum) * (window.devicePixelRatio || 1);
     }
 
+    /** Fin dove si può rimpicciolire: su un foglio infinito, qualche foglio. */
+    get larghezzaMassima() {
+        if (!this.infinito || !this.pagine.length) return 1e7;
+
+        return this.pagine[0].larghezza * MotorePdf.FOGLI_IN_VISTA;
+    }
+
     /** La larghezza di disegno che si vede adesso, da bordo a bordo. */
     get larghezzaInVista() {
         return (this.camera.right - this.camera.left) / this.camera.zoom;
@@ -699,6 +733,12 @@ export class MotorePdf {
 
     /** Dipinge le pagine in vista sulla tela indicata: il foglio bianco e il contenuto. */
     async dipingi(p, scala) {
+        if (this.infinito) {
+            await this.dipingiTasselli(p, (x, y) => this.versoTela(x, y), scala, this.pagineInVista());
+
+            return;
+        }
+
         for (const pagina of this.pagineInVista()) {
             const angolo = this.versoTela(pagina.x, pagina.y + pagina.altezza);
             const vista = pagina.pagina.getViewport({ scale: scala });
@@ -750,10 +790,178 @@ export class MotorePdf {
         const cx = this.camera.position.x;
         const cy = this.camera.position.y;
 
+        if (this.infinito) return this.tasselliIn(cx - meta, cx + meta, cy - metaAlta, cy + metaAlta);
+
         return this.pagine.filter((p) => p.x <= cx + meta
             && p.x + p.larghezza >= cx - meta
             && p.y <= cy + metaAlta
             && p.y + p.altezza >= cy - metaAlta);
+    }
+
+    // --- Il foglio infinito ------------------------------------------------
+
+    /**
+     * Le copie della prima pagina che toccano un rettangolo del disegno.
+     *
+     * Il foglio si ripete **accostato**, senza lo stacco che separa le pagine
+     * di un fascicolo: righe e quadretti continuano da un foglio all'altro, e
+     * il filo dei bordi resta a dire dove finisce un A4 — che è quello che
+     * si stamperà. La copia (0, 0) è la pagina vera, al suo posto: un PDF che
+     * diventasse infinito dopo, o viceversa, non sposterebbe nessun appunto.
+     *
+     * Le copie sono tutte la stessa pagina pdf.js con un altro angolo: costano
+     * un oggetto ciascuna, e nessuna lettura in più del file.
+     */
+    tasselliIn(minX, maxX, minY, maxY) {
+        const base = this.pagine[0];
+
+        if (!base) return [];
+
+        const l = base.larghezza;
+        const a = base.altezza;
+        // Un filo di tolleranza: un riquadro che finisce proprio sul bordo
+        // non deve tirarsi dietro il foglio accanto, largo zero.
+        const e = 1e-6;
+        const i0 = Math.floor((minX - base.x + e) / l);
+        const i1 = Math.floor((maxX - base.x - e) / l);
+        const j0 = Math.floor((minY - base.y + e) / a);
+        const j1 = Math.floor((maxY - base.y - e) / a);
+        const tasselli = [];
+
+        for (let j = j1; j >= j0; j--) {
+            for (let i = i0; i <= i1; i++) {
+                tasselli.push({
+                    numero: 1,
+                    pagina: base.pagina,
+                    larghezza: l,
+                    altezza: a,
+                    x: base.x + i * l,
+                    y: base.y + j * a,
+                });
+            }
+        }
+
+        return tasselli;
+    }
+
+    /**
+     * Dipinge le copie del foglio con `verso`, che porta un punto del disegno
+     * in pixel della tela di arrivo.
+     *
+     * Da lontano le copie sono tante e piccole: il foglio si dipinge una
+     * volta sola e si ricopia, che è un `drawImage` ciascuna. Da vicino sono
+     * poche e enormi, e si dipingono una per una con pdf.js, che disegna solo
+     * quello che cade dentro la tela.
+     */
+    async dipingiTasselli(p, verso, scala, tasselli, compiti = this.compiti) {
+        if (!tasselli.length) return;
+
+        const base = this.pagine[0];
+        const lato = Math.max(base.larghezza, base.altezza) * scala;
+
+        if (lato > MotorePdf.PIASTRELLA_MASSIMA) {
+            for (const t of tasselli) {
+                const angolo = verso(t.x, t.y + t.altezza);
+
+                p.fillStyle = '#ffffff';
+                p.fillRect(angolo.x, angolo.y, t.larghezza * scala, t.altezza * scala);
+
+                const compito = t.pagina.render({
+                    canvasContext: p,
+                    viewport: t.pagina.getViewport({ scale: scala }),
+                    transform: [1, 0, 0, 1, angolo.x, angolo.y],
+                    background: 'rgba(0, 0, 0, 0)',
+                });
+
+                compiti.push(compito);
+                await compito.promise;
+            }
+
+            return;
+        }
+
+        const piastrella = await this.piastrellaA(scala, compiti);
+
+        for (const t of tasselli) {
+            // Gli angoli arrotondati al pixel, e ogni copia larga quanto serve
+            // ad arrivare all'angolo della successiva: con le misure frazionarie
+            // fra due fogli resterebbe una riga di fondo che non è un bordo.
+            const a = verso(t.x, t.y + t.altezza);
+            const b = verso(t.x + t.larghezza, t.y);
+            const x0 = Math.round(a.x);
+            const y0 = Math.round(a.y);
+
+            p.drawImage(piastrella, x0, y0, Math.round(b.x) - x0, Math.round(b.y) - y0);
+        }
+    }
+
+    /** La prima pagina dipinta a questa scala, tenuta per la volta dopo. */
+    async piastrellaA(scala, compiti = this.compiti) {
+        if (this.piastrella?.scala === scala) return this.piastrella.tela;
+
+        const base = this.pagine[0];
+        const tela = document.createElement('canvas');
+
+        tela.width = Math.max(1, Math.round(base.larghezza * scala));
+        tela.height = Math.max(1, Math.round(base.altezza * scala));
+
+        const p = tela.getContext('2d');
+
+        p.fillStyle = '#ffffff';
+        p.fillRect(0, 0, tela.width, tela.height);
+
+        const compito = base.pagina.render({
+            canvasContext: p,
+            viewport: base.pagina.getViewport({ scale: tela.width / base.larghezza }),
+            background: 'rgba(0, 0, 0, 0)',
+        });
+
+        compiti.push(compito);
+        await compito.promise;
+
+        this.piastrella = { scala, tela };
+
+        return tela;
+    }
+
+    /**
+     * Un rettangolo del foglio infinito su una tela a parte, a `scala` pixel
+     * per unità: è la carta dell'esportazione, che non è quello che si vede
+     * ma tutti i fogli su cui si è scritto. Senza i fili dei bordi: sulla
+     * carta stampata il bordo è quello del foglio.
+     *
+     * @returns {Promise<HTMLCanvasElement>}
+     */
+    async ComponiRiquadro(minX, maxX, minY, maxY, scala) {
+        const tela = document.createElement('canvas');
+
+        tela.width = Math.max(1, Math.round((maxX - minX) * scala));
+        tela.height = Math.max(1, Math.round((maxY - minY) * scala));
+
+        const p = tela.getContext('2d');
+
+        p.fillStyle = '#ffffff';
+        p.fillRect(0, 0, tela.width, tela.height);
+
+        // La piastrella della vista resta quella: questa scala è un'altra, e
+        // rifarla a ogni ridisegno dopo un'esportazione sarebbe lavoro buttato.
+        // I compiti sono suoi, fuori dall'elenco della vista: uno spostamento
+        // durante l'esportazione li fermerebbe, e il file uscirebbe bianco.
+        const tenuta = this.piastrella;
+
+        try {
+            await this.dipingiTasselli(
+                p,
+                (x, y) => ({ x: (x - minX) * scala, y: (maxY - y) * scala }),
+                scala,
+                this.tasselliIn(minX, maxX, minY, maxY),
+                [],
+            );
+        } finally {
+            this.piastrella = tenuta;
+        }
+
+        return tela;
     }
 
     fermaCompiti() {
@@ -820,7 +1028,7 @@ export class MotorePdf {
     }
 
     SetView(centro, larghezza) {
-        this.impostaVista(centro, larghezza);
+        this.impostaVista(centro, Math.min(larghezza, this.larghezzaMassima));
         this.Render();
         this.annuncia('viewChanged');
     }
@@ -869,7 +1077,7 @@ export class MotorePdf {
      */
     ingrandisci(fattore, ancora, arrivo = null) {
         const fermo = this.versoDisegno(ancora.x, ancora.y);
-        const larga = Math.min(Math.max(this.larghezzaInVista / fattore, 1e-3), 1e7);
+        const larga = Math.min(Math.max(this.larghezzaInVista / fattore, 1e-3), this.larghezzaMassima);
 
         this.impostaVista({ x: this.camera.position.x, y: this.camera.position.y }, larga);
 

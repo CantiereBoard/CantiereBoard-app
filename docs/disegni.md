@@ -316,6 +316,22 @@ vista di adesso, perché ricaricare riporterebbe a «Tutto» e ricomporrebbe i
 fogli di appunti, e chi cambia carta a metà pagina vuole restare dov'è con
 quello che sta scrivendo.
 
+**Il foglio è infinito.** Il motore dei PDF, aperto con `infinito`, ripete la
+pagina accostata in tutte le direzioni (`MotorePdf.tasselliIn`): righe e
+quadretti continuano da un A4 all'altro, e un filo grigio resta a dire dove
+finisce ognuno. La copia (0, 0) è la pagina vera, quindi gli appunti non si
+spostano. Da lontano il foglio si dipinge una volta e si ricopia; da vicino,
+dove le copie sono poche ed enormi, si dipinge una per una. Si rimpicciolisce
+fino a 24 fogli di larghezza: più in là è un grigio uniforme che costa caro.
+*Tutto* inquadra i fogli scritti, non la prima pagina.
+
+**Il PNG e il PDF degli appunti sono tutti i fogli scritti**, a fogli interi,
+non l'inquadratura del momento (`fogliScritti`, `componiFoglio`): è la carta
+come la si stamperebbe. Si compongono a 150 dpi, e si scende quanto serve a
+stare sotto i 16 milioni di pixel, oltre i quali Safari su iPad restituisce
+una tela vuota senza dirlo. La miniatura è la stessa immagine, piccola. La
+condivisione invece resta «quello che vedo», come su ogni tavola.
+
 Le differenze da una tavola, tutte volute:
 
 - **Gli appunti si aprono accesi.** Su una tavola un foglio salvato parte

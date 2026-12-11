@@ -281,7 +281,9 @@ onMounted(async () => {
         // `vista` risponde alle stesse chiamate.
         const { MotorePdf } = await import('../lib/MotorePdf.js');
 
-        vista = new MotorePdf(tela.value, opzioni);
+        // La pagina per appunti è un foglio che si ripete in tutte le
+        // direzioni: si scrive oltre il bordo come su un rotolo.
+        vista = new MotorePdf(tela.value, { ...opzioni, infinito: eFoglio.value });
     } else {
         vista = new DxfViewer(tela.value, opzioni);
     }
@@ -2567,6 +2569,23 @@ function componiTela() {
     // nell'angolo in alto a sinistra.
     const scala = tela.width / tela.clientWidth;
 
+    disegnaAppuntiSu(pennello, (p) => {
+        const q = versoSchermo(p);
+
+        return { x: q.x * scala, y: q.y * scala };
+    }, scala / unitaPerPixel());
+
+    return fuori;
+}
+
+/**
+ * Gli appunti accesi su una tela qualunque.
+ *
+ * `aPixel` porta un punto del disegno in pixel della tela, `k` dice quanti
+ * pixel vale un'unità: così la stessa mano serve per quello che si vede e per
+ * i fogli interi di una pagina per appunti, che non sono quello che si vede.
+ */
+function disegnaAppuntiSu(pennello, aPixel, k) {
     pennello.lineCap = 'round';
     pennello.lineJoin = 'round';
 
@@ -2575,13 +2594,13 @@ function componiTela() {
 
         for (const t of foglio.tratti) {
             if (t.tipo === 'testo') {
-                scriviTestoSullaTela(pennello, t, scala);
+                scriviTestoSullaTela(pennello, t, aPixel, k);
 
                 continue;
             }
 
             pennello.strokeStyle = t.colore;
-            pennello.lineWidth = Math.max((t.spessore / unitaPerPixel()) * scala, 1);
+            pennello.lineWidth = Math.max(t.spessore * k, 1);
             pennello.beginPath();
 
             // Gli stessi punti di mezzo dell'SVG, o l'immagine esportata
@@ -2589,9 +2608,9 @@ function componiTela() {
             const q = [];
 
             for (let i = 0; i < t.punti.length; i += 2) {
-                const p = versoSchermo({ x: t.punti[i], y: t.punti[i + 1] });
+                const p = aPixel({ x: t.punti[i], y: t.punti[i + 1] });
 
-                q.push(p.x * scala, p.y * scala);
+                q.push(p.x, p.y);
             }
 
             if (q.length === 2) {
@@ -2612,14 +2631,130 @@ function componiTela() {
             pennello.stroke();
         }
     }
+}
 
-    return fuori;
+/**
+ * I fogli su cui si è scritto, di una pagina per appunti: il rettangolo del
+ * disegno che li comprende tutti, allineato ai bordi degli A4.
+ *
+ * È la risposta a «cosa si esporta» quando il foglio è infinito: non quello
+ * che si vede — un'inquadratura presa a caso — ma tutta la carta usata, a
+ * fogli interi, come la si stamperebbe. Il primo foglio c'è sempre, anche
+ * vuoto: è la pagina, e una pagina bianca si esporta bianca.
+ *
+ * @returns {{minX: number, maxX: number, minY: number, maxY: number, colonne: number, righe: number}|null}
+ */
+function fogliScritti() {
+    const limiti = vista?.GetBounds();
+
+    if (!limiti) return null;
+
+    const l = limiti.maxX - limiti.minX;
+    const a = limiti.maxY - limiti.minY;
+    let minX = limiti.minX;
+    let maxX = limiti.maxX;
+    let minY = limiti.minY;
+    let maxY = limiti.maxY;
+    const allarga = (x0, x1, y0, y1) => {
+        minX = Math.min(minX, x0);
+        maxX = Math.max(maxX, x1);
+        minY = Math.min(minY, y0);
+        maxY = Math.max(maxY, y1);
+    };
+
+    for (const foglio of fogli.value) {
+        if (!foglio.visibile) continue;
+
+        for (const t of foglio.tratti) {
+            if (t.tipo === 'testo') {
+                const r = riquadroDi(t);
+
+                allarga(t.x, t.x + r.l, t.y - r.a, t.y);
+
+                continue;
+            }
+
+            const m = t.spessore / 2;
+
+            for (let i = 0; i + 1 < t.punti.length; i += 2) {
+                allarga(t.punti[i] - m, t.punti[i] + m, t.punti[i + 1] - m, t.punti[i + 1] + m);
+            }
+        }
+    }
+
+    // Ai bordi dei fogli, con la stessa tolleranza del motore: un tratto che
+    // sfiora il bordo non deve tirarsi dietro il foglio accanto.
+    const e = 1e-6;
+    const i0 = Math.floor((minX - limiti.minX + e) / l);
+    const i1 = Math.ceil((maxX - limiti.minX - e) / l);
+    const j0 = Math.floor((minY - limiti.minY + e) / a);
+    const j1 = Math.ceil((maxY - limiti.minY - e) / a);
+
+    return {
+        minX: limiti.minX + i0 * l,
+        maxX: limiti.minX + i1 * l,
+        minY: limiti.minY + j0 * a,
+        maxY: limiti.minY + j1 * a,
+        colonne: i1 - i0,
+        righe: j1 - j0,
+    };
+}
+
+/** Quanti pixel per punto tipografico: 150 dpi, che stampato è nitido. */
+const PIXEL_PER_PUNTO = 150 / 72;
+
+/**
+ * Il lato e l'area più grandi di una tela che i browser danno senza
+ * protestare. Safari su iPad è il più stretto: oltre i 16 milioni di pixel
+ * restituisce una tela vuota, senza errori.
+ */
+const TELA_MASSIMA = { lato: 8000, area: 16e6 };
+
+/**
+ * Tutti i fogli scritti di una pagina per appunti, carta e appunti.
+ *
+ * @param {number|null} casella  se c'è, il lato più lungo in pixel (la
+ *        miniatura); se no la risoluzione di stampa, ridotta se i fogli sono
+ *        tanti da superare quello che il browser regge
+ * @returns {Promise<HTMLCanvasElement|null>}
+ */
+async function componiFoglio(casella = null) {
+    const r = fogliScritti();
+
+    if (!r || !vista?.ComponiRiquadro) return null;
+
+    const largo = r.maxX - r.minX;
+    const alto = r.maxY - r.minY;
+    const k = casella
+        ? casella / Math.max(largo, alto)
+        : Math.min(
+            PIXEL_PER_PUNTO,
+            TELA_MASSIMA.lato / Math.max(largo, alto),
+            Math.sqrt(TELA_MASSIMA.area / (largo * alto)),
+        );
+
+    const tela = await vista.ComponiRiquadro(r.minX, r.maxX, r.minY, r.maxY, k);
+
+    disegnaAppuntiSu(
+        tela.getContext('2d'),
+        (p) => ({ x: (p.x - r.minX) * k, y: (r.maxY - p.y) * k }),
+        k,
+    );
+
+    return tela;
+}
+
+/** L'immagine da esportare: tutti i fogli scritti, o quello che si vede. */
+async function immagineDaEsportare() {
+    const tela = eFoglio.value ? await componiFoglio() : null;
+
+    return (tela ?? componiTela()).toDataURL('image/png');
 }
 
 /** Un testo sull'immagine esportata, con lo stesso alone bianco che ha a schermo. */
-function scriviTestoSullaTela(pennello, t, scala) {
-    const o = versoSchermo({ x: t.x, y: t.y });
-    const d = (t.dimensione / unitaPerPixel()) * scala;
+function scriviTestoSullaTela(pennello, t, aPixel, k) {
+    const o = aPixel({ x: t.x, y: t.y });
+    const d = t.dimensione * k;
 
     pennello.save();
     pennello.font = `600 ${d}px sans-serif`;
@@ -2630,10 +2765,10 @@ function scriviTestoSullaTela(pennello, t, scala) {
     pennello.fillStyle = t.colore;
 
     righeDi(t).forEach((riga, j) => {
-        const y = o.y * scala + basaleDi(j, d);
+        const y = o.y + basaleDi(j, d);
 
-        pennello.strokeText(riga, o.x * scala, y);
-        pennello.fillText(riga, o.x * scala, y);
+        pennello.strokeText(riga, o.x, y);
+        pennello.fillText(riga, o.x, y);
     });
 
     pennello.restore();
@@ -2693,7 +2828,11 @@ async function componiMiniatura() {
     }
 
     // Nell'attesa la tavola può essere stata chiusa.
-    const tela = eFoglio.value && vista ? componiTela() : vista?.GetCanvas();
+    // Di una pagina per appunti, tutti i fogli su cui si è scritto: la
+    // miniatura non deve dipendere da dove si stava guardando.
+    const tela = eFoglio.value && vista
+        ? await componiFoglio(Math.max(MINIATURA.larghezza, MINIATURA.altezza) * 2)
+        : vista?.GetCanvas();
 
     if (!tela?.width || !tela.height) return null;
 
@@ -3360,11 +3499,15 @@ async function esportaDxfConAppunti() {
     }
 }
 
-function esportaImmagine() {
+async function esportaImmagine() {
     if (!vista?.HasRenderer()) return;
 
-    scarica(componiImmagine(), `${props.disegno.nome} - appunti.png`);
-    salvataggio.value = 'Immagine scaricata.';
+    try {
+        scarica(await immagineDaEsportare(), `${props.disegno.nome} - appunti.png`);
+        salvataggio.value = 'Immagine scaricata.';
+    } catch (e) {
+        salvataggio.value = 'Non riesco a comporre l\'immagine.';
+    }
 }
 
 /**
@@ -3381,7 +3524,7 @@ async function esportaPdf() {
     try {
         const risposta = await api.post(
             `/disegni/${props.disegno.id}/appunti/pdf`,
-            { immagine: componiImmagine(), fogli: fogliVisibili() },
+            { immagine: await immagineDaEsportare(), fogli: fogliVisibili() },
             { responseType: 'blob' },
         );
 
@@ -4469,6 +4612,18 @@ const disegnoSparso = computed(() => estensioniUtili.value !== null);
 
 function zoomEstensioni() {
     const utili = estensioniUtili.value;
+
+    // Il foglio infinito non ha un «tutto»: si inquadrano i fogli scritti.
+    if (eFoglio.value) {
+        const r = fogliScritti();
+
+        if (r) {
+            vista.FitView(r.minX, r.maxX, r.minY, r.maxY);
+            vista.Render();
+
+            return;
+        }
+    }
 
     if (utili) {
         vista.FitView(utili.minX, utili.maxX, utili.minY, utili.maxY);
