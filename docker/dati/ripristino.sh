@@ -22,6 +22,16 @@
 #   --tieni-env  tiene src/.env com'è, sapendo che i campi cifrati andranno
 #                reinseriti
 #
+# ## Il backup di un'altra installazione
+#
+#   --senza-scheduler  alla fine riaccende tutto tranne lo scheduler
+#
+# Serve quando il backup viene da un'installazione che resta accesa, come per
+# separare uno studio su una copia nuova (docs/bunt.md). Lo scheduler
+# acceso spedirebbe subito, da qui, i promemoria che sta spedendo anche
+# l'altra, a tutti gli studi del backup: doppi, finché non si è tolto quello
+# che qui non deve stare. Lo si accende dopo, con `docker compose up -d`.
+#
 # ## Un backup più vecchio del codice
 #
 # Va bene: all'avvio il container lancia le migrazioni, che portano il database
@@ -36,19 +46,21 @@ cd "$(dirname "$0")/../.."
 CARTELLA=""
 CONFERMATO=0
 ENV_MODO=""
+SCHEDULER=1
 
 for argomento in "$@"; do
     case "$argomento" in
         --si) CONFERMATO=1 ;;
         --env) ENV_MODO=rimetti ;;
         --tieni-env) ENV_MODO=tieni ;;
+        --senza-scheduler) SCHEDULER=0 ;;
         -*) echo "Opzione sconosciuta: $argomento" >&2; exit 2 ;;
         *) CARTELLA="$argomento" ;;
     esac
 done
 
 if [ -z "$CARTELLA" ] || [ ! -f "$CARTELLA/database.sql.gz" ] || [ ! -f "$CARTELLA/file.tar" ]; then
-    echo "Uso: bash docker/dati/ripristino.sh <cartella del backup> [--si] [--env|--tieni-env]" >&2
+    echo "Uso: bash docker/dati/ripristino.sh <cartella del backup> [--si] [--env|--tieni-env] [--senza-scheduler]" >&2
     echo "La cartella deve contenere database.sql.gz e file.tar (vedi backup.sh)." >&2
     exit 2
 fi
@@ -111,8 +123,14 @@ docker compose run --rm --no-deps -T --entrypoint sh app -c '
     chown -R www-data:www-data storage/app/public
 ' < "$CARTELLA/file.tar"
 
-echo "==> riaccendo tutto (le migrazioni girano all'avvio)"
-docker compose up -d
+if [ "$SCHEDULER" -eq 1 ]; then
+    echo "==> riaccendo tutto (le migrazioni girano all'avvio)"
+    docker compose up -d
+else
+    echo "==> riaccendo tutto tranne lo scheduler (le migrazioni girano all'avvio)"
+    docker compose up -d db app web
+    echo "Lo scheduler resta spento: niente promemoria da qui finché non lanci «docker compose up -d»."
+fi
 
 echo
 echo "Fatto. Per seguire l'avvio: docker compose logs -f app"
