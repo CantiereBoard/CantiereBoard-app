@@ -1094,7 +1094,9 @@ function componiFogli() {
         {
             chiave: CHIAVE_SESSIONE,
             id: null,
-            nome: 'Questa sessione',
+            // Per chi scrive non è una sessione: è il foglio che sta per
+            // nascere, e fra pochi secondi avrà il nome della data.
+            nome: auth.canWrite ? 'Foglio nuovo' : 'Questa sessione',
             scrittoDa: null,
             quando: null,
             tratti: eraSessione ? eraSessione.tratti : riprendiSessione(origine),
@@ -2068,6 +2070,30 @@ watch(battesimo, (adesso) => {
 /** I fogli già sul disegno a cui si possono aggiungere gli appunti della sessione. */
 const fogliSalvati = computed(() => fogli.value.filter((f) => f.id));
 
+/**
+ * I fogli nell'elenco del pannello.
+ *
+ * Per chi può scrivere il foglio di sessione vuoto non si mostra: la sessione
+ * diventa da sola un foglio con la data, e la riga restava lì vuota, un
+ * secondo foglio senza niente sopra che non si capiva a cosa servisse. Si
+ * mostra mentre è quello su cui si scrive o ha tratti che stanno partendo;
+ * per il resto c'è «＋ foglio nuovo». Chi ha la sola lettura la tiene sempre:
+ * per lui è l'unico foglio suo.
+ */
+const fogliElencati = computed(() => fogli.value.filter((f) => f.chiave !== CHIAVE_SESSIONE
+    || !auth.canWrite || f.tratti.length || f.inViaggio || foglioAttivo.value === CHIAVE_SESSIONE));
+
+/** Il foglio nuovo si può cominciare quando la sua riga non c'è. */
+const puoiCominciareFoglio = computed(() => auth.canWrite && !props.condiviso
+    && fogli.value.some((f) => f.chiave === CHIAVE_SESSIONE)
+    && !fogliElencati.value.some((f) => f.chiave === CHIAVE_SESSIONE));
+
+function cominciaFoglio() {
+    const sessione = fogli.value.find((f) => f.chiave === CHIAVE_SESSIONE);
+
+    if (sessione) scriviSu(sessione);
+}
+
 function salvaFoglio(foglio) {
     if (!foglio.id) {
         chiediNomeFoglio(foglio);
@@ -2342,7 +2368,7 @@ async function lasciaLaTavola() {
     }
 
     if (sessione) {
-        righe.push(`«Questa sessione» ha ${sessione} ${sessione === 1 ? 'tratto che non è' : 'tratti che non sono'} sulla tavola: `
+        righe.push(`«${fogli.value.find((f) => f.chiave === CHIAVE_SESSIONE).nome}» ha ${sessione} ${sessione === 1 ? 'tratto che non è' : 'tratti che non sono'} sulla tavola: `
             + (auth.canWrite ? 'il salvataggio non è riuscito, e ' : '')
             + 'restano solo in questa scheda del browser, gli altri non li vedono, e chiudendo la scheda si perdono.');
     }
@@ -4597,7 +4623,10 @@ function zoom(fattore) {
 
             <span v-else-if="conInchiostro" class="muted separatore">
                 <template v-if="strumento === 'testo'">Tocca dove scrivere, o un testo per correggerlo.</template>
-                Scrivi su <strong>{{ foglioCorrente?.nome ?? 'nessun foglio' }}</strong>.
+                <template v-if="auth.canWrite && foglioCorrente && !foglioCorrente.id">
+                    Scrivi su <strong>un foglio nuovo</strong>: si salva da solo col nome della data.
+                </template>
+                <template v-else>Scrivi su <strong>{{ foglioCorrente?.nome ?? 'nessun foglio' }}</strong>.</template>
                 <button v-if="auth.canWrite && foglioCorrente?.id" class="azzera"
                         title="Dai a questo foglio un nome che dica cosa contiene" @click="rinomina(foglioCorrente)">✎ rinomina</button>
                 <template v-if="mano === 'stilo'">
@@ -5015,7 +5044,7 @@ function zoom(fattore) {
                         Apri il disegno per prendere appunti.
                     </p>
 
-                    <div v-for="foglio in fogli" :key="foglio.chiave" class="foglio"
+                    <div v-for="foglio in fogliElencati" :key="foglio.chiave" class="foglio"
                          :class="{ attivo: foglio.chiave === foglioAttivo }">
                         <button class="interruttore" :title="foglio.visibile ? 'Nascondi il foglio' : 'Mostra il foglio'"
                                 @click="foglio.visibile = !foglio.visibile">{{ foglio.visibile ? '👁' : '🚫' }}</button>
@@ -5056,6 +5085,10 @@ function zoom(fattore) {
                         <button v-if="auth.canWrite && foglio.id" class="togli" title="Elimina questi appunti"
                                 @click="eliminaFoglio(foglio)">×</button>
                     </div>
+
+                    <button v-if="puoiCominciareFoglio" class="aggiungi foglio-nuovo"
+                            title="Gli appunti da qui in poi vanno in un foglio a parte, che si salva da solo col nome della data"
+                            @click="cominciaFoglio">＋ foglio nuovo</button>
 
                     <p v-if="fogli.length && !fogli.some((f) => f.tratti.length)" class="muted vuoto">
                         Prendi la penna e scrivi sopra il disegno.
@@ -5657,6 +5690,7 @@ function zoom(fattore) {
 }
 
 .foglio .quanti { font-size: .72rem; }
+.foglio-nuovo { margin-top: 4px; }
 .foglio .interruttore { font-size: .8rem; }
 
 /* --- Il foglio della condivisione ------------------------------------- */

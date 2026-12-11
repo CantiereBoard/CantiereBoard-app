@@ -613,8 +613,9 @@ committente» un'altra, e su un foglio unico si sovrapporrebbero fino a non
 leggersi. Un foglio salvato **parte spento**: aprendo una tavola si vuole la
 tavola, e sei mesi di sopralluoghi accesi insieme non si guardano.
 
-**Il foglio su cui si comincia.** Il primo foglio dell'elenco è sempre *Questa
-sessione*. Per chi può scrivere sul cantiere **si salva da solo** sulla tavola tre
+**Il foglio su cui si comincia.** Aprendo una tavola si scrive su un foglio
+nuovo, che dietro le quinte è il foglio *di sessione*. Per chi può scrivere sul
+cantiere **si salva da solo** sulla tavola tre
 secondi dopo il primo tratto, **col nome della data** («11/12/2026»; se quel
 giorno ce n'è già uno, con l'ora: «11/12/2026 15:30»), e da lì è un foglio salvato
 come gli altri, quello su cui si continua a scrivere. Il nome si cambia quando si
@@ -622,8 +623,13 @@ sa cosa è diventato: *✎* accanto al foglio, o *✎ rinomina* in barra. Prima 
 sessione restava nel browser finché qualcuno non si ricordava di dargli un nome,
 e chiudendo la scheda se ne andava. Chi vuole un nome subito lo dà con *⤒ salva*
 prima che parta: mentre il nome è aperto il salvataggio da solo aspetta.
+Nell'elenco compare come *Foglio nuovo* solo finché ci si scrive o ha tratti che
+stanno partendo: vuoto, restava sotto il foglio con la data come un secondo
+foglio senza niente sopra, e non si capiva a cosa servisse. Per cominciare un
+foglio a parte c'è *＋ foglio nuovo*.
 
-Per chi ha la **sola lettura** la sessione non esce dal browser: sopravvive a un
+Per chi ha la **sola lettura** il foglio resta sempre in elenco come *Questa
+sessione*, perché non esce dal browser: sopravvive a un
 ricaricamento della pagina — in cantiere la rete va e viene — e sparisce
 chiudendo la scheda. È l'appunto che ci si prende per capire mentre si è al
 telefono, e sul cantiere non potrebbe scrivere niente. Gli altri fogli stanno sul
