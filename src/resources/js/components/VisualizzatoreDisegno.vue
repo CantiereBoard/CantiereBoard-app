@@ -4,6 +4,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 import { registraUscita } from '../lib/uscitaTavola';
 import { COLORI_APPUNTI } from '../lib/coloriAppunti';
 import { basaleDi, LARGHEZZA_MINIMA, riquadroDi, righeDi } from '../lib/riquadroTesto';
+import { tracciato } from '../lib/tracciatoMano';
 import { DxfViewer } from 'dxf-viewer';
 import * as three from 'three';
 import api from '../lib/api';
@@ -1201,35 +1202,6 @@ const trattiVisibili = computed(() => {
 
     return elenco;
 });
-
-/**
- * Il tracciato SVG di un tratto: curve, non una spezzata.
- *
- * I punti che arrivano da una mano non stanno su una retta, e unirli con
- * segmenti si vede — soprattutto in una scrittura, dove le curve sono strette e
- * i vertici cadono proprio dove la penna gira. La cura è quella classica: si
- * passa **per i punti di mezzo** fra un campione e il successivo, usando il
- * campione come punto di controllo di una quadratica. Costa una moltiplicazione
- * per punto e toglie di mezzo tutti gli spigoli.
- *
- * Un campione solo resta un tondo: `M` e `L` sullo stesso punto, che con
- * l'estremità tonda il browser disegna come un punto. È il tocco secco con cui
- * si indica una cosa.
- */
-function tracciato(p) {
-    if (!p || p.length < 2) return '';
-    if (p.length === 2) return `M${p[0]} ${p[1]}L${p[0]} ${p[1]}`;
-
-    const pezzi = [`M${p[0]} ${p[1]}`];
-
-    for (let i = 2; i + 1 < p.length - 1; i += 2) {
-        pezzi.push(`Q${p[i]} ${p[i + 1]} ${(p[i] + p[i + 2]) / 2} ${(p[i + 1] + p[i + 3]) / 2}`);
-    }
-
-    pezzi.push(`L${p[p.length - 2]} ${p[p.length - 1]}`);
-
-    return pezzi.join('');
-}
 
 /**
  * Butta via i punti che non cambiano la forma del tratto (Ramer-Douglas-Peucker).

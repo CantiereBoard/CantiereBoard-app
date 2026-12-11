@@ -11,19 +11,13 @@
  */
 import { reactive } from 'vue';
 import api from './api';
+import { tracciato as tracciatoMano } from './tracciatoMano';
 
 const tracciati = new WeakMap();
 
-/** Curve per i punti di mezzo, come per i tratti sulle tavole. */
+/** Il tracciato di un tratto, come sulle tavole: vedi `tracciatoMano`. */
 export function tracciato(p) {
-    let d = `M${n(p[0])} ${n(p[1])}`;
-    const quanti = p.length / 2;
-
-    for (let i = 1; i < quanti - 1; i++) {
-        d += ` Q${n(p[2 * i])} ${n(p[2 * i + 1])} ${n((p[2 * i] + p[2 * i + 2]) / 2)} ${n((p[2 * i + 1] + p[2 * i + 3]) / 2)}`;
-    }
-
-    return `${d} L${n(p[p.length - 2])} ${n(p[p.length - 1])}`;
+    return tracciatoMano(p, n);
 }
 
 export function tracciatoDi(e) {

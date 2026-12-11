@@ -54,8 +54,9 @@ class AppuntiFotoSvg
     }
 
     /**
-     * Un tratto a mano: curve per i punti di mezzo, come a schermo. Un punto
-     * solo è un tocco secco, e diventa un pallino.
+     * Un tratto a mano: una curva che passa per i punti e si spezza negli
+     * spigoli, come a schermo (`resources/js/lib/tracciatoMano.js`, dove sta
+     * il perché). Un punto solo è un tocco secco, e diventa un pallino.
      */
     private function tratto(array $t): string
     {
@@ -67,21 +68,65 @@ class AppuntiFotoSvg
             return count($p) < 2 ? '' : sprintf("<circle cx=\"%s\" cy=\"%s\" r=\"%s\" fill=\"%s\"/>\n", $this->n($p[0]), $this->n($p[1]), $this->n($s / 2), $colore);
         }
 
-        $d = 'M'.$this->n($p[0]).' '.$this->n($p[1]);
-        $n = intdiv(count($p), 2);
-
-        for ($i = 1; $i < $n - 1; $i++) {
-            $mx = ($p[2 * $i] + $p[2 * $i + 2]) / 2;
-            $my = ($p[2 * $i + 1] + $p[2 * $i + 3]) / 2;
-            $d .= ' Q'.$this->n($p[2 * $i]).' '.$this->n($p[2 * $i + 1]).' '.$this->n($mx).' '.$this->n($my);
-        }
-
-        $d .= ' L'.$this->n($p[2 * $n - 2]).' '.$this->n($p[2 * $n - 1]);
-
         return sprintf(
             "<path d=\"%s\" fill=\"none\" stroke=\"%s\" stroke-width=\"%s\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n",
-            $d, $colore, $this->n($s),
+            self::tracciato($p, fn (float $v) => $this->n($v)), $colore, $this->n($s),
         );
+    }
+
+    /**
+     * Il tracciato di un tratto: Catmull-Rom centripeta, spezzata dove il
+     * tratto gira di più di sessanta gradi. Riga per riga come in
+     * `tracciatoMano.js`.
+     *
+     * @param  list<float>  $p
+     * @param  callable(float): string  $n
+     */
+    public static function tracciato(array $p, callable $n): string
+    {
+        $quanti = intdiv(count($p), 2);
+        $x = fn (int $i) => $p[2 * $i];
+        $y = fn (int $i) => $p[2 * $i + 1];
+        $passo = fn (int $i, int $j) => sqrt(hypot($x($j) - $x($i), $y($j) - $y($i)));
+        $liscio = function (int $i) use ($p, $quanti) {
+            if ($i <= 0 || $i >= $quanti - 1) {
+                return false;
+            }
+
+            $ax = $p[2 * $i] - $p[2 * $i - 2];
+            $ay = $p[2 * $i + 1] - $p[2 * $i - 1];
+            $bx = $p[2 * $i + 2] - $p[2 * $i];
+            $by = $p[2 * $i + 3] - $p[2 * $i + 1];
+            $l = hypot($ax, $ay) * hypot($bx, $by);
+
+            return ! ($l > 0 && ($ax * $bx + $ay * $by) / $l < 0.5);
+        };
+
+        $d = 'M'.$n($x(0)).' '.$n($y(0));
+
+        for ($i = 0; $i < $quanti - 1; $i++) {
+            $j = $i + 1;
+            $d2 = $passo($i, $j);
+            [$c1x, $c1y, $c2x, $c2y] = [$x($i), $y($i), $x($j), $y($j)];
+
+            if ($d2 > 0 && $liscio($i) && ($d1 = $passo($i - 1, $i)) > 0) {
+                $k = 3 * $d1 * ($d1 + $d2);
+                $a = 2 * $d1 * $d1 + 3 * $d1 * $d2 + $d2 * $d2;
+                $c1x = ($d1 * $d1 * $x($j) - $d2 * $d2 * $x($i - 1) + $a * $x($i)) / $k;
+                $c1y = ($d1 * $d1 * $y($j) - $d2 * $d2 * $y($i - 1) + $a * $y($i)) / $k;
+            }
+
+            if ($d2 > 0 && $liscio($j) && ($d3 = $passo($j, $j + 1)) > 0) {
+                $k = 3 * $d3 * ($d3 + $d2);
+                $a = 2 * $d3 * $d3 + 3 * $d3 * $d2 + $d2 * $d2;
+                $c2x = ($d3 * $d3 * $x($i) - $d2 * $d2 * $x($j + 1) + $a * $x($j)) / $k;
+                $c2y = ($d3 * $d3 * $y($i) - $d2 * $d2 * $y($j + 1) + $a * $y($j)) / $k;
+            }
+
+            $d .= 'C'.$n($c1x).' '.$n($c1y).' '.$n($c2x).' '.$n($c2y).' '.$n($x($j)).' '.$n($y($j));
+        }
+
+        return $d;
     }
 
     /**

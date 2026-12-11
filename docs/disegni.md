@@ -777,10 +777,18 @@ in un modo che si vede subito:
   consegna un evento per fotogramma con dentro tutti gli altri. Senza chiederli
   si butta via il grosso di quello che la penna ha misurato, e una curva veloce
   esce come una spezzata.
-- **Il tracciato passa per i punti di mezzo**, con il campione come punto di
-  controllo di una quadratica. Unire i campioni con segmenti si vede, e si vede
-  soprattutto in una scrittura, dove le curve sono strette e i vertici cadono
-  proprio dove la penna gira. Costa una moltiplicazione per punto.
+- **Il tracciato è una curva che passa per i punti** (Catmull-Rom centripeta,
+  `lib/tracciatoMano.js`, la stessa delle foto) **e si spezza negli spigoli**,
+  dove il tratto gira di più di sessanta gradi da un punto all'altro. Unire i
+  campioni con segmenti si vede, e si vede soprattutto in una scrittura, dove
+  le curve sono strette. Fino a dicembre 2026 la curva passava per i *punti di
+  mezzo*, col campione come controllo di una quadratica: mentre si scrive, con
+  i campioni fitti, non si notava; ma dopo la semplificazione qui sotto i punti
+  rimasti sono proprio i vertici, e una curva che non ci passa li taglia. Il
+  gancio in alto di un «2» si schiacciava fino a sparire e l'angolo di un «7»
+  si smussava di sette pixel su trenta, nel momento in cui si alzava la penna —
+  sembrava una penna scadente. Gli appunti salvati prima si correggono da soli:
+  i punti conservati stanno sul tratto vero, era il disegno a sbagliare.
 - **A fine tratto si butta quello che non cambia la forma**
   (Ramer-Douglas-Peucker, mezzo pixel di tolleranza). Durante il tratto si
   raccoglie tutto, perché è lì che si decide se la curva sarà una curva;

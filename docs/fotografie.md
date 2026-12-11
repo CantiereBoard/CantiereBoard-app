@@ -173,7 +173,9 @@ Un `PUT` con `"appunti": null`, o con l'elenco vuoto, toglie gli appunti.
   sarebbe due volte — e il server non compone un JPEG, che vorrebbe dire
   decodificare foto da decine di megapixel per due righe. Il disegno dei segni
   in `AppuntiFotoSvg` è lo stesso di `AppuntiFoto.vue`: chi cambia la forma di
-  una quota da una parte la cambia anche dall'altra.
+  una quota da una parte la cambia anche dall'altra. Vale anche per i tratti a
+  mano: `AppuntiFotoSvg::tracciato()` è la copia riga per riga di
+  `lib/tracciatoMano.js` (vedi docs/disegni.md, «Com'è fatto un tratto»).
 
 ## La cronologia
 
