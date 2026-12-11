@@ -67,6 +67,8 @@ const contenitore = ref(null);
 const tela = ref(null);
 const pannello = ref(true);
 const aSchermoIntero = ref(false);
+/** Vero quando lo «schermo intero» è un riquadro sopra la pagina e non quello del browser. */
+const inFinestra = ref(false);
 /** { tipo: 'gruppo' | 'inquadratura', nome, id } mentre si dà un nome a qualcosa. */
 const battesimo = ref(null);
 const caricamento = ref(false);
@@ -303,6 +305,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
     window.removeEventListener('keydown', tastiera);
     document.removeEventListener('fullscreenchange', segnaSchermoIntero);
+    document.body.classList.remove('disegno-schermo-intero');
 
     for (const [evento, gestore] of gestoriPenna) {
         tela.value?.removeEventListener(evento, gestore, true);
@@ -3579,6 +3582,15 @@ function tornaAllaVistaCondivisa() {
  * proprio quello che si fa.
  */
 async function commutaSchermoIntero() {
+    if (inFinestra.value) return esciFinestra();
+
+    // Su tablet e telefoni lo schermo intero vero nasconde la barra del
+    // sistema, e con lei l'ora e la batteria: in cantiere si guardano
+    // continuamente, e uscire per vederle è una seccatura. Lì la tavola copre
+    // la finestra dell'applicazione e basta — installata, è quasi tutto lo
+    // schermo. Vale anche per l'iPhone, che lo schermo intero non lo concede.
+    if (window.matchMedia('(pointer: coarse)').matches) return entraFinestra();
+
     try {
         if (document.fullscreenElement) await document.exitFullscreen();
         else await contenitore.value?.requestFullscreen();
@@ -3589,7 +3601,21 @@ async function commutaSchermoIntero() {
 }
 
 function segnaSchermoIntero() {
+    if (inFinestra.value) return;
+
     aSchermoIntero.value = Boolean(document.fullscreenElement);
+}
+
+function entraFinestra() {
+    inFinestra.value = true;
+    aSchermoIntero.value = true;
+    document.body.classList.add('disegno-schermo-intero');
+}
+
+function esciFinestra() {
+    inFinestra.value = false;
+    aSchermoIntero.value = false;
+    document.body.classList.remove('disegno-schermo-intero');
 }
 
 // --- Metro: conversioni, aggancio, misura ------------------------------
@@ -4069,7 +4095,12 @@ function chiudiGesto(e) {
 }
 
 function tastiera(e) {
-    if (e.key === 'Escape' && strumento.value) prendi(strumento.value);
+    if (e.key !== 'Escape') return;
+
+    if (strumento.value) prendi(strumento.value);
+    // Esc esce dal riquadro come uscirebbe dallo schermo intero vero, ma non
+    // con un dialogo aperto: lì Esc chiude quello.
+    else if (inFinestra.value && !document.querySelector('.modal-backdrop')) esciFinestra();
 }
 
 /** Il segmento da disegnare sopra la tavola, in pixel. */
@@ -4352,7 +4383,7 @@ function zoom(fattore) {
 </script>
 
 <template>
-    <div class="visualizzatore" ref="contenitore" :class="{ intero: aSchermoIntero, condiviso: !!condiviso }">
+    <div class="visualizzatore" ref="contenitore" :class="{ intero: aSchermoIntero, finestra: inFinestra, condiviso: !!condiviso }">
         <!-- La barra di chi guarda da un link: spostarsi e misurare, nient'altro.
              Una riga sola che scorre di lato invece di andare a capo: sul
              telefono una barra che cambia altezza quando compare la misura
@@ -5849,6 +5880,21 @@ function zoom(fattore) {
 }
 
 .visualizzatore.intero .area { height: 100%; flex: 1; }
+
+/* Lo schermo intero dei tablet: un riquadro sopra tutta l'applicazione, che
+   lascia al sistema la sua barra con l'ora e la batteria. I dialoghi che
+   stanno fuori, come il pannello delle foto, gli vanno sopra: vedi
+   `disegno-schermo-intero` in bootstrap.css. */
+.visualizzatore.intero.finestra {
+    position: fixed;
+    inset: 0;
+    z-index: 51;
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    padding-top: max(10px, env(safe-area-inset-top));
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+}
 
 /* Il pulsante del metro quando è preso in mano. */
 .btn-attivo {

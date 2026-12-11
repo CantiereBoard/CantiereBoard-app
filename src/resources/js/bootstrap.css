@@ -439,6 +439,12 @@ body.gantt-schermo-intero { overflow: hidden; }
 body.gantt-schermo-intero .pannello { z-index: 52; }
 body.gantt-schermo-intero .modal-backdrop { z-index: 53; }
 
+/* Lo stesso per una tavola a schermo intero su tablet (vedi
+   VisualizzatoreDisegno.vue): il pannello delle foto è un dialogo della
+   pagina, e deve comparire sopra il disegno invece che dietro. */
+body.disegno-schermo-intero { overflow: hidden; }
+body.disegno-schermo-intero .modal-backdrop { z-index: 53; }
+
 /* ============================================================
    CITAZIONI CON @  (vedi lib/citazioni.js)
    L'elenco che compare sotto un campo di testo quando si scrive @.
