@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 import { registraUscita } from '../lib/uscitaTavola';
 import { COLORI_APPUNTI } from '../lib/coloriAppunti';
+import { basaleDi, LARGHEZZA_MINIMA, riquadroDi, righeDi } from '../lib/riquadroTesto';
 import { DxfViewer } from 'dxf-viewer';
 import * as three from 'three';
 import api from '../lib/api';
@@ -868,6 +869,18 @@ const colore = ref(COLORI[0].valore);
 const spessore = ref(4);
 
 /**
+ * La grandezza dei caratteri, come lo spessore: si sceglie in pixel di
+ * adesso e si conserva in unità del disegno, così il testo cresce con la
+ * tavola e resta accanto alla cosa che nomina.
+ */
+const GRANDEZZE = [
+    { nome: 'piccolo', valore: 14 },
+    { nome: 'medio', valore: 20 },
+    { nome: 'grande', valore: 30 },
+];
+const grandezza = ref(20);
+
+/**
  * I fogli di questa tavola: il primo è sempre quello di sessione.
  *
  * I tratti stanno in **coordinate del visualizzatore**, quelle traslate vicino
@@ -977,7 +990,7 @@ let promessoAlDisegno = null;
 /** L'ora dell'ultimo salvataggio riuscito, per l'etichetta in barra. */
 const ultimoSalvataggio = ref(null);
 
-const conInchiostro = computed(() => strumento.value === 'penna' || strumento.value === 'gomma');
+const conInchiostro = computed(() => ['penna', 'gomma', 'testo'].includes(strumento.value));
 const foglioCorrente = computed(() => fogli.value.find((f) => f.chiave === foglioAttivo.value) ?? null);
 const conAppunti = computed(() => fogli.value.some((f) => f.visibile && f.tratti.length));
 
@@ -1107,6 +1120,8 @@ watch(() => props.disegno.lucidi, componiFogli);
 
 /** Da coordinate del disegno a quelle del visualizzatore, che sono traslate. */
 function versoLocale(tratto, origine) {
+    if (tratto.tipo === 'testo') return { ...tratto, x: tratto.x - origine.x, y: tratto.y - origine.y };
+
     const punti = new Array(tratto.punti.length);
 
     for (let i = 0; i < tratto.punti.length; i += 2) {
@@ -1119,6 +1134,8 @@ function versoLocale(tratto, origine) {
 
 /** E ritorno: fuori di qui valgono le coordinate del CAD. */
 function versoAssoluto(tratto, origine) {
+    if (tratto.tipo === 'testo') return { ...tratto, x: tratto.x + origine.x, y: tratto.y + origine.y };
+
     const punti = new Array(tratto.punti.length);
 
     for (let i = 0; i < tratto.punti.length; i += 2) {
@@ -1168,12 +1185,16 @@ const trattiVisibili = computed(() => {
     for (const foglio of fogli.value) {
         if (!foglio.visibile) continue;
 
-        foglio.tratti.forEach((t, i) => elenco.push({
-            chiave: `${foglio.chiave}:${i}`,
-            colore: t.colore,
-            spessore: t.spessore,
-            tracciato: tracciato(t.punti),
-        }));
+        foglio.tratti.forEach((t, i) => {
+            if (t.tipo === 'testo') return;
+
+            elenco.push({
+                chiave: `${foglio.chiave}:${i}`,
+                colore: t.colore,
+                spessore: t.spessore,
+                tracciato: tracciato(t.punti),
+            });
+        });
     }
 
     return elenco;
@@ -1347,6 +1368,12 @@ function penGiu(e) {
     // mai. Gli eventi catturati passano comunque di qui, che è un antenato.
     e.target?.setPointerCapture?.(e.pointerId);
 
+    if (strumento.value === 'testo') {
+        testoGiu(e);
+
+        return;
+    }
+
     const punto = puntoDaEvento(e);
 
     if (strumento.value === 'gomma') {
@@ -1380,6 +1407,12 @@ function penMuovi(e) {
 
     if (strumento.value === 'gomma') {
         cancellaSotto(puntoDaEvento(e));
+
+        return;
+    }
+
+    if (strumento.value === 'testo') {
+        testoMuovi(e);
 
         return;
     }
@@ -1447,6 +1480,13 @@ function fermaTrattoVivo() {
 
 function penSu(e) {
     premuto = false;
+
+    if (gestoTesto) {
+        e.stopPropagation();
+        testoSu(e);
+
+        return;
+    }
 
     if (!puntiVivi) return;
 
@@ -1586,6 +1626,8 @@ function cancellaSotto(punto) {
 }
 
 function vicinoAlTratto(t, punto, raggio) {
+    if (t.tipo === 'testo') return dentroTesto(t, punto, raggio);
+
     const p = t.punti;
     // Il tratto è spesso: la tolleranza tiene conto anche di quanto è largo,
     // altrimenti un pennarello grosso si cancellerebbe solo prendendone il
@@ -1600,6 +1642,295 @@ function vicinoAlTratto(t, punto, raggio) {
 
     return false;
 }
+
+// --- Appunti: il testo battuto ----------------------------------------------
+
+/**
+ * Due parole battute invece che scritte a mano: «Spostare il pilastro 40 cm»
+ * a dito non si legge, e chi riceve la tavola deve poterlo leggere.
+ *
+ * Un testo sta sul foglio insieme ai tratti, con `tipo: 'testo'`: il punto in
+ * alto a sinistra del suo riquadro, la grandezza dei caratteri e la larghezza
+ * in cui va a capo, tutto in unità del disegno. Come l'inchiostro cresce con
+ * la tavola invece di restare della stessa grandezza a schermo: è una scritta
+ * sul lucido, accanto alla cosa che nomina.
+ *
+ * Si tocca dove scrivere e il testo si batte nella barra sopra la tavola, che
+ * va a capo con Invio; toccare un testo del foglio lo riapre. Il riquadro si
+ * sposta trascinandolo e si allarga dal pallino, come sulle foto (vedi
+ * `lib/riquadroTesto.js`).
+ *
+ * **A schermo si disegna in pixel, non dentro la matrice dei tratti.** Un
+ * testo alto 0,2 unità ingrandito mille volte da una trasformazione è proprio
+ * il caso in cui i browser arrotondano la grandezza dei caratteri e scrivono
+ * storto; proiettare l'angolo del riquadro e scalare la grandezza costa poco,
+ * perché i testi sono pochi.
+ */
+
+/** Il testo che si sta scrivendo: `{ foglio, originale, elemento, testo }`, o null. */
+const scrittura = ref(null);
+const campoTesto = ref(null);
+let gestoTesto = null;
+
+function schermoDaEvento(e) {
+    const r = vista.GetCanvas().getBoundingClientRect();
+
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+function testoGiu(e) {
+    const qui = schermoDaEvento(e);
+    const presa = scrittura.value ? presaRiquadro(qui) : null;
+
+    gestoTesto = {
+        tipo: presa ?? 'tocco',
+        schermo: qui,
+        inizio: puntoDaEvento(e),
+        elemento: scrittura.value?.elemento ?? null,
+    };
+}
+
+function testoMuovi(e) {
+    if (!gestoTesto || gestoTesto.tipo === 'tocco' || !scrittura.value) return;
+
+    muoviRiquadro(gestoTesto, puntoDaEvento(e));
+}
+
+function testoSu(e) {
+    const g = gestoTesto;
+
+    gestoTesto = null;
+
+    if (g.tipo !== 'tocco') {
+        mettiFuocoTesto();
+
+        return;
+    }
+
+    // Un dito che scivola non scrive: col testo in mano il trascinamento non
+    // fa niente, e il testo nasce solo da un tocco.
+    const qui = schermoDaEvento(e);
+
+    if (Math.hypot(qui.x - g.schermo.x, qui.y - g.schermo.y) > 10) return;
+
+    // Toccare fuori dal riquadro mentre si scrive conferma quello che si è
+    // scritto: è il gesto di chi passa alla cosa dopo.
+    if (scrittura.value) {
+        confermaTesto();
+
+        return;
+    }
+
+    const punto = puntoDaEvento(e);
+    const foglio = foglioCorrente.value;
+
+    if (!foglio) return;
+
+    const raggio = unitaPerPixel() * 8;
+
+    for (let i = foglio.tratti.length - 1; i >= 0; i--) {
+        const t = foglio.tratti[i];
+
+        if (t.tipo === 'testo' && dentroTesto(t, punto, raggio)) {
+            scrittura.value = { foglio: foglio.chiave, originale: t, elemento: { ...t }, testo: t.testo };
+            mettiFuocoTesto();
+
+            return;
+        }
+    }
+
+    scrittura.value = { foglio: foglio.chiave, originale: null, elemento: nuovoTesto(punto), testo: '' };
+    mettiFuocoTesto();
+}
+
+/**
+ * Un testo nuovo nel punto toccato. Sulla tavola un bordo vero non c'è, e il
+ * riquadro nasce largo una ventina di caratteri, o fino al bordo dello schermo
+ * se è più vicino; troppo vicino al bordo si sposta a sinistra quanto basta a
+ * tenerci qualche parola.
+ */
+function nuovoTesto(punto) {
+    const k = unitaPerPixel();
+    const dimensione = grandezza.value * k;
+    const bordo = versoDisegno(vista.GetCanvas().clientWidth - 12, 0).x;
+    const minimo = dimensione * 8;
+    const x = Math.min(punto.x, bordo - minimo);
+    const larghezza = Math.max(Math.min(bordo - x, dimensione * 16), minimo);
+
+    return { tipo: 'testo', colore: colore.value, dimensione, x, y: punto.y, larghezza };
+}
+
+/** Il punto `p` sta dentro il riquadro del testo, con un margine di `raggio`? */
+function dentroTesto(t, p, raggio) {
+    const r = riquadroDi(t);
+
+    // Le y del disegno crescono verso l'alto: il riquadro scende dal suo angolo.
+    return p.x >= t.x - raggio && p.x <= t.x + r.l + raggio
+        && p.y <= t.y + raggio && p.y >= t.y - r.a - raggio;
+}
+
+/** Il testo che si sta scrivendo com'è adesso, per disegnarlo mentre si batte. */
+const testoVivo = computed(() => (scrittura.value ? { ...scrittura.value.elemento, testo: scrittura.value.testo } : null));
+
+/** Il riquadro del testo che si sta scrivendo, in pixel dello schermo, con il pallino. */
+const riquadroVivo = computed(() => {
+    inquadratura.value;
+
+    if (!testoVivo.value || !vista?.HasRenderer()) return null;
+
+    const t = { ...testoVivo.value, testo: testoVivo.value.testo || ' ' };
+    const r = riquadroDi(t);
+    const k = 1 / unitaPerPixel();
+    const o = versoSchermo({ x: t.x, y: t.y });
+    const a = Math.max(r.a * k, t.dimensione * k * 1.2);
+
+    return { x: o.x, y: o.y, l: r.l * k, a, maniglia: { x: o.x + r.l * k, y: o.y + a / 2 } };
+});
+
+/** Il pallino allarga, il riquadro si trascina; fuori non si è preso niente. */
+function presaRiquadro(qui) {
+    const r = riquadroVivo.value;
+
+    if (!r) return null;
+
+    if (Math.hypot(qui.x - r.maniglia.x, qui.y - r.maniglia.y) <= 18) return 'allarga';
+    if (qui.x >= r.x - 4 && qui.x <= r.x + r.l + 4 && qui.y >= r.y - 4 && qui.y <= r.y + r.a + 4) return 'trascina';
+
+    return null;
+}
+
+function muoviRiquadro(g, p) {
+    const el = g.elemento;
+    const s = scrittura.value;
+
+    if (g.tipo === 'allarga') {
+        s.elemento = { ...s.elemento, larghezza: Math.max(p.x - el.x, el.dimensione * LARGHEZZA_MINIMA) };
+    } else {
+        s.elemento = { ...s.elemento, x: el.x + p.x - g.inizio.x, y: el.y + p.y - g.inizio.y };
+    }
+}
+
+/** È il testo che si sta correggendo? Allora a schermo c'è già, nel suo riquadro. */
+function inCorrezione(t) {
+    const o = scrittura.value?.originale;
+
+    return !!o && (t === o || (t.tipo === 'testo' && t.x === o.x && t.y === o.y && t.testo === o.testo));
+}
+
+/**
+ * Il testo va sul foglio. Uno nuovo va su quello in cui si sta scrivendo
+ * adesso — la sessione può essere diventata un foglio con la data mentre lo
+ * si batteva; uno corretto torna al suo posto, ritrovato per contenuto perché
+ * un elenco tornato dal server rifà gli oggetti.
+ */
+function confermaTesto() {
+    const s = scrittura.value;
+
+    if (!s) return;
+
+    const testo = s.testo.replace(/\s+$/, '').replace(/^\n+/, '');
+    const nuovo = { ...s.elemento, testo };
+    const foglio = s.originale ? fogli.value.find((f) => f.chiave === s.foglio) : foglioCorrente.value;
+    const indice = s.originale && foglio ? foglio.tratti.findIndex(inCorrezione) : -1;
+
+    chiudiTesto();
+
+    if (!foglio) return;
+
+    if (indice < 0) {
+        if (!testo) return;
+
+        foglio.tratti.push(nuovo);
+    } else if (!testo) {
+        foglio.tratti.splice(indice, 1);
+    } else {
+        foglio.tratti.splice(indice, 1, nuovo);
+    }
+
+    foglio.visibile = true;
+    segnaCambiato(foglio);
+}
+
+function eliminaTesto() {
+    if (scrittura.value?.originale) scrittura.value.testo = '';
+
+    confermaTesto();
+}
+
+function chiudiTesto() {
+    scrittura.value = null;
+    gestoTesto = null;
+}
+
+function mettiFuocoTesto() {
+    nextTick(() => campoTesto.value?.focus());
+}
+
+function tastoTesto(e) {
+    if (e.key === 'Escape') {
+        e.stopPropagation();
+        chiudiTesto();
+    } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        confermaTesto();
+    }
+}
+
+/** Colore e grandezza scelti mentre si scrive valgono per quel testo. */
+function scegliColore(valore) {
+    colore.value = valore;
+
+    if (scrittura.value) scrittura.value.elemento = { ...scrittura.value.elemento, colore: valore };
+}
+
+function scegliGrandezza(valore) {
+    grandezza.value = valore;
+
+    if (scrittura.value) {
+        scrittura.value.elemento = { ...scrittura.value.elemento, dimensione: valore * unitaPerPixel() };
+        mettiFuocoTesto();
+    }
+}
+
+// Cambiando strumento, o posando la penna, quello che si stava scrivendo resta.
+watch(strumento, () => { if (scrittura.value) confermaTesto(); });
+
+/**
+ * I testi dei fogli accesi, più quello che si sta scrivendo, in pixel dello
+ * schermo: si rifanno a ogni spostamento della vista, e sono pochi.
+ */
+const testiSchermo = computed(() => {
+    inquadratura.value;
+
+    if (!vista?.HasRenderer()) return [];
+
+    const k = 1 / unitaPerPixel();
+    const elenco = [];
+    const aSchermo = (t, chiave) => {
+        const o = versoSchermo({ x: t.x, y: t.y });
+        const d = t.dimensione * k;
+
+        elenco.push({
+            chiave,
+            x: o.x,
+            d,
+            colore: t.colore,
+            righe: righeDi(t).map((testo, j) => ({ testo: testo || ' ', y: o.y + basaleDi(j, d) })),
+        });
+    };
+
+    for (const foglio of fogli.value) {
+        if (!foglio.visibile) continue;
+
+        foglio.tratti.forEach((t, i) => {
+            if (t.tipo === 'testo' && !inCorrezione(t)) aSchermo(t, `${foglio.chiave}:${i}`);
+        });
+    }
+
+    if (testoVivo.value?.testo) aSchermo(testoVivo.value, 'vivo');
+
+    return elenco;
+});
 
 /** L'ultimo tratto se ne va: sbagliare una riga a mano libera è normale. */
 function annullaTratto() {
@@ -2195,6 +2526,12 @@ function componiTela() {
         if (!foglio.visibile) continue;
 
         for (const t of foglio.tratti) {
+            if (t.tipo === 'testo') {
+                scriviTestoSullaTela(pennello, t, scala);
+
+                continue;
+            }
+
             pennello.strokeStyle = t.colore;
             pennello.lineWidth = Math.max((t.spessore / unitaPerPixel()) * scala, 1);
             pennello.beginPath();
@@ -2229,6 +2566,29 @@ function componiTela() {
     }
 
     return fuori;
+}
+
+/** Un testo sull'immagine esportata, con lo stesso alone bianco che ha a schermo. */
+function scriviTestoSullaTela(pennello, t, scala) {
+    const o = versoSchermo({ x: t.x, y: t.y });
+    const d = (t.dimensione / unitaPerPixel()) * scala;
+
+    pennello.save();
+    pennello.font = `600 ${d}px sans-serif`;
+    pennello.textBaseline = 'alphabetic';
+    pennello.lineJoin = 'round';
+    pennello.lineWidth = d * 0.18;
+    pennello.strokeStyle = '#ffffff';
+    pennello.fillStyle = t.colore;
+
+    righeDi(t).forEach((riga, j) => {
+        const y = o.y * scala + basaleDi(j, d);
+
+        pennello.strokeText(riga, o.x * scala, y);
+        pennello.fillText(riga, o.x * scala, y);
+    });
+
+    pennello.restore();
 }
 
 // --- Miniatura -----------------------------------------------------------
@@ -4068,9 +4428,17 @@ function zoom(fattore) {
                 v-if="conInchiostro"
                 class="btn btn-sm"
                 :class="strumento === 'gomma' ? 'btn-attivo' : 'btn-light'"
-                title="Tocca un tratto per toglierlo"
+                title="Tocca un tratto o un testo per toglierlo"
                 @click="prendi('gomma')"
             >🧽 Gomma</button>
+
+            <button
+                v-if="conInchiostro"
+                class="btn btn-sm"
+                :class="strumento === 'testo' ? 'btn-attivo' : 'btn-light'"
+                title="Tocca dove scrivere un testo battuto, o un testo per correggerlo"
+                @click="prendi('testo')"
+            >🔤 Testo</button>
 
             <!-- I colori e lo spessore compaiono con la penna in mano: quando
                  non si scrive sono quattro pastiglie che non servono a niente. -->
@@ -4082,11 +4450,23 @@ function zoom(fattore) {
                     :class="{ scelto: colore === c.valore }"
                     :style="{ background: c.valore }"
                     :title="c.nome"
-                    @click="colore = c.valore"
+                    @click="scegliColore(c.valore)"
                 ></button>
 
+                <template v-if="strumento === 'testo'">
+                    <button
+                        v-for="g in GRANDEZZE"
+                        :key="`g${g.valore}`"
+                        class="calibro lettera"
+                        :class="{ scelto: grandezza === g.valore }"
+                        :title="`Testo ${g.nome}`"
+                        :style="{ fontSize: `${g.valore * 0.6}px` }"
+                        @click="scegliGrandezza(g.valore)"
+                    >A</button>
+                </template>
+
                 <button
-                    v-for="s in SPESSORI"
+                    v-for="s in (strumento === 'testo' ? [] : SPESSORI)"
                     :key="`s${s}`"
                     class="calibro"
                     :class="{ scelto: spessore === s }"
@@ -4094,7 +4474,7 @@ function zoom(fattore) {
                     @click="spessore = s"
                 ><span :style="{ width: `${s + 6}px`, height: `${s}px` }"></span></button>
 
-                <button class="btn btn-light btn-sm" title="Togli l'ultimo tratto"
+                <button class="btn btn-light btn-sm" title="Togli l'ultimo tratto o testo"
                         :disabled="!foglioCorrente?.tratti.length" @click="annullaTratto">⟲ Annulla</button>
 
                 <!-- Chi scrive. Compare solo quando uno stilo si è fatto
@@ -4205,6 +4585,7 @@ function zoom(fattore) {
             </span>
 
             <span v-else-if="conInchiostro" class="muted separatore">
+                <template v-if="strumento === 'testo'">Tocca dove scrivere, o un testo per correggerlo.</template>
                 Scrivi su <strong>{{ foglioCorrente?.nome ?? 'nessun foglio' }}</strong>.
                 <button v-if="auth.canWrite && foglioCorrente?.id" class="azzera"
                         title="Dai a questo foglio un nome che dica cosa contiene" @click="rinomina(foglioCorrente)">✎ rinomina</button>
@@ -4265,6 +4646,25 @@ function zoom(fattore) {
             </button>
         </div>
 
+        <!-- Il testo si batte qui, sopra la tavola e fuori dalla tela: dentro,
+             la penna si prenderebbe anche i tocchi sul campo. Sopra e non
+             sotto perché sul telefono la tastiera copre la metà bassa. -->
+        <form v-if="scrittura" class="scrittura-testo" @submit.prevent="confermaTesto">
+            <textarea
+                ref="campoTesto"
+                v-model="scrittura.testo"
+                rows="2"
+                maxlength="500"
+                placeholder="Cosa scrivere sulla tavola: Invio va a capo, Ctrl+Invio conferma"
+                @keydown="tastoTesto"
+            ></textarea>
+            <button class="btn btn-sm">Fatto</button>
+            <button type="button" class="btn btn-light btn-sm" @click="chiudiTesto">Annulla</button>
+            <button v-if="scrittura.originale" type="button" class="btn btn-light btn-sm" title="Togli questo testo"
+                    @click="eliminaTesto">🗑</button>
+            <small class="muted">Va a capo dentro il riquadro: trascinalo per spostarlo, tira il pallino per allargarlo o stringerlo.</small>
+        </form>
+
         <div class="area" :class="{ 'in-misura': strumento !== null, 'con-penna': conInchiostro }">
             <!-- Tutto quello che si disegna sopra la tavola sta **dentro la
                  tela**, non accanto: sono elementi posizionati, e un elemento
@@ -4278,7 +4678,7 @@ function zoom(fattore) {
                      stessa ragione. I punti sono in coordinate del disegno e a
                      portarli a schermo ci pensa una matrice sola sul gruppo,
                      così trascinare la tavola non rifà il conto su ogni punto. -->
-                <svg v-if="(trattiVisibili.length || tratto) && trasformazione" class="lucido">
+                <svg v-if="(trattiVisibili.length || tratto || testiSchermo.length || riquadroVivo) && trasformazione" class="lucido">
                     <g :transform="trasformazione">
                         <path
                             v-for="t in trattiVisibili"
@@ -4303,6 +4703,32 @@ function zoom(fattore) {
                             stroke-linecap="round"
                             stroke-linejoin="round"
                         />
+                    </g>
+
+                    <!-- I testi, in pixel dello schermo: vedi `testiSchermo`. -->
+                    <text
+                        v-for="t in testiSchermo"
+                        :key="t.chiave"
+                        font-family="sans-serif"
+                        font-weight="600"
+                        :font-size="t.d"
+                        :fill="t.colore"
+                        stroke="#ffffff"
+                        :stroke-width="t.d * 0.18"
+                        stroke-linejoin="round"
+                        paint-order="stroke"
+                        xml:space="preserve"
+                    ><tspan v-for="(riga, j) in t.righe" :key="j" :x="t.x" :y="riga.y">{{ riga.testo }}</tspan></text>
+
+                    <!-- Il riquadro del testo che si sta scrivendo: si
+                         trascina, e il pallino lo allarga o lo stringe. -->
+                    <g v-if="riquadroVivo">
+                        <rect :x="riquadroVivo.x" :y="riquadroVivo.y" :width="riquadroVivo.l" :height="riquadroVivo.a"
+                              fill="none" stroke="#ffffff" stroke-width="3" />
+                        <rect :x="riquadroVivo.x" :y="riquadroVivo.y" :width="riquadroVivo.l" :height="riquadroVivo.a"
+                              fill="none" stroke="#2a6fb0" stroke-width="1.5" stroke-dasharray="6 4" />
+                        <circle :cx="riquadroVivo.maniglia.x" :cy="riquadroVivo.maniglia.y" r="8"
+                                fill="#ffffff" stroke="#2a6fb0" stroke-width="2.5" />
                     </g>
                 </svg>
 
@@ -4598,7 +5024,7 @@ function zoom(fattore) {
                               :title="foglio.inViaggio ? 'Salvo…' : foglio.errore ? 'Non salvato: riprovo fra poco' : 'Da salvare: parte da solo fra pochi secondi'"
                               :aria-label="foglio.inViaggio ? 'salvo' : 'non salvato'">●</span>
 
-                        <span class="muted quanti" :title="`${foglio.tratti.length} tratti`">{{ foglio.tratti.length }}</span>
+                        <span class="muted quanti" :title="`${foglio.tratti.length} segni fra tratti e testi`">{{ foglio.tratti.length }}</span>
 
                         <button v-if="foglio.tratti.length" class="rifai" title="Butta via gli appunti di questo foglio"
                                 @click="svuotaFoglio(foglio)">⌫</button>
@@ -5156,6 +5582,28 @@ function zoom(fattore) {
 }
 
 .pennarello.scelto { border-color: var(--testo, #1c2733); }
+
+.calibro.lettera { font-weight: 700; line-height: 1; color: var(--testo, #1c2733); }
+
+.scrittura-testo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 6px;
+}
+
+.scrittura-testo textarea {
+    flex: 1;
+    min-width: 200px;
+    font: inherit;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    resize: vertical;
+}
+
+.scrittura-testo small { flex-basis: 100%; }
 
 .calibro {
     display: inline-flex;

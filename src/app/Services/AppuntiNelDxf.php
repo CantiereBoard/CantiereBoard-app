@@ -114,7 +114,11 @@ class AppuntiNelDxf
                 if ($valore === 'ENDSEC' && $sezione === 'ENTITIES') {
                     foreach ($fogli as $foglio) {
                         foreach ($foglio['tratti'] as $tratto) {
-                            $this->scriviTratto($out, $foglio['nome'], $tratto);
+                            if (($tratto['tipo'] ?? null) === 'testo') {
+                                $this->scriviTesto($out, $foglio['nome'], $tratto);
+                            } else {
+                                $this->scriviTratto($out, $foglio['nome'], $tratto);
+                            }
                         }
                     }
                 }
@@ -198,6 +202,60 @@ class AppuntiNelDxf
     }
 
     /**
+     * Un testo: un MTEXT, che è il testo su più righe del CAD.
+     *
+     * Il punto è l'angolo in alto a sinistra del riquadro (attacco 1), e la
+     * larghezza del riquadro va nel 41: a capo ci va il CAD da sé, dove serve
+     * col suo carattere, che non è quello del browser. L'altezza del 40 è
+     * quella delle maiuscole, che in un carattere senza grazie è circa sette
+     * decimi della grandezza con cui il testo si scrive a schermo.
+     *
+     * Gli a capo battuti diventano `\P`, e le graffe e la barra rovescia si
+     * proteggono: per l'MTEXT sono comandi di formattazione, e un «{» scritto
+     * da chi annota romperebbe il resto del testo. Il testo va a pezzi di 250
+     * caratteri, perché il codice 1 da solo ne regge tanti e non di più.
+     */
+    protected function scriviTesto($out, string $nomeFoglio, array $testo): void
+    {
+        $contenuto = str_replace(
+            ['\\', '{', '}', "\r\n", "\n"],
+            ['\\\\', '\\{', '\\}', '\\P', '\\P'],
+            (string) ($testo['testo'] ?? ''),
+        );
+
+        if (trim($contenuto) === '') {
+            return;
+        }
+
+        $righe = [
+            ['0', 'MTEXT'],
+            ['100', 'AcDbEntity'],
+            ['8', self::PREFISSO.$nomeFoglio],
+            ['62', '1'],
+            ['420', (string) $this->coloreVero($testo['colore'] ?? null)],
+            ['100', 'AcDbMText'],
+            ['10', $this->numero($testo['x'] ?? 0)],
+            ['20', $this->numero($testo['y'] ?? 0)],
+            ['30', '0'],
+            ['40', $this->numero(((float) ($testo['dimensione'] ?? 1)) * 0.7)],
+            ['41', $this->numero($testo['larghezza'] ?? 0)],
+            ['71', '1'],
+            ['72', '5'],
+        ];
+
+        $pezzi = mb_str_split($contenuto, 250);
+        $ultimo = array_pop($pezzi);
+
+        foreach ($pezzi as $pezzo) {
+            $righe[] = ['3', $pezzo];
+        }
+
+        $righe[] = ['1', $ultimo];
+
+        $this->coppie($out, $righe);
+    }
+
+    /**
      * Il colore a 24 bit del codice 420.
      *
      * L'inchiostro arriva come `#rrggbb`. Un valore che non si capisce diventa
@@ -239,7 +297,10 @@ class AppuntiNelDxf
         foreach ($fogli as $foglio) {
             $tratti = array_values(array_filter(
                 $foglio['tratti'] ?? [],
-                fn ($t) => is_array($t) && ! empty($t['punti']) && count($t['punti']) >= 2,
+                fn ($t) => is_array($t) && (
+                    (($t['tipo'] ?? null) === 'testo' && trim((string) ($t['testo'] ?? '')) !== '')
+                    || (! empty($t['punti']) && count($t['punti']) >= 2)
+                ),
             ));
 
             if ($tratti === []) {

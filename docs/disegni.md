@@ -788,6 +788,32 @@ vorrebbe dire rifare una stringa lunga quanto il tratto duecento volte al
 secondo — un costo che cresce col quadrato dei punti — e su una riga lunga la
 mano comincia a scattare proprio mentre si scrive.
 
+**Si scrive anche battendo.** Con *🔤 Testo* si tocca dove scrivere, e il testo
+si batte nella barra sopra la tavola (sopra e non sotto: sul telefono la
+tastiera copre la metà bassa), con Invio che va a capo e Ctrl+Invio che
+conferma. Va a capo da solo dentro un **riquadro** che si sposta trascinandolo
+e si allarga o stringe dal pallino a destra; toccare un testo del foglio lo
+riapre per correggerlo, e la gomma lo toglie intero. «Spostare il pilastro
+40 cm» scritto a dito non si legge, e chi riceve la tavola deve poterlo
+leggere.
+
+- **Sta sul foglio insieme ai tratti**, in `lucidi.tratti`, con `tipo: 'testo'`:
+  `{tipo, colore, testo, x, y, dimensione, larghezza}`, dove `x, y` è l'angolo
+  in alto a sinistra del riquadro. Il campo resta `tratti` perché è la colonna,
+  il formato dei link e dell'unione; un segno senza `tipo` è un tratto, come
+  tutti quelli di prima. Il server toglie da ogni segno i campi dell'altro tipo
+  (`DisegnoController::regoleSegni()`).
+- **Grandezza e riquadro sono in unità del disegno**, come lo spessore: si
+  scelgono in pixel di adesso e crescono con la tavola. Il riquadro nasce largo
+  una ventina di caratteri, o fino al bordo dello schermo se è più vicino.
+- **A schermo si disegna in pixel**, non dentro la matrice dei tratti: un testo
+  alto 0,2 unità ingrandito mille volte da una trasformazione è il caso in cui
+  i browser arrotondano la grandezza dei caratteri. Si proietta l'angolo e si
+  scala la grandezza; i testi sono pochi.
+- Le righe le calcola `lib/riquadroTesto.js`, lo stesso delle foto, misurando
+  le parole col carattere vero. Nell'immagine e nel PDF si scrivono sulla tela
+  con lo stesso alone bianco che hanno a schermo.
+
 **La gomma toglie il tratto intero**, non il pezzo sotto il dito: cancellare per
 pezzi vorrebbe dire spezzare una polilinea e ricucire quello che resta, tanto
 lavoro per una cosa che su un appunto non serve. Quello che si vuole quasi sempre
@@ -839,7 +865,11 @@ Si può fare perché i tratti sono già salvati in **coordinate del disegno**:
 `lucidi.tratti` è `[{colore, spessore, punti:[x,y,…]}]` e quelle x e y sono le
 stesse del CAD. Non c'è nessuna riproiezione, solo una traduzione — ogni tratto
 diventa una `LWPOLYLINE`, con il suo colore (codice 420, il colore vero a 24
-bit) e il suo spessore (codice 43, in unità di disegno).
+bit) e il suo spessore (codice 43, in unità di disegno). Un testo diventa un
+`MTEXT` attaccato in alto a sinistra (71 = 1), con la larghezza del riquadro
+nel 41 — a capo ci va il CAD col suo carattere — e l'altezza delle maiuscole
+nel 40, sette decimi della grandezza a schermo. Gli a capo battuti diventano
+`\P`, e graffe e barre rovesciate si proteggono: per l'MTEXT sono comandi.
 
 **Si esce sempre in DXF, anche da un DWG**, e non per comodità: il README di
 LibreDWG dice che «write support only works for earlier versions until r2004» e

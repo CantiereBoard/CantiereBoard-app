@@ -390,10 +390,7 @@ class DisegnoController extends Controller
             // che una richiesta costruita a mano faccia masticare al server
             // cento megabyte di JSON, non a limitare chi disegna.
             'fogli.*.tratti' => ['present', 'array', 'max:5000'],
-            'fogli.*.tratti.*.punti' => ['required', 'array', 'min:2', 'max:20000'],
-            'fogli.*.tratti.*.punti.*' => ['numeric'],
-            'fogli.*.tratti.*.colore' => ['nullable', 'string', 'max:20'],
-            'fogli.*.tratti.*.spessore' => ['nullable', 'numeric', 'min:0'],
+            ...$this->regoleSegni('fogli.*.tratti'),
         ]);
 
         $partenza = null;   // la conversione temporanea, se è servita
@@ -863,20 +860,54 @@ class DisegnoController extends Controller
         return $request->validate([
             'nome' => ['required', 'string', 'max:60', $this->nomeUnico('lucidi', $disegno, $tranne)],
             'tratti' => ['present', 'array', 'max:5000'],
-            // Sei cifre esadecimali e nient'altro: il colore finisce dentro un
-            // attributo SVG, e una stringa libera lì sarebbe un modo per
-            // scriverci dentro qualcos'altro.
-            'tratti.*.colore' => ['required', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
-            'tratti.*.spessore' => ['required', 'numeric', 'gt:0'],
-            // Coppie x,y in fila: almeno due numeri, cioè un punto — un tocco
-            // secco è un punto e va conservato com'è.
-            'tratti.*.punti' => ['required', 'array', 'min:2', 'max:20000'],
-            'tratti.*.punti.*' => ['numeric'],
+            ...$this->regoleSegni('tratti'),
         ], [
             'nome.unique' => 'C\'è già un foglio di appunti con questo nome su questo disegno.',
             'tratti.*.colore.regex' => 'Il colore di un tratto non è uno di quelli della penna.',
             'tratti.*.punti.min' => 'Un tratto senza punti non è un tratto.',
+            'tratti.*.testo.max' => 'Un testo sopra la tavola sta in cinquecento caratteri.',
         ]);
+    }
+
+    /**
+     * Le regole di un segno su un foglio di appunti: un tratto o un testo.
+     *
+     * Il campo resta `tratti` anche se dentro adesso ci sono anche testi: è
+     * la colonna, il formato dei link e dell'unione, e un nome nuovo avrebbe
+     * chiesto di migrare tutto per una parola. Un segno senza `tipo` è un
+     * tratto, come tutti quelli scritti prima dei testi.
+     *
+     * Un tratto ha colore, spessore e punti, in coordinate del disegno. Un
+     * testo ha colore, il punto in alto a sinistra del suo riquadro, la
+     * grandezza dei caratteri e la larghezza in cui va a capo, anche quelle in
+     * unità del disegno: crescono con la tavola come l'inchiostro. `exclude`
+     * toglie da ogni segno i campi dell'altro tipo, così nel database non
+     * finisce niente che non sia del formato.
+     *
+     * @return array<string, list<mixed>>
+     */
+    protected function regoleSegni(string $p): array
+    {
+        $soloTesti = "exclude_unless:{$p}.*.tipo,testo";
+        $soloTratti = "exclude_if:{$p}.*.tipo,testo";
+
+        return [
+            "{$p}.*.tipo" => ['sometimes', Rule::in(['tratto', 'testo'])],
+            // Sei cifre esadecimali e nient'altro: il colore finisce dentro un
+            // attributo SVG, e una stringa libera lì sarebbe un modo per
+            // scriverci dentro qualcos'altro.
+            "{$p}.*.colore" => ['required', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            "{$p}.*.spessore" => [$soloTratti, 'required', 'numeric', 'gt:0'],
+            // Coppie x,y in fila: almeno due numeri, cioè un punto — un tocco
+            // secco è un punto e va conservato com'è.
+            "{$p}.*.punti" => [$soloTratti, 'required', 'array', 'min:2', 'max:20000'],
+            "{$p}.*.punti.*" => [$soloTratti, 'numeric'],
+            "{$p}.*.testo" => [$soloTesti, 'required', 'string', 'max:500'],
+            "{$p}.*.x" => [$soloTesti, 'required', 'numeric'],
+            "{$p}.*.y" => [$soloTesti, 'required', 'numeric'],
+            "{$p}.*.dimensione" => [$soloTesti, 'required', 'numeric', 'gt:0'],
+            "{$p}.*.larghezza" => [$soloTesti, 'required', 'numeric', 'gt:0'],
+        ];
     }
 
     /**
