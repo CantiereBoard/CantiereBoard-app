@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Regole\PasswordSicura;
 use App\Services\SpazioOccupato;
 use App\Support\Moduli;
+use App\Support\Piani;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -99,6 +100,10 @@ class UserController extends Controller
         $organizzazione = $richiedente->isSuperadmin()
             ? ($data['organization_id'] ?? $richiedente->organization_id)
             : $richiedente->organization_id;
+
+        // Vale anche per il superadmin: il limite è del piano dello studio, non
+        // di chi crea. Per superarlo si cambia il piano dal pannello.
+        Piani::assicuraPosto(Organization::find($organizzazione), Piani::UTENTI);
 
         // Password provvisoria e irrecuperabile quando si invita: la riga deve
         // esistere prima di poter generare il token, ma nessuno deve poter

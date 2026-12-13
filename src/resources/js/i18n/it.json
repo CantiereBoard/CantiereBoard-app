@@ -67,7 +67,26 @@
         "accedi": "Accedi",
         "accesso": "Accesso…",
         "nonRiuscito": "Accesso non riuscito.",
-        "dimenticata": "Password dimenticata?"
+        "dimenticata": "Password dimenticata?",
+        "nuovoAccount": "Non hai un account?",
+        "iscriviti": "Apri il tuo studio gratis"
+    },
+    "iscrizione": {
+        "titolo": "Apri il tuo studio",
+        "chiusa": "Su questa installazione non ci si iscrive da soli: chiedi un accesso a chi la gestisce.",
+        "piano": "Il piano {nome} è gratuito e comprende {utenti} e fino a {cantieri}. Potrai passare a un piano superiore quando ti servirà.",
+        "utenti": "{n} utente | {n} utenti",
+        "cantieri": "{n} cantiere | {n} cantieri",
+        "nome": "Il tuo nome",
+        "studio": "Nome dello studio o dell'impresa",
+        "email": "Email",
+        "privacyPrima": "Ho letto",
+        "privacyLink": "l'informativa sulla privacy",
+        "spiegazione": "Ti manderemo un link per scegliere la password: è anche il modo in cui confermiamo che l'indirizzo è tuo.",
+        "invia": "Apri lo studio",
+        "invio": "Invio…",
+        "nonRiuscita": "Iscrizione non riuscita. Riprova fra qualche istante.",
+        "tornaAccesso": "← Torna all'accesso"
     },
     "posizione": {
         "condivisa": "Posizione condivisa",

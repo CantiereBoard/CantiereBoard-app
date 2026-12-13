@@ -2344,3 +2344,38 @@ motore apposta. Lo sfondo cambierebbe senza passare dal server, ma ogni pezzo
 del modulo che legge il file — originale, link pubblici, esportazione, spazio
 occupato — avrebbe dovuto imparare un caso in più, e scaricandolo non ci
 sarebbe stato niente da scaricare.
+
+## D71 — Ci si iscrive lasciando l'email, e la password arriva per posta
+
+**2026-12-13 · accettata**
+
+Per offrire CantiereBoard come servizio serve che uno studio si apra da solo,
+con un piano gratuito (un utente, due cantieri) da cui passare poi a uno a
+pagamento. Su un'installazione self-hosted invece nessuno deve potersi
+iscrivere.
+
+- **Un interruttore nel `.env`, spento di suo**: `ISCRIZIONE_APERTA`. In demo
+  resta chiusa comunque. Chiusa, la `POST /api/iscrizione` risponde 404 e la
+  pagina di accesso non mostra il link.
+- **Il modulo chiede nome, studio ed email, non la password.** Lo studio nasce
+  subito e la persona ne è amministratore, ma con una password casuale: entra
+  scegliendola dal link che riceve, lo stesso dell'invito di un collega.
+  L'indirizzo così è verificato senza una colonna e una pagina apposta, e
+  iscrivere l'email di un altro non dà niente a chi lo fa.
+- **La risposta non distingue un indirizzo nuovo da uno registrato**, come il
+  recupero della password; a quello registrato arriva il link di recupero.
+- **I limiti stanno in `config/piani.php`, per etichetta di piano.** Un piano
+  che lì non compare — o un'organizzazione senza piano, come tutte quelle che
+  esistevano prima — non ha limiti: i piani a pagamento non hanno bisogno di
+  una riga, e cambiare `piano` dal pannello Organizzazioni basta a togliere
+  i limiti. Si contano i cantieri che lo studio ha, archiviati compresi.
+- **La creazione di uno studio sta in `NuovaOrganizzazione`**, usata dal
+  pannello e dall'iscrizione, perché i due studi siano fatti allo stesso modo.
+
+Scartato: la password nel modulo con una verifica dell'email a parte. Sono due
+passi invece di uno, e un account con la password ma l'email non verificata è
+uno stato in più che ogni rotta dovrebbe saper trattare.
+
+Non ancora fatto: il passaggio automatico di piano dopo un pagamento. Quando ci
+sarà, scriverà la colonna `piano` (e `attiva`) dal webhook del sistema di
+pagamento; i limiti la leggono già.

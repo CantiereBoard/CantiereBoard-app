@@ -13,6 +13,7 @@ use App\Services\DocumentChecklistService;
 use App\Services\EliminazioneCantiere;
 use App\Services\MiniaturaCantiere;
 use App\Support\Moduli;
+use App\Support\Piani;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -91,6 +92,10 @@ class CantiereController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $this->validateData($request);
+
+        // Dopo la validazione: chi ha sbagliato un campo lo scopre prima di
+        // sapere che il piano è pieno, e corregge una cosa alla volta.
+        Piani::assicuraPosto($request->user()->organization, Piani::CANTIERI);
 
         $cantiere = Cantiere::create($data);
         // Il creatore è il proprietario, con tutte le capacità.

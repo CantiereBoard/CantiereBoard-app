@@ -20,11 +20,19 @@ const loading = ref(false);
 // Fuori dalla demo `/api/demo` risponde `{ demo: null }` e la pagina resta
 // quella di sempre (vedi config/demo.php).
 const demo = ref(null);
+// Il link per aprire uno studio compare solo se il server dice che si può
+// (ISCRIZIONE_APERTA nel .env): su un'installazione chiusa non c'è.
+const iscrizioneAperta = ref(false);
 onMounted(async () => {
     try {
         demo.value = (await api.get('/demo')).data?.demo ?? null;
     } catch (e) {
         demo.value = null;
+    }
+    try {
+        iscrizioneAperta.value = (await api.get('/iscrizione')).data?.aperta === true;
+    } catch (e) {
+        iscrizioneAperta.value = false;
     }
 });
 
@@ -90,6 +98,10 @@ async function submit() {
                     {{ t('login.dimenticata') }}
                 </router-link>
             </p>
+            <p v-if="iscrizioneAperta" class="login-iscrizione">
+                {{ t('login.nuovoAccount') }}
+                <router-link :to="{ name: 'iscrizione' }">{{ t('login.iscriviti') }}</router-link>
+            </p>
             <!-- Prima di accedere, non dopo: l'informativa va data a chi sta
                  per consegnare i propri dati, e qui li consegna. -->
             <p class="login-informative">
@@ -127,5 +139,6 @@ async function submit() {
 .login-demo-descrizione { display: block; color: #55606d; font-size: .82rem; }
 .login-demo-account code { font-size: .8rem; word-break: break-all; }
 .login-demo-account .btn { flex: 0 0 auto; }
+.login-iscrizione { text-align: center; margin: 14px 0 0; font-size: .92rem; }
 .login-lingua { text-align: center; margin: 10px 0 0; color: #55606d; }
 </style>

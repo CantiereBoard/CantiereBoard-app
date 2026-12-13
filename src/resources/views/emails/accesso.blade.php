@@ -19,7 +19,10 @@
 
     <p style="margin:0 0 16px; font-size:15px; line-height:1.55;">
         Ciao {{ $utente->name }},
-        @if ($invito)
+        @if ($iscrizione)
+            grazie per aver aperto il tuo studio su <strong>{{ config('app.name') }}</strong>.
+            Scegli la tua password per confermare l'indirizzo ed entrare.
+        @elseif ($invito)
             è stato creato un account per te su <strong>{{ config('app.name') }}</strong>.
             Scegli la tua password per entrare: nessuno, nemmeno chi ha creato
             l'account, potrà leggerla.
@@ -38,12 +41,21 @@
 
     <p style="margin:0 0 16px; font-size:13px; color:#6b7280; line-height:1.55;">
         Il link vale {{ $minuti }} minuti. Scaduto,
-        @if ($invito)
+        @if ($iscrizione)
+            chiedine un altro da «Password dimenticata?» nella pagina di accesso.
+        @elseif ($invito)
             chiedi a chi ti ha creato l'account di rimandartelo.
         @else
             puoi richiederne un altro dalla pagina di accesso.
         @endif
     </p>
+
+    @if ($iscrizione)
+        <p style="margin:0 0 16px; font-size:13px; color:#6b7280; line-height:1.55;">
+            Se non ti sei iscritto tu, ignora il messaggio: senza questo link
+            nessuno può entrare nell'account.
+        </p>
+    @endif
 
     @unless ($invito)
         <p style="margin:0 0 16px; font-size:13px; color:#6b7280; line-height:1.55;">

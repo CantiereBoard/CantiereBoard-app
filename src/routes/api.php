@@ -4,6 +4,7 @@ use App\Http\Controllers\AggiornamentoController;
 use App\Http\Controllers\ArtigianoController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Auth\IscrizioneController;
 use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\CanaliNotificaController;
 use App\Http\Controllers\CantiereController;
@@ -119,6 +120,12 @@ Route::middleware('throttle:accesso')->group(function () {
     // tempo salvato in password_reset_tokens.
     Route::post('/password/richiedi', [PasswordController::class, 'richiedi']);
     Route::post('/password/imposta', [PasswordController::class, 'imposta']);
+
+    // L'iscrizione autonoma, se il .env la apre (ISCRIZIONE_APERTA, vedi
+    // config/piani.php): chiusa, la POST risponde 404 e la GET dice soltanto
+    // che è chiusa, perché la pagina di accesso non mostri il link.
+    Route::get('/iscrizione', [IscrizioneController::class, 'stato']);
+    Route::post('/iscrizione', [IscrizioneController::class, 'store'])->middleware('throttle:iscrizione');
 });
 
 // Il middleware 'scrittura' vale per tutto il gruppo autenticato: nega in

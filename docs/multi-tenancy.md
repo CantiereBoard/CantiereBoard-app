@@ -21,6 +21,19 @@ La sospensione è deliberatamente separata dalla cancellazione: un abbonamento
 scaduto blocca l'accesso senza distruggere niente, e riattivarlo è istantaneo.
 Il controllo è in `AuthController::login()`, con eccezione per il superadmin.
 
+## Piani e iscrizione autonoma
+
+Il `piano` è un'etichetta. Se compare in
+[`config/piani.php`](../src/config/piani.php) porta dei limiti — oggi `free`:
+un utente e due cantieri — controllati da
+[`Piani::assicuraPosto()`](../src/app/Support/Piani.php) quando si crea un
+utente o un cantiere; altrimenti non ne porta nessuno.
+
+Con `ISCRIZIONE_APERTA=true` nel `.env` chiunque apre il proprio studio dalla
+pagina `/iscrizione`, con il piano `free`, e ne diventa amministratore dopo
+aver scelto la password dal link che riceve. Il perché delle scelte è nella
+decisione D71.
+
 ## Quali tabelle portano `organization_id`
 
 Solo le **tabelle radice**: `users`, `cantieri`, `imprese`, `artigiani`,

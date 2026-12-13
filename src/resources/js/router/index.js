@@ -3,6 +3,7 @@ import { useAuthStore } from '../stores/auth';
 
 import Login from '../views/Login.vue';
 import PasswordDimenticata from '../views/PasswordDimenticata.vue';
+import Iscrizione from '../views/Iscrizione.vue';
 import ImpostaPassword from '../views/ImpostaPassword.vue';
 import Organizzazioni from '../views/Organizzazioni.vue';
 import MansioniView from '../views/Mansioni.vue';
@@ -47,6 +48,9 @@ const routes = [
     // Recupero password: pubbliche perché ci arriva chi non riesce ad accedere.
     { path: '/password-dimenticata', name: 'password-dimenticata', component: PasswordDimenticata, meta: { public: true } },
     { path: '/imposta-password', name: 'imposta-password', component: ImpostaPassword, meta: { public: true } },
+    // Aprire uno studio da soli. La pagina c'è sempre e chiede al server se
+    // l'iscrizione è aperta (ISCRIZIONE_APERTA): chiusa, lo dice e basta.
+    { path: '/iscrizione', name: 'iscrizione', component: Iscrizione, meta: { public: true } },
 
     // **Le pagine pubbliche stanno tutte qui sotto**, e non per ordine: la
     // rotta madre è la cornice con la testata e il piede di CantiereBoard (vedi

@@ -67,7 +67,26 @@
         "accedi": "Log in",
         "accesso": "Logging in…",
         "nonRiuscito": "Login failed.",
-        "dimenticata": "Forgot your password?"
+        "dimenticata": "Forgot your password?",
+        "nuovoAccount": "Don't have an account?",
+        "iscriviti": "Open your office for free"
+    },
+    "iscrizione": {
+        "titolo": "Open your office",
+        "chiusa": "Self sign-up is not available on this installation: ask its administrator for an account.",
+        "piano": "The {nome} plan is free and includes {utenti} and up to {cantieri}. You can move to a higher plan whenever you need it.",
+        "utenti": "{n} user | {n} users",
+        "cantieri": "{n} site | {n} sites",
+        "nome": "Your name",
+        "studio": "Office or company name",
+        "email": "Email",
+        "privacyPrima": "I have read",
+        "privacyLink": "the privacy notice",
+        "spiegazione": "We will send you a link to choose your password: that is also how we confirm the address is yours.",
+        "invia": "Open the office",
+        "invio": "Sending…",
+        "nonRiuscita": "Sign-up failed. Please try again shortly.",
+        "tornaAccesso": "← Back to login"
     },
     "posizione": {
         "condivisa": "Location shared",

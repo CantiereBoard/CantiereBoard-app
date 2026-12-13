@@ -101,6 +101,22 @@ class AppServiceProvider extends ServiceProvider
                 ], 429);
             }));
 
+        // L'iscrizione autonoma crea uno studio intero e manda una mail: oltre
+        // ai venti al minuto dell'accesso, dieci all'ora per indirizzo. Chi
+        // si iscrive lo fa una volta; chi ne fa dieci in un'ora sta riempiendo
+        // il database di studi vuoti o usando il modulo per mandare posta a
+        // indirizzi altrui.
+        RateLimiter::for('iscrizione', fn (Request $request) => Limit::perHour(10)
+            ->by('iscrizione:'.$request->ip())
+            ->response(function () {
+                $messaggio = 'Troppe iscrizioni da questa rete. Riprova fra un\'ora.';
+
+                return response()->json([
+                    'message' => $messaggio,
+                    'errors' => ['email' => [$messaggio]],
+                ], 429);
+            }));
+
         // La ricerca della pagina pubblica parte mentre si scrive, e una
         // parola sono tre o quattro richieste: dentro i trenta al minuto
         // delle rotte pubbliche, che contano anche i download, si esaurirebbe
