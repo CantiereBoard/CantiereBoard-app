@@ -233,6 +233,16 @@ class CosePersonaliTest extends TestCase
         }
     }
 
+    public function test_le_attivita_di_nextcloud_si_spengono_schermata_per_schermata(): void
+    {
+        $this->getJson('/api/me')->assertOk()->assertJsonPath('caldav_spento', []);
+
+        $this->putJson('/api/profilo/preferenze', ['caldav_spento' => ['kanban', 'dashboard']])->assertOk();
+        $this->getJson('/api/me')->assertJsonPath('caldav_spento', ['kanban', 'dashboard']);
+
+        $this->putJson('/api/profilo/preferenze', ['caldav_spento' => ['altrove']])->assertStatus(422);
+    }
+
     public function test_l_elenco_di_un_altro_non_si_tocca(): void
     {
         $lista = $this->collega()['liste'][0]['id'];

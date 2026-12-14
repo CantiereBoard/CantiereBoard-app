@@ -19,6 +19,8 @@ import { formatData } from '../lib/format';
 import { PRIORITA, priorita as descrivi, pesoPriorita } from '../lib/priorita';
 import Avviso from '../components/Avviso.vue';
 import TestoConLink from '../components/TestoConLink.vue';
+import InterruttoreCaldav from '../components/InterruttoreCaldav.vue';
+import { useInterruttoreCaldav } from '../lib/cosePersonali';
 
 const DOVE_KEY = 'cb.cosePersonali.dove';
 
@@ -43,9 +45,25 @@ const aggiungendo = ref(false);
 const inModifica = ref(null);
 const inLavoro = ref(new Set());
 
-const liste = computed(() => collegamenti.value.flatMap((c) => c.liste
+const listeTutte = computed(() => collegamenti.value.flatMap((c) => c.liste
     .filter((l) => l.attiva)
     .map((l) => ({ ...l, collegamento: c.nome }))));
+
+/**
+ * Le attività di Nextcloud si spengono anche qui, con l'interruttore in cima:
+ * spente, gli elenchi spariscono dalla pagina e dalla scelta di dove
+ * aggiungere, e non si chiedono al server.
+ */
+const caldav = useInterruttoreCaldav('pagina');
+const liste = computed(() => (caldav.accese.value ? listeTutte.value : []));
+
+async function commutaCaldav(valore) {
+    await caldav.commuta(valore);
+    if (valore) liste.value.forEach((l) => caricaLista(l));
+}
+
+/** Dove va una voce nuova: un elenco spento non è una scelta. */
+const doveVero = computed(() => (liste.value.some((l) => String(l.id) === String(dove.value)) ? dove.value : 'personali'));
 
 // Il giorno di qui, non quello di Greenwich: a mezzanotte e mezza è già domani.
 const oggi = new Date().toLocaleDateString('sv-SE');
@@ -64,7 +82,7 @@ async function carica() {
         collegamenti.value = data.collegamenti;
         errore.value = '';
 
-        if (dove.value !== 'personali' && !liste.value.some((l) => String(l.id) === String(dove.value))) {
+        if (dove.value !== 'personali' && !listeTutte.value.some((l) => String(l.id) === String(dove.value))) {
             dove.value = 'personali';
         }
 
@@ -219,12 +237,12 @@ async function aggiungi() {
     };
 
     try {
-        if (dove.value === 'personali') {
+        if (doveVero.value === 'personali') {
             const { data } = await api.post('/profilo/da-fare/voci', campi);
             personali.value.push(data);
         } else {
-            const { data } = await api.post(`/profilo/da-fare/liste/${dove.value}/voci`, campi);
-            remote.value[dove.value]?.voci.push(data);
+            const { data } = await api.post(`/profilo/da-fare/liste/${doveVero.value}/voci`, campi);
+            remote.value[doveVero.value]?.voci.push(data);
         }
         nuova.value = { titolo: '', scadenza: '', priorita: nuova.value.priorita };
     } catch (e) {
@@ -310,6 +328,7 @@ onMounted(carica);
                     Quelle che non riguardano un cantiere. Le vedi solo tu.
                 </p>
             </div>
+            <InterruttoreCaldav v-if="listeTutte.length" :accese="caldav.accese.value" @cambia="commutaCaldav" />
         </div>
 
         <p v-if="errore" class="error">{{ errore }}</p>

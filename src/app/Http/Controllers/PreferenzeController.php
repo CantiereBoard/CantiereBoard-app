@@ -70,6 +70,14 @@ class PreferenzeController extends Controller
         // l'inizio la controlla `update()`, che vede tutte e due.
         'giornata_inizio' => ['integer', 'min:0', 'max:23'],
         'giornata_fine' => ['integer', 'min:1', 'max:24'],
+
+        // Le schermate in cui questa persona ha **spento** le attività di
+        // Nextcloud (e degli altri elenchi CalDAV collegati): la pagina delle
+        // mie cose da fare, la dashboard, la giornata, il kanban. Una scelta
+        // per schermata, perché sulla lavagna possono essere di troppo e nella
+        // giornata servire. Si conservano le spente, come per i cantieri: il
+        // valore predefinito è «si vedono».
+        'caldav_spento' => ['array', 'max:10'],
     ];
 
     /** Regole per gli elementi delle preferenze che sono elenchi. */
@@ -77,6 +85,7 @@ class PreferenzeController extends Controller
         'cantieri_spenti' => ['integer'],
         'cantieri_preferiti' => ['integer'],
         'kanban_cantieri_spenti' => ['integer'],
+        'caldav_spento' => ['string', 'in:pagina,dashboard,giornata,kanban'],
     ];
 
     public function index(Request $request): JsonResponse

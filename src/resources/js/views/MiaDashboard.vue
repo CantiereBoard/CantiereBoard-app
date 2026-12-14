@@ -10,6 +10,7 @@ import TestoConLink from '../components/TestoConLink.vue';
 import NomeAnagrafica from '../components/NomeAnagrafica.vue';
 import SceltaCantieri from '../components/SceltaCantieri.vue';
 import { useCosePersonali, confrontaPersonali, oggiLocale, messaggioErrore } from '../lib/cosePersonali';
+import InterruttoreCaldav from '../components/InterruttoreCaldav.vue';
 
 /**
  * La pagina che risponde a «cosa devo fare adesso».
@@ -40,7 +41,7 @@ const caricando = ref(true);
  * che si fa più spesso, e su Nextcloud arriva subito.
  */
 const conPersonali = auth.hasModule('cose_personali');
-const personali = useCosePersonali();
+const personali = useCosePersonali('dashboard');
 const erroreSpunta = ref('');
 const inSettimana = (() => {
     const d = new Date();
@@ -620,7 +621,9 @@ const tuttoAPosto = computed(() => {
                 </section>
 
                 <!-- Le mie cose da fare personali, e quelle di Nextcloud. -->
-                <section v-if="conPersonali && personaliAperte.length" class="card">
+                <!-- Resta anche vuoto se ci sono elenchi collegati: è lì l'interruttore
+                     per riaccenderli. -->
+                <section v-if="conPersonali && (personaliAperte.length || personali.liste.value.length)" class="card">
                     <h2>
                         Le mie cose da fare
                         <span v-if="personaliUrgenti.length" class="badge badge-rosso">{{ personaliUrgenti.length }}</span>
@@ -630,6 +633,9 @@ const tuttoAPosto = computed(() => {
                         Fuori dai cantieri. Qui sotto le scadute, quelle in scadenza
                         entro una settimana e quelle a priorità alta; le altre si aprono.
                     </p>
+
+                    <InterruttoreCaldav v-if="personali.liste.value.length" class="interruttore"
+                                        :accese="personali.caldavAccese.value" @cambia="personali.commutaCaldav" />
 
                     <p v-if="erroreSpunta" class="error">{{ erroreSpunta }}</p>
 
@@ -915,6 +921,7 @@ h2 {
 .pallino-lista { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
 .scaduta { color: var(--rosso); font-weight: 600; }
 .tutte-personali { margin-left: auto; }
+.interruttore { margin: -2px 0 8px; }
 .errore-lista { margin: 8px 0 0; font-size: .84rem; color: var(--rosso); }
 
 /* Il pallino qui è rosso e non grigio come prima: nel riquadro ci sono solo

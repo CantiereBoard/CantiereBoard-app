@@ -42,6 +42,7 @@ import api from '../lib/api';
 import Avviso from '../components/Avviso.vue';
 import { useAuthStore } from '../stores/auth';
 import { useCosePersonali, confrontaPersonali } from '../lib/cosePersonali';
+import InterruttoreCaldav from '../components/InterruttoreCaldav.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -909,7 +910,7 @@ const dalCalendario = computed(() => esterni.value.eventi.map((e, n) => {
 
 const auth = useAuthStore();
 const conPersonali = auth.hasModule('cose_personali');
-const personali = useCosePersonali();
+const personali = useCosePersonali('giornata');
 
 const dallePersonali = computed(() => personali.voci.value
     .filter((v) => !v.fatta)
@@ -1147,6 +1148,9 @@ onBeforeUnmount(() => {
                         Calendari <span class="conta">{{ dalCalendario.length }}</span>
                     </button>
                 </nav>
+
+                <InterruttoreCaldav v-if="sezioneAperta === 'personali' && personali.liste.value.length" class="interruttore-proposte"
+                                    :accese="personali.caldavAccese.value" @cambia="personali.commutaCaldav" />
 
                 <template v-for="[sezione, voci, vuoto] in [
                     ['cose', coseDaFare, 'Nessuna cosa da fare in studio che tocchi a te.'],
@@ -1417,6 +1421,7 @@ onBeforeUnmount(() => {
 .veloce input[type="time"] { width: 96px; }
 .suggerimento { font-size: 11.5px; margin: 6px 0 10px; line-height: 1.35; }
 
+.interruttore-proposte { margin: 0 0 8px 2px; }
 .schede { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
 .schede button { border: 1px solid var(--border); background: #fff; border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer; color: #3b4652; }
 .schede button.attiva { background: var(--primary); border-color: var(--primary); color: #fff; }

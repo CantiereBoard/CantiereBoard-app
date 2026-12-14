@@ -126,6 +126,18 @@ lascia il suo errore al suo posto. Tutte e tre richiedono il modulo
   personali». Spostarle le scrive dove stanno, e lo può fare anche chi ha la
   sola lettura, perché passano dalle rotte di `profilo/da-fare`.
 
+### Spegnere le attività di Nextcloud
+
+In ognuna delle quattro schermate — la pagina, la dashboard, la giornata (scheda
+«Personali»), il kanban — c'è l'interruttore «Attività di Nextcloud», se c'è
+almeno un elenco collegato e acceso. È una scelta per schermata: sulla lavagna
+possono essere di troppo e nella giornata servire. Sta nella preferenza
+`caldav_spento` (l'elenco delle schermate in cui sono spente, così il
+predefinito è «si vedono»), che arriva con `/api/me` perché la schermata sappia
+prima di aprirsi se chiederle: spente, gli elenchi non si leggono nemmeno dal
+server. Diverso dall'interruttore di ogni elenco nelle Impostazioni, che lo
+toglie ovunque.
+
 ### Le colonne del kanban
 
 Le personali hanno `in_corso_dal` e `in_attesa_dal` come le cose da fare in

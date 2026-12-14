@@ -152,6 +152,10 @@ class AuthController extends Controller
             // Serve prima di disegnare qualunque pagina: è la guardia delle
             // rotte a decidere dove porta «/».
             'pagina_iniziale' => $user->preferenza('pagina_iniziale', 'dashboard'),
+            // Dove le attività di Nextcloud sono spente: va saputo prima di
+            // aprire la schermata, che altrimenti le chiederebbe al server per
+            // niente.
+            'caldav_spento' => array_values((array) $user->preferenza('caldav_spento', [])),
             // Se mostrare la voce «Sostieni il progetto»: senza canali
             // configurati porterebbe a una pagina vuota.
             'sostegno_attivo' => SostegnoController::attivo(),

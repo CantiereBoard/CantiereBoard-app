@@ -17,10 +17,15 @@
  *   ricorrente solo le attività CalDAV: non si spuntano da qui
  *
  * Le scritture passano dalle stesse rotte della pagina «Le mie cose da fare».
+ *
+ * **Le attività di Nextcloud si spengono schermata per schermata** (la
+ * preferenza `caldav_spento`, che arriva con l'utente): spente, gli elenchi
+ * collegati non si chiedono nemmeno al server. Riaccese, si caricano allora.
  */
 import { ref } from 'vue';
 import api from './api';
 import { pesoPriorita } from './priorita';
+import { useAuthStore } from '../stores/auth';
 
 function daPersonale(v) {
     return { ...v, tipo: 'personale', chiave: `p-${v.id}`, fonte: 'Personale', colore: null, lista: null, ricorrente: false };
@@ -66,10 +71,39 @@ export function colonnaVietata(voce, colonna) {
     return null;
 }
 
-export function useCosePersonali() {
+/**
+ * Se le attività degli elenchi collegati si vedono in una schermata, e come
+ * cambiarlo: la scelta si salva fra le preferenze e vale su ogni dispositivo.
+ * Serve anche alla pagina «Le mie cose da fare», che non usa il resto.
+ */
+export function useInterruttoreCaldav(schermata) {
+    const auth = useAuthStore();
+    const accese = ref(!(auth.user?.caldav_spento ?? []).includes(schermata));
+
+    async function commuta(valore) {
+        accese.value = valore;
+        const prima = auth.user?.caldav_spento ?? [];
+        const spente = valore ? prima.filter((s) => s !== schermata) : [...new Set([...prima, schermata])];
+        if (auth.user) auth.user.caldav_spento = spente;
+
+        try {
+            await api.put('/profilo/preferenze', { caldav_spento: spente });
+        } catch {
+            // Non salvata: vale finché si resta sulla pagina, e non è un errore da mostrare.
+        }
+    }
+
+    return { accese, commuta };
+}
+
+export function useCosePersonali(schermata) {
     const voci = ref([]);
     const errori = ref([]);
     const caricate = ref(false);
+    /** Gli elenchi collegati e accesi: se non ce n'è nessuno, l'interruttore non serve. */
+    const liste = ref([]);
+    const interruttore = useInterruttoreCaldav(schermata);
+    const caldavAccese = interruttore.accese;
 
     async function caricaLista(lista) {
         try {
@@ -85,11 +119,11 @@ export function useCosePersonali() {
     async function carica() {
         try {
             const { data } = await api.get('/profilo/da-fare');
-            const liste = data.collegamenti.flatMap((c) => c.liste.filter((l) => l.attiva));
+            liste.value = data.collegamenti.flatMap((c) => c.liste.filter((l) => l.attiva));
 
             voci.value = data.voci.map(daPersonale);
             errori.value = [];
-            liste.forEach(caricaLista);
+            if (caldavAccese.value) liste.value.forEach(caricaLista);
         } catch (e) {
             errori.value = [{ fonte: 'Personale', errore: messaggioErrore(e, 'Non riesco a leggere le cose da fare personali.') }];
         } finally {
@@ -137,5 +171,17 @@ export function useCosePersonali() {
         return cambia(voce, { colonna, fatta: colonna === 'fatta' }, { colonna });
     }
 
-    return { voci, errori, caricate, carica, spunta, sposta };
+    /** Spente: via le attività e i loro errori. Riaccese: si chiedono adesso. */
+    async function commutaCaldav(valore) {
+        await interruttore.commuta(valore);
+
+        if (valore) {
+            liste.value.forEach(caricaLista);
+        } else {
+            voci.value = voci.value.filter((v) => v.tipo !== 'caldav');
+            errori.value = errori.value.filter((e) => e.fonte === 'Personale');
+        }
+    }
+
+    return { voci, errori, caricate, liste, caldavAccese, carica, spunta, sposta, commutaCaldav };
 }

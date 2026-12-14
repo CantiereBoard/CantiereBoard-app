@@ -6,6 +6,7 @@ import { priorita as descrivi, pesoPriorita } from '../lib/priorita';
 import TestoConLink from '../components/TestoConLink.vue';
 import SceltaCantieri from '../components/SceltaCantieri.vue';
 import { useCosePersonali, colonnaVietata, messaggioErrore } from '../lib/cosePersonali';
+import InterruttoreCaldav from '../components/InterruttoreCaldav.vue';
 
 /**
  * Il kanban dello studio: le cose da fare in studio di tutti i cantieri, in
@@ -25,7 +26,7 @@ import { useCosePersonali, colonnaVietata, messaggioErrore } from '../lib/cosePe
  */
 const auth = useAuthStore();
 const conPersonali = auth.hasModule('cose_personali');
-const personali = useCosePersonali();
+const personali = useCosePersonali('kanban');
 
 const COLONNE = [
     { chiave: 'da_fare', nome: 'Da fare' },
@@ -364,6 +365,8 @@ function statoDi(voce) {
                 <!-- Quali cantieri stanno sulla lavagna: una scelta che resta,
                      a differenza dei filtri qui accanto che valgono finché si
                      resta sulla pagina. -->
+                <InterruttoreCaldav v-if="conPersonali && personali.liste.value.length"
+                                    :accese="personali.caldavAccese.value" @cambia="personali.commutaCaldav" />
                 <SceltaCantieri
                     v-if="dati.elenco_cantieri.length > 1"
                     :cantieri="dati.elenco_cantieri"
