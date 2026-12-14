@@ -215,6 +215,57 @@ const citati = computed(() => {
     return [...visti.values()];
 });
 
+/**
+ * Le imprese e gli artigiani citati nel contenuto che il verbale non lo
+ * ricevono: si propone di aggiungerli ai destinatari.
+ *
+ * Chi viene chiamato in causa in un verbale di solito lo deve leggere, e
+ * l'impresa citata perché non era in riunione è proprio quella che altrimenti
+ * resta fuori. Si propone e non si aggiunge da sé: citare qualcuno non vuol
+ * dire per forza mandargli il verbale.
+ *
+ * Solo chi sta nell'anagrafica del cantiere: è da lì che si hanno gli
+ * indirizzi. Sparisce appena uno dei suoi indirizzi riceve il verbale, per
+ * regola o perché aggiunto a mano.
+ */
+const citatiDaProporre = computed(() => {
+    if (!verbale.value || verbale.value.readonly) return [];
+
+    const aggiunti = new Set((verbale.value.email_extra ?? []).map((e) => e.trim().toLowerCase()));
+    const riceve = (email) => {
+        const e = email.trim().toLowerCase();
+
+        return aggiunti.has(e) || giaDestinatari.value.has(e);
+    };
+    const visti = new Set();
+    const proposti = [];
+
+    for (const c of citati.value) {
+        const chiave = `${c.tipo}:${c.id}`;
+
+        if (visti.has(chiave)) continue;
+        visti.add(chiave);
+
+        const elenco = c.tipo === 'impresa' ? imprese.value : c.tipo === 'artigiano' ? artigiani.value : null;
+        const scheda = elenco?.find((x) => x.id === c.id);
+        const indirizzi = (scheda?.indirizzi_email ?? []).filter((r) => typeof r.email === 'string' && r.email.includes('@'));
+
+        if (!indirizzi.length || indirizzi.some((r) => riceve(r.email))) continue;
+
+        proposti.push({
+            chiave,
+            nome: c.tipo === 'impresa' ? etichettaImpresa(scheda) : etichettaArtigiano(scheda),
+            indirizzi,
+        });
+    }
+
+    return proposti;
+});
+
+function aggiungiCitato(email) {
+    if (!verbale.value.email_extra.includes(email)) verbale.value.email_extra.push(email);
+}
+
 /** Il riferimento alla textarea del contenuto: serve a infilarci i richiami. */
 const areaContenuto = ref(null);
 
@@ -1303,7 +1354,14 @@ function messaggioDi(e) {
                     <span class="muted piccolo">Persone citate:</span>
                     <Citazione v-for="c in citati" :key="`${c.tipo}${c.id}${c.nome}`" v-bind="c" />
                 </p>
-                <p v-else-if="!verbale.readonly" class="muted piccolo" style="margin:4px 0 0;">
+                <div v-for="p in citatiDaProporre" :key="p.chiave" class="citato-da-aggiungere piccolo">
+                    <span><strong>{{ p.nome }}</strong> compare nel verbale ma non lo riceve. Aggiungere ai destinatari:</span>
+                    <button v-for="r in p.indirizzi" :key="r.email" type="button" class="btn btn-light btn-sm"
+                            :title="r.etichetta || ''" @click="aggiungiCitato(r.email)">
+                        + {{ r.email }}
+                    </button>
+                </div>
+                <p v-if="!citati.length && !verbale.readonly" class="muted piccolo" style="margin:4px 0 0;">
                     Scrivi @ per citare qualcuno dell'anagrafica del cantiere: rileggendo, un tocco sul nome dà i recapiti.
                 </p>
                 <p v-if="verbale.foto.length && !verbale.readonly" class="muted piccolo" style="margin:4px 0 0;">
@@ -1562,6 +1620,11 @@ function messaggioDi(e) {
 .punto { border-left: 3px solid var(--grigio); padding: 2px 0 2px 8px; margin: 0 0 8px; }
 .punto-testo { display: block; line-height: 1.45; }
 .citati { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin: 6px 0 0; }
+
+.citato-da-aggiungere {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    margin: 6px 0 0; padding: 6px 10px; border-radius: 6px; background: #fff8e6;
+}
 
 .note-scelta { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; }
 .note-scelta li { padding: 5px 0; border-bottom: 1px solid #f1f4f7; }
