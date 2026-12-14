@@ -2378,4 +2378,4 @@ uno stato in più che ogni rotta dovrebbe saper trattare.
 
 Non ancora fatto: il passaggio automatico di piano dopo un pagamento. Quando ci
 sarà, scriverà la colonna `piano` (e `attiva`) dal webhook del sistema di
-pagamento; i limiti la leggono già.
+pagamento; i limiti la leggono già. Il piano di lavoro è in [pagamenti.md](pagamenti.md).

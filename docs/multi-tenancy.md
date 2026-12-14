@@ -32,7 +32,8 @@ utente o un cantiere; altrimenti non ne porta nessuno.
 Con `ISCRIZIONE_APERTA=true` nel `.env` chiunque apre il proprio studio dalla
 pagina `/iscrizione`, con il piano `free`, e ne diventa amministratore dopo
 aver scelto la password dal link che riceve. Il perché delle scelte è nella
-decisione D71.
+decisione D71. Il passaggio di piano dopo un pagamento è in
+[pagamenti.md](pagamenti.md), ancora da costruire.
 
 ## Quali tabelle portano `organization_id`
 
