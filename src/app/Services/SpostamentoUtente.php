@@ -637,6 +637,16 @@ class SpostamentoUtente
                 DB::table('users')->where('id', $utente->id)->update(['organization_id' => $o2, 'updated_at' => now()]);
                 Tecnico::perUtente(User::query()->findOrFail($utente->id));
 
+                // 11. I moduli che la destinazione non ha si perdono davvero
+                //    (sono quelli del piano, `moduli_persi`): una concessione
+                //    lasciata lì tornerebbe viva il giorno in cui il nuovo
+                //    studio accendesse il modulo, senza che nessuno di là
+                //    l'abbia decisa per questa persona.
+                DB::table('module_user')->where('user_id', $utente->id)
+                    ->whereNotIn('module', DB::table('module_organization')
+                        ->where('organization_id', $o2)->where('attivo', true)->pluck('module')->all() ?: [''])
+                    ->delete();
+
                 return $piano;
             });
         } catch (Throwable $e) {

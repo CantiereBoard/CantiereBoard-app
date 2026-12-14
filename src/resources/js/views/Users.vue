@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import api from '../lib/api';
 import { useAuthStore } from '../stores/auth';
 import NotaSpostamentoUtente from '../components/NotaSpostamentoUtente.vue';
@@ -28,6 +28,31 @@ const form = ref(blank());
 function blank() {
     return { id: null, name: '', email: '', password: '', role: 'editor', moduli: [], organization_id: null, quota_spazio: null };
 }
+
+// I moduli fra cui scegliere per la persona nel form: solo quelli già accesi
+// per il suo studio. Per l'amministratore di uno studio coincidono con quelli
+// che arrivano dal backend; il superadmin riceve l'intero catalogo e lo si
+// stringe sull'organizzazione della persona (scelta alla creazione, la sua in
+// modifica).
+const moduliDelForm = computed(() => {
+    if (!auth.isSuperadmin) {
+        return moduliDisponibili.value;
+    }
+    const id = form.value.id
+        ? form.value.organizzazione?.id
+        : (form.value.organization_id ?? auth.organization?.id);
+    const studio = organizzazioniDisponibili.value.find((o) => o.id === id);
+    if (!studio) {
+        return moduliDisponibili.value;
+    }
+    return moduliDisponibili.value.filter((m) => studio.moduli.includes(m.chiave));
+});
+
+// Cambiando organizzazione in un utente nuovo, le spunte dei moduli che il
+// nuovo studio non ha cadono: resterebbero nascoste e il salvataggio fallirebbe.
+watch(moduliDelForm, (disponibili) => {
+    form.value.moduli = form.value.moduli.filter((m) => disponibili.some((d) => d.chiave === m));
+});
 
 const ruoloScelto = computed(
     () => ruoliDisponibili.value.find((r) => r.valore === form.value.role) ?? null
@@ -264,15 +289,16 @@ async function elimina(u) {
                 </div>
                 <div class="form-field">
                     <label>Moduli abilitati</label>
-                    <label v-for="m in moduliDisponibili" :key="m.chiave" class="modulo-check">
+                    <label v-for="m in moduliDelForm" :key="m.chiave" class="modulo-check">
                         <input type="checkbox" :value="m.chiave" v-model="form.moduli" />
                         <span>
                             <strong>{{ m.icona }} {{ m.nome }}</strong>
                             <small class="muted">{{ m.descrizione }}</small>
                         </span>
                     </label>
-                    <small v-if="!moduliDisponibili.length" class="muted">
-                        Nessun modulo disponibile per questa organizzazione.
+                    <small v-if="!moduliDelForm.length" class="muted">
+                        Nessun modulo attivo per questa organizzazione: vanno accesi
+                        prima per lo studio.
                     </small>
                 </div>
                 <div class="form-field">

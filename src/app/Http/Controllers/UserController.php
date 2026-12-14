@@ -72,8 +72,13 @@ class UserController extends Controller
 
             // Solo al superadmin serve scegliere l'organizzazione: per tutti
             // gli altri esiste solo la propria e il campo non va mostrato.
+            // Con i moduli che ognuna ha: al superadmin il form propone solo
+            // quelli dello studio della persona, non tutto il catalogo.
             'organizzazioni' => $richiedente->isSuperadmin()
                 ? Organization::orderBy('nome')->get(['id', 'nome', 'slug'])
+                    ->map(fn (Organization $o) => $o->only(['id', 'nome', 'slug']) + [
+                        'moduli' => array_values(array_intersect(array_keys(Moduli::assegnabili()), $o->moduliAttivi())),
+                    ])
                 : [],
         ]);
     }
@@ -90,7 +95,7 @@ class UserController extends Controller
             'password' => ['nullable', 'string', PasswordSicura::regola()],
             'role' => ['required', Rule::in($this->ruoliAssegnabili($richiedente))],
             'moduli' => ['array'],
-            'moduli.*' => ['string', Rule::in($this->moduliConcedibili($richiedente))],
+            'moduli.*' => ['string', Rule::in(array_keys(Moduli::assegnabili()))],
             // Solo il superadmin può creare utenti fuori dalla propria
             // organizzazione: per gli altri il campo viene ignorato.
             'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
@@ -104,6 +109,8 @@ class UserController extends Controller
         // Vale anche per il superadmin: il limite è del piano dello studio, non
         // di chi crea. Per superarlo si cambia il piano dal pannello.
         Piani::assicuraPosto(Organization::find($organizzazione), Piani::UTENTI);
+
+        $this->assicuraModuliDelloStudio($data['moduli'] ?? [], Organization::find($organizzazione));
 
         // Password provvisoria e irrecuperabile quando si invita: la riga deve
         // esistere prima di poter generare il token, ma nessuno deve poter
@@ -152,9 +159,15 @@ class UserController extends Controller
             'password' => ['nullable', 'string', PasswordSicura::regola()],
             'role' => ['sometimes', Rule::in($this->ruoliAssegnabili($richiedente))],
             'moduli' => ['sometimes', 'array'],
-            'moduli.*' => ['string', Rule::in($this->moduliConcedibili($richiedente))],
+            'moduli.*' => ['string', Rule::in(array_keys(Moduli::assegnabili()))],
             'quota_spazio' => ['sometimes', ...SpazioController::REGOLA_QUOTA],
         ], SpazioController::messaggiQuota());
+
+        // Prima di toccare qualunque campo: un modulo rifiutato non deve
+        // lasciare a metà il resto della modifica.
+        if (array_key_exists('moduli', $data)) {
+            $this->assicuraModuliDelloStudio($data['moduli'], $user->organization);
+        }
 
         $user->name = $data['name'];
 
@@ -275,8 +288,11 @@ class UserController extends Controller
     }
 
     /**
-     * Moduli che il richiedente può concedere: mai più di quelli attivi per la
-     * sua organizzazione, e mai quelli core (impliciti per tutti).
+     * Moduli che il richiedente può concedere: mai quelli core (impliciti per
+     * tutti) e, per chi non è superadmin, mai più di quelli attivi per la sua
+     * organizzazione. Il superadmin vede l'intero catalogo, perché gestisce
+     * persone di studi diversi: il limite dello studio lo mette
+     * assicuraModuliDelloStudio, persona per persona.
      *
      * @return list<string>
      */
@@ -291,6 +307,32 @@ class UserController extends Controller
         $organizzazione = $richiedente->organization?->moduliAttivi() ?? [];
 
         return array_values(array_intersect($assegnabili, $organizzazione));
+    }
+
+    /**
+     * Un modulo si accende per una persona solo se è già acceso per il suo
+     * studio. Vale per chiunque conceda, superadmin compreso: il suo catalogo
+     * è più largo, ma la persona sta comunque in un'organizzazione sola.
+     *
+     * @param  list<string>  $moduli
+     */
+    private function assicuraModuliDelloStudio(array $moduli, ?Organization $organizzazione): void
+    {
+        $delloStudio = $organizzazione?->moduliAttivi() ?? [];
+        $fuori = array_values(array_diff(array_unique($moduli), $delloStudio));
+
+        if ($fuori === []) {
+            return;
+        }
+
+        $nomi = implode(', ', array_map(fn (string $m) => Moduli::meta($m)['nome'] ?? $m, $fuori));
+        $studio = $organizzazione?->nome ?? 'la sua organizzazione';
+
+        throw ValidationException::withMessages([
+            'moduli' => count($fuori) === 1
+                ? "Il modulo {$nomi} non è attivo per {$studio}: va acceso prima per l'organizzazione."
+                : "I moduli {$nomi} non sono attivi per {$studio}: vanno accesi prima per l'organizzazione.",
+        ]);
     }
 
     /** Rappresentazione di un utente per l'elenco e le risposte di scrittura. */

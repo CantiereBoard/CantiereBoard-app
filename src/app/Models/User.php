@@ -488,13 +488,22 @@ class User extends Authenticatable
      * Sostituisce l'elenco dei moduli concessi all'utente.
      * I moduli core non vengono registrati: sono impliciti.
      *
+     * Non si registra un modulo che l'organizzazione dell'utente non ha:
+     * resterebbe una concessione dormiente, che tornerebbe viva da sola il
+     * giorno in cui lo studio accendesse quel modulo, senza che nessuno
+     * l'abbia decisa per questa persona. Chi concede riceve l'errore prima,
+     * dalla validazione (UserController); qui è la rete per tutte le altre
+     * strade.
+     *
      * @param  list<string>  $chiavi
      */
     public function sincronizzaModuli(array $chiavi): void
     {
+        $delloStudio = $this->organization()->first()?->moduliAttivi() ?? [];
+
         $validi = array_values(array_filter(
             array_unique($chiavi),
-            fn (string $c) => Moduli::esiste($c) && ! Moduli::isCore($c)
+            fn (string $c) => Moduli::esiste($c) && ! Moduli::isCore($c) && in_array($c, $delloStudio, true)
         ));
 
         DB::table('module_user')->where('user_id', $this->getKey())->delete();
