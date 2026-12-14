@@ -23,8 +23,11 @@ documenti a cui rimanda.
 - **I limiti dei piani** in [`config/piani.php`](../src/config/piani.php):
   `free` vuol dire un utente e due cantieri, archiviati compresi. Al terzo
   cantiere o al secondo utente il modulo risponde che serve un piano
-  superiore. Un'organizzazione senza piano, o con un piano che lì non compare,
-  non ha limiti: le installazioni e gli studi esistenti non cambiano.
+  superiore. `completo` comprende tutti i moduli e nessun limite.
+  Un'organizzazione senza piano non ha limiti: le installazioni e gli studi
+  esistenti non cambiano.
+- **Il piano si sceglie da una tendina** nel pannello Organizzazioni, con i
+  soli piani di `config/piani.php` (decisione D72).
 - **Uno studio nasce da un servizio solo** (`NuovaOrganizzazione`), usato dal
   pannello Organizzazioni e dall'iscrizione.
 
@@ -67,10 +70,11 @@ comandi del passo 1 nella cartella di app.
 
 - Quanto comprende il gratuito: oggi un utente e due cantieri, si cambia in
   `config/piani.php`.
-- Come si chiamano e quanto costano i piani a pagamento. Per il codice basta
-  un'etichetta che non compaia in `config/piani.php`, per esempio `pro`.
-- Finché i pagamenti non sono automatici, chi paga si passa a mano: si scrive
-  `pro` nel campo piano dello studio, dal pannello Organizzazioni.
+- Come si chiamano e quanto costano i piani a pagamento. Oggi c'è
+  `completo`; un piano intermedio si aggiunge con una riga in
+  `config/piani.php` e compare da sé nella tendina.
+- Finché i pagamenti non sono automatici, chi paga si passa a mano: si
+  sceglie «Completo» nella tendina del piano, dal pannello Organizzazioni.
 
 ### 5. I pagamenti
 
@@ -85,9 +89,6 @@ ai clienti e risparmia il collegamento con lo SdI.
 - **Studi mai confermati.** Chi si iscrive e non apre mai il link lascia uno
   studio vuoto. Un comando pianificato potrebbe eliminarli dopo qualche
   giorno, con `EliminazioneOrganizzazione`.
-- **Il campo piano del pannello è testo libero.** Un errore di battitura
-  (`fre` invece di `free`) toglie i limiti senza avvisare; una tendina con i
-  piani conosciuti lo eviterebbe.
 - **La consegna delle mail.** Le iscrizioni dipendono interamente dalla
   posta: conviene un servizio di invio con SPF e DKIM configurati sul
   dominio, perché il link non finisca nello spam.

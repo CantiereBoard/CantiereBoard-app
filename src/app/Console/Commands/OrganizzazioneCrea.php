@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Organization;
 use App\Support\Moduli;
+use App\Support\Piani;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -19,7 +20,7 @@ class OrganizzazioneCrea extends Command
     protected $signature = 'org:crea
                             {nome : Nome dell\'organizzazione}
                             {--slug= : Identificativo breve (default: derivato dal nome)}
-                            {--piano= : Etichetta del piano commerciale}
+                            {--piano= : Piano, fra quelli di config/piani.php (default: nessuno, senza limiti)}
                             {--moduli=* : Moduli concessi (default: tutti quelli community)}';
 
     protected $description = 'Crea una nuova organizzazione (tenant)';
@@ -31,6 +32,15 @@ class OrganizzazioneCrea extends Command
 
         if (Organization::where('slug', $slug)->exists()) {
             $this->error("Esiste già un'organizzazione con slug «{$slug}».");
+
+            return self::FAILURE;
+        }
+
+        // Come il pannello: solo i piani configurati, perché il piano decide
+        // i limiti e un errore di battitura li toglierebbe in silenzio.
+        $piano = $this->option('piano') ?: null;
+        if ($piano !== null && ! in_array($piano, Piani::chiavi(), true)) {
+            $this->error("Piano «{$piano}» inesistente. Quelli configurati: ".implode(', ', Piani::chiavi()));
 
             return self::FAILURE;
         }
@@ -48,7 +58,7 @@ class OrganizzazioneCrea extends Command
         $organizzazione = Organization::create([
             'nome' => $nome,
             'slug' => $slug,
-            'piano' => $this->option('piano'),
+            'piano' => $piano,
             'attiva' => true,
         ]);
 

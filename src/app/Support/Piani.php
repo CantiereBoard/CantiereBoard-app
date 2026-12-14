@@ -79,6 +79,39 @@ final class Piani
         ]);
     }
 
+    /**
+     * I piani configurati, per la tendina del pannello Organizzazioni.
+     *
+     * @return list<array{chiave: string, nome: string, descrizione: ?string, utenti: ?int, cantieri: ?int, tutti_i_moduli: bool}>
+     */
+    public static function elenco(): array
+    {
+        $piani = [];
+
+        foreach ((array) config('piani.piani', []) as $chiave => $piano) {
+            if (! is_array($piano)) {
+                continue;
+            }
+
+            $piani[] = [
+                'chiave' => (string) $chiave,
+                'nome' => (string) ($piano['nome'] ?? $chiave),
+                'descrizione' => $piano['descrizione'] ?? null,
+                'utenti' => is_numeric($piano[self::UTENTI] ?? null) ? (int) $piano[self::UTENTI] : null,
+                'cantieri' => is_numeric($piano[self::CANTIERI] ?? null) ? (int) $piano[self::CANTIERI] : null,
+                'tutti_i_moduli' => (bool) ($piano['tutti_i_moduli'] ?? false),
+            ];
+        }
+
+        return $piani;
+    }
+
+    /** Le chiavi dei piani configurati. @return list<string> */
+    public static function chiavi(): array
+    {
+        return array_column(self::elenco(), 'chiave');
+    }
+
     /** Se l'iscrizione autonoma è aperta su questa installazione. */
     public static function iscrizioneAperta(): bool
     {

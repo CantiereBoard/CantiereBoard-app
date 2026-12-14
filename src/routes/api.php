@@ -301,6 +301,7 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
     // è l'unico ruolo che amministra l'installazione e non un tenant.
     Route::middleware('ruolo:superadmin')->group(function () {
         Route::get('organizzazioni', [OrganizationController::class, 'index']);
+        Route::get('organizzazioni/piani', [OrganizationController::class, 'piani']);
         Route::post('organizzazioni', [OrganizationController::class, 'store']);
         Route::put('organizzazioni/{organization}', [OrganizationController::class, 'update']);
         Route::delete('organizzazioni/{organization}', [OrganizationController::class, 'destroy']);

@@ -2379,3 +2379,24 @@ uno stato in più che ogni rotta dovrebbe saper trattare.
 Non ancora fatto: il passaggio automatico di piano dopo un pagamento. Quando ci
 sarà, scriverà la colonna `piano` (e `attiva`) dal webhook del sistema di
 pagamento; i limiti la leggono già. Il piano di lavoro è in [pagamenti.md](pagamenti.md).
+
+## D72 — Il piano si sceglie da una tendina, con i soli piani configurati
+
+**2026-12-14 · accettata**
+
+Il piano di uno studio era un campo di testo libero nel pannello
+Organizzazioni. Con D71 è diventato la chiave che decide i limiti, e un errore
+di battitura («fre» per «free») li toglieva senza che nessuno se ne
+accorgesse.
+
+- **Il pannello mostra una tendina** con le righe di `config/piani.php`, più
+  «Nessun piano». Il server accetta solo quelle (anche da `org:crea`): un piano
+  nuovo si aggiunge con una riga, e da quel momento si può scegliere.
+- **Accanto al gratuito c'è `completo`**: tutti i moduli, utenti e cantieri
+  senza limite. Sceglierlo spunta da sé tutti i moduli; si possono togliere.
+- **Un'etichetta scritta prima della tendina si conserva.** Compare fra le
+  scelte come «non configurato, senza limiti», e si può salvare lo studio
+  senza cambiarla. Non si può però dare a un altro studio.
+
+Questo corregge un passaggio di D71: un piano a pagamento ora ha bisogno della
+sua riga, perché senza non si può scegliere.

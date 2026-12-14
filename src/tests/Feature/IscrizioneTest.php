@@ -128,9 +128,62 @@ class IscrizioneTest extends TestCase
             'role' => Ruolo::Editor->value,
         ])->assertStatus(422)->assertJsonValidationErrors('piano');
 
-        // Cambiato il piano, i limiti cadono.
-        $utente->organization->update(['piano' => 'pro']);
+        // Con il piano completo, i limiti cadono.
+        $utente->organization->update(['piano' => 'completo']);
         $this->postJson('/api/cantieri', ['nome' => 'Terzo'])->assertCreated();
+    }
+
+    private function superadmin(): User
+    {
+        $superadmin = DueStudi::utente('adminA');
+        $superadmin->role = Ruolo::Superadmin;
+        Sanctum::actingAs($superadmin, ['*']);
+
+        return $superadmin;
+    }
+
+    public function test_il_pannello_offre_i_piani_configurati(): void
+    {
+        $this->superadmin();
+
+        $chiavi = array_column($this->getJson('/api/organizzazioni/piani')->assertOk()->json(), 'chiave');
+
+        $this->assertSame(['free', 'completo'], $chiavi);
+    }
+
+    public function test_il_pannello_accetta_solo_un_piano_configurato(): void
+    {
+        $this->superadmin();
+        $studio = Organization::findOrFail(DueStudi::studioB());
+
+        $this->putJson("/api/organizzazioni/{$studio->id}", ['nome' => $studio->nome, 'piano' => 'fre'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('piano');
+
+        $this->putJson("/api/organizzazioni/{$studio->id}", ['nome' => $studio->nome, 'piano' => 'completo'])->assertOk();
+        $this->assertSame('completo', $studio->fresh()->piano);
+
+        $this->putJson("/api/organizzazioni/{$studio->id}", ['nome' => $studio->nome, 'piano' => null])->assertOk();
+        $this->assertNull($studio->fresh()->piano);
+
+        $this->postJson('/api/organizzazioni', ['nome' => 'Studio Inventato', 'piano' => 'oro'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('piano');
+    }
+
+    public function test_un_etichetta_scritta_prima_della_tendina_si_conserva(): void
+    {
+        $this->superadmin();
+        $studio = Organization::findOrFail(DueStudi::studioB());
+        $studio->update(['piano' => 'base']);
+
+        $this->putJson("/api/organizzazioni/{$studio->id}", ['nome' => 'Rinominato', 'piano' => 'base'])->assertOk();
+        $this->assertSame('base', $studio->fresh()->piano);
+
+        // Ma non si porta su un altro studio.
+        $altro = Organization::findOrFail(DueStudi::studioA());
+        $this->putJson("/api/organizzazioni/{$altro->id}", ['nome' => $altro->nome, 'piano' => 'base'])
+            ->assertStatus(422);
     }
 
     public function test_uno_studio_senza_piano_non_ha_limiti(): void

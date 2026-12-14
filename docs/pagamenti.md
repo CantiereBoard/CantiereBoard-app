@@ -16,7 +16,9 @@ colonna `piano` dell'organizzazione (vedi [multi-tenancy.md](multi-tenancy.md),
 
 - `free` porta i limiti di [`config/piani.php`](../src/config/piani.php): un
   utente e due cantieri;
-- un piano che lì non compare, per esempio `pro`, non ne porta nessuno;
+- `completo` non ne porta nessuno e comprende tutti i moduli. Piani a
+  pagamento diversi (più utenti ma non infiniti, per esempio) si aggiungono
+  con una riga nello stesso file;
 - `attiva = false` sospende lo studio: nessuno entra, ma i dati restano.
 
 Far funzionare i pagamenti vuol dire quindi soltanto **scrivere `piano` (e
@@ -35,7 +37,7 @@ all'occorrenza `attiva`) quando il fornitore dice che qualcosa è cambiato**.
 
    | Evento | Effetto |
    |--------|---------|
-   | abbonamento attivato o rinnovato | `piano = 'pro'` |
+   | abbonamento attivato o rinnovato | `piano = 'completo'`, o il piano comprato |
    | pagamento non riuscito | nessun cambio subito: il fornitore ritenta per qualche giorno; si può avvisare l'amministratore |
    | abbonamento terminato (disdetta o tentativi esauriti) | `piano = 'free'` |
 

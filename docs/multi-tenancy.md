@@ -14,7 +14,7 @@ sparse su più moduli — sarebbe costata un ordine di grandezza in più.
 |---------|-------------|
 | `nome` | Ragione sociale del cliente |
 | `slug` | Identificativo breve, usato nei comandi artisan |
-| `piano` | Etichetta del piano commerciale (`null` = self-hosted) |
+| `piano` | Chiave di un piano di `config/piani.php` (`null` = self-hosted, senza limiti) |
 | `attiva` | Se `false` nessun utente del tenant può autenticarsi, ma i dati restano |
 
 La sospensione è deliberatamente separata dalla cancellazione: un abbonamento
@@ -23,11 +23,13 @@ Il controllo è in `AuthController::login()`, con eccezione per il superadmin.
 
 ## Piani e iscrizione autonoma
 
-Il `piano` è un'etichetta. Se compare in
-[`config/piani.php`](../src/config/piani.php) porta dei limiti — oggi `free`:
-un utente e due cantieri — controllati da
-[`Piani::assicuraPosto()`](../src/app/Support/Piani.php) quando si crea un
-utente o un cantiere; altrimenti non ne porta nessuno.
+I piani sono le righe di [`config/piani.php`](../src/config/piani.php), e il
+pannello Organizzazioni li offre in una tendina: oggi `free` (un utente e due
+cantieri) e `completo` (tutti i moduli, nessun limite). I limiti si
+controllano con [`Piani::assicuraPosto()`](../src/app/Support/Piani.php)
+quando si crea un utente o un cantiere. Nessun piano vuol dire nessun limite,
+e così un'etichetta scritta a mano prima della tendina, che il pannello
+conserva finché non si sceglie altro (D72).
 
 Con `ISCRIZIONE_APERTA=true` nel `.env` chiunque apre il proprio studio dalla
 pagina `/iscrizione`, con il piano `free`, e ne diventa amministratore dopo
@@ -163,12 +165,12 @@ seconda organizzazione sovrascriverebbe le righe della prima.
 
 ```bash
 # nuovo tenant, con i soli moduli indicati (default: tutti i community)
-php artisan org:crea "Studio Rossi" --moduli=sicurezza --piano=base
+php artisan org:crea "Studio Rossi" --moduli=sicurezza --piano=completo
 
 # primo amministratore del tenant
 php artisan admin:crea --org=studio-rossi --ruolo=admin
 
-# cambio di piano: ha effetto immediato su tutti gli utenti del tenant
+# cambio dei moduli concessi: ha effetto immediato su tutti gli utenti del tenant
 php artisan org:moduli studio-rossi --attiva=gantt
 php artisan org:moduli studio-rossi --disattiva=gantt
 

@@ -6,6 +6,7 @@ use App\Models\Organization;
 use App\Services\NuovaOrganizzazione;
 use App\Services\SpazioOccupato;
 use App\Support\Moduli;
+use App\Support\Piani;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -27,6 +28,12 @@ class OrganizationController extends Controller
         $usati = app(SpazioOccupato::class)->perOrganizzazioni();
 
         return response()->json($organizzazioni->map(fn (Organization $o) => $this->riga($o, $usati[$o->id] ?? 0)));
+    }
+
+    /** I piani che si possono scegliere, per la tendina del pannello. */
+    public function piani(): JsonResponse
+    {
+        return response()->json(Piani::elenco());
     }
 
     public function store(Request $request): JsonResponse
@@ -109,7 +116,15 @@ class OrganizationController extends Controller
                 'nullable', 'string', 'max:255', 'alpha_dash',
                 Rule::unique('organizations', 'slug')->ignore($esistente?->id),
             ],
-            'piano' => ['nullable', 'string', 'max:255'],
+            // Solo i piani configurati, perché un errore di battitura
+            // («fre» per «free») toglieva i limiti senza che nessuno se ne
+            // accorgesse. Fa eccezione l'etichetta che lo studio ha già: uno
+            // studio con un piano scritto a mano prima della tendina deve
+            // potersi modificare senza essere costretto a cambiarlo.
+            'piano' => [
+                'nullable', 'string', 'max:255',
+                Rule::in([...Piani::chiavi(), ...array_filter([$esistente?->piano])]),
+            ],
             'attiva' => ['boolean'],
             'moduli' => ['sometimes', 'array'],
             'moduli.*' => ['string', Rule::in(array_keys(Moduli::assegnabili()))],

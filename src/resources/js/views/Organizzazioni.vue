@@ -11,6 +11,8 @@ const auth = useAuthStore();
 
 const organizzazioni = ref([]);
 const moduliDisponibili = ref([]);
+// I piani di config/piani.php: la tendina offre solo quelli.
+const piani = ref([]);
 const caricamento = ref(true);
 const form = ref(null);
 const salvando = ref(false);
@@ -23,15 +25,41 @@ function vuota() {
 }
 
 async function carica() {
-    const [elenco, opzioni] = await Promise.all([
+    const [elenco, opzioni, elencoPiani] = await Promise.all([
         api.get('/organizzazioni'),
         api.get('/users/opzioni'),
+        api.get('/organizzazioni/piani'),
     ]);
     organizzazioni.value = elenco.data;
     moduliDisponibili.value = opzioni.data.moduli;
+    piani.value = elencoPiani.data;
     caricamento.value = false;
 }
 onMounted(carica);
+
+function pianoDi(chiave) {
+    return piani.value.find((p) => p.chiave === chiave) ?? null;
+}
+
+// Il nome del piano, o l'etichetta così com'è se non è fra quelli configurati.
+function nomePiano(chiave) {
+    return pianoDi(chiave)?.nome ?? chiave;
+}
+
+// L'etichetta di uno studio che non è fra i piani configurati: scritta a mano
+// prima della tendina. Resta fra le scelte per non perderla salvando altro.
+function pianoNonConfigurato() {
+    const attuale = form.value?.pianoOriginale;
+    return attuale && !pianoDi(attuale) ? attuale : null;
+}
+
+// Un piano «con tutto» spunta da sé ogni modulo; gli altri non toccano la
+// scelta già fatta, che resta libera.
+function sceltoPiano() {
+    if (pianoDi(form.value.piano)?.tutti_i_moduli) {
+        form.value.moduli = moduliDisponibili.value.map((m) => m.chiave);
+    }
+}
 
 function nuova() {
     errore.value = '';
@@ -40,7 +68,7 @@ function nuova() {
 
 function modifica(o) {
     errore.value = '';
-    form.value = { ...o, piano: o.piano ?? '', moduli: [...o.moduli], quota_spazio: o.spazio?.quota ?? null };
+    form.value = { ...o, piano: o.piano ?? '', pianoOriginale: o.piano, moduli: [...o.moduli], quota_spazio: o.spazio?.quota ?? null };
 }
 
 async function salva() {
@@ -123,7 +151,7 @@ async function elimina(o) {
                             <span v-if="o.id === auth.organization?.id" class="muted"> (la tua)</span>
                         </td>
                         <td data-label="Identificativo"><code>{{ o.slug }}</code></td>
-                        <td data-label="Piano">{{ o.piano || '—' }}</td>
+                        <td data-label="Piano">{{ o.piano ? nomePiano(o.piano) : '—' }}</td>
                         <td data-label="Moduli">
                             <IconeModuli :chiavi="o.moduli" :catalogo="moduliDisponibili" />
                         </td>
@@ -171,8 +199,18 @@ async function elimina(o) {
 
                 <div class="form-field">
                     <label>Piano</label>
-                    <input v-model="form.piano" placeholder="base, completo, prova…" />
-                    <small class="muted">Etichetta libera, per ora solo descrittiva.</small>
+                    <select v-model="form.piano" @change="sceltoPiano">
+                        <option value="">Nessun piano — senza limiti</option>
+                        <option v-for="p in piani" :key="p.chiave" :value="p.chiave">
+                            {{ p.nome }}<template v-if="p.descrizione"> — {{ p.descrizione }}</template>
+                        </option>
+                        <option v-if="pianoNonConfigurato()" :value="pianoNonConfigurato()">
+                            {{ pianoNonConfigurato() }} — non configurato, senza limiti
+                        </option>
+                    </select>
+                    <small class="muted">
+                        I piani e i loro limiti si definiscono in <code>config/piani.php</code>.
+                    </small>
                 </div>
 
                 <div class="form-field">
