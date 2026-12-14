@@ -1185,6 +1185,54 @@ function messaggioDi(e) {
                 </div>
             </div>
 
+            <div v-if="!verbale.readonly" class="form-field">
+                <label>Destinatari aggiuntivi (email)</label>
+                <p class="muted piccolo" style="margin:0 0 6px;">{{ specie.destinatari }}</p>
+                <div style="margin-bottom:6px;">
+                    <span v-for="e in verbale.email_extra" :key="e" class="pill" style="margin:0 4px 4px 0; display:inline-block;">
+                        {{ e }}<a href="#" @click.prevent="rimuoviEmail(e)" style="margin-left:4px;">×</a>
+                    </span>
+                    <span v-if="!verbale.email_extra.length" class="muted piccolo">Nessun indirizzo aggiuntivo.</span>
+                </div>
+                <!-- Si scrive un indirizzo qualunque, oppure si pesca da chi il
+                     cantiere già conosce: l'impresa che non era in riunione ma
+                     che il verbale lo deve ricevere ha l'indirizzo in
+                     anagrafica, e andarselo a cercare in un'altra scheda è il
+                     modo migliore per sbagliarlo. -->
+                <div class="rubrica">
+                    <div class="riga-rubrica">
+                        <input
+                            v-model="emailInput"
+                            type="text"
+                            placeholder="nome@dominio.it, o cerca nell'anagrafica del cantiere"
+                            @focus="suggerimentiAperti = true"
+                            @input="suggerimentiAperti = true"
+                            @keydown.down.prevent="suggerimentiAperti = true"
+                            @keydown.esc="suggerimentiAperti = false"
+                            @keydown.enter.prevent="aggiungiEmail"
+                        />
+                        <button type="button" class="btn btn-light" @click="aggiungiEmail">Aggiungi</button>
+                    </div>
+
+                    <ul v-if="suggerimentiAperti && suggerimenti.length" class="suggerimenti">
+                        <li v-for="v in suggerimenti" :key="v.email" :class="{ spento: v.gia }">
+                            <button type="button" :disabled="v.gia" @click="scegliDallaRubrica(v)">
+                                <span class="chi">
+                                    <strong>{{ v.nome }}</strong>
+                                    <small class="muted">{{ v.ruolo }} · {{ v.email }}</small>
+                                </span>
+                                <small v-if="v.gia" class="muted perche">lo riceve già</small>
+                            </button>
+                        </li>
+                    </ul>
+
+                    <p v-if="suggerimentiAperti && !suggerimenti.length && rubrica.length" class="muted piccolo">
+                        Nessun contatto del cantiere corrisponde. L'indirizzo si può
+                        scrivere comunque a mano.
+                    </p>
+                </div>
+            </div>
+
             <!-- A chi arriva, per chi riceve il verbale in quanto figura o
                  impresa presente. Per chi ha più indirizzi in anagrafica si
                  chiede a quali mandarlo: l'amministrazione di un'impresa non
@@ -1192,7 +1240,7 @@ function messaggioDi(e) {
             <div v-if="!verbale.readonly && soggettiDestinatari.length" class="form-field">
                 <label>{{ specie.conProvvedimento ? 'A chi arriva il provvedimento' : 'A chi arriva il verbale' }}</label>
                 <p class="muted piccolo" style="margin:0 0 6px;">
-                    {{ prov === 'comunicazione' ? 'Oltre' : 'Oltre al committente e' }} ai destinatari aggiuntivi più sotto. Dove un'anagrafica
+                    {{ prov === 'comunicazione' ? 'Oltre' : 'Oltre al committente e' }} ai destinatari aggiuntivi qui sopra. Dove un'anagrafica
                     ha più indirizzi, scegli se mandarlo a tutti o solo ad alcuni.
                 </p>
 
@@ -1434,54 +1482,6 @@ function messaggioDi(e) {
                           style="margin:0 4px 4px 0; display:inline-block;">
                         <Recapito tipo="email" :valore="e" />
                     </span>
-                </div>
-            </div>
-
-            <div v-if="!verbale.readonly" class="form-field">
-                <label>Destinatari aggiuntivi (email)</label>
-                <p class="muted piccolo" style="margin:0 0 6px;">{{ specie.destinatari }}</p>
-                <div style="margin-bottom:6px;">
-                    <span v-for="e in verbale.email_extra" :key="e" class="pill" style="margin:0 4px 4px 0; display:inline-block;">
-                        {{ e }}<a href="#" @click.prevent="rimuoviEmail(e)" style="margin-left:4px;">×</a>
-                    </span>
-                    <span v-if="!verbale.email_extra.length" class="muted piccolo">Nessun indirizzo aggiuntivo.</span>
-                </div>
-                <!-- Si scrive un indirizzo qualunque, oppure si pesca da chi il
-                     cantiere già conosce: l'impresa che non era in riunione ma
-                     che il verbale lo deve ricevere ha l'indirizzo in
-                     anagrafica, e andarselo a cercare in un'altra scheda è il
-                     modo migliore per sbagliarlo. -->
-                <div class="rubrica">
-                    <div class="riga-rubrica">
-                        <input
-                            v-model="emailInput"
-                            type="text"
-                            placeholder="nome@dominio.it, o cerca nell'anagrafica del cantiere"
-                            @focus="suggerimentiAperti = true"
-                            @input="suggerimentiAperti = true"
-                            @keydown.down.prevent="suggerimentiAperti = true"
-                            @keydown.esc="suggerimentiAperti = false"
-                            @keydown.enter.prevent="aggiungiEmail"
-                        />
-                        <button type="button" class="btn btn-light" @click="aggiungiEmail">Aggiungi</button>
-                    </div>
-
-                    <ul v-if="suggerimentiAperti && suggerimenti.length" class="suggerimenti">
-                        <li v-for="v in suggerimenti" :key="v.email" :class="{ spento: v.gia }">
-                            <button type="button" :disabled="v.gia" @click="scegliDallaRubrica(v)">
-                                <span class="chi">
-                                    <strong>{{ v.nome }}</strong>
-                                    <small class="muted">{{ v.ruolo }} · {{ v.email }}</small>
-                                </span>
-                                <small v-if="v.gia" class="muted perche">lo riceve già</small>
-                            </button>
-                        </li>
-                    </ul>
-
-                    <p v-if="suggerimentiAperti && !suggerimenti.length && rubrica.length" class="muted piccolo">
-                        Nessun contatto del cantiere corrisponde. L'indirizzo si può
-                        scrivere comunque a mano.
-                    </p>
                 </div>
             </div>
 
