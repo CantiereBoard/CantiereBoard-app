@@ -17,7 +17,7 @@ class ImpegnoGiornata extends Model
     protected $table = 'impegni_giornata';
 
     /** Da dove può nascere un impegno: l'elenco che il server accetta. */
-    public const ORIGINI = ['manuale', 'cosa_da_fare', 'documento', 'promemoria', 'lavorazione', 'aggiornamento', 'evento'];
+    public const ORIGINI = ['manuale', 'cosa_da_fare', 'cosa_personale', 'attivita_caldav', 'documento', 'promemoria', 'lavorazione', 'aggiornamento', 'evento'];
 
     protected $fillable = [
         'user_id',

@@ -104,6 +104,42 @@ più perché qui si manda una password e si scrive:
   richiesta; frequenza limitata sulle rotte che scrivono sul server.
 - Nella demo non ci si collega a server esterni (`ProtezioneDemo`).
 
+## Dove compaiono, oltre alla loro pagina
+
+Le personali e le attività degli elenchi collegati si leggono anche da tre
+pagine, con la stessa libreria (`resources/js/lib/cosePersonali.js`): una
+richiesta per le personali, poi una per elenco, ciascuna quando arriva. Un
+Nextcloud lento non ferma la pagina che le ospita, e un elenco che non risponde
+lascia il suo errore al suo posto. Tutte e tre richiedono il modulo
+`cose_personali`, oltre al proprio.
+
+- **Dashboard**: un riquadro «Le mie cose da fare». Aperte le scadute, quelle in
+  scadenza entro sette giorni e quelle a priorità alta; le altre — comprese
+  quelle in attesa — sotto un'apertura, come per le cose da fare in studio. Si
+  spuntano da lì.
+- **La mia giornata**: una scheda «Personali» fra le proposte, prima quelle che
+  scadono prima. Un'attività che scade a un'ora di quel giorno si propone a
+  quell'ora. L'impegno nasce con origine `cosa_personale` (e l'id) o
+  `attivita_caldav` (senza id: sul foglio la riconosce il titolo).
+- **Kanban**: le schede stanno accanto a quelle dello studio, sotto «Le mie» e
+  «Tutto lo studio», e il filtro dei cantieri ha la voce «Le mie cose
+  personali». Spostarle le scrive dove stanno, e lo può fare anche chi ha la
+  sola lettura, perché passano dalle rotte di `profilo/da-fare`.
+
+### Le colonne del kanban
+
+Le personali hanno `in_corso_dal` e `in_attesa_dal` come le cose da fare in
+studio, con la stessa precedenza (fatta, poi in attesa, poi in corso); il campo
+`colonna` della `PUT` le decide tutte insieme.
+
+Per le attività CalDAV la colonna diventa lo `STATUS`: «Da fare» è
+`NEEDS-ACTION`, «In corso» `IN-PROCESS`, «Fatte» `COMPLETED`. **In attesa non
+esiste** in CalDAV: la colonna è spenta per quelle schede e il server risponde
+422, invece di inventare uno stato che Nextcloud non capirebbe. Un'attività che
+si ripete si può mettere in corso, non chiudere. Le attività chiuse su
+Nextcloud non si leggono, quindi nella colonna delle fatte ci sono solo quelle
+chiuse da qui, fino al prossimo caricamento.
+
 ## Di chi è
 
 Le tre tabelle — `cose_personali`, `collegamenti_caldav`, `liste_caldav` —
@@ -134,17 +170,15 @@ poi, per ogni persona, dalla schermata Utenti.
 | Metodo | Rotta | |
 |---|---|---|
 | GET | `profilo/da-fare` | personali e collegamenti con i loro elenchi |
-| POST, PUT, DELETE | `profilo/da-fare/voci[/{cosa}]` | le personali |
+| POST, PUT, DELETE | `profilo/da-fare/voci[/{cosa}]` | le personali; `colonna` nella `PUT` per il kanban |
 | GET | `profilo/da-fare/liste/{lista}/voci[?rileggi=1]` | le attività aperte di un elenco |
-| POST, PUT, DELETE | `profilo/da-fare/liste/{lista}/voci` | aggiunge, cambia (`href` nel corpo), toglie (`?href=`) sul server |
+| POST, PUT, DELETE | `profilo/da-fare/liste/{lista}/voci` | aggiunge, cambia (`href` nel corpo, `colonna` per il kanban), toglie (`?href=`) sul server |
 | PUT | `profilo/da-fare/liste/{lista}` | colore e se si vede |
 | GET, POST, PUT, DELETE | `profilo/da-fare/collegamenti[/{collegamento}]` | i collegamenti |
 | POST | `profilo/da-fare/collegamenti/{collegamento}/aggiorna` | ricerca gli elenchi |
 
 ## Cosa manca
 
-- Le cose da fare personali non compaiono ancora fra le proposte della
-  [giornata](giornata.md), né nella dashboard.
 - Le attività chiuse dell'elenco collegato non si vedono (solo quelle spuntate
   qui, fino al prossimo caricamento).
 - Non si spostano attività da un elenco all'altro, e non si creano

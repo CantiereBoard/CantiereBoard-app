@@ -9,6 +9,7 @@ import { conteggioStato } from '../lib/statiDocumento';
 import TestoConLink from '../components/TestoConLink.vue';
 import NomeAnagrafica from '../components/NomeAnagrafica.vue';
 import SceltaCantieri from '../components/SceltaCantieri.vue';
+import { useCosePersonali, confrontaPersonali, oggiLocale, messaggioErrore } from '../lib/cosePersonali';
 
 /**
  * La pagina che risponde a «cosa devo fare adesso».
@@ -26,11 +27,78 @@ const auth = useAuthStore();
 const dati = ref(null);
 const caricando = ref(true);
 
+// --- Le mie cose da fare personali -------------------------------------
+
+/**
+ * Le personali e le attività degli elenchi collegati, se si ha il modulo.
+ * Arrivano per conto loro, dopo la pagina: Nextcloud può essere lento, e il
+ * resto della dashboard non lo aspetta.
+ *
+ * Come per le cose da fare in studio, aperte ci sono solo quelle che chiedono
+ * qualcosa adesso — scadute, in scadenza entro una settimana, o a priorità
+ * alta — e le altre stanno sotto un'apertura. Si spuntano da qui: è il gesto
+ * che si fa più spesso, e su Nextcloud arriva subito.
+ */
+const conPersonali = auth.hasModule('cose_personali');
+const personali = useCosePersonali();
+const erroreSpunta = ref('');
+const inSettimana = (() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+
+    return d.toLocaleDateString('sv-SE');
+})();
+const oggi = oggiLocale();
+
+/** Le aperte, più quelle spuntate adesso: restano barrate per poter tornare indietro. */
+const spuntateQui = ref(new Set());
+const personaliAperte = computed(() => personali.voci.value
+    .filter((v) => !v.fatta || spuntateQui.value.has(v.chiave))
+    .sort(confrontaPersonali));
+
+/** Chi aspetta un riscontro non è da fare adesso: sta fra le altre, come in studio. */
+function urgentePersonale(v) {
+    if (v.colonna === 'in_attesa') return false;
+
+    return v.priorita === 'alta' || (v.scadenza && v.scadenza.slice(0, 10) <= inSettimana);
+}
+
+const personaliUrgenti = computed(() => personaliAperte.value.filter(urgentePersonale));
+const personaliAltre = computed(() => personaliAperte.value.filter((v) => !urgentePersonale(v)));
+
+function scadenzaPersonale(v) {
+    if (!v.scadenza) return '';
+    const giorno = v.scadenza.slice(0, 10);
+    const ora = v.scadenza.length > 10 ? ` alle ${v.scadenza.slice(11, 16)}` : '';
+    if (giorno < oggi) return `scaduta il ${formatData(giorno)}${ora}`;
+    if (giorno === oggi) return `scade oggi${ora}`;
+
+    return `scade il ${formatData(giorno)}${ora}`;
+}
+
+function pallinoPersonale(v) {
+    if (v.scadenza && v.scadenza.slice(0, 10) <= oggi) return 'rosso';
+
+    return { alta: 'rosso', media: 'arancione' }[v.priorita] ?? 'grigio';
+}
+
+async function spuntaPersonale(v) {
+    spuntateQui.value = new Set([...spuntateQui.value, v.chiave]);
+    erroreSpunta.value = '';
+
+    try {
+        await personali.spunta(v);
+    } catch (e) {
+        erroreSpunta.value = messaggioErrore(e, 'Non riesco a segnarla.');
+    }
+}
+
 async function carica() {
     dati.value = (await api.get('/mia-dashboard')).data;
 }
 
 onMounted(async () => {
+    if (conPersonali) personali.carica();
 
     try {
         await carica();
@@ -205,7 +273,8 @@ const tuttoAPosto = computed(() => {
         && !d.promemoria.length
         && !d.lavorazioni?.in_ritardo.length
         && !d.da_programmare?.length
-        && !d.aggiornamento;
+        && !d.aggiornamento
+        && !personaliAperte.value.length;
 });
 </script>
 
@@ -550,6 +619,63 @@ const tuttoAPosto = computed(() => {
                     </p>
                 </section>
 
+                <!-- Le mie cose da fare personali, e quelle di Nextcloud. -->
+                <section v-if="conPersonali && personaliAperte.length" class="card">
+                    <h2>
+                        Le mie cose da fare
+                        <span v-if="personaliUrgenti.length" class="badge badge-rosso">{{ personaliUrgenti.length }}</span>
+                        <router-link class="btn btn-light btn-sm tutte-personali" :to="{ name: 'mie-cose-da-fare' }">Tutte</router-link>
+                    </h2>
+                    <p class="muted spiega">
+                        Fuori dai cantieri. Qui sotto le scadute, quelle in scadenza
+                        entro una settimana e quelle a priorità alta; le altre si aprono.
+                    </p>
+
+                    <p v-if="erroreSpunta" class="error">{{ erroreSpunta }}</p>
+
+                    <ul v-if="personaliUrgenti.length" class="elenco">
+                        <li v-for="v in personaliUrgenti" :key="v.chiave" :class="{ fatta: v.fatta }">
+                            <input type="checkbox" class="spunta" :checked="v.fatta" :disabled="v.ricorrente"
+                                   :title="v.ricorrente ? 'Si ripete: segnala fatta da Nextcloud' : (v.fatta ? 'Riapri' : 'Fatta')"
+                                   @change="spuntaPersonale(v)" />
+                            <div class="corpo">
+                                <strong><TestoConLink :testo="v.titolo" /></strong>
+                                <small class="muted">
+                                    <span v-if="v.colore" class="pallino-lista" :style="{ background: v.colore }"></span>{{ v.fonte }}
+                                    <template v-if="v.scadenza"> · <span :class="{ scaduta: v.scadenza.slice(0, 10) <= oggi && !v.fatta }">{{ scadenzaPersonale(v) }}</span></template>
+                                </small>
+                            </div>
+                            <span class="pallino" :class="pallinoPersonale(v)"></span>
+                        </li>
+                    </ul>
+                    <p v-else class="muted" style="margin:0;">Niente in scadenza questa settimana.</p>
+
+                    <details v-if="personaliAltre.length" class="medie">
+                        <summary>
+                            <span class="freccia" aria-hidden="true">▸</span>
+                            Le altre
+                            <span class="badge badge-grigio">{{ personaliAltre.length }}</span>
+                        </summary>
+                        <ul class="elenco">
+                            <li v-for="v in personaliAltre" :key="v.chiave" :class="{ fatta: v.fatta }">
+                                <input type="checkbox" class="spunta" :checked="v.fatta" :disabled="v.ricorrente"
+                                       :title="v.ricorrente ? 'Si ripete: segnala fatta da Nextcloud' : (v.fatta ? 'Riapri' : 'Fatta')"
+                                       @change="spuntaPersonale(v)" />
+                                <div class="corpo">
+                                    <strong><TestoConLink :testo="v.titolo" /></strong>
+                                    <small class="muted">
+                                        <span v-if="v.colore" class="pallino-lista" :style="{ background: v.colore }"></span>{{ v.fonte }}
+                                        <template v-if="v.scadenza"> · {{ scadenzaPersonale(v) }}</template>
+                                    </small>
+                                </div>
+                                <span class="pallino" :class="pallinoPersonale(v)"></span>
+                            </li>
+                        </ul>
+                    </details>
+
+                    <p v-for="e in personali.errori.value" :key="e.fonte" class="muted errore-lista">{{ e.fonte }}: {{ e.errore }}</p>
+                </section>
+
                 <!-- Le lavorazioni che aspettano una decisione. Non sono un
                      ritardo: sono ferme perché manca qualcosa, e finché
                      restano dentro al diagramma nessuno se le ricorda. -->
@@ -781,6 +907,15 @@ h2 {
     font-weight: 600;
     vertical-align: middle;
 }
+
+/* Le mie cose da fare: la spunta al posto del pallino a sinistra, il
+   pallino della priorità a destra. */
+.spunta { flex: none; width: 16px; height: 16px; margin: 3px 0 0; }
+.elenco li.fatta .corpo strong { text-decoration: line-through; color: #8b95a1; }
+.pallino-lista { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+.scaduta { color: var(--rosso); font-weight: 600; }
+.tutte-personali { margin-left: auto; }
+.errore-lista { margin: 8px 0 0; font-size: .84rem; color: var(--rosso); }
 
 /* Il pallino qui è rosso e non grigio come prima: nel riquadro ci sono solo
    voci a priorità alta, e il colore è lo stesso che le segna nella scheda del

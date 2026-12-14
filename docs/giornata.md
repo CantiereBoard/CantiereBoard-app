@@ -54,6 +54,9 @@ così il calendario della settimana, che qui non serve, non si calcola; e non la
 aspetta per disegnare il foglio: le proposte arrivano quando arrivano.
 
 - **Cose da fare**: quelle di studio, alte, medie e basse.
+- **Personali**, con il modulo `cose_personali`: le aperte fra le mie cose da
+  fare e le attività degli elenchi di Nextcloud collegati, lette dalle rotte di
+  quel modulo e non dalla dashboard (vedi [cose-personali.md](cose-personali.md)).
 - **Scadenze**: documenti scaduti o in scadenza, promemoria (quelli di oggi
   vanno alla loro ora), lavorazioni in ritardo e da programmare, crediti di
   aggiornamento.

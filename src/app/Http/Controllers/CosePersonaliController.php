@@ -81,6 +81,12 @@ class CosePersonaliController extends Controller
             unset($dati['fatta']);
         }
 
+        // Dal kanban: la colonna decide tutti e tre gli stati insieme.
+        if (array_key_exists('colonna', $dati)) {
+            $cosa->spostaIn($dati['colonna']);
+            unset($dati['colonna'], $dati['fatta']);
+        }
+
         $cosa->update($this->perRiga($dati));
 
         return response()->json($cosa->perApi());
@@ -129,6 +135,23 @@ class CosePersonaliController extends Controller
         $this->assicuraSua($request, $lista->user_id);
         $href = $request->validate(['href' => ['required', 'string', 'max:2000']])['href'];
         $dati = $this->valida($request, false);
+
+        // Dal kanban. CalDAV conosce «da fare», «in corso» e «completata»,
+        // non l'attesa: meglio dirlo che metterla in una colonna sbagliata.
+        if (array_key_exists('colonna', $dati)) {
+            $colonna = $dati['colonna'];
+            unset($dati['colonna'], $dati['fatta']);
+
+            if ($colonna === 'in_attesa') {
+                return response()->json(['message' => 'Nextcloud e gli altri server CalDAV non hanno lo stato «in attesa»: questa attività può stare in «Da fare», «In corso» o «Fatte».'], 422);
+            }
+
+            if ($colonna === 'fatta') {
+                $dati['fatta'] = true;
+            } else {
+                $dati['stato'] = $colonna;
+            }
+        }
 
         return $this->dalServer(fn () => response()->json($this->attivita->modifica($lista, $href, $dati)));
     }
@@ -305,6 +328,7 @@ class CosePersonaliController extends Controller
             'scadenza' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'priorita' => ['sometimes', 'nullable', Rule::in(CosaPersonale::PRIORITA)],
             'fatta' => ['sometimes', 'boolean'],
+            'colonna' => ['sometimes', Rule::in(CosaPersonale::COLONNE)],
         ]);
     }
 

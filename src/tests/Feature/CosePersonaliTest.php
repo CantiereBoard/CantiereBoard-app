@@ -169,6 +169,70 @@ class CosePersonaliTest extends TestCase
         $this->assertCount($prima, $this->scritture);
     }
 
+    public function test_sul_kanban_una_personale_passa_da_una_colonna_all_altra(): void
+    {
+        $id = $this->postJson('/api/profilo/da-fare/voci', ['titolo' => 'Rinnovare la polizza'])
+            ->assertCreated()->assertJsonPath('colonna', 'da_fare')->json('id');
+
+        $inCorso = $this->putJson("/api/profilo/da-fare/voci/{$id}", ['colonna' => 'in_corso'])
+            ->assertOk()->assertJsonPath('colonna', 'in_corso')->json('in_corso_dal');
+        $this->assertNotNull($inCorso);
+
+        // Rimetterla dov'è non azzera da quando ci sta.
+        $this->putJson("/api/profilo/da-fare/voci/{$id}", ['colonna' => 'in_corso'])->assertJsonPath('in_corso_dal', $inCorso);
+
+        $this->putJson("/api/profilo/da-fare/voci/{$id}", ['colonna' => 'in_attesa'])
+            ->assertOk()->assertJsonPath('colonna', 'in_attesa')->assertJsonPath('in_corso_dal', null);
+        $this->putJson("/api/profilo/da-fare/voci/{$id}", ['colonna' => 'fatta'])
+            ->assertOk()->assertJsonPath('fatta', true)->assertJsonPath('in_attesa_dal', null);
+        $this->putJson("/api/profilo/da-fare/voci/{$id}", ['colonna' => 'da_fare'])
+            ->assertOk()->assertJsonPath('fatta', false)->assertJsonPath('colonna', 'da_fare');
+        $this->putJson("/api/profilo/da-fare/voci/{$id}", ['colonna' => 'altrove'])->assertStatus(422);
+    }
+
+    public function test_sul_kanban_un_attivita_di_nextcloud_va_in_corso_ma_non_in_attesa(): void
+    {
+        $lista = $this->collega()['liste'][0]['id'];
+        $href = self::ELENCO.'bollette.ics';
+
+        $this->putJson("/api/profilo/da-fare/liste/{$lista}/voci", ['href' => $href, 'colonna' => 'in_corso'])
+            ->assertOk()->assertJsonPath('colonna', 'in_corso');
+        $this->assertStringContainsString('STATUS:IN-PROCESS', $this->file['bollette.ics'][0]);
+
+        $this->putJson("/api/profilo/da-fare/liste/{$lista}/voci", ['href' => $href, 'colonna' => 'fatta'])
+            ->assertOk()->assertJsonPath('colonna', 'fatta');
+        $this->assertStringContainsString('STATUS:COMPLETED', $this->file['bollette.ics'][0]);
+
+        $this->putJson("/api/profilo/da-fare/liste/{$lista}/voci", ['href' => $href, 'colonna' => 'da_fare'])
+            ->assertOk()->assertJsonPath('colonna', 'da_fare');
+        $ics = $this->file['bollette.ics'][0];
+        $this->assertStringContainsString('STATUS:NEEDS-ACTION', $ics);
+        $this->assertDoesNotMatchRegularExpression('/^COMPLETED:/m', $ics);
+
+        $scritte = count($this->scritture);
+        $this->putJson("/api/profilo/da-fare/liste/{$lista}/voci", ['href' => $href, 'colonna' => 'in_attesa'])
+            ->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'in attesa'));
+        // Una serie si può mettere in corso, non chiudere.
+        $this->putJson("/api/profilo/da-fare/liste/{$lista}/voci", ['href' => self::ELENCO.'ricorrente.ics', 'colonna' => 'fatta'])
+            ->assertStatus(422);
+        $this->assertCount($scritte, $this->scritture);
+
+        $this->putJson("/api/profilo/da-fare/liste/{$lista}/voci", ['href' => self::ELENCO.'ricorrente.ics', 'colonna' => 'in_corso'])
+            ->assertOk()->assertJsonPath('colonna', 'in_corso');
+    }
+
+    public function test_la_giornata_accetta_un_impegno_nato_da_una_cosa_personale(): void
+    {
+        $id = $this->postJson('/api/profilo/da-fare/voci', ['titolo' => 'Chiamare la banca'])->assertCreated()->json('id');
+
+        foreach ([['cosa_personale', $id], ['attivita_caldav', null]] as [$origine, $origineId]) {
+            $this->postJson('/api/profilo/giornata/impegni', [
+                'data' => '2026-12-15', 'ora_inizio' => '09:00', 'ora_fine' => '10:00',
+                'titolo' => 'Chiamare la banca', 'origine' => $origine, 'origine_id' => $origineId,
+            ])->assertCreated()->assertJsonPath('origine', $origine);
+        }
+    }
+
     public function test_l_elenco_di_un_altro_non_si_tocca(): void
     {
         $lista = $this->collega()['liste'][0]['id'];

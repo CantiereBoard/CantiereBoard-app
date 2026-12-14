@@ -30,11 +30,18 @@
  * in cima al lato, sopra le telefonate, finché non li si spunta o li si porta
  * sul foglio che si guarda: un impegno saltato non deve sparire con il suo
  * giorno.
+ *
+ * **Le mie cose da fare personali** — le personali e le attività di Nextcloud
+ * — hanno una scheda loro fra le proposte, se si ha quel modulo: le aperte,
+ * prima quelle che scadono prima. Un'attività che scade a un'ora di questo
+ * giorno si propone a quell'ora.
  */
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import api from '../lib/api';
 import Avviso from '../components/Avviso.vue';
+import { useAuthStore } from '../stores/auth';
+import { useCosePersonali, confrontaPersonali } from '../lib/cosePersonali';
 
 const route = useRoute();
 const router = useRouter();
@@ -773,7 +780,14 @@ const giaInAgenda = computed(() => new Set(foglio.value.impegni
     .filter((i) => i.origine !== 'manuale' && i.origine_id)
     .map((i) => `${i.origine}:${i.origine_id}`)));
 
+/** Le attività di Nextcloud non hanno un id nostro: sul foglio le riconosce il titolo. */
+const caldavInAgenda = computed(() => new Set(foglio.value.impegni
+    .filter((i) => i.origine === 'attivita_caldav')
+    .map((i) => i.titolo)));
+
 function inAgenda(p) {
+    if (p.origine === 'attivita_caldav') return caldavInAgenda.value.has(p.titolo);
+
     return p.origine_id && giaInAgenda.value.has(`${p.origine}:${p.origine_id}`);
 }
 
@@ -891,12 +905,45 @@ const dalCalendario = computed(() => esterni.value.eventi.map((e, n) => {
     };
 }));
 
+// --- Le mie cose da fare personali --------------------------------------
+
+const auth = useAuthStore();
+const conPersonali = auth.hasModule('cose_personali');
+const personali = useCosePersonali();
+
+const dallePersonali = computed(() => personali.voci.value
+    .filter((v) => !v.fatta)
+    .sort(confrontaPersonali)
+    .map((v) => {
+        const giornoScadenza = v.scadenza?.slice(0, 10);
+        const ora = v.scadenza?.length > 10 ? v.scadenza.slice(11, 16) : null;
+        const scade = giornoScadenza
+            ? `${giornoScadenza < giorno.value ? 'scaduta' : 'scade'} ${giornoScadenza === giorno.value ? 'oggi' : `il ${formatGiorno(giornoScadenza)}`}${ora ? ` alle ${ora}` : ''}`
+            : null;
+
+        return {
+            chiave: `pers:${v.chiave}`,
+            titolo: v.titolo,
+            dettaglio: [v.fonte, scade].filter(Boolean).join(' · '),
+            priorita: v.priorita,
+            colore: v.colore,
+            urgente: !!giornoScadenza && giornoScadenza <= giorno.value,
+            note: v.note,
+            // Le personali hanno un id; le attività di Nextcloud no, e si
+            // riconoscono sul foglio dal titolo (vedi `inAgenda`).
+            origine: v.tipo === 'personale' ? 'cosa_personale' : 'attivita_caldav',
+            origine_id: v.tipo === 'personale' ? v.id : null,
+            dal: ora && giornoScadenza === giorno.value ? Math.floor(minuti(ora) / PASSO) * PASSO : undefined,
+        };
+    }));
+
 const sezioneAperta = ref('cose');
 
 // ---------------------------------------------------------------------
 
 onMounted(() => {
     carica();
+    if (conPersonali) personali.carica();
     orologio = setInterval(() => { adesso.value = Date.now(); }, 60_000);
 });
 
@@ -1087,6 +1134,9 @@ onBeforeUnmount(() => {
                     <button type="button" :class="{ attiva: sezioneAperta === 'cose' }" @click="sezioneAperta = 'cose'">
                         Cose da fare <span class="conta">{{ coseDaFare.length }}</span>
                     </button>
+                    <button v-if="conPersonali" type="button" :class="{ attiva: sezioneAperta === 'personali' }" @click="sezioneAperta = 'personali'">
+                        Personali <span class="conta">{{ dallePersonali.length }}</span>
+                    </button>
                     <button type="button" :class="{ attiva: sezioneAperta === 'scadenze' }" @click="sezioneAperta = 'scadenze'">
                         Scadenze <span class="conta">{{ scadenze.length }}</span>
                     </button>
@@ -1100,6 +1150,7 @@ onBeforeUnmount(() => {
 
                 <template v-for="[sezione, voci, vuoto] in [
                     ['cose', coseDaFare, 'Nessuna cosa da fare in studio che tocchi a te.'],
+                    ['personali', dallePersonali, personali.errori.value.length ? personali.errori.value.map((e) => `${e.fonte}: ${e.errore}`).join(' ') : 'Nessuna cosa da fare personale aperta.'],
                     ['scadenze', scadenze, 'Nessuna scadenza in vista.'],
                     ['cantiere', inCantiere, 'Nessuna lavorazione in corso oggi nei tuoi cantieri.'],
                     ['calendari', dalCalendario, foglio.calendari.length ? 'Nessun evento in questo giorno.' : 'Nessun calendario personale: ti iscrivi dalle Impostazioni.'],

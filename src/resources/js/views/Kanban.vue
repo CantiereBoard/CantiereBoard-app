@@ -5,6 +5,7 @@ import { useAuthStore } from '../stores/auth';
 import { priorita as descrivi, pesoPriorita } from '../lib/priorita';
 import TestoConLink from '../components/TestoConLink.vue';
 import SceltaCantieri from '../components/SceltaCantieri.vue';
+import { useCosePersonali, colonnaVietata, messaggioErrore } from '../lib/cosePersonali';
 
 /**
  * Il kanban dello studio: le cose da fare in studio di tutti i cantieri, in
@@ -14,8 +15,17 @@ import SceltaCantieri from '../components/SceltaCantieri.vue';
  * cambia lo stato anche là. Si sposta trascinando col mouse, o dal menu «Sposta
  * in» della scheda — il trascinamento non funziona col dito, e la lavagna deve
  * servire anche dal telefono.
+ *
+ * Accanto alle voci dello studio ci sono **le mie cose da fare personali**, se
+ * si ha quel modulo: le personali e le attività degli elenchi collegati
+ * (Nextcloud). Sono solo di chi guarda, quindi stanno sotto «Le mie» e «Tutto
+ * lo studio», mai sotto il nome di un collega. Spostarle le scrive dove stanno
+ * — su Nextcloud, per quelle collegate — e lo può fare anche chi ha la sola
+ * lettura: sono sue.
  */
 const auth = useAuthStore();
+const conPersonali = auth.hasModule('cose_personali');
+const personali = useCosePersonali();
 
 const COLONNE = [
     { chiave: 'da_fare', nome: 'Da fare' },
@@ -64,6 +74,8 @@ async function carica() {
 }
 
 onMounted(async () => {
+    if (conPersonali) personali.carica();
+
     try {
         await carica();
     } finally {
@@ -71,7 +83,37 @@ onMounted(async () => {
     }
 });
 
-const voci = computed(() => dati.value?.voci ?? []);
+/** Quanto restano in vista le fatte: lo decide il server per lo studio, e vale anche per le personali. */
+const giorniFatte = computed(() => dati.value?.giorni_fatte ?? 14);
+
+const vociStudio = computed(() => (dati.value?.voci ?? []).map((v) => Object.assign(v, { chiave: `s-${v.id}`, tipo: 'studio' })));
+
+/**
+ * Le personali nella forma delle schede dello studio. Le fatte da più dei
+ * giorni della lavagna restano fuori, come quelle dello studio.
+ */
+const vociPersonali = computed(() => {
+    const limite = new Date(Date.now() - giorniFatte.value * 86_400_000).toISOString();
+
+    return personali.voci.value
+        .filter((v) => !v.fatta || !v.fatta_il || v.fatta_il >= limite)
+        .map((v) => ({
+            chiave: v.chiave,
+            tipo: v.tipo,
+            personale: v,
+            colonna: v.colonna ?? (v.fatta ? 'fatta' : 'da_fare'),
+            testo: v.titolo,
+            descrizione: v.note,
+            priorita: v.priorita,
+            creata_il: v.creata_il,
+            in_corso_dal: v.in_corso_dal,
+            in_attesa_dal: v.in_attesa_dal,
+            fatto_il: v.fatta_il,
+            etichette: [],
+        }));
+});
+
+const voci = computed(() => [...vociStudio.value, ...vociPersonali.value]);
 
 /**
  * Se una voce passa il filtro su chi la deve fare.
@@ -81,6 +123,8 @@ const voci = computed(() => dati.value?.voci ?? []);
  * stessa domanda, o il menu propone un cantiere che sotto «Le mie» è vuoto.
  */
 function passaPersona(v) {
+    // Le personali sono di chi guarda: sue, e parte di tutto lo studio.
+    if (v.personale) return filtroPersona.value === 'mie' || filtroPersona.value === 'tutte';
     if (filtroPersona.value === 'mie') return mia(v);
     if (filtroPersona.value === 'nessuno') return !v.assegnato_a;
     if (/^\d+$/.test(filtroPersona.value)) return v.assegnato_a === Number(filtroPersona.value);
@@ -95,7 +139,7 @@ function passaPersona(v) {
  */
 const cantieri = computed(() => {
     const visti = new Map();
-    for (const v of voci.value) if (passaPersona(v)) visti.set(v.cantiere_id, v.cantiere);
+    for (const v of vociStudio.value) if (passaPersona(v)) visti.set(v.cantiere_id, v.cantiere);
 
     return [...visti].map(([id, nome]) => ({ id, nome })).sort((a, b) => (a.nome ?? '').localeCompare(b.nome ?? ''));
 });
@@ -103,13 +147,19 @@ const cantieri = computed(() => {
 // Cambiando persona il cantiere scelto può non avere più schede: si torna a
 // tutti i cantieri invece di lasciare una lavagna vuota.
 watch(filtroPersona, () => {
-    if (filtroCantiere.value && !cantieri.value.some((c) => String(c.id) === filtroCantiere.value)) {
+    if (filtroCantiere.value === 'personali') {
+        if (!personaliInVista.value) filtroCantiere.value = '';
+    } else if (filtroCantiere.value && !cantieri.value.some((c) => String(c.id) === filtroCantiere.value)) {
         filtroCantiere.value = '';
     }
 });
 
+/** Se fra i filtri ha senso proporre «Le mie personali». */
+const personaliInVista = computed(() => vociPersonali.value.some((v) => passaPersona(v)));
+
 /** Le rinviate che i filtri di adesso lascerebbero passare: le altre non sono affar di questa vista. */
 const rinviate = computed(() => (dati.value?.rinviate ?? []).filter((v) => passaPersona(v)
+    && filtroCantiere.value !== 'personali'
     && (!filtroCantiere.value || v.cantiere_id === Number(filtroCantiere.value))).length);
 
 // --- Quali cantieri sulla lavagna ----------------------------------------
@@ -146,9 +196,13 @@ const filtrate = computed(() => {
     const testo = cerca.value.trim().toLowerCase();
 
     return voci.value.filter((v) => {
-        if (filtroCantiere.value && v.cantiere_id !== Number(filtroCantiere.value)) return false;
+        if (filtroCantiere.value === 'personali') {
+            if (!v.personale) return false;
+        } else if (filtroCantiere.value && (v.personale || v.cantiere_id !== Number(filtroCantiere.value))) {
+            return false;
+        }
         if (!passaPersona(v)) return false;
-        if (testo && !`${v.testo} ${v.descrizione ?? ''} ${v.cantiere ?? ''}`.toLowerCase().includes(testo)) return false;
+        if (testo && !`${v.testo} ${v.descrizione ?? ''} ${v.cantiere ?? v.personale?.fonte ?? ''}`.toLowerCase().includes(testo)) return false;
 
         return true;
     });
@@ -182,8 +236,23 @@ const perColonna = computed(() => {
  * La scheda si sposta subito e il server conferma dopo: aspettare il giro per
  * vederla muoversi fa trascinare due volte. Se il server rifiuta torna dov'era.
  */
+/** Le personali sono di chi guarda: le sposta anche chi ha la sola lettura. */
+function puoSpostare(voce) {
+    return voce.personale ? true : auth.canWrite;
+}
+
 async function sposta(voce, colonna) {
-    if (!auth.canWrite || voce.colonna === colonna) return;
+    if (!puoSpostare(voce) || voce.colonna === colonna) return;
+
+    if (voce.personale) {
+        try {
+            await personali.sposta(voce.personale, colonna);
+        } catch (e) {
+            errore.value = messaggioErrore(e, 'Spostamento non riuscito.');
+        }
+
+        return;
+    }
 
     const prima = { ...voce };
     Object.assign(voce, { colonna });
@@ -204,7 +273,7 @@ function inizia(evento, voce) {
     trascinata.value = voce;
     evento.dataTransfer.effectAllowed = 'move';
     // Firefox non trascina niente senza un dato attaccato.
-    evento.dataTransfer.setData('text/plain', String(voce.id));
+    evento.dataTransfer.setData('text/plain', voce.testo);
 }
 
 function rilascia(colonna) {
@@ -234,8 +303,26 @@ function giorno(iso) {
     return iso ? new Date(iso).toLocaleDateString('it-IT') : '';
 }
 
+function scadenzaDi(p) {
+    if (!p.scadenza) return '';
+    const ora = p.scadenza.length > 10 ? ` alle ${p.scadenza.slice(11, 16)}` : '';
+
+    return `scade il ${giorno(`${p.scadenza.slice(0, 10)}T12:00:00`)}${ora}`;
+}
+
 /** La riga di stato sotto il testo: da quando è lì, che è quello che fa muovere. */
 function statoDi(voce) {
+    if (voce.personale) {
+        const p = voce.personale;
+        if (voce.colonna === 'fatta') return voce.fatto_il ? `fatta il ${giorno(voce.fatto_il)}` : 'fatta';
+        // Le attività di Nextcloud non dicono da quando sono in corso: si dice
+        // la scadenza, che per una cosa personale è il dato che fa muovere.
+        if (voce.colonna === 'in_corso' && voce.in_corso_dal) return `in corso ${daQuanto(voce.in_corso_dal)}`;
+        if (voce.colonna === 'in_attesa' && voce.in_attesa_dal) return `in attesa ${daQuanto(voce.in_attesa_dal)}`;
+
+        return scadenzaDi(p) || (voce.creata_il ? `scritta ${daQuanto(voce.creata_il)}` : '');
+    }
+
     if (voce.colonna === 'in_corso') return `in corso ${daQuanto(voce.in_corso_dal)}`;
     if (voce.colonna === 'in_attesa') return `in attesa ${daQuanto(voce.in_attesa_dal)}`;
     if (voce.colonna === 'fatta') return `fatta il ${giorno(voce.fatto_il)}${voce.fatto_da ? ` da ${voce.fatto_da}` : ''}`;
@@ -250,8 +337,8 @@ function statoDi(voce) {
             <div>
                 <h1 style="margin-bottom:4px;">Kanban dello studio</h1>
                 <p class="subtitle" style="margin:0;">
-                    Le cose da fare in studio di tutti i cantieri.
-                    <template v-if="auth.canWrite">Trascina una scheda per cambiarne lo stato.</template>
+                    Le cose da fare in studio di tutti i cantieri<template v-if="conPersonali">, e le tue personali</template>.
+                    <template v-if="auth.canWrite || conPersonali">Trascina una scheda per cambiarne lo stato.</template>
                 </p>
             </div>
         </div>
@@ -270,6 +357,7 @@ function statoDi(voce) {
                 </select>
                 <select v-model="filtroCantiere" aria-label="Cantiere">
                     <option value="">Tutti i cantieri</option>
+                    <option v-if="personaliInVista || filtroCantiere === 'personali'" value="personali">Le mie cose personali</option>
                     <option v-for="c in cantieri" :key="c.id" :value="String(c.id)">{{ c.nome }}</option>
                 </select>
                 <input v-model="cerca" type="search" placeholder="Cerca…" aria-label="Cerca" />
@@ -284,6 +372,10 @@ function statoDi(voce) {
                     @cambia="cambiaCantieri"
                 />
             </div>
+
+            <p v-for="e in personali.errori.value" :key="e.fonte" class="muted errore-lista">
+                {{ e.fonte }}: {{ e.errore }}
+            </p>
 
             <p class="muted" style="margin:0 0 12px;">
                 Le fatte restano in vista {{ dati.giorni_fatte }} giorni.
@@ -325,10 +417,10 @@ function statoDi(voce) {
                     <template v-if="!chiusa(col.chiave)">
                         <article
                             v-for="voce in perColonna[col.chiave]"
-                            :key="voce.id"
+                            :key="voce.chiave"
                             class="scheda"
-                            :class="[voce.priorita ? `bordo-${voce.priorita}` : null, { trascinata: trascinata?.id === voce.id }]"
-                            :draggable="auth.canWrite"
+                            :class="[voce.priorita ? `bordo-${voce.priorita}` : null, { trascinata: trascinata?.chiave === voce.chiave, personale: voce.personale }]"
+                            :draggable="puoSpostare(voce)"
                             @dragstart="inizia($event, voce)"
                             @dragend="trascinata = null; sopra = null"
                         >
@@ -336,7 +428,12 @@ function statoDi(voce) {
                                 <span v-if="descrivi(voce.priorita)" class="priorita" :class="descrivi(voce.priorita).classe">
                                     {{ descrivi(voce.priorita).nome }}
                                 </span>
-                                <router-link :to="{ name: 'cantiere', params: { id: voce.cantiere_id } }" class="cantiere">
+                                <router-link v-if="voce.personale" :to="{ name: 'mie-cose-da-fare' }" class="cantiere fonte"
+                                             :title="voce.tipo === 'caldav' ? 'Un elenco collegato: lo spostamento si scrive anche là' : 'Una delle tue cose da fare personali'">
+                                    <span class="pallino-fonte" :style="{ background: voce.personale.colore || 'var(--primary)' }"></span>
+                                    {{ voce.personale.fonte }}
+                                </router-link>
+                                <router-link v-else :to="{ name: 'cantiere', params: { id: voce.cantiere_id } }" class="cantiere">
                                     {{ voce.cantiere }}
                                 </router-link>
                             </div>
@@ -357,13 +454,14 @@ function statoDi(voce) {
                                     <template v-if="voce.foto"> · 📷 {{ voce.foto }}</template>
                                 </span>
                                 <select
-                                    v-if="auth.canWrite"
+                                    v-if="puoSpostare(voce)"
                                     class="sposta"
                                     :value="voce.colonna"
                                     aria-label="Sposta in"
                                     @change="sposta(voce, $event.target.value)"
                                 >
-                                    <option v-for="c in COLONNE" :key="c.chiave" :value="c.chiave">{{ c.nome }}</option>
+                                    <option v-for="c in COLONNE" :key="c.chiave" :value="c.chiave"
+                                            :disabled="voce.personale && !!colonnaVietata(voce.personale, c.chiave)">{{ c.nome }}</option>
                                 </select>
                             </div>
                         </article>
@@ -487,6 +585,11 @@ function statoDi(voce) {
 .testa { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
 .cantiere { font-size: .78rem; font-weight: 600; color: var(--primary); text-decoration: none; }
 .cantiere:hover { text-decoration: underline; }
+.fonte { display: inline-flex; align-items: center; gap: 5px; }
+.pallino-fonte { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+/* Le personali si riconoscono anche senza leggere l'intestazione. */
+.scheda.personale { background: #fbfcfe; box-shadow: 0 0 0 1px #e3e8ef inset, 0 1px 2px rgba(20, 30, 45, .06); }
+.errore-lista { margin: 0 0 6px; font-size: .84rem; color: var(--rosso); }
 
 .testo { font-size: .92rem; line-height: 1.35; overflow-wrap: anywhere; }
 

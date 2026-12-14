@@ -228,7 +228,7 @@ class AttivitaCaldav
      * con `If-Match`. Su un 412 — l'ha cambiata qualcun altro nel frattempo —
      * si riparte una volta dal file nuovo.
      *
-     * @param  array<string, mixed>  $dati  fatta, titolo, note, scadenza, priorita
+     * @param  array<string, mixed>  $dati  fatta, stato (da_fare|in_corso), titolo, note, scadenza, priorita
      * @return array<string, mixed>
      * @throws RuntimeException
      */
@@ -371,6 +371,8 @@ class AttivitaCaldav
             $scadenza = $attivita->DUE->hasTime() ? $quando->format('Y-m-d\TH:i') : $quando->format('Y-m-d');
         }
 
+        $fatta = $stato === 'COMPLETED' || isset($attivita->COMPLETED);
+
         $genitore = null;
         foreach ($attivita->select('RELATED-TO') as $legame) {
             $tipo = strtoupper((string) ($legame['RELTYPE'] ?? 'PARENT'));
@@ -388,7 +390,9 @@ class AttivitaCaldav
             'note' => isset($attivita->DESCRIPTION) ? mb_substr(trim((string) $attivita->DESCRIPTION), 0, 5000) : null,
             'scadenza' => $scadenza,
             'priorita' => $this->prioritaDa((int) (string) ($attivita->PRIORITY ?? 0)),
-            'fatta' => $stato === 'COMPLETED' || isset($attivita->COMPLETED),
+            'fatta' => $fatta,
+            // Per il kanban: CalDAV ha «in corso» ma non «in attesa».
+            'colonna' => $fatta ? 'fatta' : ($stato === 'IN-PROCESS' ? 'in_corso' : 'da_fare'),
             'ricorrente' => isset($attivita->RRULE),
             'genitore' => $genitore,
         ];
@@ -403,19 +407,25 @@ class AttivitaCaldav
     {
         $adesso = $this->adesso();
 
-        if (array_key_exists('fatta', $dati)) {
-            if ($dati['fatta']) {
-                $attivita->STATUS = 'COMPLETED';
-                $attivita->{'PERCENT-COMPLETE'} = 100;
-                $attivita->COMPLETED = $adesso;
-            } else {
-                $attivita->STATUS = 'NEEDS-ACTION';
-                unset($attivita->COMPLETED);
-                // Al 100% resterebbe una fatta per i programmi che guardano
-                // la percentuale; quella di un lavoro a metà invece resta.
-                if ((int) (string) ($attivita->{'PERCENT-COMPLETE'} ?? 0) >= 100) {
-                    unset($attivita->{'PERCENT-COMPLETE'});
-                }
+        // `stato` arriva dal kanban, ed è l'unico modo di dire «in corso»:
+        // da fare o in corso, in tutti e due i casi non più completata.
+        $aperta = match (true) {
+            array_key_exists('stato', $dati) => $dati['stato'] === 'in_corso' ? 'IN-PROCESS' : 'NEEDS-ACTION',
+            array_key_exists('fatta', $dati) && ! $dati['fatta'] => 'NEEDS-ACTION',
+            default => null,
+        };
+
+        if (array_key_exists('fatta', $dati) && $dati['fatta']) {
+            $attivita->STATUS = 'COMPLETED';
+            $attivita->{'PERCENT-COMPLETE'} = 100;
+            $attivita->COMPLETED = $adesso;
+        } elseif ($aperta !== null) {
+            $attivita->STATUS = $aperta;
+            unset($attivita->COMPLETED);
+            // Al 100% resterebbe una fatta per i programmi che guardano
+            // la percentuale; quella di un lavoro a metà invece resta.
+            if ((int) (string) ($attivita->{'PERCENT-COMPLETE'} ?? 0) >= 100) {
+                unset($attivita->{'PERCENT-COMPLETE'});
             }
         }
 
