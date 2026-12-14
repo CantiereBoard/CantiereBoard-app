@@ -112,6 +112,12 @@ import PaginaInformativa from '../components/PaginaInformativa.vue';
                 cifrato. Gli eventi che il server legge da lì li vedi solo tu;
             </li>
             <li>
+                le cose da fare personali che scrivi, e i collegamenti a Nextcloud o ad altri server
+                CalDAV che scegli di aggiungere: indirizzo, nome utente e password per applicazione,
+                conservata cifrata. Le attività di quei server non si copiano: il server le legge e le
+                scrive là quando apri la pagina o ne spunti una, e le vedi solo tu;
+            </li>
+            <li>
                 le segnalazioni che invii dal pulsante 🐞: il testo, l'eventuale immagine e il
                 contesto raccolto in automatico (pagina, browser, dimensione della finestra,
                 ruolo), insieme al tuo nome e alla tua email.

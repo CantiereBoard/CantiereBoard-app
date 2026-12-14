@@ -193,6 +193,9 @@ async function logout() {
                 <!-- Accanto alla dashboard: quella dice cosa c'è da fare, questa
                      quando lo si fa. -->
                 <router-link v-if="auth.hasModule('giornata')" :to="{ name: 'mia-giornata' }">{{ t('nav.giornata') }}</router-link>
+                <!-- Accanto alla giornata: sono le cose di una persona, fuori dai
+                     cantieri, e chi pianifica il giorno le guarda insieme. -->
+                <router-link v-if="auth.hasModule('cose_personali')" :to="{ name: 'mie-cose-da-fare' }">{{ t('nav.cosePersonali') }}</router-link>
                 <!-- Subito dopo la dashboard: è l'altra domanda con cui si apre
                      il gestionale, quando lo si apre sul posto. -->
                 <router-link :to="{ name: 'in-cantiere' }">{{ t('nav.inCantiere') }}</router-link>
