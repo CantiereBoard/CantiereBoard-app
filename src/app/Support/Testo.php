@@ -20,7 +20,17 @@ class Testo
      * mail. Niente domini nudi — «vedi art. 26 D.Lgs.81» diventerebbe un link a
      * un sito che non esiste.
      */
-    private const COLLEGAMENTO = '~https?://[^\s<>"\'«»]+|www\.[^\s<>"\'«»]+|[\w.%+-]+@[\w-]+(?:\.[\w-]+)+~iu';
+    private const COLLEGAMENTO = '~https?://[^\s<>"\'«»\x{E000}\x{E001}]+|www\.[^\s<>"\'«»\x{E000}\x{E001}]+|[\w.%+-]+@[\w-]+(?:\.[\w-]+)+~iu';
+
+    /**
+     * Dove comincia e dove finisce il nome di una citazione, mentre il testo
+     * passa per le altre regole: due caratteri dell'area privata di Unicode,
+     * che nessuno scrive, che `e()` lascia stare e che l'indirizzo non si
+     * mangia (vedi sopra). Alla fine diventano il grassetto.
+     */
+    private const CITATO_DA = "\u{E000}";
+
+    private const CITATO_A = "\u{E001}";
 
     /** Segni che stanno dopo un indirizzo, non dentro. */
     private const CODA = '.,;:!?»"\'’)]';
@@ -54,8 +64,10 @@ class Testo
     public const CITAZIONE = '~@\[([^\]\n]{1,120})\]\((impresa|artigiano|tecnico|contatto):(\d{1,10})\)~u';
 
     /**
-     * Le citazioni ridotte a «@Nome»: per le pagine e i messaggi che il server
-     * stampa, dove una scheda da aprire non c'è.
+     * Le citazioni ridotte a «@Nome»: per il testo semplice che il server
+     * manda fuori — un estratto, una pagina pubblica — dove non c'è né una
+     * scheda da aprire né un grassetto. Dove si stampa HTML, la @ si toglie
+     * (vedi `citazioniInGrassetto()`).
      */
     public static function citazioniInChiaro(?string $testo): ?string
     {
@@ -64,6 +76,46 @@ class Testo
         }
 
         return preg_replace(self::CITAZIONE, '@$1', $testo) ?? $testo;
+    }
+
+    /**
+     * Le citazioni ridotte al nome in grassetto, il resto escato: per il PDF
+     * del verbale e per la scheda esportata.
+     *
+     * Su carta la @ non dice niente — è il segno con cui si cita scrivendo,
+     * non una parte del nome — e «@Edilcasa srl» in un verbale firmato sembra
+     * un refuso. Il grassetto fa vedere lo stesso chi è chiamato in causa.
+     */
+    public static function citazioniInGrassetto(?string $testo): HtmlString
+    {
+        if ($testo === null || $testo === '') {
+            return new HtmlString('');
+        }
+
+        return new HtmlString(self::grassetti(e(self::segnaCitazioni($testo))));
+    }
+
+    /**
+     * Le citazioni ridotte al nome fra i due segni privati.
+     *
+     * Dal nome si tolgono gli asterischi: dentro un grassetto o un corsivo
+     * scritti a mano spezzerebbero il segno a metà.
+     */
+    private static function segnaCitazioni(string $testo): string
+    {
+        $testo = str_replace([self::CITATO_DA, self::CITATO_A], '', $testo);
+
+        return preg_replace_callback(
+            self::CITAZIONE,
+            fn (array $m) => self::CITATO_DA.str_replace('*', '', $m[1]).self::CITATO_A,
+            $testo,
+        ) ?? $testo;
+    }
+
+    /** I segni privati, in HTML già escato, diventati grassetto. */
+    private static function grassetti(string $html): string
+    {
+        return str_replace([self::CITATO_DA, self::CITATO_A], ['<strong class="citato">', '</strong>'], $html);
     }
 
     /**
@@ -153,7 +205,7 @@ class Testo
             return new HtmlString('');
         }
 
-        $testo = self::citazioniInChiaro($testo);
+        $testo = self::segnaCitazioni($testo);
 
         // [tipo, righe o voci già in HTML, numero di partenza o livello]
         $blocchi = [];
@@ -212,7 +264,7 @@ class Testo
             };
         }
 
-        return new HtmlString($html);
+        return new HtmlString(self::grassetti($html));
     }
 
     /**
@@ -224,7 +276,7 @@ class Testo
     private static function enfasi(string $riga): string
     {
         if (! preg_match(self::ENFASI, $riga, $m, PREG_OFFSET_CAPTURE)) {
-            return self::conCollegamenti($riga)->toHtml();
+            return self::collegamenti($riga);
         }
 
         [$trovato, $inizio] = $m[0];
@@ -254,13 +306,17 @@ class Testo
             return new HtmlString('');
         }
 
-        $testo = self::citazioniInChiaro($testo);
+        return new HtmlString(self::grassetti(self::collegamenti(self::segnaCitazioni($testo))));
+    }
 
+    /** Il lavoro di `conCollegamenti()`, su un testo con le citazioni già segnate. */
+    private static function collegamenti(string $testo): string
+    {
         // Su un testo che non è UTF-8 valido il motore si ferma e non trova
         // niente: si stampa il testo così com'è, escato, invece di lasciare la
         // scheda a metà.
         if (preg_match_all(self::COLLEGAMENTO, $testo, $trovati, PREG_OFFSET_CAPTURE) === false) {
-            return new HtmlString(e($testo));
+            return e($testo);
         }
 
         $html = '';
@@ -290,7 +346,7 @@ class Testo
 
         $html .= e(substr($testo, $da));
 
-        return new HtmlString($html);
+        return $html;
     }
 
     /**

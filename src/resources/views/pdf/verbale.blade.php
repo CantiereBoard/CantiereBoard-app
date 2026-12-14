@@ -181,7 +181,7 @@
     @endif
 
     <h2>{{ $verbale->isProvvedimento() ? \App\Support\ProvvedimentiCse::titoloTesto($verbale->provvedimento) : 'Contenuto' }}</h2>
-    <div class="contenuto">{{ \App\Support\Testo::citazioniInChiaro($verbale->contenuto) ?: '—' }}</div>
+    <div class="contenuto">@if(filled($verbale->contenuto)){!! \App\Support\Testo::citazioniInGrassetto($verbale->contenuto) !!}@else—@endif</div>
 
     {{-- I punti presi dalla lista note del cantiere.
          Stanno in una sezione loro e dicono da dove vengono, con chi li aveva
