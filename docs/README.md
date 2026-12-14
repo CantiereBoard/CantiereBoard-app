@@ -20,6 +20,7 @@ documentazione da correggere nello stesso commit.
 | [ruoli-e-permessi.md](ruoli-e-permessi.md) | I quattro ruoli globali e come si compongono con la condivisione per entità |
 | [multi-tenancy.md](multi-tenancy.md) | Le organizzazioni, l'isolamento dei dati, il provisioning |
 | [pagamenti.md](pagamenti.md) | *In sospeso:* far cambiare il piano di uno studio quando paga. Lo schema, Stripe o Paddle, la fattura elettronica |
+| [primi-passi-per-fornire-il-servizio.md](primi-passi-per-fornire-il-servizio.md) | Riepilogo per offrire il servizio: cosa è fatto (iscrizione, piano gratuito), i passi in ordine fino ai pagamenti, i punti aperti |
 | [spostare-un-utente.md](spostare-un-utente.md) | Spostare un utente in un'altra organizzazione con i suoi cantieri, e cosa aggiornare quando si aggiunge una funzione |
 | [promemoria-e-notifiche.md](promemoria-e-notifiche.md) | Promemoria, campanella, canali di notifica (ntfy, Telegram) e feed `.ics` |
 | [disegni.md](disegni.md) | Il modulo disegni: da DWG a DXF, le planimetrie PDF, i livelli, i limiti del visualizzatore |
