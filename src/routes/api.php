@@ -20,6 +20,7 @@ use App\Http\Controllers\FotografieController;
 use App\Http\Controllers\DisegnoController;
 use App\Http\Controllers\DocumentTypeController;
 use App\Http\Controllers\GanttController;
+use App\Http\Controllers\CosePersonaliController;
 use App\Http\Controllers\GiornataController;
 use App\Http\Controllers\ImpresaController;
 use App\Http\Controllers\ImpresaDaDefinireController;
@@ -235,6 +236,31 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         Route::middleware('throttle:20,1')->put('calendari/{calendario}', [GiornataController::class, 'modificaCalendario']);
         Route::middleware('throttle:20,1')->post('calendari/{calendario}/aggiorna', [GiornataController::class, 'aggiornaCalendario']);
         Route::delete('calendari/{calendario}', [GiornataController::class, 'eliminaCalendario']);
+    });
+
+    // Modulo cose personali: l'elenco di cose da fare di una persona, fuori
+    // dai cantieri, e gli elenchi di attività collegati da Nextcloud o da un
+    // altro server CalDAV. Sotto `profilo/` come la giornata: li scrive anche
+    // chi ha la sola lettura, perché non toccano i dati dello studio.
+    Route::middleware('module:cose_personali')->prefix('profilo/da-fare')->group(function () {
+        Route::get('/', [CosePersonaliController::class, 'index']);
+        Route::post('voci', [CosePersonaliController::class, 'store']);
+        Route::put('voci/{cosa}', [CosePersonaliController::class, 'update']);
+        Route::delete('voci/{cosa}', [CosePersonaliController::class, 'destroy']);
+
+        // Le attività di un elenco collegato: si leggono e si scrivono sul
+        // server CalDAV, una richiesta verso fuori ciascuna.
+        Route::get('liste/{lista}/voci', [CosePersonaliController::class, 'vociLista']);
+        Route::middleware('throttle:60,1')->post('liste/{lista}/voci', [CosePersonaliController::class, 'aggiungiInLista']);
+        Route::middleware('throttle:60,1')->put('liste/{lista}/voci', [CosePersonaliController::class, 'modificaInLista']);
+        Route::middleware('throttle:60,1')->delete('liste/{lista}/voci', [CosePersonaliController::class, 'eliminaInLista']);
+        Route::put('liste/{lista}', [CosePersonaliController::class, 'modificaLista']);
+
+        Route::get('collegamenti', [CosePersonaliController::class, 'collegamenti']);
+        Route::middleware('throttle:20,1')->post('collegamenti', [CosePersonaliController::class, 'aggiungiCollegamento']);
+        Route::middleware('throttle:20,1')->put('collegamenti/{collegamento}', [CosePersonaliController::class, 'modificaCollegamento']);
+        Route::middleware('throttle:20,1')->post('collegamenti/{collegamento}/aggiorna', [CosePersonaliController::class, 'aggiornaCollegamento']);
+        Route::delete('collegamenti/{collegamento}', [CosePersonaliController::class, 'eliminaCollegamento']);
     });
 
     // La campanella. Fuori dai moduli di proposito: i promemoria nascono dalla

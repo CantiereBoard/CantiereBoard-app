@@ -172,6 +172,7 @@ Tutto ciò che è specifico di un modo di lavorare:
 | `segnalazioni` | `segnalazioni` — il gemello locale di un ticket Redmine: stato e risposte |
 | `fotografie` | `punti_foto` (le foto sono `allegati`); `etichette` e `scattata_il` su `allegati` e `foto_verbale`. Vedi [fotografie.md](fotografie.md) |
 | `aggiornamento` | `corsi_aggiornamento`, `avvisi_aggiornamento` — della persona, non dello studio: solo `user_id` |
+| `cose_personali` | `cose_personali`, `collegamenti_caldav`, `liste_caldav` — della persona dentro il suo studio: `user_id` e `organization_id`. Le attività CalDAV non si copiano, si leggono e scrivono sul server. Vedi [cose-personali.md](cose-personali.md) |
 
 Un modulo si aggancia alle anagrafiche con una foreign key: `gantt.cantiere_id`
 punta al cantiere condiviso, e le lavorazioni si assegnano a imprese e artigiani

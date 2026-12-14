@@ -252,6 +252,27 @@ return [
     ],
 
     /*
+    | Le mie cose da fare: l'elenco personale di una persona, slegato dai
+    | cantieri — rinnovare l'iscrizione all'ordine, chiamare il commercialista.
+    |
+    | Ci si collegano gli elenchi dell'app Attivita' di Nextcloud, o di
+    | qualunque server CalDAV (ownCloud, Radicale, Baikal, SOGo...): si vedono
+    | qui accanto a quelle scritte a mano, e spuntarle qui le spunta anche la'.
+    | Vedi docs/cose-personali.md.
+    |
+    | Come la giornata e l'aggiornamento e' della persona: le rotte stanno
+    | sotto `profilo/` e la scrive anche chi ha la sola lettura.
+    */
+    'cose_personali' => [
+        'nome' => 'Le mie cose da fare',
+        'descrizione' => "L'elenco personale delle cose da fare, fuori dai cantieri, con gli elenchi di Nextcloud o di un altro server CalDAV collegati.",
+        'icona' => '✅',
+        'edition' => 'community',
+        'core' => false,
+        'rotta' => 'mie-cose-da-fare',
+    ],
+
+    /*
     | Le segnalazioni di chi usa il programma: un difetto, una funzione che
     | manca, una domanda.
     |

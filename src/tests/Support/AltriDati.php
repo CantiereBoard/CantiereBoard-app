@@ -4,6 +4,8 @@ namespace Tests\Support;
 
 use App\Models\CalendarioPersonale;
 use App\Models\CanaleNotifica;
+use App\Models\CollegamentoCaldav;
+use App\Models\ListaCaldav;
 use App\Models\Cantiere;
 use App\Models\CosaDaFare;
 use App\Models\Disegno;
@@ -102,6 +104,17 @@ final class AltriDati
         CalendarioPersonale::create([
             'user_id' => $admin->id, 'nome' => 'Personale', 'url' => 'https://calendario.example/personale.ics',
             'colore' => '#7c4dbd', 'attivo' => true, 'letto_il' => now(),
+        ]);
+        // Le cose da fare personali; il collegamento a mano, perché
+        // aggiungerlo dalla rotta cercherebbe subito gli elenchi sul server.
+        self::api($admin, 'POST', 'profilo/da-fare/voci', ['titolo' => 'Rinnovare l\'iscrizione all\'ordine', 'priorita' => 'alta']);
+        $collegamento = CollegamentoCaldav::query()->forceCreate([
+            'organization_id' => $admin->organization_id, 'user_id' => $admin->id, 'nome' => 'Nextcloud',
+            'url' => 'https://caldav.example', 'utente' => 'prove', 'password' => 'segreta', 'letto_il' => now(),
+        ]);
+        ListaCaldav::query()->forceCreate([
+            'organization_id' => $admin->organization_id, 'user_id' => $admin->id, 'collegamento_caldav_id' => $collegamento->id,
+            'url' => 'https://caldav.example/remote.php/dav/calendars/prove/attivita/', 'nome' => 'Attività', 'colore' => '#0082c9', 'attiva' => true,
         ]);
         CanaleNotifica::create([
             'user_id' => $admin->id, 'tipo' => 'ntfy', 'etichetta' => 'Telefono',

@@ -60,6 +60,7 @@ class ProtezioneDemo
         [['POST'], '#^api/password/(richiedi|imposta)$#', 'Nella demo le password non si reimpostano: sono quelle scritte nella pagina di accesso.'],
         [['POST', 'PUT', 'PATCH', 'DELETE'], '#^api/profilo/canali(/|$)#', 'Nella demo le notifiche non escono dal server: niente email, Telegram, ntfy o notifiche push.'],
         [['POST', 'PUT', 'PATCH'], '#^api/profilo/giornata/calendari(/|$)#', 'Nella demo non ci si iscrive a calendari esterni.'],
+        [['POST', 'PUT', 'PATCH'], '#^api/profilo/da-fare/collegamenti(/|$)#', 'Nella demo non ci si collega a server esterni.'],
         [['POST'], '#^api/segnalazioni(/|$)#', 'Nella demo le segnalazioni sono spente: per un problema scrivi sul repository del progetto.'],
         [['POST'], '#^api/cantieri/\{cantiere\}/token-pubblico$#', 'Nella demo i collegamenti pubblici sono spenti: renderebbero i file caricati raggiungibili da chiunque.'],
         [['POST'], '#^api/gantt/\{gantt\}/pubblica$#', 'Nella demo i collegamenti pubblici sono spenti: renderebbero i dati raggiungibili da chiunque.'],

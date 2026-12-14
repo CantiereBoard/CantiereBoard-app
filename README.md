@@ -62,6 +62,7 @@ Gli account sono di tutti i visitatori: non inserire dati veri. Ogni notte alle
 | Fotografie | `fotografie` | Foto attaccate ai punti delle tavole, con le etichette, e la cronologia di tutte le foto del cantiere con il collegamento a dove stanno. | ✅ |
 | Kanban dello studio | `kanban` | Le cose da fare in studio di tutti i cantieri su una lavagna: da fare, in corso, in attesa, fatte. Può essere la pagina iniziale. | ✅ |
 | La mia giornata | `giornata` | L'agenda di oggi ora per ora: impegni dalle cose da fare e dalle scadenze, con sotto, in trasparenza, i lavori in cantiere e i calendari personali (Google, Outlook, iCloud). | ✅ |
+| Le mie cose da fare | `cose_personali` | L'elenco personale delle cose da fare, fuori dai cantieri, con accanto gli elenchi dell'app Attività di Nextcloud o di un altro server CalDAV: spuntate qui, risultano fatte anche là. | ✅ |
 | Registro attività | `audit` | Chi ha fatto cosa nello studio e quando ciascuno è stato attivo l'ultima volta. Riservato agli amministratori. | ✅ |
 
 Nella base, per tutti: note e **cose da fare** sui cantieri con le **citazioni

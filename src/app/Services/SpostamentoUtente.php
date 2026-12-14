@@ -608,6 +608,15 @@ class SpostamentoUtente
                 DB::table('segnalazioni')->where('user_id', $utente->id)
                     ->update(['organization_id' => $o2, 'updated_at' => now()]);
 
+                // 9b'. Anche le sue cose da fare personali, con i collegamenti
+                //      a Nextcloud e i loro elenchi: sono della persona, e
+                //      non nominano niente dello studio che lascia.
+                //      `updated_at` resta com'è: per gli elenchi è nella
+                //      chiave della cache, e non è cambiato niente da leggere.
+                foreach (['cose_personali', 'collegamenti_caldav', 'liste_caldav'] as $tabella) {
+                    DB::table($tabella)->where('user_id', $utente->id)->update(['organization_id' => $o2]);
+                }
+
                 // 9c. La sua giornata lo segue da sola — impegni e calendari
                 //     hanno solo `user_id` — ma un impegno legato a un cantiere
                 //     che resta di qua smette di puntarci: di là quel cantiere

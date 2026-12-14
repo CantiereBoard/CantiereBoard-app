@@ -29,6 +29,7 @@ documentazione da correggere nello stesso commit.
 | [psc.md](psc.md) | Il modulo PSC e fascicolo: catalogo, libreria dello studio e piano del cantiere, schede II-2, revisioni congelate, PDF e Word |
 | [segnalazioni.md](segnalazioni.md) | Le segnalazioni degli utenti e il Redmine che le gestisce: installazione, giro dei ticket, risposte per mail |
 | [citazioni.md](citazioni.md) | Le citazioni con @ in note, cose da fare e verbali: chi si cita, come sta scritta, dove si legge |
+| [cose-personali.md](cose-personali.md) | Le mie cose da fare: l'elenco personale fuori dai cantieri e gli elenchi di Nextcloud o di un altro server CalDAV, letti e spuntati sul server |
 | [aggiornamento.md](aggiornamento.md) | I crediti di aggiornamento del CSP/CSE: la finestra di cinque anni, la linea del tempo, gli avvisi |
 | [email-in-ingresso.md](email-in-ingresso.md) | *In sospeso:* le possibilità per ricevere la posta e collegarla a note e cose da fare, con la raccomandazione |
 | [collaborazione-fra-organizzazioni.md](collaborazione-fra-organizzazioni.md) | Condividere un cantiere con un altro studio: l'ospite sulla stessa installazione è fatto, l'accesso federato fra installazioni diverse è *in sospeso* |

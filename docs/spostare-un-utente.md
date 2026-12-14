@@ -41,6 +41,7 @@ con un clic.
 | Contatti utili del cantiere | Seguono il cantiere. Quelli che puntano a un'impresa, un artigiano o un tecnico contano come un uso — l'anagrafica si copia anche se il cantiere la nomina solo lì — e vengono ripuntati alla copia come le lavorazioni. |
 | Citazioni con @ nei testi | Nelle note, cose da fare, commenti e verbali dei cantieri che partono puntano alle copie delle anagrafiche. Quelle dei contatti utili con dati propri seguono il cantiere. |
 | Segnalazioni | Seguono l'utente: sono sue, e di là ne vede ancora lo stato. Il ticket in Redmine non cambia. |
+| Le mie cose da fare | Le personali, i collegamenti CalDAV e i loro elenchi seguono l'utente: si riscrive `organization_id`. Sul server collegato non cambia niente. |
 | La mia giornata | Impegni, telefonate e calendari personali seguono l'utente da soli (solo `user_id`). Impegni e telefonate legati a un cantiere che resta perdono il collegamento; gli impegni restano come scritti a mano. |
 | Corsi di aggiornamento e attestati | Seguono l'utente da soli: sono suoi e non dello studio, e la tabella ha solo `user_id`. Se la destinazione non ha il modulo `aggiornamento` restano lì, invisibili, finché non glielo concede. |
 
