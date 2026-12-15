@@ -1375,8 +1375,11 @@ onBeforeUnmount(() => {
 .lato { position: sticky; top: 12px; max-height: calc(100vh - 140px); display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 
 /* --- Gli impegni rimasti indietro ------------------------------------- */
+/* Il lato ha solo un'altezza massima: le percentuali non varrebbero, per
+   questo i tetti sono in vh. Rimasti e telefonate non si stringono: cede
+   spazio solo la colonna delle proposte, che scorre per conto suo. */
 
-.rimasti { margin: 0; padding: 12px; display: flex; flex-direction: column; flex: 0 1 auto; max-height: 30%; min-height: 0; border-top: 3px solid var(--rosso); }
+.rimasti { margin: 0; padding: 12px; display: flex; flex-direction: column; flex: 0 0 auto; max-height: calc((100vh - 140px) * .25); min-height: 0; border-top: 3px solid var(--rosso); }
 .rimasti-titolo { margin: 0 0 8px; font-size: 15px; display: flex; align-items: baseline; gap: 8px; }
 .rimasti-titolo .conta { font-size: 12px; font-weight: 400; color: #5d6873; }
 .elenco-rimasti { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
@@ -1395,7 +1398,7 @@ onBeforeUnmount(() => {
 
 /* --- Le telefonate ----------------------------------------------------- */
 
-.telefonate { margin: 0; padding: 12px; display: flex; flex-direction: column; flex: 0 1 auto; max-height: 45%; min-height: 0; border-top: 3px solid #e0b25a; }
+.telefonate { margin: 0; padding: 12px; display: flex; flex-direction: column; flex: 0 0 auto; max-height: calc((100vh - 140px) * .35); min-height: 0; border-top: 3px solid #e0b25a; }
 .telefonate.sopra { outline: 2px dashed var(--primary); outline-offset: -2px; }
 .telefonate-titolo { margin: 0 0 8px; font-size: 15px; display: flex; align-items: baseline; gap: 8px; }
 .telefonate-titolo .conta { font-size: 12px; font-weight: 400; color: #5d6873; }
