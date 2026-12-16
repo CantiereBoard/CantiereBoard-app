@@ -12,6 +12,7 @@ import { useAuthStore } from '../stores/auth';
 import { PRIORITA, PRIORITA_PREDEFINITA } from '../lib/priorita';
 import fontUrl from '../../fonts/LiberationSans-Regular.ttf?url';
 import { applicaAspettoDxf, liberaAspetto, MODI_COLORE } from '../lib/aspettoLivelli';
+import SceltaInterruttori from './SceltaInterruttori.vue';
 
 /**
  * Un disegno da guardare: si sposta, si ingrandisce, e i livelli si accendono.
@@ -33,10 +34,11 @@ const props = defineProps({
     // Il punto da far vedere all'apertura — si arriva dalla cronologia delle
     // foto — e da tenere evidenziato.
     puntoEvidenziato: { type: Number, default: null },
-    // Aperto da un link in sola lettura (vedi PubDisegno): `{ stato }`, i
-    // livelli e l'inquadratura scelti da chi l'ha condiviso. Il visualizzatore
-    // diventa un vetro: ci si sposta e si misura, e nient'altro — niente
-    // livelli da toccare, niente appunti da accendere, niente da salvare.
+    // Aperto da un link in sola lettura (vedi PubDisegno): `{ stato,
+    // interruttori }`, i livelli e l'inquadratura scelti da chi l'ha condiviso
+    // e i livelli che chi guarda può accendere e spegnere. Il visualizzatore
+    // diventa un vetro: ci si sposta e si misura — niente pannello dei
+    // livelli, niente appunti da accendere, niente da salvare.
     condiviso: { type: Object, default: null },
     // Da dove leggere il file, quando non è quello della versione corrente:
     // una versione precedente, o la rotta pubblica di un link.
@@ -3126,6 +3128,11 @@ async function apriLink() {
     foglio.link = {
         nome: '',
         versione: versioneVecchia.value ? props.versione : null,
+        // I livelli che chi riceve potrà accendere e spegnere: nessuno, di
+        // base. Il link resta «guarda questo» finché non si sceglie altro.
+        interruttori: [],
+        // Il link di cui si stanno cambiando gli interruttori: `{ id, interruttori }`.
+        modifica: null,
         creato: null,
         elenco: null,
         copiato: null,
@@ -3153,6 +3160,7 @@ async function creaLink() {
         const { data } = await api.post(`/disegni/${props.disegno.id}/link`, {
             nome: foglio.link.nome.trim() || null,
             versione: foglio.link.versione,
+            interruttori: foglio.link.interruttori,
             ...statoPerIlServer(foglio.statoLink),
         });
 
@@ -3172,7 +3180,7 @@ async function creaLink() {
 async function aggiornaLink(link, modifiche, fatto) {
     const foglio = condivisione.value;
 
-    if (!foglio?.link) return;
+    if (!foglio?.link) return false;
 
     foglio.errore = '';
 
@@ -3182,8 +3190,40 @@ async function aggiornaLink(link, modifiche, fatto) {
         foglio.link.elenco = foglio.link.elenco.map((l) => (l.id === data.id ? data : l));
         if (foglio.link.creato?.id === data.id) foglio.link.creato = data;
         foglio.link.aggiornato = { id: data.id, fatto };
+
+        return true;
     } catch (e) {
         foglio.errore = e.response?.data?.message ?? 'Non riesco ad aggiornare il link.';
+
+        return false;
+    }
+}
+
+/**
+ * Apre, sotto la riga del link, la scelta dei livelli che chi l'ha ricevuto
+ * può accendere e spegnere. Un secondo tocco la richiude senza salvare.
+ */
+function apriInterruttori(link) {
+    const foglio = condivisione.value;
+
+    if (!foglio?.link) return;
+
+    foglio.link.modifica = foglio.link.modifica?.id === link.id
+        ? null
+        : { id: link.id, interruttori: [...(link.interruttori ?? [])], salvando: false };
+}
+
+async function salvaInterruttori(link) {
+    const modifica = condivisione.value?.link?.modifica;
+
+    if (!modifica || modifica.id !== link.id || modifica.salvando) return;
+
+    modifica.salvando = true;
+
+    if (await aggiornaLink(link, { interruttori: modifica.interruttori }, 'interruttori')) {
+        if (condivisione.value?.link?.modifica === modifica) condivisione.value.link.modifica = null;
+    } else {
+        modifica.salvando = false;
     }
 }
 
@@ -3838,6 +3878,21 @@ function applicaStatoCondiviso() {
 
     if (stato.vista) applicaInquadratura(stato.vista);
 }
+
+/**
+ * I livelli che chi guarda dal link può accendere e spegnere, nell'ordine
+ * scelto da chi l'ha mandato. Quelli che la versione mostrata non ha non
+ * diventano pulsanti: un interruttore che non fa niente è peggio di nessuno.
+ */
+const interruttoriCondivisi = computed(() => {
+    const nomi = props.condiviso?.interruttori ?? [];
+
+    if (!nomi.length) return [];
+
+    const perNome = new Map(livelli.value.map((l) => [l.nome, l]));
+
+    return nomi.map((n) => perNome.get(n)).filter(Boolean);
+});
 
 /** Torna all'inquadratura del link: l'unico modo di ritrovarla dopo essersi persi. */
 function tornaAllaVistaCondivisa() {
@@ -4688,6 +4743,23 @@ function zoom(fattore) {
             </template>
         </div>
 
+        <!-- Gli interruttori del link: i livelli che chi l'ha mandato lascia
+             accendere e spegnere. Pulsanti grandi, pieni quando il livello è
+             acceso e vuoti e barrati quando è spento: si usano col pollice,
+             in cantiere, e lo stato si deve leggere senza pensarci. Stanno
+             sempre alla stessa altezza — accendere non cambia la riga — così
+             la tavola sotto non salta. -->
+        <div v-if="condiviso && interruttoriCondivisi.length" class="interruttori-condivisi"
+             role="group" aria-label="Livelli da accendere e spegnere">
+            <button v-for="l in interruttoriCondivisi" :key="l.nome" type="button" class="interruttore"
+                    :class="{ acceso: l.acceso }" :aria-pressed="l.acceso"
+                    :title="(l.acceso ? 'Spegni ' : 'Accendi ') + l.etichetta"
+                    :style="{ '--colore-livello': l.colore }" @click="commuta(l)">
+                <span class="spia" aria-hidden="true"></span>
+                <span class="nome">{{ l.etichetta }}</span>
+            </button>
+        </div>
+
         <div v-else class="barra">
             <button class="btn btn-light btn-sm" @click="zoomEstensioni"
                     :title="disegnoSparso ? 'Inquadra dove sta il disegno' : 'Inquadra tutto il disegno'">⤢ Tutto</button>
@@ -5525,6 +5597,20 @@ function zoom(fattore) {
                                     </option>
                                 </select>
                             </template>
+                            <!-- Chiusa di base: quasi sempre il link è solo
+                                 «guarda questo», e l'elenco dei livelli è lungo. -->
+                            <details v-if="livelli.length" class="scegli-interruttori"
+                                     :open="condivisione.link.interruttori.length > 0">
+                                <summary>
+                                    Livelli che potrà accendere e spegnere
+                                    <small class="muted">({{ condivisione.link.interruttori.length || 'nessuno' }})</small>
+                                </summary>
+                                <p class="muted spiega-interruttori">
+                                    Diventano pulsanti sopra la tavola. Partono accesi o spenti
+                                    come li vedi adesso.
+                                </p>
+                                <SceltaInterruttori v-model="condivisione.link.interruttori" :livelli="livelli" />
+                            </details>
                             <button class="btn" :disabled="condivisione.salvando">
                                 {{ condivisione.salvando ? 'Creo…' : 'Crea il link' }}
                             </button>
@@ -5550,10 +5636,11 @@ function zoom(fattore) {
                          scadenza, e l'unico modo di chiuderlo è da qui. -->
                     <div v-if="condivisione.link.elenco?.length" class="link-attivi">
                         <div class="titoletto">Link attivi su questa tavola</div>
-                        <div v-for="l in condivisione.link.elenco" :key="l.id" class="link-attivo">
+                        <template v-for="l in condivisione.link.elenco" :key="l.id">
+                        <div class="link-attivo">
                             <span class="link-chi">
                                 {{ l.nome || 'Senza nome' }}
-                                <small class="muted">{{ quandoLink(l) }}<template v-if="l.creato_da"> · {{ l.creato_da }}</template></small>
+                                <small class="muted">{{ quandoLink(l) }}<template v-if="l.creato_da"> · {{ l.creato_da }}</template><template v-if="l.interruttori?.length"> · {{ l.interruttori.length }} {{ l.interruttori.length === 1 ? 'interruttore' : 'interruttori' }}</template></small>
                             </span>
                             <select v-if="versioniPerLink.length > 1" class="link-versione"
                                     :value="l.versione ?? ''" aria-label="Versione mostrata dal link"
@@ -5569,10 +5656,30 @@ function zoom(fattore) {
                             <button type="button" class="btn btn-light btn-sm" title="Copia l'indirizzo" @click="copiaLink(l)">
                                 {{ condivisione.link.copiato === l.id ? '✓' : '📋' }}
                             </button>
+                            <button v-if="livelli.length" type="button" class="btn btn-sm"
+                                    :class="condivisione.link.modifica?.id === l.id ? 'btn-attivo' : 'btn-light'"
+                                    title="I livelli che chi ha il link può accendere e spegnere"
+                                    :aria-expanded="condivisione.link.modifica?.id === l.id"
+                                    @click="apriInterruttori(l)">
+                                {{ condivisione.link.aggiornato?.id === l.id && condivisione.link.aggiornato.fatto === 'interruttori' ? '✓' : '🎚' }}<span class="scritta"> Interruttori</span>
+                            </button>
                             <a class="btn btn-light btn-sm" :href="indirizzoLink(l)" target="_blank" rel="noopener"
                                title="Apri il link come lo vede chi l'ha ricevuto">↗</a>
                             <button type="button" class="btn btn-light btn-sm" title="Revoca il link" @click="revocaLink(l)">Revoca</button>
                         </div>
+                        <div v-if="condivisione.link.modifica?.id === l.id" class="link-interruttori">
+                            <p class="muted spiega-interruttori">
+                                I livelli che chi ha questo link può accendere e spegnere. Chi ha la
+                                pagina aperta li vede alla prossima ricarica.
+                            </p>
+                            <SceltaInterruttori v-model="condivisione.link.modifica.interruttori" :livelli="livelli" />
+                            <div class="link-azioni">
+                                <button type="button" class="btn btn-sm" :disabled="condivisione.link.modifica.salvando"
+                                        @click="salvaInterruttori(l)">{{ condivisione.link.modifica.salvando ? 'Salvo…' : 'Salva' }}</button>
+                                <button type="button" class="btn btn-light btn-sm" @click="condivisione.link.modifica = null">Annulla</button>
+                            </div>
+                        </div>
+                        </template>
                         <p v-if="condivisione.statoLink?.avviso && condivisione.link.aggiornato?.fatto === 'stato'" class="avviso-link">
                             ⚠ {{ condivisione.statoLink.avviso }}
                         </p>
@@ -6130,6 +6237,53 @@ function zoom(fattore) {
 /* Col mirino in fondo c'è «Posa il punto»: la nota gli sta sopra. */
 .nota-metro.sopra { bottom: 72px; left: 50%; transform: translateX(-50%); text-align: center; }
 
+/* Gli interruttori di chi guarda da un link. Su una riga che va a capo: sono
+   al massimo una ventina, e scorrere di lato per trovarne uno nasconderebbe
+   proprio quello che si cerca. */
+.interruttori-condivisi {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border);
+    background: #f6f8fa;
+    max-height: 30vh;
+    overflow-y: auto;
+}
+.interruttore {
+    --colore-livello: #607080;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 36px;
+    max-width: 100%;
+    padding: 4px 12px 4px 8px;
+    border: 2px solid var(--colore-livello);
+    border-radius: 18px;
+    /* Un livello bianco o giallo chiaro sparirebbe sul bianco: un filo
+       intorno lo tiene sempre visibile. */
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, .15);
+    background: #fff;
+    color: #6b7785;
+    font-size: .9rem;
+    font-weight: 600;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+.interruttore .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: line-through; }
+.interruttore .spia {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid var(--colore-livello);
+    background: transparent;
+}
+.interruttore.acceso { background: #1f2d3a; border-color: #1f2d3a; color: #fff; }
+.interruttore.acceso .nome { text-decoration: none; }
+.interruttore.acceso .spia { background: var(--colore-livello); border-color: #fff; }
+.interruttore:focus-visible { outline: 3px solid #4a90d9; outline-offset: 1px; }
+
 /* Il passo del link nel foglio della condivisione. */
 .spiega-link { font-size: .88rem; margin: 0 0 10px; }
 .crea-link { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -6140,8 +6294,10 @@ function zoom(fattore) {
 .link-azioni { display: flex; gap: 6px; }
 .link-attivi { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 8px; }
 .link-attivi .titoletto { font-size: .82rem; font-weight: 600; margin-bottom: 4px; }
-.link-attivo { display: flex; align-items: center; gap: 6px; padding: 4px 0; }
-.link-chi { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: .88rem; }
+.link-attivo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 0; }
+/* A capo, sopra i pulsanti, quando non ci sta: il nome spezzato su quattro
+   righe non lo legge nessuno. */
+.link-chi { flex: 1 0 140px; min-width: 0; display: flex; flex-direction: column; font-size: .88rem; }
 .link-chi small { font-size: .75rem; }
 .stato-appunti {
     border: 1px solid transparent;
@@ -6170,6 +6326,10 @@ function zoom(fattore) {
 .azioni-unione { display: flex; gap: 6px; }
 .link-attivo .link-versione { width: auto; font-size: .8rem; padding: 2px 4px; }
 .crea-link select { flex: 1; min-width: 0; }
+.scegli-interruttori { flex: 1 0 100%; font-size: .88rem; }
+.scegli-interruttori summary { cursor: pointer; padding: 4px 0; }
+.spiega-interruttori { font-size: .82rem; margin: 2px 0 6px; }
+.link-interruttori { padding: 6px 0 10px 8px; border-left: 3px solid var(--border); margin-bottom: 4px; display: flex; flex-direction: column; gap: 6px; }
 .avviso-link { font-size: .82rem; color: #8a5a00; background: #fff6e0; border-radius: 6px; padding: 6px 8px; margin: 0 0 8px; }
 @media (max-width: 480px) {
     .link-attivo { flex-wrap: wrap; }

@@ -25,8 +25,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * Chi riceve il link vede gli appunti **come sono adesso** (il link ne tiene
  * gli id, non una copia) e, se il link segue l'ultima versione, la revisione
  * appena caricata. Quello che il link fissa è la scelta di chi lo manda:
- * quale versione, quali livelli, quali fogli, dove guardare. E anche quella si
- * cambia, da `update()`, senza mandare un indirizzo nuovo.
+ * quale versione, quali livelli, quali fogli, dove guardare — e quali livelli
+ * chi riceve può accendere e spegnere da sé, gli «interruttori». E anche
+ * quella si cambia, da `update()`, senza mandare un indirizzo nuovo.
  *
  * ## Cosa esce dalla pagina pubblica, e cosa no
  *
@@ -45,6 +46,14 @@ class LinkDisegnoController extends Controller
 {
     /** Quanti fogli di appunti può mostrare un link. */
     private const FOGLI_MASSIMI = 100;
+
+    /**
+     * Quanti livelli chi riceve il link può accendere e spegnere. Sono
+     * pulsanti sopra la tavola, su un telefono: oltre una ventina non sono più
+     * interruttori ma il pannello dei livelli, e il link smette di dire
+     * «guarda questo».
+     */
+    public const INTERRUTTORI_MASSIMI = 20;
 
     // --- Dentro lo studio ---------------------------------------------------
 
@@ -80,14 +89,15 @@ class LinkDisegnoController extends Controller
             'versione' => $data['versione'] ?? null,
             'stato' => $this->stato($data['stato']),
             'lucidi' => $this->lucidi($disegno, $data['lucidi']),
+            'interruttori' => $this->interruttori($data['interruttori'] ?? []),
         ]);
 
         return response()->json($link->load('utente:id,name'), 201);
     }
 
     /**
-     * Cambia quello che il link mostra: il nome, la versione, oppure livelli,
-     * inquadratura e fogli tutti insieme («come vedo adesso»).
+     * Cambia quello che il link mostra: il nome, la versione, gli interruttori,
+     * oppure livelli, inquadratura e fogli tutti insieme («come vedo adesso»).
      *
      * Ogni parte è facoltativa perché arrivano da gesti diversi — la versione
      * da un elenco a tendina, lo stato da un pulsante — e chi manda l'una non
@@ -112,6 +122,9 @@ class LinkDisegnoController extends Controller
         }
         if (isset($data['lucidi'])) {
             $link->lucidi = $this->lucidi($disegno, $data['lucidi']);
+        }
+        if (array_key_exists('interruttori', $data)) {
+            $link->interruttori = $this->interruttori($data['interruttori'] ?? []);
         }
 
         // Anche senza cambiamenti veri l'ora si sposta: è la firma con cui la
@@ -168,6 +181,10 @@ class LinkDisegnoController extends Controller
                 'segue_ultima' => $link->versione === null,
             ],
             'stato' => $link->stato,
+            // I livelli che chi guarda può accendere e spegnere. Quelli che la
+            // versione mostrata non ha li scarta la pagina, che i livelli li
+            // legge dal file.
+            'interruttori' => $link->interruttori ?? [],
             'firma' => $this->firma($link, $disegno, $lucidi),
         ]);
     }
@@ -277,7 +294,12 @@ class LinkDisegnoController extends Controller
             // link senza appunti è un link come un altro.
             'lucidi' => [$nuovo ? 'present' : 'sometimes', 'array', 'max:'.self::FOGLI_MASSIMI],
             'lucidi.*' => ['integer'],
+
+            // I nomi dei livelli che chi riceve può accendere e spegnere.
+            'interruttori' => ['sometimes', 'nullable', 'array', 'max:'.self::INTERRUTTORI_MASSIMI],
+            'interruttori.*' => ['string', 'max:255'],
         ], [
+            'interruttori.max' => 'Al massimo '.self::INTERRUTTORI_MASSIMI.' livelli da accendere e spegnere.',
             'stato.vista.max_x.gt' => 'L\'inquadratura è vuota.',
             'stato.vista.max_y.gt' => 'L\'inquadratura è vuota.',
         ]);
@@ -332,5 +354,17 @@ class LinkDisegnoController extends Controller
     private function lucidi(Disegno $disegno, array $ids): array
     {
         return $disegno->lucidi()->whereIn('id', $ids)->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+    }
+
+    /**
+     * Gli interruttori nella forma in cui si conservano: una volta sola
+     * ciascuno, nell'ordine scelto, e null se non ce ne sono.
+     *
+     * @param  list<string>  $nomi
+     * @return list<string>|null
+     */
+    private function interruttori(array $nomi): ?array
+    {
+        return array_values(array_unique(array_map('strval', $nomi))) ?: null;
     }
 }

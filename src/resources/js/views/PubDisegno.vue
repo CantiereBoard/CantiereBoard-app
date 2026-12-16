@@ -16,7 +16,9 @@ const VisualizzatoreDisegno = defineAsyncComponent(() => import('../components/V
  * tavola e basta — una riga col nome sopra, il disegno sotto a tutto schermo —
  * e i comandi sono quelli per spostarsi e il metro. I livelli e gli appunti
  * sono quelli che ha scelto chi l'ha mandata, e da qui non si cambiano: il
- * link dice «guarda questo», non «esplora la tavola».
+ * link dice «guarda questo», non «esplora la tavola». L'eccezione sono gli
+ * interruttori: i pochi livelli che chi manda il link lascia accendere e
+ * spegnere, come pulsanti sopra la tavola.
  *
  * Niente testata e piede delle altre pagine pubbliche (vedi `meta.nuda` nel
  * router): su un telefono si mangerebbero un terzo dello schermo. Il marchio
@@ -43,7 +45,7 @@ const inArrivo = ref(null);
 const notizia = ref('');
 
 const sorgente = computed(() => `/pub/disegni/${route.params.token}/file?v=${dati.value?.versione.numero ?? ''}`);
-const condiviso = computed(() => dati.value && { stato: dati.value.stato });
+const condiviso = computed(() => dati.value && { stato: dati.value.stato, interruttori: dati.value.interruttori ?? [] });
 
 const quando = computed(() => dati.value?.versione.del
     ? new Date(dati.value.versione.del).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -66,7 +68,7 @@ function titolo() {
  * tranne gli appunti.
  */
 function impronta(d) {
-    return JSON.stringify([d.versione.numero, d.stato, d.disegno.unita, d.disegno.calibrazione, d.disegno.nome]);
+    return JSON.stringify([d.versione.numero, d.stato, d.interruttori, d.disegno.unita, d.disegno.calibrazione, d.disegno.nome]);
 }
 
 async function controlla() {

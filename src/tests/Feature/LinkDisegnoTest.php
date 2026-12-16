@@ -200,6 +200,39 @@ class LinkDisegnoTest extends TestCase
         $this->assertSame([$this->foglio->id], $link['lucidi']);
     }
 
+    public function test_gli_interruttori_si_scelgono_e_si_cambiano(): void
+    {
+        // Senza scelta il link non ne ha: resta «guarda questo».
+        $semplice = $this->postJson("/api/disegni/{$this->disegno->id}/link", $this->corpo())->assertCreated()->json();
+        $this->assertNull($semplice['interruttori']);
+        $this->assertSame([], $this->pubblica($semplice['token'])['interruttori']);
+
+        // Doppioni tolti, ordine tenuto, e il livello «0» resta una stringa.
+        $link = $this->postJson("/api/disegni/{$this->disegno->id}/link", $this->corpo(['interruttori' => ['ARREDI', '0', 'ARREDI']]))
+            ->assertCreated()->json();
+        $this->assertSame(['ARREDI', '0'], $link['interruttori']);
+        $this->assertSame(['ARREDI', '0'], $this->pubblica($link['token'])['interruttori']);
+
+        // Si cambiano dall'elenco senza cambiare indirizzo, e la firma cambia:
+        // la pagina aperta se ne accorge.
+        $firma = $this->pubblica($link['token'])['firma'];
+        $this->travel(2)->seconds();
+        $this->putJson("/api/link-disegni/{$link['id']}", ['interruttori' => ['MURI']])
+            ->assertOk()->assertJsonPath('token', $link['token']);
+        $pagina = $this->pubblica($link['token']);
+        $this->assertSame(['MURI'], $pagina['interruttori']);
+        $this->assertNotSame($firma, $pagina['firma']);
+
+        // Un elenco vuoto li toglie tutti; cambiare altro non li tocca.
+        $this->putJson("/api/link-disegni/{$link['id']}", ['interruttori' => []])->assertOk()->assertJsonPath('interruttori', null);
+        $this->putJson("/api/link-disegni/{$semplice['id']}", ['interruttori' => ['MURI']])->assertOk();
+        $this->putJson("/api/link-disegni/{$semplice['id']}", ['versione' => null])->assertOk()->assertJsonPath('interruttori', ['MURI']);
+
+        $troppi = array_map(fn ($i) => "L{$i}", range(1, 21));
+        $this->putJson("/api/link-disegni/{$link['id']}", ['interruttori' => $troppi])
+            ->assertUnprocessable()->assertJsonValidationErrors('interruttori');
+    }
+
     public function test_lo_stato_va_validato(): void
     {
         $corpo = $this->corpo();
