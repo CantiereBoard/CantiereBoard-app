@@ -464,9 +464,12 @@ function messaggioDi(e) {
             </ul>
         </details>
 
-        <!-- Le fatte insieme, dei due ambiti: chiuse, ma non sparite. -->
-        <div v-if="fatte.length" class="card" :class="{ 'voci-a-schede': vociASchede }">
-            <h3 style="margin-top:0;">Fatte</h3>
+        <!-- Le fatte insieme, dei due ambiti: chiuse di default, perché davanti
+             serve quello che manca; ma non sparite, si aprono dal titolo. -->
+        <details v-if="fatte.length" class="card fatte-chiuse" :class="{ 'voci-a-schede': vociASchede }">
+            <summary>
+                <h3>Fatte <span class="muted">({{ fatte.length }})</span></h3>
+            </summary>
 
             <ul class="voci fatte">
                 <VoceDaFare
@@ -482,7 +485,7 @@ function messaggioDi(e) {
                     @aggiornata="aggiorna"
                 />
             </ul>
-        </div>
+        </details>
     </div>
 </template>
 
@@ -491,6 +494,12 @@ function messaggioDi(e) {
    senso, ma devono potersi aprire per correggere una data. */
 .rinviate > summary { cursor: pointer; font-weight: 600; }
 .rinviate > summary::marker { color: #97a1ab; }
+
+/* Le fatte, chiuse anch'esse: il titolo resta un h3 e fa da interruttore. */
+.fatte-chiuse > summary { cursor: pointer; }
+.fatte-chiuse > summary::marker { color: #97a1ab; }
+.fatte-chiuse > summary > h3 { display: inline; margin: 0; }
+.fatte-chiuse[open] > summary { margin-bottom: 10px; }
 
 .nuova { margin-bottom: 14px; }
 
