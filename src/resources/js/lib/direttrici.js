@@ -7,7 +7,7 @@
  * Si aggiungono qui, nel lavoratore che legge il file, due lettori e il modo di
  * disegnarle:
  *
- * - **LEADER**: una spezzata con la freccia sul primo vertice. Il testo non è
+ * - **LEADER**: una spezzata con la punta sul primo vertice (punte.js). Il testo non è
  *   suo, è un MTEXT a parte che la libreria disegna già. La dimensione della
  *   freccia viene dallo stile di quota (DIMASZ × DIMSCALE), con le modifiche
  *   fatte sul singolo oggetto, attraverso lo stesso risolutore che la libreria
@@ -24,12 +24,13 @@
  * percorso di riferimento, e basta a far capire dove punta la nota.
  */
 import { Vector2 } from 'three';
-import { DxfScene, Entity } from 'dxf-viewer/src/DxfScene.js';
+import { DxfScene } from 'dxf-viewer/src/DxfScene.js';
 import DxfParser from 'dxf-viewer/src/parser/DxfParser.js';
 import * as aiuti from 'dxf-viewer/src/parser/ParseHelpers.js';
 // Il lettore delle multidirettrici sta in un file suo: è lungo, e cambia per
 // ragioni sue. Qui serve solo a registrarlo.
-import { LettoreMultiLeader, freccia } from './multidirettrici';
+import { LettoreMultiLeader } from './multidirettrici';
+import { direttriceConPunta } from './punte';
 
 // --- I lettori ---------------------------------------------------------------
 
@@ -97,13 +98,16 @@ function* direttrice(entity, blockCtx) {
     const layer = this._GetEntityLayer(entity, blockCtx);
     const color = this._GetEntityColor(entity, blockCtx);
 
-    yield new Entity({ type: Entity.Type.POLYLINE, vertices: punti, layer, color });
-
-    if (entity.conFreccia === false) return;
-
     const stile = entity.styleName ? this.dimStyles.get(entity.styleName) : null;
     const dimensione = (this._GetDimStyleValue('DIMASZ', entity, stile) ?? 2.5)
         * (this._GetDimStyleValue('DIMSCALE', entity, stile) || 1);
 
-    yield* freccia(punti[0], punti[1], dimensione, layer, color);
+    yield* direttriceConPunta(this, punti, {
+        dimensione,
+        blocco: this._GetDimStyleValue('DIMLDRBLK', entity, stile),
+        conPunta: entity.conFreccia !== false,
+        layer,
+        color,
+        blockCtx,
+    });
 }

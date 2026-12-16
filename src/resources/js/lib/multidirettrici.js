@@ -25,6 +25,7 @@
 import { Vector2 } from 'three';
 import { DxfScene, Entity } from 'dxf-viewer/src/DxfScene.js';
 import * as aiuti from 'dxf-viewer/src/parser/ParseHelpers.js';
+import { direttriceConPunta } from './punte';
 
 export function LettoreMultiLeader() {}
 
@@ -49,13 +50,17 @@ LettoreMultiLeader.prototype.parseEntity = function (scanner, curr) {
             if (code === 305) {
                 dove = 'ramo';
             } else if (code === 10) {
-                linea.push(aiuti.parsePoint(scanner));
+                linea.punti.push(aiuti.parsePoint(scanner));
+            } else if (code === 341) {
+                linea.punta = value;
+            } else if (code === 40) {
+                linea.freccia = value;
             }
         } else if (dove === 'ramo') {
             if (code === 303) {
                 dove = 'contesto';
             } else if (code === 304) {
-                linea = [];
+                linea = { punti: [] };
                 ramo.linee.push(linea);
                 dove = 'linea';
             } else if (code === 10) {
@@ -97,6 +102,7 @@ LettoreMultiLeader.prototype.parseEntity = function (scanner, curr) {
             case 291: proprie.conPianerottolo = vero(value); break;
             case 41: proprie.lunghezzaPianerottolo = value; break;
             case 42: proprie.freccia = value; break;
+            case 342: proprie.punta = value; break;
             case 172: proprie.contenuto = value; break;
             case 92: proprie.coloreTesto = value; break;
             case 292: proprie.cornice = vero(value); break;
@@ -133,6 +139,8 @@ LettoreMultiLeader.prototype.parseEntity = function (scanner, curr) {
             // 0 vuol dire linee invisibili: la nota resta, le linee no.
             visibili: (proprie.tipoLinea ?? 1) !== 0,
             freccia: contesto.freccia ?? proprie.freccia ?? 0,
+            // Il blocco della punta (vedi punte.js); senza, la freccia piena.
+            punta: proprie.punta,
             pianerottolo: proprie.conPianerottolo !== false,
             lunghezzaPianerottolo: proprie.lunghezzaPianerottolo,
             coloreLinea: colore(proprie.coloreLinea),
@@ -187,13 +195,17 @@ DxfScene.prototype._DecomposeMText = function* (entity, blockCtx) {
             for (const linea of ramo.linee) {
                 // Il percorso: i vertici della linea e poi il punto d'attacco
                 // del ramo, che il DXF scrive a parte.
-                const punti = linea.map((p) => new Vector2(p.x, p.y));
+                const punti = linea.punti.map((p) => new Vector2(p.x, p.y));
                 if (ramo.ultimo) punti.push(new Vector2(ramo.ultimo.x, ramo.ultimo.y));
 
-                if (punti.length < 2) continue;
-
-                yield new Entity({ type: Entity.Type.POLYLINE, vertices: punti, layer, color: coloreLinee });
-                yield* freccia(punti[0], punti[1], d.freccia, layer, coloreLinee);
+                // Una linea può avere la sua punta e la sua dimensione.
+                yield* direttriceConPunta(this, punti, {
+                    dimensione: linea.freccia > 0 ? linea.freccia : d.freccia,
+                    blocco: linea.punta ?? d.punta,
+                    layer,
+                    color: coloreLinee,
+                    blockCtx,
+                });
             }
 
             // Il pianerottolo: il tratto orizzontale fra il punto d'attacco e
@@ -213,28 +225,3 @@ DxfScene.prototype._DecomposeMText = function* (entity, blockCtx) {
         yield* scomponiMText.call(this, testo, blockCtx);
     }
 };
-
-/**
- * La freccia chiusa e piena, la punta su `punta` e il corpo verso `da`: lunga
- * `lunghezza`, larga un terzo, come quella predefinita dei CAD.
- */
-export function* freccia(punta, da, lunghezza, layer, color) {
-    const d = new Vector2().subVectors(da, punta);
-    const tratto = d.length();
-
-    if (!(lunghezza > 0) || tratto < 1e-12) return;
-
-    // Su una direttrice più corta della freccia, la freccia non la supera.
-    const l = Math.min(lunghezza, tratto);
-    d.divideScalar(tratto);
-    const n = new Vector2(-d.y, d.x).multiplyScalar(l / 6);
-    const base = punta.clone().addScaledVector(d, l);
-
-    yield new Entity({
-        type: Entity.Type.TRIANGLES,
-        vertices: [punta.clone(), base.clone().add(n), base.clone().sub(n)],
-        indices: [0, 1, 2],
-        layer,
-        color,
-    });
-}

@@ -532,8 +532,17 @@ libreria):
   con la freccia (DIMASZ × DIMSCALE dallo stile di quota); le multidirettrici
   un'entità con sezioni annidate, che arriva alla libreria **come un MTEXT** con
   le linee attaccate, perché solo così il suo testo carica i caratteri dei font.
-  Il contenuto a blocco non si disegna: restano linee e freccia. La freccia è
-  sempre chiusa e piena, anche dove lo stile ne prevede un'altra.
+  Il contenuto a blocco non si disegna: restano linee e freccia.
+- **La punta delle direttrici** ([`punte.js`](../src/resources/js/lib/punte.js)):
+  è un blocco, indicato per handle del BLOCK_RECORD — DIMLDRBLK (341) dallo
+  stile di quota o dalle modifiche sull'oggetto per le direttrici, 342 (o 341
+  dentro la singola linea) per le multidirettrici — e il blocco sta nel file.
+  Si inserisce sulla punta, ruotato lungo il primo tratto e scalato della
+  dimensione della freccia, e la linea parte una dimensione più in là, come nei
+  CAD: una punta vuota resta vuota. Fanno eccezione le punte «a zero» (trattini,
+  punto piccolo, nessuna). Senza blocco resta la freccia chiusa e piena. Non si
+  legge l'oggetto MLEADERSTYLE: se una multidirettrice non scrive la sua punta,
+  esce piena.
 
 Il lettore della libreria dà i codici 290–299 come booleani (`false`, non `0`):
 confrontarli con zero li fa sempre veri. È costato una cornice su ogni
