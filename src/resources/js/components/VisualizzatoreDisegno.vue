@@ -73,6 +73,47 @@ const aSchermoIntero = ref(false);
 const inFinestra = ref(false);
 /** { tipo: 'gruppo' | 'inquadratura', nome, id } mentre si dà un nome a qualcosa. */
 const battesimo = ref(null);
+
+/**
+ * Le sezioni del pannello chiuse dal loro titolo: livelli, gruppi,
+ * inquadrature, appunti. Con una tavola da cento livelli e molti fogli il
+ * pannello diventa una colonna da scorrere, e chi usa solo i gruppi vuole
+ * avere davanti quelli. Si ricorda nel browser, per tutte le tavole: è un
+ * modo di lavorare, non una proprietà del disegno.
+ */
+const CHIAVE_COMPRESSE = 'disegno.sezioni-compresse';
+const compresse = ref(leggiCompresse());
+
+function leggiCompresse() {
+    try {
+        const salvate = JSON.parse(window.localStorage.getItem(CHIAVE_COMPRESSE) ?? '[]');
+
+        return Array.isArray(salvate) ? salvate : [];
+    } catch {
+        return [];
+    }
+}
+
+function compressa(sezione) {
+    return compresse.value.includes(sezione);
+}
+
+function commutaSezione(sezione, aperta = compressa(sezione)) {
+    compresse.value = aperta
+        ? compresse.value.filter((s) => s !== sezione)
+        : [...compresse.value, sezione];
+
+    try {
+        window.localStorage.setItem(CHIAVE_COMPRESSE, JSON.stringify(compresse.value));
+    } catch {
+        // Senza localStorage (navigazione privata) vale per questa visita.
+    }
+}
+
+/** Apre la sezione in cui sta per comparire un modulo, se era chiusa. */
+function apriSezione(sezione) {
+    if (compressa(sezione)) commutaSezione(sezione, true);
+}
 const caricamento = ref(false);
 const avanzamento = ref('');
 
@@ -2064,6 +2105,7 @@ function riprendiSessione(origine) {
  * e se lo esporta.
  */
 function chiediNomeFoglio(foglio) {
+    apriSezione('appunti');
     battesimo.value = {
         tipo: 'lucido',
         id: foglio.id,
@@ -2354,7 +2396,10 @@ function toccaStatoAppunti() {
 
     // Con la sola lettura la sessione non si salva: toccare l'etichetta apre
     // il pannello, dove la si esporta.
-    if (stato?.tipo === 'sessione') pannello.value = true;
+    if (stato?.tipo === 'sessione') {
+        pannello.value = true;
+        apriSezione('appunti');
+    }
 }
 
 // --- Appunti: prima di lasciare la tavola ---------------------------------
@@ -2480,6 +2525,7 @@ const unione = ref(null);
 const moduloUnione = ref(null);
 
 async function apriUnione() {
+    apriSezione('appunti');
     battesimo.value = null;
     unione.value = { scelti: [], nome: '', nomeScritto: false };
 
@@ -3679,6 +3725,7 @@ function firmaDi(foglio) {
 }
 
 function chiediNome(tipo, gruppo = null) {
+    apriSezione(tipo === 'gruppo' ? 'gruppi' : 'inquadrature');
     battesimo.value = {
         tipo,
         id: gruppo?.id ?? null,
@@ -5252,11 +5299,16 @@ function zoom(fattore) {
 
             <aside v-if="!condiviso" v-show="pannello" class="livelli">
                 <div class="livelli-testa">
-                    <strong>Livelli</strong>
+                    <button type="button" class="titolo-sezione" :aria-expanded="!compressa('livelli')"
+                            :title="compressa('livelli') ? 'Mostra i livelli' : 'Nascondi i livelli'"
+                            @click="commutaSezione('livelli')">
+                        <span class="freccia" :class="{ chiusa: compressa('livelli') }" aria-hidden="true">▾</span>
+                        <strong>Livelli</strong>
+                    </button>
                     <span class="muted">{{ livelli.length }}</span>
                 </div>
 
-                <div class="livelli-azioni">
+                <div v-show="!compressa('livelli')" class="livelli-azioni">
                     <button class="btn btn-light btn-sm" @click="accendiTutti">Accendi tutti</button>
                     <button class="btn btn-light btn-sm" title="Livelli, trasparenze e colori come nel file" @click="comeNelFile">Come nel file</button>
                 </div>
@@ -5275,67 +5327,81 @@ function zoom(fattore) {
                      cancellarli no. -->
                 <div class="scorciatoie">
                     <div class="titoletto">
-                        Gruppi
+                        <button type="button" class="titolo-sezione" :aria-expanded="!compressa('gruppi')"
+                                :title="compressa('gruppi') ? 'Mostra i gruppi' : 'Nascondi i gruppi'"
+                                @click="commutaSezione('gruppi')">
+                            <span class="freccia" :class="{ chiusa: compressa('gruppi') }" aria-hidden="true">▾</span>
+                            Gruppi<span v-if="compressa('gruppi')" class="conteggio-sezione">{{ gruppi.length }}</span>
+                        </button>
                         <button v-if="auth.canWrite && livelli.length" class="aggiungi"
                                 title="Salva i livelli accesi adesso come gruppo"
                                 @click="chiediNome('gruppo')">+ salva</button>
                     </div>
 
-                    <!-- Il nome si chiede qui, sotto il titolo della sezione a
-                         cui appartiene: in fondo al pannello, dopo tre elenchi,
-                         non si capisce più che cosa si sta battezzando. -->
-                    <form v-if="battesimo?.tipo === 'gruppo'" class="battesimo" @submit.prevent="confermaNome">
-                        <input v-model="battesimo.nome" :placeholder="segnaposto" maxlength="60" autofocus />
-                        <button class="btn btn-sm">Salva</button>
-                        <button type="button" class="btn btn-light btn-sm" @click="battesimo = null">Annulla</button>
-                    </form>
+                    <div v-show="!compressa('gruppi')">
+                        <!-- Il nome si chiede qui, sotto il titolo della sezione a
+                             cui appartiene: in fondo al pannello, dopo tre elenchi,
+                             non si capisce più che cosa si sta battezzando. -->
+                        <form v-if="battesimo?.tipo === 'gruppo'" class="battesimo" @submit.prevent="confermaNome">
+                            <input v-model="battesimo.nome" :placeholder="segnaposto" maxlength="60" autofocus />
+                            <button class="btn btn-sm">Salva</button>
+                            <button type="button" class="btn btn-light btn-sm" @click="battesimo = null">Annulla</button>
+                        </form>
 
-                    <p v-if="!gruppi.length" class="muted vuoto">
-                        Accendi i livelli che ti servono e salvali con un nome.
-                    </p>
+                        <p v-if="!gruppi.length" class="muted vuoto">
+                            Accendi i livelli che ti servono e salvali con un nome.
+                        </p>
 
-                    <div class="pastiglie">
-                        <span v-for="g in gruppi" :key="g.id" class="scorciatoia"
-                              :class="{ attiva: gruppoAttivo === g.id }">
-                            <button class="applica" :title="g.livelli.join(', ')" @click="applicaGruppo(g)">{{ g.nome }}</button>
-                            <button v-if="auth.canWrite" class="rifai" title="Risalva con i livelli accesi adesso"
-                                    @click="chiediNome('gruppo', g)">⟳</button>
-                            <button v-if="auth.canWrite" class="togli" title="Elimina il gruppo"
-                                    @click="eliminaGruppo(g)">×</button>
-                        </span>
+                        <div class="pastiglie">
+                            <span v-for="g in gruppi" :key="g.id" class="scorciatoia"
+                                  :class="{ attiva: gruppoAttivo === g.id }">
+                                <button class="applica" :title="g.livelli.join(', ')" @click="applicaGruppo(g)">{{ g.nome }}</button>
+                                <button v-if="auth.canWrite" class="rifai" title="Risalva con i livelli accesi adesso"
+                                        @click="chiediNome('gruppo', g)">⟳</button>
+                                <button v-if="auth.canWrite" class="togli" title="Elimina il gruppo"
+                                        @click="eliminaGruppo(g)">×</button>
+                            </span>
+                        </div>
                     </div>
                 </div>
 
                 <!-- Inquadrature: i pezzi di disegno a cui si torna. -->
                 <div class="scorciatoie">
                     <div class="titoletto">
-                        Inquadrature
+                        <button type="button" class="titolo-sezione" :aria-expanded="!compressa('inquadrature')"
+                                :title="compressa('inquadrature') ? 'Mostra le inquadrature' : 'Nascondi le inquadrature'"
+                                @click="commutaSezione('inquadrature')">
+                            <span class="freccia" :class="{ chiusa: compressa('inquadrature') }" aria-hidden="true">▾</span>
+                            Inquadrature<span v-if="compressa('inquadrature')" class="conteggio-sezione">{{ inquadrature.length }}</span>
+                        </button>
                         <button v-if="auth.canWrite" class="aggiungi"
                                 title="Salva quello che stai guardando adesso"
                                 @click="chiediNome('inquadratura')">+ salva</button>
                     </div>
 
-                    <!-- Il nome si chiede qui, sotto il titolo della sezione a
-                         cui appartiene: in fondo al pannello, dopo tre elenchi,
-                         non si capisce più che cosa si sta battezzando. -->
-                    <form v-if="battesimo?.tipo === 'inquadratura'" class="battesimo" @submit.prevent="confermaNome">
-                        <input v-model="battesimo.nome" :placeholder="segnaposto" maxlength="60" autofocus />
-                        <button class="btn btn-sm">Salva</button>
-                        <button type="button" class="btn btn-light btn-sm" @click="battesimo = null">Annulla</button>
-                    </form>
+                    <div v-show="!compressa('inquadrature')">
+                        <!-- Il nome si chiede qui, sotto il titolo della sezione a
+                             cui appartiene: in fondo al pannello, dopo tre elenchi,
+                             non si capisce più che cosa si sta battezzando. -->
+                        <form v-if="battesimo?.tipo === 'inquadratura'" class="battesimo" @submit.prevent="confermaNome">
+                            <input v-model="battesimo.nome" :placeholder="segnaposto" maxlength="60" autofocus />
+                            <button class="btn btn-sm">Salva</button>
+                            <button type="button" class="btn btn-light btn-sm" @click="battesimo = null">Annulla</button>
+                        </form>
 
-                    <p v-if="!inquadrature.length" class="muted vuoto">
-                        Inquadra un particolare e salvalo per ritrovarlo.
-                    </p>
+                        <p v-if="!inquadrature.length" class="muted vuoto">
+                            Inquadra un particolare e salvalo per ritrovarlo.
+                        </p>
 
-                    <div class="pastiglie">
-                        <span v-for="i in inquadrature" :key="i.id" class="scorciatoia">
-                            <button class="applica" @click="applicaInquadratura(i)">{{ i.nome }}</button>
-                            <button v-if="auth.canWrite" class="rifai" title="Risalva con quello che stai guardando adesso"
-                                    @click="chiediNome('inquadratura', i)">⟳</button>
-                            <button v-if="auth.canWrite" class="togli" title="Elimina l'inquadratura"
-                                    @click="eliminaInquadratura(i)">×</button>
-                        </span>
+                        <div class="pastiglie">
+                            <span v-for="i in inquadrature" :key="i.id" class="scorciatoia">
+                                <button class="applica" @click="applicaInquadratura(i)">{{ i.nome }}</button>
+                                <button v-if="auth.canWrite" class="rifai" title="Risalva con quello che stai guardando adesso"
+                                        @click="chiediNome('inquadratura', i)">⟳</button>
+                                <button v-if="auth.canWrite" class="togli" title="Elimina l'inquadratura"
+                                        @click="eliminaInquadratura(i)">×</button>
+                            </span>
+                        </div>
                     </div>
                 </div>
 
@@ -5344,7 +5410,12 @@ function zoom(fattore) {
                      gli altri stanno sul disegno con un nome e una firma. -->
                 <div class="scorciatoie">
                     <div class="titoletto">
-                        Appunti
+                        <button type="button" class="titolo-sezione" :aria-expanded="!compressa('appunti')"
+                                :title="compressa('appunti') ? 'Mostra gli appunti' : 'Nascondi gli appunti'"
+                                @click="commutaSezione('appunti')">
+                            <span class="freccia" :class="{ chiusa: compressa('appunti') }" aria-hidden="true">▾</span>
+                            Appunti<span v-if="compressa('appunti')" class="conteggio-sezione">{{ fogli.length }}</span>
+                        </button>
                         <button v-if="conAppunti" class="aggiungi" title="Scarica quello che vedi, appunti compresi"
                                 @click="esportaImmagine">↓ PNG</button>
                         <button v-if="conAppunti" class="aggiungi" title="Un PDF con cantiere, tavola e firma"
@@ -5361,119 +5432,121 @@ function zoom(fattore) {
                                 @click="unione ? (unione = null) : apriUnione()">⇊ unisci</button>
                     </div>
 
-                    <!-- Unire: si spuntano i fogli, il primo spuntato resta.
-                         Un foglio con modifiche non salvate non si sceglie: il
-                         server unisce quello che ha, e le modifiche
-                         sparirebbero senza dirlo. -->
-                    <form v-if="unione" ref="moduloUnione" class="unione" @submit.prevent="confermaUnione">
-                        <p class="muted vuoto">
-                            Spunta i fogli da unire. Il primo che spunti resta: prende i tratti degli altri,
-                            e i link che mostravano gli altri mostrano lui.
+                    <div v-show="!compressa('appunti')">
+                        <!-- Unire: si spuntano i fogli, il primo spuntato resta.
+                             Un foglio con modifiche non salvate non si sceglie: il
+                             server unisce quello che ha, e le modifiche
+                             sparirebbero senza dirlo. -->
+                        <form v-if="unione" ref="moduloUnione" class="unione" @submit.prevent="confermaUnione">
+                            <p class="muted vuoto">
+                                Spunta i fogli da unire. Il primo che spunti resta: prende i tratti degli altri,
+                                e i link che mostravano gli altri mostrano lui.
+                            </p>
+                            <label v-for="f in fogliSalvati" :key="f.id" class="da-unire"
+                                   :class="{ escluso: f.sporco }"
+                                   :title="f.sporco ? 'Ha modifiche non salvate: salvale prima di unirlo' : ''">
+                                <input type="checkbox" :checked="unione.scelti.includes(f.id)" :disabled="f.sporco"
+                                       @change="commutaUnione(f)" />
+                                <span class="nome-unire">{{ f.nome }}</span>
+                                <small v-if="unione.scelti[0] === f.id" class="resta">resta</small>
+                                <small v-else-if="f.sporco" class="muted">da salvare</small>
+                                <small class="muted">{{ f.tratti.length }}</small>
+                            </label>
+                            <input v-model="unione.nome" maxlength="60" placeholder="Nome del foglio unito"
+                                   aria-label="Nome del foglio unito" @input="unione.nomeScritto = true" />
+                            <div class="azioni-unione">
+                                <button class="btn btn-sm" :disabled="unione.scelti.length < 2 || !unione.nome.trim()">
+                                    Unisci{{ unione.scelti.length > 1 ? ` ${unione.scelti.length} fogli` : '' }}
+                                </button>
+                                <button type="button" class="btn btn-light btn-sm" @click="unione = null">Annulla</button>
+                            </div>
+                        </form>
+
+                        <!-- Il nome si chiede qui, sotto il titolo della sezione a
+                             cui appartiene: in fondo al pannello, dopo tre elenchi,
+                             non si capisce più che cosa si sta battezzando. -->
+                        <form v-if="battesimo?.tipo === 'lucido'" class="battesimo" @submit.prevent="confermaNome">
+                            <!-- Gli appunti della sessione possono anche andare in
+                                 coda a un foglio già salvato: è il seguito di
+                                 quello che si stava annotando poco prima. -->
+                            <select v-if="!battesimo.id && fogliSalvati.length" v-model="battesimo.verso"
+                                    title="Dove mettere questi appunti">
+                                <option value="">In un foglio nuovo</option>
+                                <option v-for="f in fogliSalvati" :key="f.id" :value="f.id">Aggiungi a «{{ f.nome }}»</option>
+                            </select>
+                            <input v-if="!battesimo.verso" v-model="battesimo.nome" :placeholder="segnaposto" maxlength="60" autofocus />
+                            <button class="btn btn-sm">{{ battesimo.verso ? 'Aggiungi' : 'Salva' }}</button>
+                            <button type="button" class="btn btn-light btn-sm" @click="battesimo = null">Annulla</button>
+                        </form>
+
+                        <p v-if="!fogli.length" class="muted vuoto">
+                            Apri il disegno per prendere appunti.
                         </p>
-                        <label v-for="f in fogliSalvati" :key="f.id" class="da-unire"
-                               :class="{ escluso: f.sporco }"
-                               :title="f.sporco ? 'Ha modifiche non salvate: salvale prima di unirlo' : ''">
-                            <input type="checkbox" :checked="unione.scelti.includes(f.id)" :disabled="f.sporco"
-                                   @change="commutaUnione(f)" />
-                            <span class="nome-unire">{{ f.nome }}</span>
-                            <small v-if="unione.scelti[0] === f.id" class="resta">resta</small>
-                            <small v-else-if="f.sporco" class="muted">da salvare</small>
-                            <small class="muted">{{ f.tratti.length }}</small>
-                        </label>
-                        <input v-model="unione.nome" maxlength="60" placeholder="Nome del foglio unito"
-                               aria-label="Nome del foglio unito" @input="unione.nomeScritto = true" />
-                        <div class="azioni-unione">
-                            <button class="btn btn-sm" :disabled="unione.scelti.length < 2 || !unione.nome.trim()">
-                                Unisci{{ unione.scelti.length > 1 ? ` ${unione.scelti.length} fogli` : '' }}
+
+                        <div v-for="foglio in fogliElencati" :key="foglio.chiave" class="foglio"
+                             :class="{ attivo: foglio.chiave === foglioAttivo }">
+                            <button class="interruttore" :title="foglio.visibile ? 'Nascondi il foglio' : 'Mostra il foglio'"
+                                    @click="foglio.visibile = !foglio.visibile">{{ foglio.visibile ? '👁' : '🚫' }}</button>
+
+                            <button class="applica" :title="firmaDi(foglio)" @click="scriviSu(foglio)">
+                                {{ foglio.nome }}
                             </button>
-                            <button type="button" class="btn btn-light btn-sm" @click="unione = null">Annulla</button>
+
+                            <!-- Un pallino e non una scritta: nella colonna stretta
+                                 la scritta schiacciava il nome. La parola intera
+                                 sta nell'etichetta in barra. -->
+                            <span v-if="foglio.chiave === CHIAVE_SESSIONE && foglio.tratti.length" class="non-salvato"
+                                  title="Non salvato: solo in questa scheda del browser, gli altri non lo vedono"
+                                  aria-label="non salvato">●</span>
+                            <span v-else-if="foglio.id && foglio.sporco" class="non-salvato"
+                                  :class="{ errore: foglio.errore, salvo: foglio.inViaggio }"
+                                  :title="foglio.inViaggio ? 'Salvo…' : foglio.errore ? 'Non salvato: riprovo fra poco' : 'Da salvare: parte da solo fra pochi secondi'"
+                                  :aria-label="foglio.inViaggio ? 'salvo' : 'non salvato'">●</span>
+
+                            <span class="muted quanti" :title="`${foglio.tratti.length} segni fra tratti e testi`">{{ foglio.tratti.length }}</span>
+
+                            <button v-if="foglio.tratti.length" class="rifai" title="Butta via gli appunti di questo foglio"
+                                    @click="svuotaFoglio(foglio)">⌫</button>
+
+                            <!-- Salvare sul disegno è una modifica del cantiere:
+                                 chi ha la sola lettura tiene il suo foglio di
+                                 sessione, che è suo e resta qui. -->
+                            <button v-if="auth.canWrite && !foglio.id && foglio.tratti.length" class="rifai"
+                                    :title="fogliSalvati.length ? 'Salva questi appunti sul disegno, in un foglio nuovo o in coda a uno salvato' : 'Salva questi appunti sul disegno, con un nome'"
+                                    @click="chiediNomeFoglio(foglio)">⤒ salva</button>
+
+                            <button v-if="auth.canWrite && foglio.id && foglio.sporco" class="rifai"
+                                    title="Salva le modifiche sul disegno" @click="salvaFoglio(foglio)">⤒ salva</button>
+
+                            <button v-if="auth.canWrite && foglio.id" class="rifai" title="Cambia il nome di questo foglio"
+                                    @click="rinomina(foglio)">✎</button>
+
+                            <button v-if="auth.canWrite && foglio.id" class="togli" title="Elimina questi appunti"
+                                    @click="eliminaFoglio(foglio)">×</button>
                         </div>
-                    </form>
 
-                    <!-- Il nome si chiede qui, sotto il titolo della sezione a
-                         cui appartiene: in fondo al pannello, dopo tre elenchi,
-                         non si capisce più che cosa si sta battezzando. -->
-                    <form v-if="battesimo?.tipo === 'lucido'" class="battesimo" @submit.prevent="confermaNome">
-                        <!-- Gli appunti della sessione possono anche andare in
-                             coda a un foglio già salvato: è il seguito di
-                             quello che si stava annotando poco prima. -->
-                        <select v-if="!battesimo.id && fogliSalvati.length" v-model="battesimo.verso"
-                                title="Dove mettere questi appunti">
-                            <option value="">In un foglio nuovo</option>
-                            <option v-for="f in fogliSalvati" :key="f.id" :value="f.id">Aggiungi a «{{ f.nome }}»</option>
-                        </select>
-                        <input v-if="!battesimo.verso" v-model="battesimo.nome" :placeholder="segnaposto" maxlength="60" autofocus />
-                        <button class="btn btn-sm">{{ battesimo.verso ? 'Aggiungi' : 'Salva' }}</button>
-                        <button type="button" class="btn btn-light btn-sm" @click="battesimo = null">Annulla</button>
-                    </form>
+                        <button v-if="puoiCominciareFoglio" class="aggiungi foglio-nuovo"
+                                title="Gli appunti da qui in poi vanno in un foglio a parte, che si salva da solo col nome della data"
+                                @click="cominciaFoglio">＋ foglio nuovo</button>
 
-                    <p v-if="!fogli.length" class="muted vuoto">
-                        Apri il disegno per prendere appunti.
-                    </p>
+                        <p v-if="fogli.length && !fogli.some((f) => f.tratti.length)" class="muted vuoto">
+                            Prendi la penna e scrivi sopra il disegno.
+                            <template v-if="auth.canWrite">
+                                Gli appunti si salvano da soli sulla tavola, col nome della data:
+                                puoi cambiarlo quando vuoi.
+                            </template>
+                            <template v-else>
+                                Gli appunti di questa sessione restano nel tuo browser finché non chiudi la scheda.
+                            </template>
+                        </p>
 
-                    <div v-for="foglio in fogliElencati" :key="foglio.chiave" class="foglio"
-                         :class="{ attivo: foglio.chiave === foglioAttivo }">
-                        <button class="interruttore" :title="foglio.visibile ? 'Nascondi il foglio' : 'Mostra il foglio'"
-                                @click="foglio.visibile = !foglio.visibile">{{ foglio.visibile ? '👁' : '🚫' }}</button>
-
-                        <button class="applica" :title="firmaDi(foglio)" @click="scriviSu(foglio)">
-                            {{ foglio.nome }}
-                        </button>
-
-                        <!-- Un pallino e non una scritta: nella colonna stretta
-                             la scritta schiacciava il nome. La parola intera
-                             sta nell'etichetta in barra. -->
-                        <span v-if="foglio.chiave === CHIAVE_SESSIONE && foglio.tratti.length" class="non-salvato"
-                              title="Non salvato: solo in questa scheda del browser, gli altri non lo vedono"
-                              aria-label="non salvato">●</span>
-                        <span v-else-if="foglio.id && foglio.sporco" class="non-salvato"
-                              :class="{ errore: foglio.errore, salvo: foglio.inViaggio }"
-                              :title="foglio.inViaggio ? 'Salvo…' : foglio.errore ? 'Non salvato: riprovo fra poco' : 'Da salvare: parte da solo fra pochi secondi'"
-                              :aria-label="foglio.inViaggio ? 'salvo' : 'non salvato'">●</span>
-
-                        <span class="muted quanti" :title="`${foglio.tratti.length} segni fra tratti e testi`">{{ foglio.tratti.length }}</span>
-
-                        <button v-if="foglio.tratti.length" class="rifai" title="Butta via gli appunti di questo foglio"
-                                @click="svuotaFoglio(foglio)">⌫</button>
-
-                        <!-- Salvare sul disegno è una modifica del cantiere:
-                             chi ha la sola lettura tiene il suo foglio di
-                             sessione, che è suo e resta qui. -->
-                        <button v-if="auth.canWrite && !foglio.id && foglio.tratti.length" class="rifai"
-                                :title="fogliSalvati.length ? 'Salva questi appunti sul disegno, in un foglio nuovo o in coda a uno salvato' : 'Salva questi appunti sul disegno, con un nome'"
-                                @click="chiediNomeFoglio(foglio)">⤒ salva</button>
-
-                        <button v-if="auth.canWrite && foglio.id && foglio.sporco" class="rifai"
-                                title="Salva le modifiche sul disegno" @click="salvaFoglio(foglio)">⤒ salva</button>
-
-                        <button v-if="auth.canWrite && foglio.id" class="rifai" title="Cambia il nome di questo foglio"
-                                @click="rinomina(foglio)">✎</button>
-
-                        <button v-if="auth.canWrite && foglio.id" class="togli" title="Elimina questi appunti"
-                                @click="eliminaFoglio(foglio)">×</button>
+                        <p v-if="salvataggio" class="muted vuoto">{{ salvataggio }}</p>
                     </div>
-
-                    <button v-if="puoiCominciareFoglio" class="aggiungi foglio-nuovo"
-                            title="Gli appunti da qui in poi vanno in un foglio a parte, che si salva da solo col nome della data"
-                            @click="cominciaFoglio">＋ foglio nuovo</button>
-
-                    <p v-if="fogli.length && !fogli.some((f) => f.tratti.length)" class="muted vuoto">
-                        Prendi la penna e scrivi sopra il disegno.
-                        <template v-if="auth.canWrite">
-                            Gli appunti si salvano da soli sulla tavola, col nome della data:
-                            puoi cambiarlo quando vuoi.
-                        </template>
-                        <template v-else>
-                            Gli appunti di questa sessione restano nel tuo browser finché non chiudi la scheda.
-                        </template>
-                    </p>
-
-                    <p v-if="salvataggio" class="muted vuoto">{{ salvataggio }}</p>
                 </div>
 
                 <!-- Una pagina per appunti non ha livelli e non deve averne:
                      spiegare come esportarli da un CAD sarebbe fuori luogo. -->
-                <p v-if="!livelli.length && !caricamento && !eFoglio" class="muted vuoto">
+                <p v-if="!livelli.length && !caricamento && !eFoglio" v-show="!compressa('livelli')" class="muted vuoto">
                     <template v-if="ePdf">
                         Questa planimetria non porta livelli. Un PDF li ha solo se
                         chi l'ha esportato li ha inclusi: nel CAD è la spunta
@@ -5482,7 +5555,7 @@ function zoom(fattore) {
                     <template v-else>Questo disegno non ha livelli con qualcosa dentro.</template>
                 </p>
 
-                <ul>
+                <ul v-show="!compressa('livelli')">
                     <li v-for="livello in livelli" :key="livello.nome" :class="{ nascosto: !livello.acceso }">
                         <button
                             class="interruttore"
@@ -5897,6 +5970,27 @@ function zoom(fattore) {
     color: #8b95a1;
     margin-bottom: 4px;
 }
+
+/* Il titolo di ogni sezione del pannello la chiude e la riapre. Un pulsante
+   vero, non il testo cliccabile: i «+ salva» accanto restano pulsanti a sé e
+   non commutano la sezione. */
+.titolo-sezione {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    border: 0;
+    background: none;
+    padding: 0;
+    cursor: pointer;
+    font: inherit;
+    color: inherit;
+    text-transform: inherit;
+    letter-spacing: inherit;
+}
+.titolo-sezione:hover { color: var(--primary); }
+.titolo-sezione .freccia { display: inline-block; font-size: .8em; transition: transform .15s; }
+.titolo-sezione .freccia.chiusa { transform: rotate(-90deg); }
+.conteggio-sezione { margin-left: 5px; text-transform: none; color: #a3acb5; }
 
 .aggiungi, .rifai, .togli, .applica {
     border: 0;
