@@ -554,10 +554,12 @@ libreria):
   polilinea, salvo che abbia «generazione tipo di linea» (bit 128), e una linea
   troppo corta per un motivo intero resta continua. Restano continue anche le
   entità di un blocco con tipo «DaBlocco» o «DaLayer» sul layer 0 — il blocco si
-  costruisce una volta per tutti gli inserimenti —, le polilinee spesse, e i
-  motivi così fitti da essere pieni a schermo (oltre 5 000 ripetizioni su una
+  costruisce una volta per tutti gli inserimenti — e i motivi così fitti da essere pieni a schermo (oltre 5 000 ripetizioni su una
   linea, o due milioni di tratti su tutta la tavola). I simboli dei tipi di
-  linea complessi non si disegnano: resta il loro spazio. Sulla tavola vera
+  linea complessi non si disegnano: resta il loro spazio. Le polilinee
+  spesse si tagliano allo stesso modo: ogni tratto, con la larghezza che la
+  polilinea ha in quel punto, diventa un pezzo di striscia piena disegnato da
+  `polilineeSpesse.js`, con i capi dritti come in AutoCAD. Sulla tavola vera
   con cui è stato provato la costruzione della scena passa da 100 a 140 ms.
 
 Il lettore della libreria dà i codici 290–299 come booleani (`false`, non `0`):

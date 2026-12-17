@@ -33,11 +33,13 @@
  * - le entità di un **blocco** con tipo «DaBlocco», o «DaLayer» sul layer 0:
  *   il loro tipo dipende dall'inserimento, ma la libreria costruisce il blocco
  *   una volta sola e lo riusa per tutti gli inserimenti;
- * - le polilinee con **spessore**, che sono strisce piene (polilineeSpesse.js);
  * - i motivi **così fitti** da essere comunque una linea piena a schermo: oltre
  *   un certo numero di tratti per linea, o oltre un tetto per tutta la tavola,
  *   si lascia la linea continua invece di riempire la memoria del telefono.
  *   È la stessa ragione di `TratteggiDxf` per le campiture.
+ *
+ * Le polilinee con **spessore** si tagliano allo stesso modo, e ogni tratto
+ * diventa un pezzo di striscia piena disegnato da polilineeSpesse.js.
  *
  * I simboli e i testi dentro i tipi di linea complessi (codici 74/75) non si
  * disegnano: al loro posto resta lo spazio che il motivo gli riserva.
@@ -210,10 +212,21 @@ DxfScene.prototype._DecomposePolyline = function* (entity, blockCtx = null) {
     // Il motivo corre continuo, o la polilinea non è una semplice spezzata
     // piana: la si lascia alla libreria, e i tratti si fanno sul percorso
     // intero.
-    if (!this.motivoCorrente || entity.hasContinuousLinetypePattern
+    if (!this.motivoCorrente
         || entity.isPolyfaceMesh || entity.is3dPolyline || entity.is3dPolygonMesh
-        || entity.includesCurveFitVertices || entity.includesSplineFitVertices
-        || haSpessore(entity)) {
+        || entity.includesCurveFitVertices || entity.includesSplineFitVertices) {
+        yield* scomponiPolilinea.call(this, entity, blockCtx);
+
+        return;
+    }
+
+    if (haSpessore(entity)) {
+        yield* polilineaSpessaTratteggiata.call(this, entity, blockCtx, this.motivoCorrente);
+
+        return;
+    }
+
+    if (entity.hasContinuousLinetypePattern) {
         yield* scomponiPolilinea.call(this, entity, blockCtx);
 
         return;
@@ -238,6 +251,151 @@ DxfScene.prototype._DecomposePolyline = function* (entity, blockCtx = null) {
         yield new Entity({ type: Entity.Type.POLYLINE, vertices: punti, layer, color });
     }
 };
+
+/**
+ * Una polilinea con spessore e un tipo di linea: una striscia a pezzi.
+ *
+ * La striscia la disegna polilineeSpesse.js, e qui non la si rifà: si taglia
+ * la polilinea nei tratti del motivo, ognuno con la larghezza che la
+ * polilinea ha in quel punto, e ogni tratto si consegna a lei come una
+ * polilinea spessa a sé. I capi dei tratti sono dritti, come in AutoCAD; gli
+ * angoli dentro un tratto restano a punta.
+ *
+ * Gli archi si spezzano prima in corde, con il passo della libreria, e la
+ * larghezza che varia lungo un lato si distribuisce sulla lunghezza dell'arco.
+ * I punti del motivo (gli zeri) su una striscia non si disegnano.
+ */
+function* polilineaSpessaTratteggiata(entity, blockCtx, motivo) {
+    const vertici = this._MirrorEntityVertices(entity, entity.vertices);
+    const quanti = vertici.length;
+
+    if (quanti < 2) return;
+
+    const larghezza = (v, chi) => v[chi] ?? entity[chi] ?? entity.width ?? 0;
+    const lati = [];
+
+    for (let i = 0; i < (entity.shape ? quanti : quanti - 1); i++) {
+        const a = vertici[i];
+        const b = vertici[(i + 1) % quanti];
+        const w0 = larghezza(a, 'startWidth');
+        const w1 = larghezza(a, 'endWidth');
+        const punti = [new Vector2(a.x, a.y)];
+
+        if (a.bulge) this._GenerateBulgeVertices(punti, a, b, a.bulge);
+        else punti.push(new Vector2(b.x, b.y));
+
+        let lunghezza = 0;
+        for (let k = 1; k < punti.length; k++) lunghezza += punti[k].distanceTo(punti[k - 1]);
+
+        const lato = [];
+        let percorsa = 0;
+
+        for (let k = 1; k < punti.length; k++) {
+            const l = punti[k].distanceTo(punti[k - 1]);
+
+            if (l < 1e-12) continue;
+
+            const t0 = lunghezza > 0 ? percorsa / lunghezza : 0;
+            percorsa += l;
+            const t1 = lunghezza > 0 ? percorsa / lunghezza : 1;
+
+            lato.push({ a: punti[k - 1], b: punti[k], wa: w0 + (w1 - w0) * t0, wb: w0 + (w1 - w0) * t1, l });
+        }
+
+        if (lato.length) lati.push(lato);
+    }
+
+    // Con «generazione tipo di linea» il motivo corre su tutta la polilinea,
+    // altrimenti ricomincia a ogni lato.
+    const percorsi = entity.hasContinuousLinetypePattern ? [lati.flat()] : lati;
+
+    // La polilinea che polilineeSpesse.js riceve: la stessa entità, con i
+    // vertici del pezzo. Le coordinate sono già specchiate, l'estrusione non
+    // deve rispecchiarle; le larghezze stanno tutte sui vertici.
+    const pezzo = (tratti) => ({
+        ...entity,
+        extrusionDirection: undefined,
+        shape: false,
+        bulge: undefined,
+        vertices: [
+            ...tratti.map((t) => ({ x: t.a.x, y: t.a.y, startWidth: t.wa, endWidth: t.wb })),
+            { x: tratti[tratti.length - 1].b.x, y: tratti[tratti.length - 1].b.y, startWidth: 0, endWidth: 0 },
+        ],
+    });
+
+    for (const percorso of percorsi) {
+        const pezzi = tagliaStriscia(this, percorso, motivo);
+
+        for (const tratti of pezzi ?? [percorso]) {
+            if (tratti.length) yield* scomponiPolilinea.call(this, pezzo(tratti), blockCtx);
+        }
+    }
+}
+
+/**
+ * I tratti del motivo lungo una catena di lati con larghezza.
+ *
+ * @return {?Array<Array<{a, b, wa, wb, l}>>} i pezzi; null se la catena resta continua
+ */
+function tagliaStriscia(scena, catena, motivo) {
+    const periodo = motivo.reduce((s, l) => s + Math.abs(l), 0);
+    const totale = catena.reduce((s, t) => s + t.l, 0);
+
+    if (totale < periodo || totale / periodo > MASSIMO_RIPETIZIONI) return null;
+
+    const stima = Math.ceil(totale / periodo) * motivo.length;
+
+    if ((scena.trattiGenerati ?? 0) + stima > MASSIMO_TRATTI) return null;
+
+    scena.trattiGenerati = (scena.trattiGenerati ?? 0) + stima;
+
+    // Il punto, e la larghezza, a una distanza `d` dentro il lato `t`.
+    const dentro = (t, d) => {
+        const f = t.l > 0 ? Math.min(1, Math.max(0, d / t.l)) : 0;
+
+        return {
+            p: new Vector2(t.a.x + (t.b.x - t.a.x) * f, t.a.y + (t.b.y - t.a.y) * f),
+            w: t.wa + (t.wb - t.wa) * f,
+        };
+    };
+
+    // Il pezzo di catena fra le distanze `da` e `fino`.
+    const ritaglia = (da, fino) => {
+        const tratti = [];
+        let inizio = 0;
+
+        for (const t of catena) {
+            const fine = inizio + t.l;
+
+            if (fine > da && inizio < fino) {
+                const p = dentro(t, Math.max(da, inizio) - inizio);
+                const q = dentro(t, Math.min(fino, fine) - inizio);
+                const l = p.p.distanceTo(q.p);
+
+                if (l > 1e-12) tratti.push({ a: p.p, b: q.p, wa: p.w, wb: q.w, l });
+            }
+
+            if (fine >= fino) break;
+            inizio = fine;
+        }
+
+        return tratti;
+    };
+
+    const pezzi = [];
+    let d = 0;
+
+    while (d < totale) {
+        for (const elemento of motivo) {
+            if (d >= totale) break;
+
+            if (elemento > 0) pezzi.push(ritaglia(d, Math.min(totale, d + elemento)));
+            d += Math.abs(elemento);
+        }
+    }
+
+    return pezzi;
+}
 
 function haSpessore(entity) {
     return (entity.width ?? 0) > 0
