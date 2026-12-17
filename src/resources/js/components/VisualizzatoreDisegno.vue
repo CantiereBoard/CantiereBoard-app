@@ -36,9 +36,10 @@ const props = defineProps({
     puntoEvidenziato: { type: Number, default: null },
     // Aperto da un link in sola lettura (vedi PubDisegno): `{ stato,
     // interruttori }`, i livelli e l'inquadratura scelti da chi l'ha condiviso
-    // e i livelli che chi guarda può accendere e spegnere. Il visualizzatore
-    // diventa un vetro: ci si sposta e si misura — niente pannello dei
-    // livelli, niente appunti da accendere, niente da salvare.
+    // e i livelli che chi guarda può accendere e spegnere, e `misura`, se ha
+    // il metro. Il visualizzatore diventa un vetro: ci si sposta, e si misura
+    // se è concesso — niente pannello dei livelli, niente appunti da
+    // accendere, niente da salvare.
     condiviso: { type: Object, default: null },
     // Da dove leggere il file, quando non è quello della versione corrente:
     // una versione precedente, o la rotta pubblica di un link.
@@ -3179,6 +3180,9 @@ async function apriLink() {
         // I livelli che chi riceve potrà accendere e spegnere: nessuno, di
         // base. Il link resta «guarda questo» finché non si sceglie altro.
         interruttori: [],
+        // Il metro: spento di base, chi guarda e basta non ne ha bisogno e il
+        // pulsante sopra la tavola sarebbe una cosa in più da capire.
+        misura: false,
         // Il link di cui si stanno cambiando gli interruttori: `{ id, interruttori }`.
         modifica: null,
         creato: null,
@@ -3209,6 +3213,7 @@ async function creaLink() {
             nome: foglio.link.nome.trim() || null,
             versione: foglio.link.versione,
             interruttori: foglio.link.interruttori,
+            misura: foglio.link.misura,
             ...statoPerIlServer(foglio.statoLink),
         });
 
@@ -3945,10 +3950,8 @@ const interruttoriCondivisi = computed(() => {
     return nomi.map((n) => perNome.get(n)).filter(Boolean);
 });
 
-/** Torna all'inquadratura del link: l'unico modo di ritrovarla dopo essersi persi. */
-function tornaAllaVistaCondivisa() {
-    if (props.condiviso?.stato?.vista) applicaInquadratura(props.condiviso.stato.vista);
-}
+/** La finestra con tutti gli interruttori, per chi non vuole scorrere la riga. */
+const interruttoriAperti = ref(false);
 
 // --- Schermo intero ------------------------------------------------------
 
@@ -4812,45 +4815,29 @@ function zoom(fattore) {
 
 <template>
     <div class="visualizzatore" ref="contenitore" :class="{ intero: aSchermoIntero, finestra: inFinestra, condiviso: !!condiviso }">
-        <!-- La barra di chi guarda da un link: spostarsi e misurare, nient'altro.
-             Una riga sola che scorre di lato invece di andare a capo: sul
-             telefono una barra che cambia altezza quando compare la misura
-             farebbe saltare la tavola sotto il dito. -->
-        <div v-if="condiviso" class="barra barra-condivisa">
-            <button class="btn btn-light btn-sm" title="Torna alla vista che ti è stata mandata"
-                    aria-label="Torna alla vista che ti è stata mandata"
-                    @click="tornaAllaVistaCondivisa">↩<span class="scritta"> Vista</span></button>
-            <button class="btn btn-light btn-sm" :title="disegnoSparso ? 'Inquadra dove sta il disegno' : 'Inquadra tutto il disegno'"
-                    aria-label="Inquadra tutto il disegno" @click="zoomEstensioni">⤢<span class="scritta"> Tutto</span></button>
-            <button class="btn btn-light btn-sm" title="Ingrandisci" aria-label="Ingrandisci" @click="zoom(1 / 1.4)">+</button>
-            <button class="btn btn-light btn-sm" title="Rimpicciolisci" aria-label="Rimpicciolisci" @click="zoom(1.4)">−</button>
-            <button class="btn btn-sm" :class="misurando ? 'btn-attivo' : 'btn-light'"
-                    title="Misura una distanza fra due punti" @click="prendi('metro')">📏 Misura</button>
-            <template v-if="misurando">
-                <span class="lettura">{{ distanza !== null ? misuraScritta : '' }}</span>
-                <button class="btn btn-light btn-sm" title="Cancella questa misura e comincia la prossima"
-                        aria-label="Nuova misura" :disabled="!misura" @click="azzeraMisura">↺<span class="scritta"> Nuova</span></button>
-            </template>
-        </div>
-
         <!-- Gli interruttori del link: i livelli che chi l'ha mandato lascia
-             accendere e spegnere. Pulsanti grandi, pieni quando il livello è
-             acceso e vuoti e barrati quando è spento: si usano col pollice,
-             in cantiere, e lo stato si deve leggere senza pensarci. Stanno
-             sempre alla stessa altezza — accendere non cambia la riga — così
-             la tavola sotto non salta. -->
+             accendere e spegnere. Una riga sola, bassa, che scorre di lato:
+             sul telefono ogni riga in più sopra la tavola è tavola in meno,
+             e una ventina di pulsanti che vanno a capo si mangiavano mezzo
+             schermo. «Tutti» li apre in una finestra, per chi cerca quello
+             fuori dalla riga senza scorrere. Pieni quando il livello è
+             acceso, vuoti e barrati quando è spento. -->
         <div v-if="condiviso && interruttoriCondivisi.length" class="interruttori-condivisi"
              role="group" aria-label="Livelli da accendere e spegnere">
-            <button v-for="l in interruttoriCondivisi" :key="l.nome" type="button" class="interruttore"
-                    :class="{ acceso: l.acceso }" :aria-pressed="l.acceso"
-                    :title="(l.acceso ? 'Spegni ' : 'Accendi ') + l.etichetta"
-                    :style="{ '--colore-livello': l.colore }" @click="commuta(l)">
-                <span class="spia" aria-hidden="true"></span>
-                <span class="nome">{{ l.etichetta }}</span>
-            </button>
+            <button type="button" class="tutti-interruttori" title="Tutti i livelli da accendere e spegnere"
+                    aria-haspopup="dialog" @click="interruttoriAperti = true">☰<span class="scritta"> Tutti</span></button>
+            <div class="riga-interruttori">
+                <button v-for="l in interruttoriCondivisi" :key="l.nome" type="button" class="interruttore-link"
+                        :class="{ acceso: l.acceso }" :aria-pressed="l.acceso"
+                        :title="(l.acceso ? 'Spegni ' : 'Accendi ') + l.etichetta"
+                        :style="{ '--colore-livello': l.colore }" @click="commuta(l)">
+                    <span class="spia" aria-hidden="true"></span>
+                    <span class="nome">{{ l.etichetta }}</span>
+                </button>
+            </div>
         </div>
 
-        <div v-else class="barra">
+        <div v-if="!condiviso" class="barra">
             <button class="btn btn-light btn-sm" @click="zoomEstensioni"
                     :title="disegnoSparso ? 'Inquadra dove sta il disegno' : 'Inquadra tutto il disegno'">⤢ Tutto</button>
 
@@ -5163,6 +5150,15 @@ function zoom(fattore) {
         </form>
 
         <div class="area" :class="{ 'in-misura': strumento !== null, 'con-penna': conInchiostro }">
+            <!-- Il metro di chi guarda da un link, se chi l'ha mandato lo
+                 concede: un pulsante in un angolo sopra la tavola e non una
+                 barra, che sul telefono porterebbe via una striscia di
+                 disegno a chi deve solo guardare. Per spostarsi bastano le
+                 dita; una misura nuova comincia al terzo tocco. -->
+            <button v-if="condiviso?.misura && !caricamento && !errore" type="button"
+                    class="metro-condiviso" :class="{ attivo: misurando }" :aria-pressed="misurando"
+                    :title="misurando ? 'Smetti di misurare' : 'Misura una distanza fra due punti'"
+                    @click="prendi('metro')">📏</button>
             <!-- Tutto quello che si disegna sopra la tavola sta **dentro la
                  tela**, non accanto: sono elementi posizionati, e un elemento
                  posizionato copre quelli che non lo sono — il pannello dei
@@ -5333,8 +5329,7 @@ function zoom(fattore) {
             </div>
 
             <!-- Unità che il metro non conosce: da un link non la si può
-                 dichiarare, e allora lo si dice, sopra la tavola e non nella
-                 barra, che resta di un'altezza sola. -->
+                 dichiarare, e allora lo si dice, sopra la tavola. -->
             <div v-if="condiviso && misurando && (ePdf ? daCalibrare : !disegno.unita) && !caricamento && !errore"
                  class="nota-metro muted" :class="{ sopra: conMirino }">
                 {{ ePdf ? 'Planimetria non calibrata: le misure sono in punti del foglio.' : 'Il file non dice in che unità è disegnato.' }}
@@ -5645,6 +5640,27 @@ function zoom(fattore) {
              Sta **dentro** il contenitore del visualizzatore e non in fondo
              alla pagina: a schermo intero il browser mostra solo questo
              elemento, e una finestra appesa altrove non comparirebbe. -->
+        <!-- Tutti gli interruttori del link, a capo, per chi non vuole
+             scorrere la riga. Dentro il contenitore per la stessa ragione
+             della condivisione: a schermo intero si vede solo lui. -->
+        <div v-if="condiviso && interruttoriAperti" class="modal-backdrop" @click.self="interruttoriAperti = false">
+            <div class="modal modal-interruttori" role="dialog" aria-label="Livelli da accendere e spegnere">
+                <h3>Livelli</h3>
+                <div class="griglia-interruttori">
+                    <button v-for="l in interruttoriCondivisi" :key="l.nome" type="button" class="interruttore-link"
+                            :class="{ acceso: l.acceso }" :aria-pressed="l.acceso"
+                            :title="(l.acceso ? 'Spegni ' : 'Accendi ') + l.etichetta"
+                            :style="{ '--colore-livello': l.colore }" @click="commuta(l)">
+                        <span class="spia" aria-hidden="true"></span>
+                        <span class="nome">{{ l.etichetta }}</span>
+                    </button>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn" @click="interruttoriAperti = false">Fatto</button>
+                </div>
+            </div>
+        </div>
+
         <div v-if="condivisione" class="modal-backdrop" @click.self="condivisione = null">
             <div class="modal">
                 <h3>Condividi quello che vedi</h3>
@@ -5693,7 +5709,7 @@ function zoom(fattore) {
                     <template v-if="!condivisione.link.creato">
                         <p class="muted spiega-link">
                             Chi apre il link vede questa tavola con i livelli, l'inquadratura e gli
-                            appunti che hai accesi adesso, e può spostarsi e misurare. Non serve un
+                            appunti che hai accesi adesso, e può spostarsi e, se vuoi, misurare. Non serve un
                             account e non si può cambiare niente. Gli appunti corretti o eliminati
                             si aggiornano anche lì; i livelli e la versione li cambi tu da qui.
                             Vale finché non lo revochi.
@@ -5727,6 +5743,10 @@ function zoom(fattore) {
                                 </p>
                                 <SceltaInterruttori v-model="condivisione.link.interruttori" :livelli="livelli" />
                             </details>
+                            <label class="consenti-misura">
+                                <input type="checkbox" v-model="condivisione.link.misura" />
+                                Può misurare <small class="muted">(un pulsante 📏 in un angolo della tavola)</small>
+                            </label>
                             <button class="btn" :disabled="condivisione.salvando">
                                 {{ condivisione.salvando ? 'Creo…' : 'Crea il link' }}
                             </button>
@@ -5756,7 +5776,7 @@ function zoom(fattore) {
                         <div class="link-attivo">
                             <span class="link-chi">
                                 {{ l.nome || 'Senza nome' }}
-                                <small class="muted">{{ quandoLink(l) }}<template v-if="l.creato_da"> · {{ l.creato_da }}</template><template v-if="l.interruttori?.length"> · {{ l.interruttori.length }} {{ l.interruttori.length === 1 ? 'interruttore' : 'interruttori' }}</template></small>
+                                <small class="muted">{{ quandoLink(l) }}<template v-if="l.creato_da"> · {{ l.creato_da }}</template><template v-if="l.interruttori?.length"> · {{ l.interruttori.length }} {{ l.interruttori.length === 1 ? 'interruttore' : 'interruttori' }}</template><template v-if="l.misura"> · misura</template></small>
                             </span>
                             <select v-if="versioniPerLink.length > 1" class="link-versione"
                                     :value="l.versione ?? ''" aria-label="Versione mostrata dal link"
@@ -5778,6 +5798,12 @@ function zoom(fattore) {
                                     :aria-expanded="condivisione.link.modifica?.id === l.id"
                                     @click="apriInterruttori(l)">
                                 {{ condivisione.link.aggiornato?.id === l.id && condivisione.link.aggiornato.fatto === 'interruttori' ? '✓' : '🎚' }}<span class="scritta"> Interruttori</span>
+                            </button>
+                            <button type="button" class="btn btn-sm" :class="l.misura ? 'btn-attivo' : 'btn-light'"
+                                    :aria-pressed="!!l.misura"
+                                    :title="l.misura ? 'Chi ha il link può misurare: tocca per togliergli il metro' : 'Chi ha il link non può misurare: tocca per dargli il metro'"
+                                    @click="aggiornaLink(l, { misura: !l.misura }, 'misura')">
+                                {{ condivisione.link.aggiornato?.id === l.id && condivisione.link.aggiornato.fatto === 'misura' ? '✓' : '📏' }}
                             </button>
                             <a class="btn btn-light btn-sm" :href="indirizzoLink(l)" target="_blank" rel="noopener"
                                title="Apri il link come lo vede chi l'ha ricevuto">↗</a>
@@ -6336,7 +6362,7 @@ function zoom(fattore) {
 .battesimo select { flex: 1 0 100%; min-width: 0; padding: 4px 7px; font-size: .82rem; }
 
 /* Da un link: il visualizzatore è la pagina. Prende l'altezza che gli dà
-   chi lo contiene, senza cornice, e la barra sta in una riga sola. */
+   chi lo contiene, senza cornice e senza barra. */
 .visualizzatore.condiviso { height: 100%; gap: 0; }
 .visualizzatore.condiviso .area {
     flex: 1;
@@ -6350,27 +6376,31 @@ function zoom(fattore) {
 .visualizzatore.condiviso .tela,
 .visualizzatore.condiviso :deep(canvas) { touch-action: none; }
 
-.barra-condivisa {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding: 6px 8px;
-    gap: 6px;
-    background: #fff;
-    border-bottom: 1px solid var(--border);
-    scrollbar-width: none;
+/* Il metro di chi guarda da un link: in un angolo sopra la tavola. Bianco
+   velato quando è a riposo, perché il disegno sotto si intraveda; pieno
+   quando misura, come gli strumenti della barra normale. */
+.metro-condiviso {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 4;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border: 1px solid rgba(0, 0, 0, .18);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, .9);
+    box-shadow: 0 1px 6px rgba(0, 0, 0, .18);
+    font-size: 1.25rem;
+    line-height: 1;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
 }
-/* Pulsanti da dito: sul telefono quelli piccoli della barra normale si
-   mancano. */
-.barra-condivisa .btn { flex: none; min-height: 38px; min-width: 38px; white-space: nowrap; }
-.barra-condivisa .lettura { flex: none; white-space: nowrap; }
-
-/* Sul telefono la barra deve stare in una riga senza scorrere: i pulsanti
-   che si riconoscono dal segno perdono la scritta, e la lettura della misura
-   resta solo sopra la tavola, accanto al segmento, dove la si guarda già. */
-@media (max-width: 480px) {
-    .barra-condivisa .scritta,
-    .barra-condivisa .lettura { display: none; }
-}
+.metro-condiviso.attivo { background: var(--primary); border-color: var(--primary); }
+.metro-condiviso:focus-visible { outline: 3px solid #4a90d9; outline-offset: 1px; }
+/* Il suggerimento del metro sta in alto al centro: sul telefono è largo
+   quasi quanto la tavola, e andrebbe sotto il pulsante. */
+.visualizzatore.condiviso .suggerimento-metro { top: 58px; }
 
 .nota-metro {
     position: absolute;
@@ -6387,52 +6417,78 @@ function zoom(fattore) {
 /* Col mirino in fondo c'è «Posa il punto»: la nota gli sta sopra. */
 .nota-metro.sopra { bottom: 72px; left: 50%; transform: translateX(-50%); text-align: center; }
 
-/* Gli interruttori di chi guarda da un link. Su una riga che va a capo: sono
-   al massimo una ventina, e scorrere di lato per trovarne uno nasconderebbe
-   proprio quello che si cerca. */
+/* Gli interruttori di chi guarda da un link: una riga bassa che scorre di
+   lato, con «Tutti» fermo a sinistra per aprirli in una finestra. */
 .interruttori-condivisi {
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
     gap: 6px;
-    padding: 6px 8px;
+    padding: 4px 0 4px 6px;
     border-bottom: 1px solid var(--border);
     background: #f6f8fa;
-    max-height: 30vh;
-    overflow-y: auto;
 }
-.interruttore {
+.riga-interruttori {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    gap: 5px;
+    overflow-x: auto;
+    padding-right: 6px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+.riga-interruttori::-webkit-scrollbar { display: none; }
+.riga-interruttori .interruttore-link { flex: none; max-width: 60vw; }
+.tutti-interruttori {
+    flex: none;
+    min-height: 30px;
+    padding: 2px 9px;
+    border: 1px solid var(--border);
+    border-radius: 15px;
+    background: #fff;
+    color: #1f2d3a;
+    font-size: .8rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+@media (max-width: 480px) {
+    .tutti-interruttori .scritta { display: none; }
+}
+.griglia-interruttori { display: flex; flex-wrap: wrap; gap: 6px; }
+.modal-interruttori h3 { margin-top: 0; }
+.interruttore-link {
     --colore-livello: #607080;
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    min-height: 36px;
+    gap: 5px;
+    min-height: 30px;
     max-width: 100%;
-    padding: 4px 12px 4px 8px;
+    padding: 2px 10px 2px 6px;
     border: 2px solid var(--colore-livello);
-    border-radius: 18px;
+    border-radius: 15px;
     /* Un livello bianco o giallo chiaro sparirebbe sul bianco: un filo
        intorno lo tiene sempre visibile. */
     box-shadow: 0 0 0 1px rgba(0, 0, 0, .15);
     background: #fff;
     color: #6b7785;
-    font-size: .9rem;
+    font-size: .8rem;
     font-weight: 600;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
 }
-.interruttore .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: line-through; }
-.interruttore .spia {
+.interruttore-link .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: line-through; }
+.interruttore-link .spia {
     flex: none;
-    width: 14px;
-    height: 14px;
+    width: 11px;
+    height: 11px;
     border-radius: 50%;
     border: 2px solid var(--colore-livello);
     background: transparent;
 }
-.interruttore.acceso { background: #1f2d3a; border-color: #1f2d3a; color: #fff; }
-.interruttore.acceso .nome { text-decoration: none; }
-.interruttore.acceso .spia { background: var(--colore-livello); border-color: #fff; }
-.interruttore:focus-visible { outline: 3px solid #4a90d9; outline-offset: 1px; }
+.interruttore-link.acceso { background: #1f2d3a; border-color: #1f2d3a; color: #fff; }
+.interruttore-link.acceso .nome { text-decoration: none; }
+.interruttore-link.acceso .spia { background: var(--colore-livello); border-color: #fff; }
+.interruttore-link:focus-visible { outline: 3px solid #4a90d9; outline-offset: 1px; }
 
 /* Il passo del link nel foglio della condivisione. */
 .spiega-link { font-size: .88rem; margin: 0 0 10px; }
@@ -6476,6 +6532,8 @@ function zoom(fattore) {
 .azioni-unione { display: flex; gap: 6px; }
 .link-attivo .link-versione { width: auto; font-size: .8rem; padding: 2px 4px; }
 .crea-link select { flex: 1; min-width: 0; }
+.crea-link .consenti-misura { display: flex; align-items: center; gap: 6px; color: inherit; }
+.crea-link .consenti-misura input { flex: none; width: auto; }
 .scegli-interruttori { flex: 1 0 100%; font-size: .88rem; }
 .scegli-interruttori summary { cursor: pointer; padding: 4px 0; }
 .spiega-interruttori { font-size: .82rem; margin: 2px 0 6px; }

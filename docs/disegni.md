@@ -997,10 +997,12 @@ un CAD ha già il file originale, che non è cambiato.
 Dal foglio *Condividi* si può mandare la tavola **vera**, non una foto: un
 indirizzo che si apre senza account, dal telefono, e mostra il disegno come l'ha
 scelto chi l'ha mandato — livelli accesi e spenti, trasparenze e colori,
-inquadratura, fogli di appunti. Chi lo apre si sposta, ingrandisce e **misura**,
-e nient'altro: non tocca i livelli, non accende né spegne appunti, non scrive. È
-il caso dell'impresa che deve leggere una quota in cantiere: con l'immagine vede
-il particolare, con il link ci gira intorno e prende la misura che le serve.
+inquadratura, fogli di appunti. Chi lo apre si sposta e ingrandisce con le dita,
+**misura** se chi l'ha mandato gliel'ha concesso, accende e spegne i soli
+livelli scelti come *interruttori*, e nient'altro: non accende né spegne
+appunti, non scrive. È il caso dell'impresa che deve leggere una quota in
+cantiere: con l'immagine vede il particolare, con il link ci gira intorno e
+prende la misura che le serve.
 
 - **Il link segue la tavola.** La riga (`link_disegni`) conserva le *scelte* —
   quali livelli, quale inquadratura, quali fogli, quale versione — e non una
@@ -1043,9 +1045,14 @@ il particolare, con il link ci gira intorno e prende la misura che le serve.
 - La pagina (`/pub/disegno/{token}`, `PubDisegno.vue`) non ha la cornice delle
   altre pagine pubbliche (`meta.nuda`): sul telefono testata e piede si
   mangerebbero un terzo dello schermo. Sopra c'è una riga con il nome, la
-  versione e il marchio, sotto la tavola a tutta altezza. La barra sta in una
-  riga sola che non cambia altezza quando compare la misura, e sotto i 480 px i
-  pulsanti si riducono al segno.
+  versione e il marchio, sotto la tavola a tutta altezza. Niente barra dei
+  comandi: ci si sposta con le dita, e i pulsanti per tornare alla vista o
+  ingrandire rubavano una striscia di tavola sul telefono. Il metro è
+  un'opzione del link (*Può misurare*, colonna `misura`, spenta per i link
+  nuovi e accesa per quelli mandati prima che esistesse; si cambia dall'elenco
+  con 📏): quando c'è è un pulsante in un angolo sopra la tavola. Gli
+  interruttori stanno in una riga bassa che scorre di lato, con *Tutti* fermo a
+  sinistra che li apre in una finestra.
 
 Le rotte: `GET|POST disegni/{id}/link`, `PUT|DELETE link-disegni/{id}`, e le due
 pubbliche `GET pub/disegni/{token}` e `GET pub/disegni/{token}/file`, nel gruppo

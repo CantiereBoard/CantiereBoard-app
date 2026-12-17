@@ -233,6 +233,29 @@ class LinkDisegnoTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('interruttori');
     }
 
+    public function test_il_metro_c_e_solo_se_chi_manda_lo_concede(): void
+    {
+        // Di base no: il link è «guarda questo».
+        $link = $this->postJson("/api/disegni/{$this->disegno->id}/link", $this->corpo())->assertCreated()->json();
+        $this->assertFalse($link['misura']);
+        $this->assertFalse($this->pubblica($link['token'])['misura']);
+
+        $conMetro = $this->postJson("/api/disegni/{$this->disegno->id}/link", $this->corpo(['misura' => true]))
+            ->assertCreated()->json();
+        $this->assertTrue($this->pubblica($conMetro['token'])['misura']);
+
+        // Si cambia dall'elenco, e la firma cambia: la pagina aperta ricarica.
+        $firma = $this->pubblica($link['token'])['firma'];
+        $this->travel(2)->seconds();
+        $this->putJson("/api/link-disegni/{$link['id']}", ['misura' => true])->assertOk()->assertJsonPath('misura', true);
+        $pagina = $this->pubblica($link['token']);
+        $this->assertTrue($pagina['misura']);
+        $this->assertNotSame($firma, $pagina['firma']);
+
+        // Cambiare altro non lo tocca.
+        $this->putJson("/api/link-disegni/{$link['id']}", ['nome' => 'Altro'])->assertOk()->assertJsonPath('misura', true);
+    }
+
     public function test_lo_stato_va_validato(): void
     {
         $corpo = $this->corpo();

@@ -26,7 +26,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * gli id, non una copia) e, se il link segue l'ultima versione, la revisione
  * appena caricata. Quello che il link fissa è la scelta di chi lo manda:
  * quale versione, quali livelli, quali fogli, dove guardare — e quali livelli
- * chi riceve può accendere e spegnere da sé, gli «interruttori». E anche
+ * chi riceve può accendere e spegnere da sé, gli «interruttori», e se può
+ * misurare. E anche
  * quella si cambia, da `update()`, senza mandare un indirizzo nuovo.
  *
  * ## Cosa esce dalla pagina pubblica, e cosa no
@@ -90,6 +91,7 @@ class LinkDisegnoController extends Controller
             'stato' => $this->stato($data['stato']),
             'lucidi' => $this->lucidi($disegno, $data['lucidi']),
             'interruttori' => $this->interruttori($data['interruttori'] ?? []),
+            'misura' => (bool) ($data['misura'] ?? false),
         ]);
 
         return response()->json($link->load('utente:id,name'), 201);
@@ -125,6 +127,9 @@ class LinkDisegnoController extends Controller
         }
         if (array_key_exists('interruttori', $data)) {
             $link->interruttori = $this->interruttori($data['interruttori'] ?? []);
+        }
+        if (array_key_exists('misura', $data)) {
+            $link->misura = (bool) $data['misura'];
         }
 
         // Anche senza cambiamenti veri l'ora si sposta: è la firma con cui la
@@ -185,6 +190,8 @@ class LinkDisegnoController extends Controller
             // versione mostrata non ha li scarta la pagina, che i livelli li
             // legge dal file.
             'interruttori' => $link->interruttori ?? [],
+            // Se c'è il pulsante del metro.
+            'misura' => (bool) $link->misura,
             'firma' => $this->firma($link, $disegno, $lucidi),
         ]);
     }
@@ -298,6 +305,8 @@ class LinkDisegnoController extends Controller
             // I nomi dei livelli che chi riceve può accendere e spegnere.
             'interruttori' => ['sometimes', 'nullable', 'array', 'max:'.self::INTERRUTTORI_MASSIMI],
             'interruttori.*' => ['string', 'max:255'],
+            // Se chi riceve può misurare.
+            'misura' => ['sometimes', 'boolean'],
         ], [
             'interruttori.max' => 'Al massimo '.self::INTERRUTTORI_MASSIMI.' livelli da accendere e spegnere.',
             'stato.vista.max_x.gt' => 'L\'inquadratura è vuota.',

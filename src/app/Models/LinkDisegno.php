@@ -12,8 +12,8 @@ use Illuminate\Support\Str;
  * Chi lo riceve non è un utente: non ha login, non ha un'organizzazione, non
  * vede il cantiere. Vede quella tavola, nella versione, con i livelli,
  * l'inquadratura e i fogli di appunti scelti da chi l'ha mandata, e può
- * spostarsi e misurare, e accendere o spegnere i soli livelli che chi l'ha
- * mandato ha messo fra gli interruttori. I fogli sono riferimenti: quello che ci si corregge
+ * spostarsi, misurare se chi l'ha mandato gliel'ha concesso, e accendere o
+ * spegnere i soli livelli che chi l'ha mandato ha messo fra gli interruttori. I fogli sono riferimenti: quello che ci si corregge
  * sopra si vede anche dal link (vedi la migrazione).
  *
  * I permessi per crearlo e revocarlo sono quelli di scrittura sul disegno:
@@ -24,7 +24,7 @@ class LinkDisegno extends Model
 {
     protected $table = 'link_disegni';
 
-    protected $fillable = ['disegno_id', 'user_id', 'token', 'nome', 'versione', 'stato', 'lucidi', 'interruttori'];
+    protected $fillable = ['disegno_id', 'user_id', 'token', 'nome', 'versione', 'stato', 'lucidi', 'interruttori', 'misura'];
 
     protected $casts = [
         'versione' => 'integer',
@@ -32,6 +32,8 @@ class LinkDisegno extends Model
         'lucidi' => 'array',
         // I livelli che chi riceve il link può accendere e spegnere.
         'interruttori' => 'array',
+        // Se chi riceve il link ha il metro.
+        'misura' => 'boolean',
     ];
 
     /**
