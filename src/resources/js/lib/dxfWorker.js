@@ -17,5 +17,6 @@ import './polilineeSpesse';
 import './blocchiLayerZero';
 import './corniceTesti';
 import './direttrici';
+import './tipiDiLinea';
 
 DxfViewer.SetupWorker();

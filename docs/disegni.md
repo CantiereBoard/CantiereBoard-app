@@ -512,7 +512,7 @@ POLYLINE vecchio stile — e guardato.
 
 ### Blocchi, cornici e direttrici come nel CAD
 
-Tre cose che dxf-viewer non fa come un CAD, corrette nel lavoratore che legge il
+Le cose che dxf-viewer non fa come un CAD, corrette nel lavoratore che legge il
 file come lo spessore delle polilinee (stesso avviso sull'aggiornamento della
 libreria):
 
@@ -543,6 +543,22 @@ libreria):
   punto piccolo, nessuna). Senza blocco resta la freccia chiusa e piena. Non si
   legge l'oggetto MLEADERSTYLE: se una multidirettrice non scrive la sua punta,
   esce piena.
+
+- **I tipi di linea** ([`tipiDiLinea.js`](../src/resources/js/lib/tipiDiLinea.js)):
+  la libreria disegnava tutte le linee continue, e il lettore non leggeva
+  nemmeno il tipo di linea dei layer (codice 6, annotato con una passata a
+  parte sulla sola sezione TABLES). Le linee, gli archi, i cerchi, le ellissi,
+  le spline e le polilinee con un tipo tratteggiato si spezzano nei tratti del
+  motivo, lunghi quanto dice la tabella LTYPE per `$LTSCALE` per la scala
+  dell'entità (48). Come in AutoCAD il motivo ricomincia a ogni vertice di una
+  polilinea, salvo che abbia «generazione tipo di linea» (bit 128), e una linea
+  troppo corta per un motivo intero resta continua. Restano continue anche le
+  entità di un blocco con tipo «DaBlocco» o «DaLayer» sul layer 0 — il blocco si
+  costruisce una volta per tutti gli inserimenti —, le polilinee spesse, e i
+  motivi così fitti da essere pieni a schermo (oltre 5 000 ripetizioni su una
+  linea, o due milioni di tratti su tutta la tavola). I simboli dei tipi di
+  linea complessi non si disegnano: resta il loro spazio. Sulla tavola vera
+  con cui è stato provato la costruzione della scena passa da 100 a 140 ms.
 
 Il lettore della libreria dà i codici 290–299 come booleani (`false`, non `0`):
 confrontarli con zero li fa sempre veri. È costato una cornice su ogni
@@ -1080,7 +1096,9 @@ interrogare, e tutto quello che di geometria vive (l'aggancio del metro,
 - **Nessuno spessore di linea.** In WebGL `gl.lineWidth` vale sempre 1: disegnare
   linee spesse significa espandere ogni segmento in triangoli e risolvere a mano
   le giunzioni, cioè generare geometria diversa. Non è implementato.
-- **Tipi di linea sempre continui.** Tratteggi e centri si vedono pieni.
+- **Tipi di linea senza simboli.** Tratteggi, assi e nascoste si disegnano
+  (vedi *Blocchi, cornici e direttrici come nel CAD*), ma i simboli e i testi
+  dei tipi di linea complessi no, e dentro un blocco «DaBlocco» resta continuo.
 - **Niente spazio carta e niente layout.** Un layout contiene entità `VIEWPORT`,
   ognuna con la propria matrice, la propria scala, il proprio ritaglio e un
   proprio elenco di livelli congelati. Servirebbero N scene annidate; la
