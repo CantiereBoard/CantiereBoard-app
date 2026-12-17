@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, nextTick } from 'vue';
 import { useRoute } from 'vue-router';
 import { richiama } from '../lib/richiamo';
 import api from '../lib/api';
@@ -172,6 +172,41 @@ const inAttesa = computed(() => vociInVista.value.filter((v) => !v.fatta && v.in
 
 const nascoste = computed(() => vociInVista.value.filter((v) => !v.fatta && v.nascosta));
 
+/**
+ * Le schede «in cantiere», «in studio» e «in attesa» si chiudono dal titolo.
+ * Chi lavora alla scrivania può non voler scorrere l'elenco del cantiere per
+ * arrivare al suo, e viceversa. Si ricorda nel browser, per tutti i cantieri:
+ * è un modo di lavorare, non una proprietà del cantiere.
+ */
+const CHIAVE_COMPRESSE = 'da-fare.schede-compresse';
+const compresse = ref(leggiCompresse());
+
+function leggiCompresse() {
+    try {
+        const salvate = JSON.parse(window.localStorage.getItem(CHIAVE_COMPRESSE) ?? '[]');
+
+        return Array.isArray(salvate) ? salvate : [];
+    } catch {
+        return [];
+    }
+}
+
+function compressa(scheda) {
+    return compresse.value.includes(scheda);
+}
+
+function commutaScheda(scheda) {
+    compresse.value = compressa(scheda)
+        ? compresse.value.filter((s) => s !== scheda)
+        : [...compresse.value, scheda];
+
+    try {
+        window.localStorage.setItem(CHIAVE_COMPRESSE, JSON.stringify(compresse.value));
+    } catch {
+        // Senza localStorage (navigazione privata) vale per questa visita.
+    }
+}
+
 async function carica() {
     voci.value = (await api.get(`/cantieri/${props.cantiereId}/cose-da-fare`)).data;
 }
@@ -204,7 +239,21 @@ onMounted(async () => {
     await carica();
 
     // Arrivati da un collegamento a una voce precisa (la cronologia delle foto).
-    if (route.query.voce) richiama(`[data-voce="${Number(route.query.voce)}"]`);
+    if (route.query.voce) {
+        // Se sta in una scheda chiusa la si apre, solo per questa visita: il
+        // collegamento porta a una voce, non cambia come si vuole la pagina.
+        const voce = voci.value.find((v) => v.id === Number(route.query.voce));
+        const scheda = voce && !voce.fatta && !voce.nascosta
+            ? (voce.in_attesa ? 'attesa' : voce.ambito)
+            : null;
+
+        if (scheda && compressa(scheda)) {
+            compresse.value = compresse.value.filter((s) => s !== scheda);
+            await nextTick();
+        }
+
+        richiama(`[data-voce="${Number(route.query.voce)}"]`);
+    }
 });
 
 function commutaEtichetta(id) {
@@ -306,7 +355,14 @@ function messaggioDi(e) {
 
         <div v-for="ambito in ambitiMostrati" :key="ambito.chiave" class="card"
              :class="{ 'elenco-prima': elencoPrima, 'voci-a-schede': vociASchede }">
-            <h3 style="margin-top:0;">{{ ambito.titolo }}</h3>
+            <h3 class="titolo-scheda" :class="{ compressa: compressa(ambito.chiave) }">
+                <button type="button" :aria-expanded="!compressa(ambito.chiave)" @click="commutaScheda(ambito.chiave)">
+                    <span class="freccia" aria-hidden="true">▾</span>
+                    {{ ambito.titolo }}<span v-if="compressa(ambito.chiave)" class="muted conteggio">
+                        ({{ aperte(ambito.chiave).length }})</span>
+                </button>
+            </h3>
+            <template v-if="!compressa(ambito.chiave)">
             <p class="muted" style="margin-top:0;">{{ ambito.spiegazione }}</p>
 
             <form v-if="auth.canWrite" class="nuova" @submit.prevent="aggiungi(ambito.chiave)">
@@ -410,13 +466,20 @@ function messaggioDi(e) {
                     />
                 </ul>
             </template>
+            </template>
         </div>
 
         <!-- In attesa di riscontro: fuori dalle priorità, ma sotto gli occhi.
              La palla è a qualcun altro, e l'unica cosa che si può fare è
              sollecitare — per quello serve sapere da quanto. -->
         <div v-if="inAttesa.length" class="card" :class="{ 'voci-a-schede': vociASchede }">
-            <h3 style="margin-top:0;">In attesa di riscontro <span class="muted">({{ inAttesa.length }})</span></h3>
+            <h3 class="titolo-scheda" :class="{ compressa: compressa('attesa') }">
+                <button type="button" :aria-expanded="!compressa('attesa')" @click="commutaScheda('attesa')">
+                    <span class="freccia" aria-hidden="true">▾</span>
+                    In attesa di riscontro <span class="muted">({{ inAttesa.length }})</span>
+                </button>
+            </h3>
+            <template v-if="!compressa('attesa')">
             <p class="muted" style="margin-top:0;">
                 Aspettano una risposta: un preventivo, una mail, un ufficio. Non contano
                 fra le priorità finché non torna il riscontro.
@@ -436,6 +499,7 @@ function messaggioDi(e) {
                     @aggiornata="aggiorna"
                 />
             </ul>
+            </template>
         </div>
 
         <!-- Le rinviate: chiuse di default, perché il senso è non averle
@@ -502,6 +566,27 @@ function messaggioDi(e) {
 .fatte-chiuse[open] > summary { margin-bottom: 10px; }
 
 .nuova { margin-bottom: 14px; }
+
+/* Il titolo delle schede principali le chiude e le riapre: un pulsante vero,
+   con la freccia come quella delle fatte, e da chiusa il conteggio. */
+.titolo-scheda { margin-top: 0; }
+.titolo-scheda.compressa { margin-bottom: 0; }
+.titolo-scheda > button {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    border: 0;
+    background: none;
+    padding: 0;
+    cursor: pointer;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+}
+.titolo-scheda > button:hover { color: var(--primary); }
+.titolo-scheda .freccia { display: inline-block; font-size: .75em; color: #97a1ab; transition: transform .15s; }
+.titolo-scheda.compressa .freccia { transform: rotate(-90deg); }
+.titolo-scheda .conteggio { font-weight: normal; }
 
 /* L'elenco prima, il modulo dopo: si cambia l'ordine e non il markup, così
    le due disposizioni restano la stessa pagina. */
