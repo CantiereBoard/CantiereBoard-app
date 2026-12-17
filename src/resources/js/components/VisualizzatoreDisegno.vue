@@ -2011,9 +2011,9 @@ function annullaTratto() {
     segnaCambiato(foglio);
 }
 
-function svuotaFoglio(foglio) {
+async function svuotaFoglio(foglio) {
     if (!foglio.tratti.length) return;
-    if (!window.confirm(`Butto via tutti gli appunti di «${foglio.nome}»?`)) return;
+    if (!await chiedi(`Butto via tutti gli appunti di «${foglio.nome}»?`, { si: 'Butta via', pericolo: true })) return;
 
     foglio.tratti = [];
     segnaCambiato(foglio);
@@ -2444,7 +2444,7 @@ async function lasciaLaTavola() {
             + 'restano solo in questa scheda del browser, gli altri non li vedono, e chiudendo la scheda si perdono.');
     }
 
-    return window.confirm(`${righe.join('\n\n')}\n\nEsco lo stesso?`);
+    return chiedi(`${righe.join('\n\n')}\n\nEsco lo stesso?`, { si: 'Esci lo stesso', pericolo: true });
 }
 
 /** Chiudere o ricaricare la pagina: il browser chiede con parole sue. */
@@ -2500,14 +2500,14 @@ function trattiDaMandare(foglio) {
     return foglio.tratti.map((t) => versoAssoluto(t, origine));
 }
 
-function eliminaGruppo(gruppo) {
-    if (!window.confirm(`Elimino il gruppo di livelli «${gruppo.nome}»? Sparisce per chiunque apra questa tavola.`)) return;
+async function eliminaGruppo(gruppo) {
+    if (!await chiedi(`Elimino il gruppo di livelli «${gruppo.nome}»? Sparisce per chiunque apra questa tavola.`, { si: 'Elimina', pericolo: true })) return;
 
     emit('elimina-gruppo', gruppo.id);
 }
 
-function eliminaInquadratura(inquadratura) {
-    if (!window.confirm(`Elimino l'inquadratura «${inquadratura.nome}»? Sparisce per chiunque apra questa tavola.`)) return;
+async function eliminaInquadratura(inquadratura) {
+    if (!await chiedi(`Elimino l'inquadratura «${inquadratura.nome}»? Sparisce per chiunque apra questa tavola.`, { si: 'Elimina', pericolo: true })) return;
 
     emit('elimina-inquadratura', inquadratura.id);
 }
@@ -2545,7 +2545,7 @@ function commutaUnione(foglio) {
     if (!u.nomeScritto) u.nome = fogli.value.find((f) => f.id === u.scelti[0])?.nome ?? '';
 }
 
-function confermaUnione() {
+async function confermaUnione() {
     const u = unione.value;
     const nome = u?.nome.trim();
 
@@ -2554,7 +2554,9 @@ function confermaUnione() {
     const scelti = u.scelti.map((id) => fogli.value.find((f) => f.id === id)).filter(Boolean);
     const altri = scelti.slice(1).map((f) => `«${f.nome}»`).join(', ');
 
-    if (!window.confirm(`Unisco ${scelti.length} fogli in «${nome}»? ${altri} ${scelti.length > 2 ? 'spariscono come fogli a sé' : 'sparisce come foglio a sé'}: i tratti restano, nel foglio unito.`)) return;
+    if (!await chiedi(`Unisco ${scelti.length} fogli in «${nome}»? ${altri} ${scelti.length > 2 ? 'spariscono come fogli a sé' : 'sparisce come foglio a sé'}: i tratti restano, nel foglio unito.`, { si: 'Unisci' })) return;
+    // Mentre si rispondeva il modulo può essersi chiuso.
+    if (unione.value !== u) return;
 
     // Il foglio che resta si vede se se ne vedeva almeno uno: chi unisce
     // vuole guardare il risultato, e un foglio spento sembrerebbe vuoto.
@@ -2565,8 +2567,8 @@ function confermaUnione() {
     unione.value = null;
 }
 
-function eliminaFoglio(foglio) {
-    if (!window.confirm(`Elimino gli appunti «${foglio.nome}»? Li vedeva chiunque apra questa tavola.`)) return;
+async function eliminaFoglio(foglio) {
+    if (!await chiedi(`Elimino gli appunti «${foglio.nome}»? Li vedeva chiunque apra questa tavola.`, { si: 'Elimina', pericolo: true })) return;
 
     emit('elimina-lucido', foglio.id);
 }
@@ -3277,11 +3279,12 @@ function versioneDelLink(link, valore) {
     aggiornaLink(link, { versione: valore === '' ? null : Number(valore) }, 'versione');
 }
 
-function comeVedoOra(link) {
+async function comeVedoOra(link) {
     const foglio = condivisione.value;
 
     if (!foglio?.statoLink) return;
-    if (!window.confirm(`Il link${link.nome ? ` «${link.nome}»` : ''} mostrerà livelli, inquadratura e appunti come li vedi adesso. Continuare?`)) return;
+    if (!await chiedi(`Il link${link.nome ? ` «${link.nome}»` : ''} mostrerà livelli, inquadratura e appunti come li vedi adesso. Continuare?`, { si: 'Aggiorna il link' })) return;
+    if (condivisione.value !== foglio) return;
 
     aggiornaLink(link, statoPerIlServer(foglio.statoLink), 'stato');
 }
@@ -3326,7 +3329,8 @@ async function revocaLink(link) {
     const foglio = condivisione.value;
 
     if (!foglio?.link) return;
-    if (!window.confirm(`Revocare il link${link.nome ? ` «${link.nome}»` : ''}? Chi l'ha ricevuto non potrà più aprire la tavola.`)) return;
+    if (!await chiedi(`Revocare il link${link.nome ? ` «${link.nome}»` : ''}? Chi l'ha ricevuto non potrà più aprire la tavola.`, { si: 'Revoca', pericolo: true })) return;
+    if (condivisione.value !== foglio) return;
 
     try {
         await api.delete(`/link-disegni/${link.id}`);
@@ -4467,8 +4471,47 @@ function chiudiGesto(e) {
         ?? e.detail.position);
 }
 
+// --- Domande di conferma -----------------------------------------------
+
+/**
+ * La domanda aperta: `{ testo, si, pericolo, risolvi }`.
+ *
+ * Non `window.confirm`: a schermo intero il browser mostra solo il contenitore
+ * del visualizzatore, e la finestrella del sistema resta dietro, invisibile,
+ * con la pagina ferma ad aspettare una risposta che non si può dare. Questa
+ * sta dentro il contenitore, come il foglio della condivisione.
+ */
+const domanda = ref(null);
+const pulsanteSi = ref(null);
+
+function chiedi(testo, { si = 'Continua', pericolo = false } = {}) {
+    domanda.value?.risolvi(false);
+
+    return new Promise((risolvi) => {
+        domanda.value = { testo, si, pericolo, risolvi };
+        nextTick(() => pulsanteSi.value?.focus());
+    });
+}
+
+function rispondi(risposta) {
+    const d = domanda.value;
+
+    if (!d) return;
+
+    domanda.value = null;
+    d.risolvi(risposta);
+}
+
+onBeforeUnmount(() => rispondi(false));
+
 function tastiera(e) {
     if (e.key !== 'Escape') return;
+
+    // Esc chiude la domanda e basta: niente strumento posato, niente uscita.
+    if (domanda.value) {
+        rispondi(false);
+        return;
+    }
 
     if (strumento.value) prendi(strumento.value);
     // Esc esce dal riquadro come uscirebbe dallo schermo intero vero, ma non
@@ -5820,6 +5863,19 @@ function zoom(fattore) {
                 </form>
             </div>
         </div>
+
+        <!-- Le domande di conferma: dentro il contenitore per la stessa
+             ragione del foglio qui sopra, e dopo di lui per stargli sopra. -->
+        <div v-if="domanda" class="modal-backdrop domanda" @click.self="rispondi(false)">
+            <div class="modal" role="alertdialog" aria-modal="true">
+                <p class="testo-domanda">{{ domanda.testo }}</p>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-light" @click="rispondi(false)">Annulla</button>
+                    <button ref="pulsanteSi" type="button" class="btn" :class="{ 'btn-danger': domanda.pericolo }"
+                            @click="rispondi(true)">{{ domanda.si }}</button>
+                </div>
+            </div>
+        </div>
     </div>
 </template>
 
@@ -6454,6 +6510,12 @@ function zoom(fattore) {
     padding-top: max(10px, env(safe-area-inset-top));
     padding-bottom: max(10px, env(safe-area-inset-bottom));
 }
+
+/* La domanda di conferma sta sopra il foglio della condivisione, da cui spesso
+   nasce, anche a schermo intero su tablet (lì le modali salgono a 53). */
+.modal-backdrop.domanda { z-index: 60; }
+.domanda .modal { max-width: 440px; }
+.testo-domanda { margin: 0; white-space: pre-line; }
 
 /* Il pulsante del metro quando è preso in mano. */
 .btn-attivo {
