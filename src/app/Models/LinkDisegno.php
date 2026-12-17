@@ -39,11 +39,12 @@ class LinkDisegno extends Model
     ];
 
     /**
-     * Lo stato resta fuori dall'elenco: a chi gestisce i link servono nome,
-     * versione, quali fogli, quali interruttori e indirizzo. La pagina pubblica lo legge per conto
-     * suo.
+     * Lo stato va anche nell'elenco: chi gestisce i link ci legge quali
+     * livelli il link mostra, per cambiarli senza rifare l'inquadratura. È
+     * l'elenco di chi scrive sulla tavola, non la pagina pubblica, che lo
+     * legge per conto suo.
      */
-    protected $hidden = ['disegno_id', 'user_id', 'disegno', 'utente', 'stato'];
+    protected $hidden = ['disegno_id', 'user_id', 'disegno', 'utente'];
 
     protected $appends = ['creato_da'];
 

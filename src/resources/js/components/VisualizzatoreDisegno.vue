@@ -3183,10 +3183,12 @@ async function apriLink() {
         interruttori: [],
         // Il nome con cui chi riceve vede ciascun interruttore: livello → nome.
         etichette: {},
+        // I livelli che chi riceve vede: di base quelli accesi adesso.
+        accesi: livelli.value.filter((l) => l.acceso).map((l) => l.nome),
         // Il metro: spento di base, chi guarda e basta non ne ha bisogno e il
         // pulsante sopra la tavola sarebbe una cosa in più da capire.
         misura: false,
-        // Il link di cui si stanno cambiando gli interruttori: `{ id, interruttori }`.
+        // Il link di cui si stanno cambiando i livelli: `{ id, interruttori, etichette, accesi, stato }`.
         modifica: null,
         creato: null,
         elenco: null,
@@ -3219,6 +3221,8 @@ async function creaLink() {
             etichette: etichettePerIlServer(foglio.link.etichette),
             misura: foglio.link.misura,
             ...statoPerIlServer(foglio.statoLink),
+            // I livelli come li ha spuntati, non come stanno a schermo.
+            stato: statoConLivelli(foglio.statoLink.stato, foglio.link.accesi),
         });
 
         foglio.link.creato = data;
@@ -3258,21 +3262,67 @@ async function aggiornaLink(link, modifiche, fatto) {
 
 /**
  * Apre, sotto la riga del link, la scelta dei livelli che chi l'ha ricevuto
- * può accendere e spegnere. Un secondo tocco la richiude senza salvare.
+ * vede e di quelli che può accendere e spegnere. Un secondo tocco la richiude
+ * senza salvare.
+ *
+ * Visibile è quello che il link nomina fra gli accesi, nascosto quello che
+ * nomina fra gli spenti, e un livello che non nomina — arrivato dopo, con una
+ * versione nuova — come nel file: è quello che vede adesso chi ha il link.
  */
 function apriInterruttori(link) {
     const foglio = condivisione.value;
 
     if (!foglio?.link) return;
 
-    foglio.link.modifica = foglio.link.modifica?.id === link.id
-        ? null
-        : {
-            id: link.id,
-            interruttori: [...(link.interruttori ?? [])],
-            etichette: Object.fromEntries((link.etichette ?? []).map((e) => [e.livello, e.nome])),
-            salvando: false,
-        };
+    if (foglio.link.modifica?.id === link.id) {
+        foglio.link.modifica = null;
+
+        return;
+    }
+
+    const accesi = new Set(link.stato?.accesi ?? []);
+    const spenti = new Set(link.stato?.spenti ?? []);
+    const nelFile = statiNelFile();
+
+    foglio.link.modifica = {
+        id: link.id,
+        interruttori: [...(link.interruttori ?? [])],
+        etichette: Object.fromEntries((link.etichette ?? []).map((e) => [e.livello, e.nome])),
+        accesi: livelli.value
+            .filter((l) => accesi.has(l.nome) || (!spenti.has(l.nome) && (nelFile.get(l.nome) ?? true)))
+            .map((l) => l.nome),
+        salvando: false,
+    };
+}
+
+/** Livello → acceso, come nel file della tavola: vedi `componiLivelli()`. */
+function statiNelFile() {
+    const stati = props.disegno.layers ?? vista?.StatoIniziale?.() ?? [];
+
+    return new Map(stati.map((l) => [l.nome, l.acceso && !l.congelato]));
+}
+
+/**
+ * Lo stato di un link con i livelli spuntati: accesi quelli visibili, spenti
+ * tutti gli altri di questa versione. I livelli che questa versione non ha
+ * restano come il link li diceva: la versione che il link mostra può essere
+ * un'altra, e lì valgono ancora.
+ */
+function statoConLivelli(stato, visibili) {
+    const qui = new Set(livelli.value.map((l) => l.nome));
+    const si = new Set(visibili);
+
+    return {
+        ...stato,
+        accesi: [
+            ...(stato?.accesi ?? []).filter((n) => !qui.has(n)),
+            ...livelli.value.filter((l) => si.has(l.nome)).map((l) => l.nome),
+        ],
+        spenti: [
+            ...(stato?.spenti ?? []).filter((n) => !qui.has(n)),
+            ...livelli.value.filter((l) => !si.has(l.nome)).map((l) => l.nome),
+        ],
+    };
 }
 
 /**
@@ -3291,10 +3341,17 @@ async function salvaInterruttori(link) {
 
     modifica.salvando = true;
 
-    if (await aggiornaLink(link, {
+    const modifiche = {
         interruttori: modifica.interruttori,
         etichette: etichettePerIlServer(modifica.etichette),
-    }, 'interruttori')) {
+    };
+
+    // Lo stato si manda intero, inquadratura compresa: è quella che il link
+    // aveva, cambiano solo i livelli. Un link senza stato non c'è, ma se ci
+    // fosse non si inventa un'inquadratura.
+    if (link.stato?.vista) modifiche.stato = statoConLivelli(link.stato, modifica.accesi);
+
+    if (await aggiornaLink(link, modifiche, 'interruttori')) {
         if (condivisione.value?.link?.modifica === modifica) condivisione.value.link.modifica = null;
     } else {
         modifica.salvando = false;
@@ -3311,6 +3368,9 @@ async function comeVedoOra(link) {
     if (!foglio?.statoLink) return;
     if (!await chiedi(`Il link${link.nome ? ` «${link.nome}»` : ''} mostrerà livelli, inquadratura e appunti come li vedi adesso. Continuare?`, { si: 'Aggiorna il link' })) return;
     if (condivisione.value !== foglio) return;
+
+    // La scelta aperta sotto il link parlava dei livelli di prima.
+    if (foglio.link?.modifica?.id === link.id) foglio.link.modifica = null;
 
     aggiornaLink(link, statoPerIlServer(foglio.statoLink), 'stato');
 }
@@ -5755,20 +5815,23 @@ function zoom(fattore) {
                                 </select>
                             </template>
                             <!-- Chiusa di base: quasi sempre il link è solo
-                                 «guarda questo», e l'elenco dei livelli è lungo. -->
+                                 «guarda questo» come lo vedi adesso, e
+                                 l'elenco dei livelli è lungo. -->
                             <details v-if="livelli.length" class="scegli-interruttori"
                                      :open="condivisione.link.interruttori.length > 0">
                                 <summary>
-                                    Livelli che potrà accendere e spegnere
-                                    <small class="muted">({{ condivisione.link.interruttori.length || 'nessuno' }})</small>
+                                    Livelli
+                                    <small class="muted">({{ condivisione.link.interruttori.length ? `${condivisione.link.interruttori.length} con pulsante` : 'come li vedi adesso, nessun pulsante' }})</small>
                                 </summary>
                                 <p class="muted spiega-interruttori">
-                                    Diventano pulsanti sopra la tavola. Partono accesi o spenti
-                                    come li vedi adesso. Puoi dare a ciascuno un nome più chiaro
-                                    di quello del livello.
+                                    «Vede»: i livelli che compaiono a chi apre il link, di base quelli
+                                    accesi adesso. «Pulsante»: fra quelli visibili, quelli che potrà
+                                    accendere e spegnere da sé. Puoi dare a ciascun pulsante un nome
+                                    più chiaro di quello del livello.
                                 </p>
                                 <SceltaInterruttori v-model="condivisione.link.interruttori"
-                                                    v-model:etichette="condivisione.link.etichette" :livelli="livelli" />
+                                                    v-model:etichette="condivisione.link.etichette"
+                                                    v-model:accesi="condivisione.link.accesi" :livelli="livelli" />
                             </details>
                             <label class="consenti-misura">
                                 <input type="checkbox" v-model="condivisione.link.misura" />
@@ -5821,10 +5884,10 @@ function zoom(fattore) {
                             </button>
                             <button v-if="livelli.length" type="button" class="btn btn-sm"
                                     :class="condivisione.link.modifica?.id === l.id ? 'btn-attivo' : 'btn-light'"
-                                    title="I livelli che chi ha il link può accendere e spegnere"
+                                    title="I livelli che chi ha il link vede, e quelli che può accendere e spegnere"
                                     :aria-expanded="condivisione.link.modifica?.id === l.id"
                                     @click="apriInterruttori(l)">
-                                {{ condivisione.link.aggiornato?.id === l.id && condivisione.link.aggiornato.fatto === 'interruttori' ? '✓' : '🎚' }}<span class="scritta"> Interruttori</span>
+                                {{ condivisione.link.aggiornato?.id === l.id && condivisione.link.aggiornato.fatto === 'interruttori' ? '✓' : '🎚' }}<span class="scritta"> Livelli</span>
                             </button>
                             <button type="button" class="btn btn-sm" :class="l.misura ? 'btn-attivo' : 'btn-light'"
                                     :aria-pressed="!!l.misura"
@@ -5838,11 +5901,14 @@ function zoom(fattore) {
                         </div>
                         <div v-if="condivisione.link.modifica?.id === l.id" class="link-interruttori">
                             <p class="muted spiega-interruttori">
-                                I livelli che chi ha questo link può accendere e spegnere. Chi ha la
-                                pagina aperta li vede alla prossima ricarica.
+                                «Vede»: i livelli che compaiono a chi ha questo link. «Pulsante»: fra
+                                quelli visibili, quelli che può accendere e spegnere da sé.
+                                L'inquadratura e gli appunti restano quelli del link. Chi ha la
+                                pagina aperta vede le modifiche alla prossima ricarica.
                             </p>
                             <SceltaInterruttori v-model="condivisione.link.modifica.interruttori"
-                                                v-model:etichette="condivisione.link.modifica.etichette" :livelli="livelli" />
+                                                v-model:etichette="condivisione.link.modifica.etichette"
+                                                v-model:accesi="condivisione.link.modifica.accesi" :livelli="livelli" />
                             <div class="link-azioni">
                                 <button type="button" class="btn btn-sm" :disabled="condivisione.link.modifica.salvando"
                                         @click="salvaInterruttori(l)">{{ condivisione.link.modifica.salvando ? 'Salvo…' : 'Salva' }}</button>

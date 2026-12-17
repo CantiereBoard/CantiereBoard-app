@@ -233,6 +233,31 @@ class LinkDisegnoTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('interruttori');
     }
 
+    public function test_i_livelli_visibili_si_cambiano_su_un_link_gia_mandato(): void
+    {
+        $link = $this->postJson("/api/disegni/{$this->disegno->id}/link", $this->corpo(['interruttori' => ['MURI']]))
+            ->assertCreated()->json();
+
+        // L'elenco porta lo stato: è da lì che si leggono le spunte.
+        $elenco = $this->getJson("/api/disegni/{$this->disegno->id}/link")->assertOk()->json();
+        $stato = collect($elenco)->firstWhere('id', $link['id'])['stato'];
+        $this->assertSame(['ARREDI'], $stato['spenti']);
+
+        // Si spegne MURI e si accende ARREDI rimandando lo stato com'era:
+        // l'inquadratura e i colori non cambiano, gli appunti nemmeno.
+        $stato['accesi'] = ['ARREDI', '0'];
+        $stato['spenti'] = ['MURI'];
+        $this->putJson("/api/link-disegni/{$link['id']}", ['stato' => $stato, 'interruttori' => ['ARREDI']])->assertOk();
+
+        $pagina = $this->pubblica($link['token']);
+        $this->assertSame(['MURI'], $pagina['stato']['spenti']);
+        $this->assertSame(['ARREDI', '0'], $pagina['stato']['accesi']);
+        $this->assertSame(['ARREDI'], $pagina['interruttori']);
+        $this->assertEquals(120.5, $pagina['stato']['vista']['max_x']);
+        $this->assertSame('grigi', $pagina['stato']['colori']);
+        $this->assertSame([$this->foglio->nome], array_column($pagina['disegno']['lucidi'], 'nome'));
+    }
+
     public function test_gli_interruttori_si_rinominano(): void
     {
         // Solo per i livelli che sono interruttori, e senza nomi vuoti o
