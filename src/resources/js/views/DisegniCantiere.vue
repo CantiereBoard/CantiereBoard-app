@@ -8,6 +8,7 @@ import MiniaturaDisegno from '../components/MiniaturaDisegno.vue';
 import PuntoFoto from '../components/PuntoFoto.vue';
 import { useRoute } from 'vue-router';
 import { puoUscire } from '../lib/uscitaTavola';
+import TestoConLink from '../components/TestoConLink.vue';
 
 /**
  * Il visualizzatore si scarica solo quando si apre un disegno.
@@ -1080,7 +1081,7 @@ async function scaricaOriginale(disegno) {
                                     </template>
                                     <template v-else>
                                         <a href="#" @click.prevent="apri(d)"><strong>{{ d.nome }}</strong></a>
-                                        <div v-if="d.descrizione" class="muted piccolo">{{ d.descrizione }}</div>
+                                        <div v-if="d.descrizione" class="muted piccolo"><TestoConLink :testo="d.descrizione" /></div>
                                         <div class="muted piccolo">{{ d.nome_file }} · {{ formatDimensione(d.dimensione) }}</div>
                                     </template>
                                 </div>
@@ -1119,7 +1120,7 @@ async function scaricaOriginale(disegno) {
             <div class="toolbar" style="margin-bottom:8px;">
                 <div>
                     <h3 style="margin:0;">{{ aperto.nome }}</h3>
-                    <div v-if="aperto.descrizione" class="muted piccolo">{{ aperto.descrizione }}</div>
+                    <div v-if="aperto.descrizione" class="muted piccolo"><TestoConLink :testo="aperto.descrizione" /></div>
                     <div v-if="versioneVista" class="muted piccolo">
                         Versione {{ versioneVista.numero }}<template v-if="versioneVista.caricata_da">, caricata da {{ versioneVista.caricata_da }}</template>
                         il {{ formatDataOra(versioneVista.caricata_il) }}

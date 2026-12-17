@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue';
 import api from '../lib/api';
 import Recapito from './Recapito.vue';
+import TestoConLink from './TestoConLink.vue';
 
 /**
  * La scheda di un'impresa, di un artigiano o di un tecnico, in un modale.
@@ -113,7 +114,7 @@ watch(() => [props.tipo, props.id], carica, { immediate: true });
                     </template>
                 </dl>
 
-                <p v-if="scheda.note" class="note">{{ scheda.note }}</p>
+                <p v-if="scheda.note" class="note"><TestoConLink :testo="scheda.note" /></p>
             </template>
 
             <div class="modal-actions">

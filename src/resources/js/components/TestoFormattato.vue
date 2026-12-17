@@ -26,7 +26,7 @@ const blocchi = computed(() => blocchiFormattati(props.testo));
  */
 const Pezzo = (p) => {
     const pezzo = p.pezzo;
-    const schedaNuova = pezzo.href !== null && !pezzo.href.startsWith('mailto:');
+    const schedaNuova = pezzo.href !== null && !/^(mailto|tel):/.test(pezzo.href);
 
     let nodo = pezzo.citazione ? h(Citazione, { ...pezzo.citazione }) : pezzo.href
         ? h('a', {

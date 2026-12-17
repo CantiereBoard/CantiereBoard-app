@@ -28,6 +28,7 @@ import InquadramentoArea from '../components/InquadramentoArea.vue';
 import VerificheRicorrenti from '../components/VerificheRicorrenti.vue';
 import NoteCantiere from '../components/NoteCantiere.vue';
 import { puoUscire } from '../lib/uscitaTavola';
+import TestoConLink from '../components/TestoConLink.vue';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -1379,7 +1380,7 @@ async function salvaCantiere() {
                         </dd>
                     </div>
                     <div v-if="cantiere.descrizione" class="larga">
-                        <dt>Descrizione</dt><dd class="testo">{{ cantiere.descrizione }}</dd>
+                        <dt>Descrizione</dt><dd class="testo"><TestoConLink :testo="cantiere.descrizione" /></dd>
                     </div>
                 </dl>
 
@@ -1447,7 +1448,7 @@ async function salvaCantiere() {
                                     <span v-else class="muted">—</span>
                                 </td>
                                 <td data-label="Descrizione" class="testo">
-                                    <span v-if="p.descrizione">{{ p.descrizione }}</span>
+                                    <span v-if="p.descrizione"><TestoConLink :testo="p.descrizione" /></span>
                                     <span v-else class="muted">—</span>
                                 </td>
                                 <td v-if="auth.canWrite" class="azioni-riga">
@@ -1539,7 +1540,7 @@ async function salvaCantiere() {
                             <tr v-for="p in preventivi" :key="p.id">
                                 <td data-label="Oggetto">
                                     <strong>{{ p.oggetto }}</strong>
-                                    <div v-if="p.note" class="muted testo">{{ p.note }}</div>
+                                    <div v-if="p.note" class="muted testo"><TestoConLink :testo="p.note" /></div>
                                 </td>
                                 <td data-label="Impresa o artigiano">
                                     <NomeAnagrafica
@@ -1623,7 +1624,7 @@ async function salvaCantiere() {
                         />
                         <NomeAnagrafica class="associato-nome" tipo="impresa" :id="i.id" :nome="i.ragione_sociale" />
                         <span v-if="i.pivot?.ruolo" class="pill">{{ i.pivot.ruolo }}</span>
-                        <span v-if="i.pivot?.descrizione" class="muted">{{ i.pivot.descrizione }}</span>
+                        <span v-if="i.pivot?.descrizione" class="muted"><TestoConLink :testo="i.pivot.descrizione" /></span>
                         <button v-if="auth.canWrite" class="btn btn-danger btn-sm" @click="rimuoviImpresa(i.id)">Rimuovi</button>
                     </li>
                     <li v-for="a in artigianiAssociate" :key="`artigiano-${a.id}`">
@@ -1637,7 +1638,7 @@ async function salvaCantiere() {
                         />
                         <NomeAnagrafica class="associato-nome" tipo="artigiano" :id="a.id" :nome="a.nominativo" />
                         <span class="pill">artigiano</span>
-                        <span v-if="a.pivot?.descrizione" class="muted">{{ a.pivot.descrizione }}</span>
+                        <span v-if="a.pivot?.descrizione" class="muted"><TestoConLink :testo="a.pivot.descrizione" /></span>
                         <button v-if="auth.canWrite" class="btn btn-danger btn-sm" @click="rimuoviArtigiano(a.id)">Rimuovi</button>
                     </li>
                     <!-- I tecnici: nell'elenco la pastiglia dice il loro
@@ -1657,7 +1658,7 @@ async function salvaCantiere() {
                         <NomeAnagrafica class="associato-nome" tipo="tecnico" :id="t.id" :nome="t.nominativo_esteso" />
                         <span v-for="f in caricheDi(t)" :key="f" class="pill carica">{{ f }}</span>
                         <span v-if="mostraRuolo(t)" class="pill">{{ t.ruolo }}</span>
-                        <span v-if="mostraDescrizione(t)" class="muted">{{ t.pivot.descrizione }}</span>
+                        <span v-if="mostraDescrizione(t)" class="muted"><TestoConLink :testo="t.pivot.descrizione" /></span>
                         <!-- Chi è una figura del cantiere non si toglie da qui:
                              lo si cambia dalla scheda, che è il posto dove
                              quella scelta è stata fatta. Togliendolo di soppiatto
@@ -2192,7 +2193,7 @@ async function salvaCantiere() {
                 <table v-if="sezione.allegati && sezione.allegati.length">
                     <tbody>
                         <tr v-for="a in sezione.allegati" :key="a.id">
-                            <td><strong>{{ a.titolo }}</strong><div class="muted" v-if="a.note">{{ a.note }}</div></td>
+                            <td><strong>{{ a.titolo }}</strong><div class="muted" v-if="a.note"><TestoConLink :testo="a.note" /></div></td>
                             <td data-label="File">
                                 <a href="#" @click.prevent="scaricaDocumento(a.id, a.nome_file)">{{ a.nome_file }}</a>
                             </td>

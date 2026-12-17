@@ -43,6 +43,7 @@ import Avviso from '../components/Avviso.vue';
 import { useAuthStore } from '../stores/auth';
 import { useCosePersonali, confrontaPersonali } from '../lib/cosePersonali';
 import InterruttoreCaldav from '../components/InterruttoreCaldav.vue';
+import TestoConLink from '../components/TestoConLink.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -1115,7 +1116,7 @@ onBeforeUnmount(() => {
                         <span class="tel-ora" :class="{ libera: !t.ora }">{{ t.ora ?? 'quando capita' }}</span>
                         <div class="voce-testo">
                             <strong>{{ t.chi }}</strong>
-                            <small v-if="t.note || t.cantiere" class="muted">{{ [t.note, t.cantiere].filter(Boolean).join(' · ') }}</small>
+                            <small v-if="t.note || t.cantiere" class="muted"><TestoConLink :testo="[t.note, t.cantiere].filter(Boolean).join(' · ')" /></small>
                         </div>
                         <a v-if="t.numero" class="numero" :href="hrefTelefono(t.numero)" :title="`Chiama ${t.numero}`" @click.stop>{{ t.numero }}</a>
                     </li>
@@ -1166,7 +1167,7 @@ onBeforeUnmount(() => {
                             <span v-if="p.priorita" class="priorita" :class="p.priorita" :title="`Priorità ${PRIORITA[p.priorita]?.toLowerCase()}`"></span>
                             <div class="voce-testo">
                                 <span>{{ p.titolo }}</span>
-                                <small v-if="p.dettaglio" class="muted">{{ p.dettaglio }}</small>
+                                <small v-if="p.dettaglio" class="muted"><TestoConLink :testo="p.dettaglio" /></small>
                             </div>
                             <span v-if="inAgenda(p)" class="gia" title="Già sul foglio">✓</span>
                             <button v-else type="button" class="metti" title="Metti nel primo posto libero" @click="aggiungi(p)">+</button>

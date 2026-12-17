@@ -1,4 +1,5 @@
 import { spezzaCitazioni } from './citazioni';
+import { linkChiamata, suTelefono } from './recapiti';
 
 /**
  * Riconosce gli indirizzi dentro un testo scritto a mano.
@@ -74,15 +75,103 @@ function dove(indirizzo) {
  * quelli con `citazione` sono persone citate con @ (vedi citazioni.js).
  *
  * Le citazioni per prime: dentro una citazione non si cercano indirizzi, e un
- * indirizzo non può contenere una citazione.
+ * indirizzo non può contenere una citazione. I numeri di telefono per ultimi,
+ * e solo sul telefono: su un computer `tel:` apre Skype o Teams (vedi
+ * recapiti.js), mentre dal cellulare un numero scritto in una nota è proprio
+ * la cosa che si vuole chiamare.
  *
  * @param {string} testo
+ * @param {{telefoni?: boolean}} [opzioni] se rendere chiamabili i numeri
  * @returns {Array<{testo: string, href: string|null, citazione?: object}>}
  */
-export function spezzaConLink(testo) {
-    return spezzaCitazioni(testo).flatMap((pezzo) => (pezzo.citazione
-        ? [{ testo: pezzo.testo, href: null, citazione: pezzo.citazione }]
-        : soloLink(pezzo.testo)));
+export function spezzaConLink(testo, { telefoni = suTelefono } = {}) {
+    return spezzaCitazioni(testo).flatMap((pezzo) => {
+        if (pezzo.citazione) return [{ testo: pezzo.testo, href: null, citazione: pezzo.citazione }];
+
+        const link = soloLink(pezzo.testo);
+
+        return telefoni
+            ? link.flatMap((l) => (l.href === null ? soloTelefoni(l.testo) : [l]))
+            : link;
+    });
+}
+
+/**
+ * Un candidato numero di telefono: un `+` o `00` facoltativo, poi gruppi di
+ * cifre separati al più da uno spazio, un punto o un trattino — come la gente
+ * li detta: «333 123 4567», «0471.123456», «+39 06-1234567».
+ *
+ * Né lettere né cifre attaccate ai due lati: «prot. 20241234» o un codice
+ * misto non devono spezzarsi a metà. La barra non separa: «01/02/2026» è una
+ * data.
+ */
+const CANDIDATO_TELEFONO = /(?<![\w+])(?:\+|00)?\d+(?:[ .-]?\d+)+(?![\w])/g;
+
+/** Una data o un orario scritti coi punti o coi trattini: «01.02.2026», «08.30». */
+const DATA = /^\d{1,2}[.-]\d{1,2}(?:[.-]\d{2,4})?$/;
+
+/**
+ * Le parole che, subito prima, dicono che quel numero è un codice e non un
+ * telefono: una partita IVA ha undici cifre e comincia spesso per 0, proprio
+ * come un fisso.
+ */
+const PRIMA_DI_UN_CODICE = /(?:iva|p\.?\s?i\.?|c\.?\s?f\.?|fiscale|cig|cup|prot\.?|n\.|nr\.?|num\.?|codice|cod\.?|matricola|iban|pratica|rif\.?)\s*[:.]?\s*$/i;
+
+/**
+ * Se un candidato è davvero un numero da chiamare.
+ *
+ * Con il prefisso internazionale si crede a chi l'ha scritto (8–15 cifre).
+ * Senza, si guarda la forma dei numeri italiani: il cellulare comincia per 3
+ * e ha nove o dieci cifre, il fisso comincia per 0 e ne ha da sei a undici.
+ * Il primo gruppo deve avere almeno due cifre: «lotto 3 12345678» non è un
+ * cellulare.
+ */
+function sembraTelefono(candidato, prima) {
+    if (DATA.test(candidato)) return false;
+    if (PRIMA_DI_UN_CODICE.test(prima)) return false;
+
+    const internazionale = candidato.startsWith('+') || candidato.startsWith('00');
+    const cifre = candidato.replace(/\D/g, '').replace(/^00/, '');
+
+    if (internazionale) {
+        if (cifre.startsWith('39')) return italiano(cifre.slice(2), candidato.replace(/^(?:\+|00)39[ .-]?/, ''));
+
+        return cifre.length >= 8 && cifre.length <= 15;
+    }
+
+    return italiano(cifre, candidato);
+}
+
+function italiano(cifre, scritto) {
+    const primoGruppo = scritto.match(/^\d+/)?.[0] ?? '';
+
+    if (primoGruppo.length < 2) return false;
+
+    return /^3\d{8,9}$/.test(cifre) || /^0\d{5,10}$/.test(cifre);
+}
+
+/** Spezza un testo già privo di indirizzi rendendo chiamabili i numeri. */
+function soloTelefoni(testo) {
+    if (!testo) return [];
+
+    const pezzi = [];
+    let da = 0;
+
+    for (const trovato of testo.matchAll(CANDIDATO_TELEFONO)) {
+        const numero = trovato[0];
+
+        if (!sembraTelefono(numero, testo.slice(Math.max(0, trovato.index - 20), trovato.index))) continue;
+
+        if (trovato.index > da) pezzi.push({ testo: testo.slice(da, trovato.index), href: null });
+
+        pezzi.push({ testo: numero, href: linkChiamata(numero) });
+
+        da = trovato.index + numero.length;
+    }
+
+    if (da < testo.length) pezzi.push({ testo: testo.slice(da), href: null });
+
+    return pezzi;
 }
 
 function soloLink(testo) {

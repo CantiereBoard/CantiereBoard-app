@@ -12,8 +12,9 @@ import Citazione from './Citazione.vue';
  * browser di un collega.
  *
  * Il collegamento si apre in una scheda nuova: chi tocca un indirizzo dentro
- * una lista di lavoro non vuole perdere il posto in cui stava. La mail no —
- * `mailto:` non apre una pagina, e la scheda vuota resterebbe lì aperta.
+ * una lista di lavoro non vuole perdere il posto in cui stava. La mail e il
+ * telefono no — `mailto:` e `tel:` non aprono una pagina, e la scheda vuota
+ * resterebbe lì aperta.
  */
 const props = defineProps({
     testo: { type: String, default: '' },
@@ -21,7 +22,7 @@ const props = defineProps({
 
 const pezzi = computed(() => spezzaConLink(props.testo).map((pezzo) => ({
     ...pezzo,
-    schedaNuova: pezzo.href !== null && !pezzo.href.startsWith('mailto:'),
+    schedaNuova: pezzo.href !== null && !/^(mailto|tel):/.test(pezzo.href),
 })));
 </script>
 

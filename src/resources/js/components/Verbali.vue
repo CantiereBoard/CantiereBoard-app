@@ -8,6 +8,7 @@ import Recapito from './Recapito.vue';
 import TestoFormattato from './TestoFormattato.vue';
 import Citazione from './Citazione.vue';
 import { spezzaCitazioni } from '../lib/citazioni';
+import TestoConLink from './TestoConLink.vue';
 
 /**
  * I verbali di un cantiere, di una specie sola.
@@ -1382,7 +1383,7 @@ function messaggioDi(e) {
                     <div v-for="r in verbale.verifiche" :key="r.chiave" class="verifica">
                         <div class="verifica-testo">{{ r.descrizione }}</div>
                         <span v-if="r.esito" class="esito" :class="r.esito">{{ r.esito === 'positivo' ? '✓ Esito positivo' : '✗ Esito negativo' }}</span>
-                        <div v-if="r.commento" class="muted piccolo verifica-commento">{{ r.commento }}</div>
+                        <div v-if="r.commento" class="muted piccolo verifica-commento"><TestoConLink :testo="r.commento" /></div>
                     </div>
                 </template>
 

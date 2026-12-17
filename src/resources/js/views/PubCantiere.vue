@@ -5,6 +5,7 @@ import { formatData as fmtData } from '../lib/format';
 import { contiene } from '../lib/ricerca';
 import DocumentiPubblici from '../components/DocumentiPubblici.vue';
 import TestoEvidenziato from '../components/TestoEvidenziato.vue';
+import TestoConLink from '../components/TestoConLink.vue';
 
 const route = useRoute();
 const token = route.params.token;
@@ -233,7 +234,7 @@ const quantiTrovati = computed(() => {
                         </div>
                     </div>
                     <div v-if="checklist.cantiere.descrizione" class="cantiere-head__descr">
-                        {{ checklist.cantiere.descrizione }}
+                        <TestoConLink :testo="checklist.cantiere.descrizione" />
                     </div>
                 </div>
 

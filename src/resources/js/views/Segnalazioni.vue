@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue';
 import api from '../lib/api';
 import { formatData } from '../lib/format';
+import TestoConLink from '../components/TestoConLink.vue';
 
 /**
  * Le segnalazioni fatte: le proprie, o tutte quelle dello studio per chi
@@ -64,10 +65,10 @@ const CLASSI = {
                 </button>
 
                 <div v-if="aperta === s.id" class="corpo">
-                    <p class="testo">{{ s.descrizione }}</p>
+                    <p class="testo"><TestoConLink :testo="s.descrizione" /></p>
                     <div v-for="(r, i) in s.risposte ?? []" :key="i" class="risposta">
                         <div class="muted" style="font-size:.78rem;">Risposta{{ r.il ? ' del ' + formatData(r.il) : '' }}</div>
-                        <p class="testo">{{ r.testo }}</p>
+                        <p class="testo"><TestoConLink :testo="r.testo" /></p>
                     </div>
                 </div>
             </div>

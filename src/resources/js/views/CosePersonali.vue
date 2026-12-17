@@ -370,7 +370,7 @@ onMounted(carica);
                                 <span class="testo"><TestoConLink :testo="v.titolo" /></span>
                                 <span v-if="v.priorita" class="pri" :title="`Priorità ${descrivi(v.priorita)?.nome}`">{{ descrivi(v.priorita)?.pallino }}</span>
                                 <span v-if="v.scadenza" class="scad" :class="scadenzaClasse(v)">{{ scadenzaTesto(v) }}</span>
-                                <small v-if="v.note" class="note muted">{{ v.note }}</small>
+                                <small v-if="v.note" class="note muted"><TestoConLink :testo="v.note" /></small>
                             </div>
                         </li>
                         <li v-if="inModifica?.chiave === chiave(v)" class="modifica">
@@ -430,7 +430,7 @@ onMounted(carica);
                                 <span v-if="v.ricorrente" class="muted" title="Si ripete">🔁</span>
                                 <span v-if="v.priorita" class="pri" :title="`Priorità ${descrivi(v.priorita)?.nome}`">{{ descrivi(v.priorita)?.pallino }}</span>
                                 <span v-if="v.scadenza" class="scad" :class="scadenzaClasse(v)">{{ scadenzaTesto(v) }}</span>
-                                <small v-if="v.note" class="note muted">{{ v.note }}</small>
+                                <small v-if="v.note" class="note muted"><TestoConLink :testo="v.note" /></small>
                             </div>
                         </li>
                         <li v-if="inModifica?.chiave === chiave(v, l)" class="modifica">

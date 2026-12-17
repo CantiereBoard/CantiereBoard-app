@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue';
 import api from '../lib/api';
 import { formatData } from '../lib/format';
+import TestoConLink from '../components/TestoConLink.vue';
 
 /**
  * I crediti di aggiornamento del coordinatore: i corsi fatti, quanti crediti
@@ -513,7 +514,7 @@ async function scaricaAttestato(c) {
                             <td data-label="Corso">
                                 <strong>{{ c.titolo_mostrato }}</strong>
                                 <span v-if="c.tipo === 'abilitazione'" class="pill">abilitazione</span>
-                                <small class="muted blocco">{{ c.ente }}<template v-if="c.note"> · {{ c.note }}</template></small>
+                                <small class="muted blocco">{{ c.ente }}<template v-if="c.note"> · <TestoConLink :testo="c.note" /></template></small>
                             </td>
                             <td data-label="Crediti">
                                 <template v-if="c.tipo === 'abilitazione'">vale {{ conto.quota }}</template>
