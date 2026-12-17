@@ -56,6 +56,9 @@ class LinkDisegnoController extends Controller
      */
     public const INTERRUTTORI_MASSIMI = 20;
 
+    /** Quanto può essere lungo il nome di un interruttore. */
+    public const ETICHETTA_MASSIMA = 40;
+
     // --- Dentro lo studio ---------------------------------------------------
 
     /** I link attivi su una tavola, dal più recente. */
@@ -90,7 +93,8 @@ class LinkDisegnoController extends Controller
             'versione' => $data['versione'] ?? null,
             'stato' => $this->stato($data['stato']),
             'lucidi' => $this->lucidi($disegno, $data['lucidi']),
-            'interruttori' => $this->interruttori($data['interruttori'] ?? []),
+            'interruttori' => $interruttori = $this->interruttori($data['interruttori'] ?? []),
+            'etichette' => $this->etichette($data['etichette'] ?? [], $interruttori),
             'misura' => (bool) ($data['misura'] ?? false),
         ]);
 
@@ -127,6 +131,14 @@ class LinkDisegnoController extends Controller
         }
         if (array_key_exists('interruttori', $data)) {
             $link->interruttori = $this->interruttori($data['interruttori'] ?? []);
+        }
+        // I nomi seguono gli interruttori: chi ne toglie uno ne perde anche il
+        // nome, e chi cambia solo gli interruttori tiene quelli che restano.
+        if (array_key_exists('etichette', $data) || array_key_exists('interruttori', $data)) {
+            $link->etichette = $this->etichette(
+                array_key_exists('etichette', $data) ? ($data['etichette'] ?? []) : ($link->etichette ?? []),
+                $link->interruttori,
+            );
         }
         if (array_key_exists('misura', $data)) {
             $link->misura = (bool) $data['misura'];
@@ -190,6 +202,8 @@ class LinkDisegnoController extends Controller
             // versione mostrata non ha li scarta la pagina, che i livelli li
             // legge dal file.
             'interruttori' => $link->interruttori ?? [],
+            // Il nome da mostrare sui pulsanti, dove chi manda l'ha cambiato.
+            'etichette' => $link->etichette ?? [],
             // Se c'è il pulsante del metro.
             'misura' => (bool) $link->misura,
             'firma' => $this->firma($link, $disegno, $lucidi),
@@ -305,9 +319,15 @@ class LinkDisegnoController extends Controller
             // I nomi dei livelli che chi riceve può accendere e spegnere.
             'interruttori' => ['sometimes', 'nullable', 'array', 'max:'.self::INTERRUTTORI_MASSIMI],
             'interruttori.*' => ['string', 'max:255'],
+            // Il nome con cui chi riceve vede un interruttore. Corto: sta su un
+            // pulsante di una riga, su un telefono.
+            'etichette' => ['sometimes', 'nullable', 'array', 'max:'.self::INTERRUTTORI_MASSIMI],
+            'etichette.*.livello' => ['required', 'string', 'max:255'],
+            'etichette.*.nome' => ['nullable', 'string', 'max:'.self::ETICHETTA_MASSIMA],
             // Se chi riceve può misurare.
             'misura' => ['sometimes', 'boolean'],
         ], [
+            'etichette.*.nome.max' => 'Il nome di un pulsante sta in '.self::ETICHETTA_MASSIMA.' caratteri.',
             'interruttori.max' => 'Al massimo '.self::INTERRUTTORI_MASSIMI.' livelli da accendere e spegnere.',
             'stato.vista.max_x.gt' => 'L\'inquadratura è vuota.',
             'stato.vista.max_y.gt' => 'L\'inquadratura è vuota.',
@@ -375,5 +395,39 @@ class LinkDisegnoController extends Controller
     private function interruttori(array $nomi): ?array
     {
         return array_values(array_unique(array_map('strval', $nomi))) ?: null;
+    }
+
+    /**
+     * I nomi degli interruttori nella forma in cui si conservano: solo per i
+     * livelli che sono davvero interruttori, uno per livello, nell'ordine
+     * degli interruttori, senza quelli vuoti o uguali al nome del livello.
+     * Null se non ne resta nessuno.
+     *
+     * @param  list<array{livello: string, nome: ?string}>  $etichette
+     * @param  list<string>|null  $interruttori
+     * @return list<array{livello: string, nome: string}>|null
+     */
+    private function etichette(array $etichette, ?array $interruttori): ?array
+    {
+        $perLivello = [];
+
+        foreach ($etichette as $e) {
+            $livello = (string) ($e['livello'] ?? '');
+            $nome = trim((string) ($e['nome'] ?? ''));
+
+            if ($nome !== '' && $nome !== $livello) {
+                $perLivello[$livello] = $nome;
+            }
+        }
+
+        $risultato = [];
+
+        foreach ($interruttori ?? [] as $livello) {
+            if (isset($perLivello[$livello])) {
+                $risultato[] = ['livello' => (string) $livello, 'nome' => $perLivello[$livello]];
+            }
+        }
+
+        return $risultato ?: null;
     }
 }

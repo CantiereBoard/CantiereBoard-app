@@ -24,7 +24,7 @@ class LinkDisegno extends Model
 {
     protected $table = 'link_disegni';
 
-    protected $fillable = ['disegno_id', 'user_id', 'token', 'nome', 'versione', 'stato', 'lucidi', 'interruttori', 'misura'];
+    protected $fillable = ['disegno_id', 'user_id', 'token', 'nome', 'versione', 'stato', 'lucidi', 'interruttori', 'etichette', 'misura'];
 
     protected $casts = [
         'versione' => 'integer',
@@ -32,6 +32,8 @@ class LinkDisegno extends Model
         'lucidi' => 'array',
         // I livelli che chi riceve il link può accendere e spegnere.
         'interruttori' => 'array',
+        // Il nome con cui chi riceve vede ciascun interruttore: `[{livello, nome}]`.
+        'etichette' => 'array',
         // Se chi riceve il link ha il metro.
         'misura' => 'boolean',
     ];

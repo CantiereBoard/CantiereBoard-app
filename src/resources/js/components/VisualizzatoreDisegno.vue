@@ -36,7 +36,8 @@ const props = defineProps({
     puntoEvidenziato: { type: Number, default: null },
     // Aperto da un link in sola lettura (vedi PubDisegno): `{ stato,
     // interruttori }`, i livelli e l'inquadratura scelti da chi l'ha condiviso
-    // e i livelli che chi guarda può accendere e spegnere, e `misura`, se ha
+    // e i livelli che chi guarda può accendere e spegnere (con i nomi dati
+    // loro da chi manda, `etichette`), e `misura`, se ha
     // il metro. Il visualizzatore diventa un vetro: ci si sposta, e si misura
     // se è concesso — niente pannello dei livelli, niente appunti da
     // accendere, niente da salvare.
@@ -3180,6 +3181,8 @@ async function apriLink() {
         // I livelli che chi riceve potrà accendere e spegnere: nessuno, di
         // base. Il link resta «guarda questo» finché non si sceglie altro.
         interruttori: [],
+        // Il nome con cui chi riceve vede ciascun interruttore: livello → nome.
+        etichette: {},
         // Il metro: spento di base, chi guarda e basta non ne ha bisogno e il
         // pulsante sopra la tavola sarebbe una cosa in più da capire.
         misura: false,
@@ -3213,6 +3216,7 @@ async function creaLink() {
             nome: foglio.link.nome.trim() || null,
             versione: foglio.link.versione,
             interruttori: foglio.link.interruttori,
+            etichette: etichettePerIlServer(foglio.link.etichette),
             misura: foglio.link.misura,
             ...statoPerIlServer(foglio.statoLink),
         });
@@ -3263,7 +3267,21 @@ function apriInterruttori(link) {
 
     foglio.link.modifica = foglio.link.modifica?.id === link.id
         ? null
-        : { id: link.id, interruttori: [...(link.interruttori ?? [])], salvando: false };
+        : {
+            id: link.id,
+            interruttori: [...(link.interruttori ?? [])],
+            etichette: Object.fromEntries((link.etichette ?? []).map((e) => [e.livello, e.nome])),
+            salvando: false,
+        };
+}
+
+/**
+ * I nomi degli interruttori come li vuole il server: coppie e non un oggetto,
+ * perché il livello «0» in PHP diventerebbe una chiave intera. Quelli vuoti
+ * o di livelli tolti li scarta lui.
+ */
+function etichettePerIlServer(etichette) {
+    return Object.entries(etichette ?? {}).map(([livello, nome]) => ({ livello, nome }));
 }
 
 async function salvaInterruttori(link) {
@@ -3273,7 +3291,10 @@ async function salvaInterruttori(link) {
 
     modifica.salvando = true;
 
-    if (await aggiornaLink(link, { interruttori: modifica.interruttori }, 'interruttori')) {
+    if (await aggiornaLink(link, {
+        interruttori: modifica.interruttori,
+        etichette: etichettePerIlServer(modifica.etichette),
+    }, 'interruttori')) {
         if (condivisione.value?.link?.modifica === modifica) condivisione.value.link.modifica = null;
     } else {
         modifica.salvando = false;
@@ -3939,6 +3960,7 @@ function applicaStatoCondiviso() {
  * I livelli che chi guarda dal link può accendere e spegnere, nell'ordine
  * scelto da chi l'ha mandato. Quelli che la versione mostrata non ha non
  * diventano pulsanti: un interruttore che non fa niente è peggio di nessuno.
+ * Ciascuno col nome che gli ha dato chi l'ha mandato, se gliene ha dato uno.
  */
 const interruttoriCondivisi = computed(() => {
     const nomi = props.condiviso?.interruttori ?? [];
@@ -3946,8 +3968,11 @@ const interruttoriCondivisi = computed(() => {
     if (!nomi.length) return [];
 
     const perNome = new Map(livelli.value.map((l) => [l.nome, l]));
+    const etichette = new Map((props.condiviso?.etichette ?? []).map((e) => [e.livello, e.nome]));
 
-    return nomi.map((n) => perNome.get(n)).filter(Boolean);
+    return nomi
+        .filter((n) => perNome.has(n))
+        .map((n) => ({ livello: perNome.get(n), etichetta: etichette.get(n) || perNome.get(n).etichetta }));
 });
 
 /** La finestra con tutti gli interruttori, per chi non vuole scorrere la riga. */
@@ -4827,12 +4852,12 @@ function zoom(fattore) {
             <button type="button" class="tutti-interruttori" title="Tutti i livelli da accendere e spegnere"
                     aria-haspopup="dialog" @click="interruttoriAperti = true">☰<span class="scritta"> Tutti</span></button>
             <div class="riga-interruttori">
-                <button v-for="l in interruttoriCondivisi" :key="l.nome" type="button" class="interruttore-link"
-                        :class="{ acceso: l.acceso }" :aria-pressed="l.acceso"
-                        :title="(l.acceso ? 'Spegni ' : 'Accendi ') + l.etichetta"
-                        :style="{ '--colore-livello': l.colore }" @click="commuta(l)">
+                <button v-for="i in interruttoriCondivisi" :key="i.livello.nome" type="button" class="interruttore-link"
+                        :class="{ acceso: i.livello.acceso }" :aria-pressed="i.livello.acceso"
+                        :title="(i.livello.acceso ? 'Spegni ' : 'Accendi ') + i.etichetta"
+                        :style="{ '--colore-livello': i.livello.colore }" @click="commuta(i.livello)">
                     <span class="spia" aria-hidden="true"></span>
-                    <span class="nome">{{ l.etichetta }}</span>
+                    <span class="nome">{{ i.etichetta }}</span>
                 </button>
             </div>
         </div>
@@ -5647,12 +5672,12 @@ function zoom(fattore) {
             <div class="modal modal-interruttori" role="dialog" aria-label="Livelli da accendere e spegnere">
                 <h3>Livelli</h3>
                 <div class="griglia-interruttori">
-                    <button v-for="l in interruttoriCondivisi" :key="l.nome" type="button" class="interruttore-link"
-                            :class="{ acceso: l.acceso }" :aria-pressed="l.acceso"
-                            :title="(l.acceso ? 'Spegni ' : 'Accendi ') + l.etichetta"
-                            :style="{ '--colore-livello': l.colore }" @click="commuta(l)">
+                    <button v-for="i in interruttoriCondivisi" :key="i.livello.nome" type="button" class="interruttore-link"
+                            :class="{ acceso: i.livello.acceso }" :aria-pressed="i.livello.acceso"
+                            :title="(i.livello.acceso ? 'Spegni ' : 'Accendi ') + i.etichetta"
+                            :style="{ '--colore-livello': i.livello.colore }" @click="commuta(i.livello)">
                         <span class="spia" aria-hidden="true"></span>
-                        <span class="nome">{{ l.etichetta }}</span>
+                        <span class="nome">{{ i.etichetta }}</span>
                     </button>
                 </div>
                 <div class="modal-actions">
@@ -5739,9 +5764,11 @@ function zoom(fattore) {
                                 </summary>
                                 <p class="muted spiega-interruttori">
                                     Diventano pulsanti sopra la tavola. Partono accesi o spenti
-                                    come li vedi adesso.
+                                    come li vedi adesso. Puoi dare a ciascuno un nome più chiaro
+                                    di quello del livello.
                                 </p>
-                                <SceltaInterruttori v-model="condivisione.link.interruttori" :livelli="livelli" />
+                                <SceltaInterruttori v-model="condivisione.link.interruttori"
+                                                    v-model:etichette="condivisione.link.etichette" :livelli="livelli" />
                             </details>
                             <label class="consenti-misura">
                                 <input type="checkbox" v-model="condivisione.link.misura" />
@@ -5814,7 +5841,8 @@ function zoom(fattore) {
                                 I livelli che chi ha questo link può accendere e spegnere. Chi ha la
                                 pagina aperta li vede alla prossima ricarica.
                             </p>
-                            <SceltaInterruttori v-model="condivisione.link.modifica.interruttori" :livelli="livelli" />
+                            <SceltaInterruttori v-model="condivisione.link.modifica.interruttori"
+                                                v-model:etichette="condivisione.link.modifica.etichette" :livelli="livelli" />
                             <div class="link-azioni">
                                 <button type="button" class="btn btn-sm" :disabled="condivisione.link.modifica.salvando"
                                         @click="salvaInterruttori(l)">{{ condivisione.link.modifica.salvando ? 'Salvo…' : 'Salva' }}</button>

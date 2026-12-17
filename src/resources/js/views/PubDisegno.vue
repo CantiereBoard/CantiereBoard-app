@@ -49,6 +49,7 @@ const sorgente = computed(() => `/pub/disegni/${route.params.token}/file?v=${dat
 const condiviso = computed(() => dati.value && {
     stato: dati.value.stato,
     interruttori: dati.value.interruttori ?? [],
+    etichette: dati.value.etichette ?? [],
     misura: !!dati.value.misura,
 });
 
@@ -73,7 +74,7 @@ function titolo() {
  * tranne gli appunti.
  */
 function impronta(d) {
-    return JSON.stringify([d.versione.numero, d.stato, d.interruttori, d.misura, d.disegno.unita, d.disegno.calibrazione, d.disegno.nome]);
+    return JSON.stringify([d.versione.numero, d.stato, d.interruttori, d.etichette, d.misura, d.disegno.unita, d.disegno.calibrazione, d.disegno.nome]);
 }
 
 async function controlla() {

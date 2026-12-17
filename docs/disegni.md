@@ -1052,7 +1052,10 @@ prende la misura che le serve.
   nuovi e accesa per quelli mandati prima che esistesse; si cambia dall'elenco
   con 📏): quando c'è è un pulsante in un angolo sopra la tavola. Gli
   interruttori stanno in una riga bassa che scorre di lato, con *Tutti* fermo a
-  sinistra che li apre in una finestra.
+  sinistra che li apre in una finestra. Ogni interruttore può avere un nome suo, che vale
+  solo per quel link (colonna `etichette`, coppie `{livello, nome}` e non un
+  oggetto, perché il livello «0» in PHP diventerebbe una chiave intera): chi
+  apre il link in cantiere legge «Arredi» e non «A-ARRD-FURN».
 
 Le rotte: `GET|POST disegni/{id}/link`, `PUT|DELETE link-disegni/{id}`, e le due
 pubbliche `GET pub/disegni/{token}` e `GET pub/disegni/{token}/file`, nel gruppo

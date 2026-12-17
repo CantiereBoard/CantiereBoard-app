@@ -233,6 +233,33 @@ class LinkDisegnoTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('interruttori');
     }
 
+    public function test_gli_interruttori_si_rinominano(): void
+    {
+        // Solo per i livelli che sono interruttori, e senza nomi vuoti o
+        // uguali al livello; il livello «0» resta una stringa.
+        $link = $this->postJson("/api/disegni/{$this->disegno->id}/link", $this->corpo([
+            'interruttori' => ['ARREDI', '0'],
+            'etichette' => [
+                ['livello' => '0', 'nome' => ' Base '],
+                ['livello' => 'ARREDI', 'nome' => 'ARREDI'],
+                ['livello' => 'MURI', 'nome' => 'Muri'],
+            ],
+        ]))->assertCreated()->json();
+        $this->assertSame([['livello' => '0', 'nome' => 'Base']], $link['etichette']);
+        $this->assertSame([['livello' => '0', 'nome' => 'Base']], $this->pubblica($link['token'])['etichette']);
+
+        // Cambiare solo gli interruttori tiene i nomi di quelli che restano...
+        $this->putJson("/api/link-disegni/{$link['id']}", ['interruttori' => ['0', 'MURI']])
+            ->assertOk()->assertJsonPath('etichette', [['livello' => '0', 'nome' => 'Base']]);
+        // ...e toglierli toglie anche i nomi.
+        $this->putJson("/api/link-disegni/{$link['id']}", ['interruttori' => ['MURI']])
+            ->assertOk()->assertJsonPath('etichette', null);
+
+        $this->putJson("/api/link-disegni/{$link['id']}", ['etichette' => [['livello' => 'MURI', 'nome' => str_repeat('x', 41)]]])
+            ->assertUnprocessable()->assertJsonValidationErrors('etichette.0.nome');
+        $this->assertSame([], $this->pubblica($link['token'])['etichette']);
+    }
+
     public function test_il_metro_c_e_solo_se_chi_manda_lo_concede(): void
     {
         // Di base no: il link è «guarda questo».
