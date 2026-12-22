@@ -370,6 +370,7 @@ onBeforeUnmount(() => {
     window.removeEventListener('keydown', tastiera);
     document.removeEventListener('fullscreenchange', segnaSchermoIntero);
     document.body.classList.remove('disegno-schermo-intero');
+    osservaSopra?.disconnect();
 
     for (const [evento, gestore] of gestoriPenna) {
         tela.value?.removeEventListener(evento, gestore, true);
@@ -4083,6 +4084,52 @@ function esciFinestra() {
     document.body.classList.remove('disegno-schermo-intero');
 }
 
+/*
+ * A schermo intero la barra e le opzioni dello strumento stanno sopra il
+ * disegno, sovrapposte, e quanto scendono cambia di continuo. Il disegno non
+ * lo deve sapere — è il motivo per cui sono sovrapposte — ma due cose sì: il
+ * pannello dei livelli, che altrimenti avrebbe la testa sotto la barra, e il
+ * suggerimento del metro, che sta in cima alla tavola. Si misura qui e si
+ * passa in CSS (`--alto-barra`, `--alto-sopra`), in pixel dalla cima della
+ * tavola. Cambia solo il riempimento del pannello, che è largo sempre uguale:
+ * la tela non si muove.
+ */
+const barraStrumenti = ref(null);
+const opzioniStrumento = ref(null);
+const altoBarra = ref(0);
+const altoSopra = ref(0);
+let osservaSopra = null;
+
+function misuraSopra() {
+    const area = contenitore.value?.querySelector(':scope > .area');
+    if (!area || !barraStrumenti.value) return;
+
+    const cima = area.getBoundingClientRect().top;
+    const finoBarra = barraStrumenti.value.getBoundingClientRect().bottom;
+    const opzioni = opzioniStrumento.value?.getBoundingClientRect();
+    // Le opzioni vuote non si vedono e hanno altezza zero: non contano.
+    const finoOpzioni = opzioni?.height ? opzioni.bottom : finoBarra;
+
+    altoBarra.value = Math.max(0, Math.round(finoBarra - cima));
+    altoSopra.value = Math.max(0, Math.round(Math.max(finoBarra, finoOpzioni) - cima));
+}
+
+watch(aSchermoIntero, async (intero) => {
+    osservaSopra?.disconnect();
+    osservaSopra = null;
+    altoBarra.value = 0;
+    altoSopra.value = 0;
+    if (!intero || typeof ResizeObserver === 'undefined') return;
+
+    await nextTick();
+    if (!barraStrumenti.value) return;
+
+    osservaSopra = new ResizeObserver(misuraSopra);
+    osservaSopra.observe(barraStrumenti.value);
+    if (opzioniStrumento.value) osservaSopra.observe(opzioniStrumento.value);
+    misuraSopra();
+});
+
 // --- Metro: conversioni, aggancio, misura ------------------------------
 
 /**
@@ -4899,7 +4946,8 @@ function zoom(fattore) {
 </script>
 
 <template>
-    <div class="visualizzatore" ref="contenitore" :class="{ intero: aSchermoIntero, finestra: inFinestra, condiviso: !!condiviso }">
+    <div class="visualizzatore" ref="contenitore" :class="{ intero: aSchermoIntero, finestra: inFinestra, condiviso: !!condiviso }"
+         :style="aSchermoIntero ? { '--alto-barra': `${altoBarra}px`, '--alto-sopra': `${altoSopra}px` } : null">
         <!-- Gli interruttori del link: i livelli che chi l'ha mandato lascia
              accendere e spegnere. Una riga sola, bassa, che scorre di lato:
              sul telefono ogni riga in più sopra la tavola è tavola in meno,
@@ -4922,7 +4970,12 @@ function zoom(fattore) {
             </div>
         </div>
 
-        <div v-if="!condiviso" class="barra">
+        <!-- A schermo intero la barra non sta sopra la tavola ma **sopra il
+             disegno**, sovrapposta: ogni volta che cambiava altezza — i colori
+             della penna che compaiono, la lettura della misura, il pulsante
+             che diventa «Condivido…» — la tavola sotto si accorciava e la
+             vista saltava. Sovrapposta può cambiare quanto vuole. -->
+        <div v-if="!condiviso" class="barra" ref="barraStrumenti">
             <button class="btn btn-light btn-sm" @click="zoomEstensioni"
                     :title="disegnoSparso ? 'Inquadra dove sta il disegno' : 'Inquadra tutto il disegno'">⤢ Tutto</button>
 
@@ -5006,6 +5059,14 @@ function zoom(fattore) {
                 @click="prendi('testo')"
             >🔤 Testo</button>
 
+            <!-- Quello che uno strumento apre quando lo si prende: colori,
+                 lettura della misura, calibrazione, suggerimenti, il campo del
+                 testo. Nella pagina il contenitore non c'è (`display:
+                 contents`) e i pezzi stanno in riga con gli altri pulsanti come
+                 sempre; a schermo intero diventa un riquadro suo, sotto la
+                 barra e sempre sopra il disegno, che va e viene senza muovere
+                 niente. -->
+            <div class="opzioni-strumento" ref="opzioniStrumento">
             <!-- I colori e lo spessore compaiono con la penna in mano: quando
                  non si scrive sono quattro pastiglie che non servono a niente. -->
             <span v-if="conInchiostro" class="penne">
@@ -5166,7 +5227,30 @@ function zoom(fattore) {
                 </template>
             </span>
 
-            <span v-else class="muted separatore">Trascina per spostarti, rotella o due dita per ingrandire.</span>
+            <!-- A schermo intero no: è un consiglio per chi arriva, e un
+                 riquadro fisso sopra il disegno solo per dirlo è disegno in
+                 meno a chi lo sa già. -->
+            <span v-else-if="!aSchermoIntero" class="muted separatore">Trascina per spostarti, rotella o due dita per ingrandire.</span>
+
+            <!-- Il testo si batte qui, sopra la tavola e fuori dalla tela: dentro,
+                 la penna si prenderebbe anche i tocchi sul campo. Sopra e non
+                 sotto perché sul telefono la tastiera copre la metà bassa. -->
+            <form v-if="scrittura" class="scrittura-testo" @submit.prevent="confermaTesto">
+                <textarea
+                    ref="campoTesto"
+                    v-model="scrittura.testo"
+                    rows="2"
+                    maxlength="500"
+                    placeholder="Cosa scrivere sulla tavola: Invio va a capo, Ctrl+Invio conferma"
+                    @keydown="tastoTesto"
+                ></textarea>
+                <button class="btn btn-sm">Fatto</button>
+                <button type="button" class="btn btn-light btn-sm" @click="chiudiTesto">Annulla</button>
+                <button v-if="scrittura.originale" type="button" class="btn btn-light btn-sm" title="Togli questo testo"
+                        @click="eliminaTesto">🗑</button>
+                <small class="muted">Va a capo dentro il riquadro: trascinalo per spostarlo, tira il pallino per allargarlo o stringerlo.</small>
+            </form>
+            </div>
 
             <!-- Sta nella barra e non fra gli scaricamenti del pannello perché
                  in cantiere è l'azione principale, e il pannello sul telefono
@@ -5199,7 +5283,7 @@ function zoom(fattore) {
 
             <!-- Se c'è qualcosa che non è sulla tavola, si vede da qui
                  anche a pannello chiuso. -->
-            <button v-if="statoAppunti" type="button" class="stato-appunti" :class="statoAppunti.tipo"
+            <button v-if="statoAppunti && !aSchermoIntero" type="button" class="stato-appunti" :class="statoAppunti.tipo"
                     :title="statoAppunti.titolo" @click="toccaStatoAppunti">{{ statoAppunti.testo }}</button>
 
             <span v-if="annuncio" class="muted annuncio">{{ annuncio }}</span>
@@ -5215,24 +5299,6 @@ function zoom(fattore) {
             </button>
         </div>
 
-        <!-- Il testo si batte qui, sopra la tavola e fuori dalla tela: dentro,
-             la penna si prenderebbe anche i tocchi sul campo. Sopra e non
-             sotto perché sul telefono la tastiera copre la metà bassa. -->
-        <form v-if="scrittura" class="scrittura-testo" @submit.prevent="confermaTesto">
-            <textarea
-                ref="campoTesto"
-                v-model="scrittura.testo"
-                rows="2"
-                maxlength="500"
-                placeholder="Cosa scrivere sulla tavola: Invio va a capo, Ctrl+Invio conferma"
-                @keydown="tastoTesto"
-            ></textarea>
-            <button class="btn btn-sm">Fatto</button>
-            <button type="button" class="btn btn-light btn-sm" @click="chiudiTesto">Annulla</button>
-            <button v-if="scrittura.originale" type="button" class="btn btn-light btn-sm" title="Togli questo testo"
-                    @click="eliminaTesto">🗑</button>
-            <small class="muted">Va a capo dentro il riquadro: trascinalo per spostarlo, tira il pallino per allargarlo o stringerlo.</small>
-        </form>
 
         <div class="area" :class="{ 'in-misura': strumento !== null, 'con-penna': conInchiostro }">
             <!-- Il metro di chi guarda da un link, se chi l'ha mandato lo
@@ -5419,6 +5485,15 @@ function zoom(fattore) {
                  class="nota-metro muted" :class="{ sopra: conMirino }">
                 {{ ePdf ? 'Planimetria non calibrata: le misure sono in punti del foglio.' : 'Il file non dice in che unità è disegnato.' }}
             </div>
+
+            <!-- A schermo intero lo stato degli appunti sta qui, nell'angolo in
+                 basso a sinistra sopra il disegno, dove non c'è nient'altro:
+                 nella barra cambiava scritta a ogni salvataggio automatico, e
+                 la tavola saltava con lui. Prima del pannello dei livelli, così
+                 sul telefono, dove il pannello si sovrappone, ci va sotto. -->
+            <button v-if="statoAppunti && aSchermoIntero && !condiviso" type="button"
+                    class="stato-appunti in-angolo" :class="statoAppunti.tipo"
+                    :title="statoAppunti.titolo" @click="toccaStatoAppunti">{{ statoAppunti.testo }}</button>
 
             <aside v-if="!condiviso" v-show="pannello" class="livelli">
                 <div class="livelli-testa">
@@ -6661,6 +6736,70 @@ function zoom(fattore) {
     flex-direction: column;
     padding-top: max(10px, env(safe-area-inset-top));
     padding-bottom: max(10px, env(safe-area-inset-bottom));
+    --cima: max(10px, env(safe-area-inset-top));
+}
+
+/* Nella pagina le opzioni dello strumento non hanno un riquadro loro: i pezzi
+   sono pulsanti della barra come gli altri, e il campo del testo va in fondo,
+   su una riga sua, dove stava quando era fuori dalla barra. */
+.opzioni-strumento { display: contents; }
+.barra > .opzioni-strumento > .scrittura-testo { flex-basis: 100%; order: 1; margin: 0; }
+
+/* A schermo intero barra e opzioni stanno **sopra il disegno**, sovrapposte,
+   e la tavola prende tutta l'altezza: cambino quanto vogliono, il disegno
+   sotto non si ridimensiona e la vista non salta. Larghe quanto serve, non
+   tutta la riga, così accanto resta disegno da vedere. */
+.visualizzatore.intero { position: relative; --cima: 10px; }
+
+.visualizzatore.intero .barra {
+    position: absolute;
+    top: calc(var(--cima) + 8px);
+    left: 18px;
+    max-width: calc(100% - 36px);
+    z-index: 5;
+}
+
+.visualizzatore.intero .barra,
+.visualizzatore.intero .opzioni-strumento {
+    padding: 6px 8px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, .94);
+    box-shadow: 0 2px 10px rgba(15, 34, 49, .18);
+}
+
+/* Le opzioni si aprono separate, appena sotto la barra: sono dello strumento
+   e non della barra, e vanno via con lui. */
+.visualizzatore.intero .opzioni-strumento {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    width: max-content;
+    max-width: min(720px, calc(100vw - 36px));
+}
+
+.visualizzatore.intero .opzioni-strumento:empty { display: none; }
+.visualizzatore.intero .opzioni-strumento .separatore,
+.visualizzatore.intero .opzioni-strumento .lettura { flex: none; }
+.visualizzatore.intero .opzioni-strumento .scrittura-testo { flex-basis: 100%; margin: 0; }
+
+/* Il pannello dei livelli comincia sotto la barra, che altrimenti gli coprirebbe
+   la testa. Cambia il riempimento e non la larghezza: la tela resta ferma. */
+.visualizzatore.intero .livelli { padding-top: var(--alto-barra, 0px); }
+
+/* Il suggerimento del metro sta in cima alla tavola: lì ora c'è la barra. */
+.visualizzatore.intero .suggerimento-metro { top: calc(var(--alto-sopra, 0px) + 10px); }
+
+/* Lo stato degli appunti, nell'angolo in basso a sinistra della tavola. */
+.stato-appunti.in-angolo {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    z-index: 3;
+    box-shadow: 0 2px 8px rgba(15, 34, 49, .16);
 }
 
 /* La domanda di conferma sta sopra il foglio della condivisione, da cui spesso
