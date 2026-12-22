@@ -5494,27 +5494,44 @@ function zoom(fattore) {
                     :title="statoAppunti.titolo" @click="toccaStatoAppunti">{{ statoAppunti.testo }}</button>
 
             <aside v-if="!condiviso" v-show="pannello" class="livelli">
-                <div class="livelli-testa">
-                    <button type="button" class="titolo-sezione" :aria-expanded="!compressa('livelli')"
-                            :title="compressa('livelli') ? 'Mostra i livelli' : 'Nascondi i livelli'"
-                            @click="commutaSezione('livelli')">
-                        <span class="freccia" :class="{ chiusa: compressa('livelli') }" aria-hidden="true">▾</span>
-                        <strong>Livelli</strong>
-                    </button>
-                    <span class="muted">{{ livelli.length }}</span>
-                </div>
+                <!-- Inquadrature: i pezzi di disegno a cui si torna. -->
+                <div class="scorciatoie">
+                    <div class="titoletto">
+                        <button type="button" class="titolo-sezione" :aria-expanded="!compressa('inquadrature')"
+                                :title="compressa('inquadrature') ? 'Mostra le inquadrature' : 'Nascondi le inquadrature'"
+                                @click="commutaSezione('inquadrature')">
+                            <span class="freccia" :class="{ chiusa: compressa('inquadrature') }" aria-hidden="true">▾</span>
+                            Inquadrature<span v-if="compressa('inquadrature')" class="conteggio-sezione">{{ inquadrature.length }}</span>
+                        </button>
+                        <button v-if="auth.canWrite" class="aggiungi"
+                                title="Salva quello che stai guardando adesso"
+                                @click="chiediNome('inquadratura')">+ salva</button>
+                    </div>
 
-                <div v-show="!compressa('livelli')" class="livelli-azioni">
-                    <button class="btn btn-light btn-sm" @click="accendiTutti">Accendi tutti</button>
-                    <button class="btn btn-light btn-sm" title="Livelli, trasparenze e colori come nel file" @click="comeNelFile">Come nel file</button>
-                </div>
+                    <div v-show="!compressa('inquadrature')">
+                        <!-- Il nome si chiede qui, sotto il titolo della sezione a
+                             cui appartiene: in fondo al pannello, dopo tre elenchi,
+                             non si capisce più che cosa si sta battezzando. -->
+                        <form v-if="battesimo?.tipo === 'inquadratura'" class="battesimo" @submit.prevent="confermaNome">
+                            <input v-model="battesimo.nome" :placeholder="segnaposto" maxlength="60" autofocus />
+                            <button class="btn btn-sm">Salva</button>
+                            <button type="button" class="btn btn-light btn-sm" @click="battesimo = null">Annulla</button>
+                        </form>
 
-                <!-- Come si colora tutta la tavola. Si salva con il gruppo. -->
-                <div class="modo-colori" role="group" aria-label="Colori del disegno">
-                    <button v-for="(etichetta, modo) in MODI_COLORE" :key="modo" type="button"
-                            :class="{ attivo: colori === modo }" :aria-pressed="colori === modo"
-                            :title="{ originali: 'Con i colori del file', grigi: 'In scala di grigi', monocromo: 'Tutto nero, come una stampa monocromatica' }[modo]"
-                            @click="scegliColori(modo)">{{ etichetta }}</button>
+                        <p v-if="!inquadrature.length" class="muted vuoto">
+                            Inquadra un particolare e salvalo per ritrovarlo.
+                        </p>
+
+                        <div class="pastiglie">
+                            <span v-for="i in inquadrature" :key="i.id" class="scorciatoia">
+                                <button class="applica" @click="applicaInquadratura(i)">{{ i.nome }}</button>
+                                <button v-if="auth.canWrite" class="rifai" title="Risalva con quello che stai guardando adesso"
+                                        @click="chiediNome('inquadratura', i)">⟳</button>
+                                <button v-if="auth.canWrite" class="togli" title="Elimina l'inquadratura"
+                                        @click="eliminaInquadratura(i)">×</button>
+                            </span>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Gruppi: la scorciatoia per guardare la tavola da un
@@ -5556,46 +5573,6 @@ function zoom(fattore) {
                                         @click="chiediNome('gruppo', g)">⟳</button>
                                 <button v-if="auth.canWrite" class="togli" title="Elimina il gruppo"
                                         @click="eliminaGruppo(g)">×</button>
-                            </span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Inquadrature: i pezzi di disegno a cui si torna. -->
-                <div class="scorciatoie">
-                    <div class="titoletto">
-                        <button type="button" class="titolo-sezione" :aria-expanded="!compressa('inquadrature')"
-                                :title="compressa('inquadrature') ? 'Mostra le inquadrature' : 'Nascondi le inquadrature'"
-                                @click="commutaSezione('inquadrature')">
-                            <span class="freccia" :class="{ chiusa: compressa('inquadrature') }" aria-hidden="true">▾</span>
-                            Inquadrature<span v-if="compressa('inquadrature')" class="conteggio-sezione">{{ inquadrature.length }}</span>
-                        </button>
-                        <button v-if="auth.canWrite" class="aggiungi"
-                                title="Salva quello che stai guardando adesso"
-                                @click="chiediNome('inquadratura')">+ salva</button>
-                    </div>
-
-                    <div v-show="!compressa('inquadrature')">
-                        <!-- Il nome si chiede qui, sotto il titolo della sezione a
-                             cui appartiene: in fondo al pannello, dopo tre elenchi,
-                             non si capisce più che cosa si sta battezzando. -->
-                        <form v-if="battesimo?.tipo === 'inquadratura'" class="battesimo" @submit.prevent="confermaNome">
-                            <input v-model="battesimo.nome" :placeholder="segnaposto" maxlength="60" autofocus />
-                            <button class="btn btn-sm">Salva</button>
-                            <button type="button" class="btn btn-light btn-sm" @click="battesimo = null">Annulla</button>
-                        </form>
-
-                        <p v-if="!inquadrature.length" class="muted vuoto">
-                            Inquadra un particolare e salvalo per ritrovarlo.
-                        </p>
-
-                        <div class="pastiglie">
-                            <span v-for="i in inquadrature" :key="i.id" class="scorciatoia">
-                                <button class="applica" @click="applicaInquadratura(i)">{{ i.nome }}</button>
-                                <button v-if="auth.canWrite" class="rifai" title="Risalva con quello che stai guardando adesso"
-                                        @click="chiediNome('inquadratura', i)">⟳</button>
-                                <button v-if="auth.canWrite" class="togli" title="Elimina l'inquadratura"
-                                        @click="eliminaInquadratura(i)">×</button>
                             </span>
                         </div>
                     </div>
@@ -5738,6 +5715,34 @@ function zoom(fattore) {
 
                         <p v-if="salvataggio" class="muted vuoto">{{ salvataggio }}</p>
                     </div>
+                </div>
+
+                <!-- Livelli: in fondo, perché l'elenco è l'unica parte del
+                     pannello che si allunga e scorre. Il titolo ha la stessa
+                     forma degli altri e chiude tutto quello che riguarda i
+                     livelli: i due pulsanti, il modo dei colori e l'elenco. -->
+                <div class="scorciatoie sezione-livelli">
+                    <div class="titoletto">
+                        <button type="button" class="titolo-sezione" :aria-expanded="!compressa('livelli')"
+                                :title="compressa('livelli') ? 'Mostra i livelli' : 'Nascondi i livelli'"
+                                @click="commutaSezione('livelli')">
+                            <span class="freccia" :class="{ chiusa: compressa('livelli') }" aria-hidden="true">▾</span>
+                            Livelli<span class="conteggio-sezione">{{ livelli.length }}</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div v-show="!compressa('livelli')" class="livelli-azioni">
+                    <button class="btn btn-light btn-sm" @click="accendiTutti">Accendi tutti</button>
+                    <button class="btn btn-light btn-sm" title="Livelli, trasparenze e colori come nel file" @click="comeNelFile">Come nel file</button>
+                </div>
+
+                <!-- Come si colora tutta la tavola. Si salva con il gruppo. -->
+                <div v-show="!compressa('livelli')" class="modo-colori" role="group" aria-label="Colori del disegno">
+                    <button v-for="(etichetta, modo) in MODI_COLORE" :key="modo" type="button"
+                            :class="{ attivo: colori === modo }" :aria-pressed="colori === modo"
+                            :title="{ originali: 'Con i colori del file', grigi: 'In scala di grigi', monocromo: 'Tutto nero, come una stampa monocromatica' }[modo]"
+                            @click="scegliColori(modo)">{{ etichetta }}</button>
                 </div>
 
                 <!-- Una pagina per appunti non ha livelli e non deve averne:
@@ -6847,15 +6852,15 @@ function zoom(fattore) {
     overscroll-behavior: contain;
 }
 
-.livelli-testa {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 10px 12px;
-    border-bottom: 1px solid var(--border);
-}
+/* La prima sezione non ha più sopra la testa del pannello: un po' d'aria in
+   cima al posto suo. */
+.livelli > .scorciatoie:first-child { padding-top: 12px; }
 
-.livelli-azioni { display: flex; gap: 6px; padding: 8px 12px; flex-wrap: wrap; }
+/* I livelli in fondo, staccati da quello che c'è sopra: le altre sezioni sono
+   elenchi corti di nomi, questa è una colonna intera. */
+.sezione-livelli { margin-top: 6px; }
+
+.livelli-azioni { display: flex; gap: 6px; padding: 4px 12px 8px; flex-wrap: wrap; }
 
 .vuoto { padding: 0 12px; font-size: .88rem; }
 
