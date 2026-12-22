@@ -5290,10 +5290,6 @@ function zoom(fattore) {
                 {{ aSchermoIntero ? '✕ Riduci' : '⛶ Schermo intero' }}
             </button>
 
-            <button class="btn btn-light btn-sm" @click="pannello = !pannello">
-                {{ pannello ? 'Nascondi livelli' : 'Livelli' }}
-                <span v-if="spenti" class="pill">{{ spenti }} spenti</span>
-            </button>
         </div>
 
 
@@ -5492,6 +5488,19 @@ function zoom(fattore) {
             <button v-if="statoAppunti && !condiviso" type="button"
                     class="stato-appunti in-angolo" :class="statoAppunti.tipo"
                     :title="statoAppunti.titolo" @click="toccaStatoAppunti">{{ statoAppunti.testo }}</button>
+
+            <!-- La linguetta sul bordo del pannello lo apre e lo chiude: sta
+                 attaccata alla colonna, dove si guarda quando la si vuole
+                 togliere, e non ruba posto nella barra, che è già piena. Il
+                 pallino dice, a pannello chiuso, che qualche livello è spento:
+                 era la pastiglia «N spenti» del vecchio pulsante. -->
+            <button v-if="!condiviso" type="button" class="linguetta" :class="{ aperta: pannello }"
+                    :aria-expanded="pannello"
+                    :title="(pannello ? 'Chiudi i livelli' : 'Apri i livelli') + (spenti ? ` (${spenti} spenti)` : '')"
+                    @click="pannello = !pannello">
+                <span aria-hidden="true">{{ pannello ? '›' : '‹' }}</span>
+                <span v-if="spenti && !pannello" class="spenti" aria-hidden="true"></span>
+            </button>
 
             <aside v-if="!condiviso" v-show="pannello" class="livelli">
                 <!-- Inquadrature: i pezzi di disegno a cui si torna. -->
@@ -7002,9 +7011,46 @@ function zoom(fattore) {
 .a-colori.attivo { filter: none; opacity: 1; border-color: var(--border); background: #fff; }
 .modo-colori button.attivo { background: var(--primary); color: #fff; }
 
+/* La linguetta che apre e chiude il pannello: a metà altezza, dove la barra
+   sopra il disegno non arriva, appoggiata al bordo sinistro della colonna o,
+   a pannello chiuso, al bordo destro della tavola. */
+.linguetta {
+    position: absolute;
+    top: 50%;
+    right: 0;
+    transform: translateY(-50%);
+    z-index: 4;
+    width: 18px;
+    height: 56px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-right: 0;
+    border-radius: 8px 0 0 8px;
+    background: #fcfcfd;
+    color: #44505d;
+    font-size: 1.1rem;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: -2px 0 6px rgba(0, 0, 0, .06);
+}
+.linguetta:hover { color: var(--primary); background: #fff; }
+.linguetta.aperta { right: 260px; }
+.linguetta .spenti {
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    width: 6px;
+    height: 6px;
+    margin-left: -3px;
+    border-radius: 50%;
+    background: var(--primary);
+}
+
 /* Sul telefono il pannello dei livelli non può stare accanto al disegno:
    toglierebbe metà della tavola. Si sovrappone, e si chiude quando serve. */
 @media (max-width: 720px) {
+    .linguetta.aperta { right: min(78%, 300px); }
+
     .livelli {
         position: absolute;
         top: 0;
