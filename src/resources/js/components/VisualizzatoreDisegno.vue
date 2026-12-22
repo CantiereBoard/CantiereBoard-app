@@ -4085,8 +4085,8 @@ function esciFinestra() {
 }
 
 /*
- * A schermo intero la barra e le opzioni dello strumento stanno sopra il
- * disegno, sovrapposte, e quanto scendono cambia di continuo. Il disegno non
+ * La barra e le opzioni dello strumento stanno sopra il disegno,
+ * sovrapposte — nella pagina come a schermo intero — e quanto scendono cambia di continuo. Il disegno non
  * lo deve sapere — è il motivo per cui sono sovrapposte — ma due cose sì: il
  * pannello dei livelli, che altrimenti avrebbe la testa sotto la barra, e il
  * suggerimento del metro, che sta in cima alla tavola. Si misura qui e si
@@ -4098,6 +4098,7 @@ const barraStrumenti = ref(null);
 const opzioniStrumento = ref(null);
 const altoBarra = ref(0);
 const altoSopra = ref(0);
+const largo = ref(0);
 let osservaSopra = null;
 
 function misuraSopra() {
@@ -4110,25 +4111,25 @@ function misuraSopra() {
     // Le opzioni vuote non si vedono e hanno altezza zero: non contano.
     const finoOpzioni = opzioni?.height ? opzioni.bottom : finoBarra;
 
+    largo.value = contenitore.value.clientWidth;
     altoBarra.value = Math.max(0, Math.round(finoBarra - cima));
     altoSopra.value = Math.max(0, Math.round(Math.max(finoBarra, finoOpzioni) - cima));
 }
 
-watch(aSchermoIntero, async (intero) => {
-    osservaSopra?.disconnect();
-    osservaSopra = null;
-    altoBarra.value = 0;
-    altoSopra.value = 0;
-    if (!intero || typeof ResizeObserver === 'undefined') return;
-
-    await nextTick();
-    if (!barraStrumenti.value) return;
+onMounted(() => {
+    if (!barraStrumenti.value || typeof ResizeObserver === 'undefined') return;
 
     osservaSopra = new ResizeObserver(misuraSopra);
     osservaSopra.observe(barraStrumenti.value);
+    osservaSopra.observe(contenitore.value);
     if (opzioniStrumento.value) osservaSopra.observe(opzioniStrumento.value);
     misuraSopra();
 });
+
+// Entrando e uscendo dallo schermo intero la barra può restare della stessa
+// misura, e l'osservatore allora tace: ma i margini attorno alla tavola sono
+// cambiati, e con loro dove finisce la barra rispetto alla cima.
+watch(aSchermoIntero, () => nextTick(misuraSopra));
 
 // --- Metro: conversioni, aggancio, misura ------------------------------
 
@@ -4947,7 +4948,7 @@ function zoom(fattore) {
 
 <template>
     <div class="visualizzatore" ref="contenitore" :class="{ intero: aSchermoIntero, finestra: inFinestra, condiviso: !!condiviso }"
-         :style="aSchermoIntero ? { '--alto-barra': `${altoBarra}px`, '--alto-sopra': `${altoSopra}px` } : null">
+         :style="{ '--alto-barra': `${altoBarra}px`, '--alto-sopra': `${altoSopra}px`, '--largo': largo ? `${largo}px` : null }">
         <!-- Gli interruttori del link: i livelli che chi l'ha mandato lascia
              accendere e spegnere. Una riga sola, bassa, che scorre di lato:
              sul telefono ogni riga in più sopra la tavola è tavola in meno,
@@ -4970,8 +4971,8 @@ function zoom(fattore) {
             </div>
         </div>
 
-        <!-- A schermo intero la barra non sta sopra la tavola ma **sopra il
-             disegno**, sovrapposta: ogni volta che cambiava altezza — i colori
+        <!-- La barra non sta sopra la tavola ma **sopra il disegno**,
+             sovrapposta, nella pagina come a schermo intero: ogni volta che cambiava altezza — i colori
              della penna che compaiono, la lettura della misura, il pulsante
              che diventa «Condivido…» — la tavola sotto si accorciava e la
              vista saltava. Sovrapposta può cambiare quanto vuole. -->
@@ -5061,11 +5062,8 @@ function zoom(fattore) {
 
             <!-- Quello che uno strumento apre quando lo si prende: colori,
                  lettura della misura, calibrazione, suggerimenti, il campo del
-                 testo. Nella pagina il contenitore non c'è (`display:
-                 contents`) e i pezzi stanno in riga con gli altri pulsanti come
-                 sempre; a schermo intero diventa un riquadro suo, sotto la
-                 barra e sempre sopra il disegno, che va e viene senza muovere
-                 niente. -->
+                 testo. È un riquadro suo, sotto la barra e sempre sopra il
+                 disegno, che va e viene senza muovere niente. -->
             <div class="opzioni-strumento" ref="opzioniStrumento">
             <!-- I colori e lo spessore compaiono con la penna in mano: quando
                  non si scrive sono quattro pastiglie che non servono a niente. -->
@@ -5227,10 +5225,9 @@ function zoom(fattore) {
                 </template>
             </span>
 
-            <!-- A schermo intero no: è un consiglio per chi arriva, e un
-                 riquadro fisso sopra il disegno solo per dirlo è disegno in
-                 meno a chi lo sa già. -->
-            <span v-else-if="!aSchermoIntero" class="muted separatore">Trascina per spostarti, rotella o due dita per ingrandire.</span>
+            <!-- Niente «Trascina per spostarti» quando non c'è uno strumento in
+                 mano: è un consiglio per chi arriva, e un riquadro fisso sopra
+                 il disegno solo per dirlo è disegno in meno a chi lo sa già. -->
 
             <!-- Il testo si batte qui, sopra la tavola e fuori dalla tela: dentro,
                  la penna si prenderebbe anche i tocchi sul campo. Sopra e non
@@ -5281,10 +5278,6 @@ function zoom(fattore) {
                 @click="salvaMiniatura()"
             >{{ salvandoMiniatura ? 'Salvo…' : '🖼 Miniatura' }}</button>
 
-            <!-- Se c'è qualcosa che non è sulla tavola, si vede da qui
-                 anche a pannello chiuso. -->
-            <button v-if="statoAppunti && !aSchermoIntero" type="button" class="stato-appunti" :class="statoAppunti.tipo"
-                    :title="statoAppunti.titolo" @click="toccaStatoAppunti">{{ statoAppunti.testo }}</button>
 
             <span v-if="annuncio" class="muted annuncio">{{ annuncio }}</span>
 
@@ -5486,12 +5479,13 @@ function zoom(fattore) {
                 {{ ePdf ? 'Planimetria non calibrata: le misure sono in punti del foglio.' : 'Il file non dice in che unità è disegnato.' }}
             </div>
 
-            <!-- A schermo intero lo stato degli appunti sta qui, nell'angolo in
-                 basso a sinistra sopra il disegno, dove non c'è nient'altro:
+            <!-- Lo stato degli appunti sta qui, nell'angolo in basso a sinistra
+                 sopra il disegno, dove non c'è nient'altro: si vede anche a
+                 pannello chiuso, e
                  nella barra cambiava scritta a ogni salvataggio automatico, e
                  la tavola saltava con lui. Prima del pannello dei livelli, così
                  sul telefono, dove il pannello si sovrappone, ci va sotto. -->
-            <button v-if="statoAppunti && aSchermoIntero && !condiviso" type="button"
+            <button v-if="statoAppunti && !condiviso" type="button"
                     class="stato-appunti in-angolo" :class="statoAppunti.tipo"
                     :title="statoAppunti.titolo" @click="toccaStatoAppunti">{{ statoAppunti.testo }}</button>
 
@@ -6739,28 +6733,27 @@ function zoom(fattore) {
     --cima: max(10px, env(safe-area-inset-top));
 }
 
-/* Nella pagina le opzioni dello strumento non hanno un riquadro loro: i pezzi
-   sono pulsanti della barra come gli altri, e il campo del testo va in fondo,
-   su una riga sua, dove stava quando era fuori dalla barra. */
-.opzioni-strumento { display: contents; }
-.barra > .opzioni-strumento > .scrittura-testo { flex-basis: 100%; order: 1; margin: 0; }
+/* Barra e opzioni stanno **sopra il disegno**, sovrapposte, nella pagina come
+   a schermo intero: cambino quanto vogliono, il disegno sotto non si
+   ridimensiona e la vista non salta. Larghe quanto serve, non tutta la riga,
+   così accanto resta disegno da vedere. `--cima` e `--lato` sono il margine
+   fra il visualizzatore e la tavola, che a schermo intero c'è. `--largo` è la
+   larghezza del visualizzatore, misurata dallo script: le opzioni stanno
+   sotto la barra e quindi si misurano su di lei, ma devono poter essere più
+   larghe. */
+.visualizzatore { position: relative; --cima: 0px; --lato: 0px; }
+.visualizzatore.intero { --cima: 10px; --lato: 10px; }
 
-/* A schermo intero barra e opzioni stanno **sopra il disegno**, sovrapposte,
-   e la tavola prende tutta l'altezza: cambino quanto vogliono, il disegno
-   sotto non si ridimensiona e la vista non salta. Larghe quanto serve, non
-   tutta la riga, così accanto resta disegno da vedere. */
-.visualizzatore.intero { position: relative; --cima: 10px; }
-
-.visualizzatore.intero .barra {
+.barra {
     position: absolute;
     top: calc(var(--cima) + 8px);
-    left: 18px;
-    max-width: calc(100% - 36px);
+    left: calc(var(--lato) + 8px);
+    max-width: calc(100% - 2 * var(--lato) - 16px);
     z-index: 5;
 }
 
-.visualizzatore.intero .barra,
-.visualizzatore.intero .opzioni-strumento {
+.barra,
+.opzioni-strumento {
     padding: 6px 8px;
     border-radius: 10px;
     background: rgba(255, 255, 255, .94);
@@ -6769,7 +6762,7 @@ function zoom(fattore) {
 
 /* Le opzioni si aprono separate, appena sotto la barra: sono dello strumento
    e non della barra, e vanno via con lui. */
-.visualizzatore.intero .opzioni-strumento {
+.opzioni-strumento {
     position: absolute;
     top: calc(100% + 6px);
     left: 0;
@@ -6778,20 +6771,20 @@ function zoom(fattore) {
     align-items: center;
     gap: 8px;
     width: max-content;
-    max-width: min(720px, calc(100vw - 36px));
+    max-width: min(720px, calc(var(--largo, 100vw) - 2 * var(--lato) - 16px));
 }
 
-.visualizzatore.intero .opzioni-strumento:empty { display: none; }
-.visualizzatore.intero .opzioni-strumento .separatore,
-.visualizzatore.intero .opzioni-strumento .lettura { flex: none; }
-.visualizzatore.intero .opzioni-strumento .scrittura-testo { flex-basis: 100%; margin: 0; }
+.opzioni-strumento:empty { display: none; }
+.opzioni-strumento .separatore,
+.opzioni-strumento .lettura { flex: none; }
+.opzioni-strumento .scrittura-testo { flex-basis: 100%; margin: 0; }
 
 /* Il pannello dei livelli comincia sotto la barra, che altrimenti gli coprirebbe
    la testa. Cambia il riempimento e non la larghezza: la tela resta ferma. */
-.visualizzatore.intero .livelli { padding-top: var(--alto-barra, 0px); }
+.livelli { padding-top: var(--alto-barra, 0px); }
 
 /* Il suggerimento del metro sta in cima alla tavola: lì ora c'è la barra. */
-.visualizzatore.intero .suggerimento-metro { top: calc(var(--alto-sopra, 0px) + 10px); }
+.visualizzatore .suggerimento-metro { top: calc(var(--alto-sopra, 0px) + 10px); }
 
 /* Lo stato degli appunti, nell'angolo in basso a sinistra della tavola. */
 .stato-appunti.in-angolo {
