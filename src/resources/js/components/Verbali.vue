@@ -1,6 +1,7 @@
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import api from '../lib/api';
+import { linguaAttiva } from '../i18n';
 import { formatData, formatDataOra } from '../lib/format';
 import { usaFoto } from '../lib/foto';
 import NomeAnagrafica from './NomeAnagrafica.vue';
@@ -181,6 +182,9 @@ function nuovoSeguito(v, quale) {
         artigiani_presenti: (v.artigiani_presenti || []).map((a) => a.id),
         inosservanze: [...(v.inosservanze || [])],
     });
+    // Il seguito appena proposto non è ancora una bozza: lo diventa alla
+    // prima modifica di chi lo scrive.
+    fissaPartenza();
 }
 
 const verbali = ref([]);
@@ -353,6 +357,10 @@ async function preparaVerifiche(v) {
     // l'elenco arrivava.
     if (verbale.value?.chiaveApertura !== v.chiaveApertura) return;
 
+    // L'elenco che arriva cambia il payload ma non è una modifica di chi
+    // scrive: se prima non c'era niente da salvare, non c'è nemmeno adesso.
+    const eraPulito = !sporco();
+
     const perVerifica = new Map(salvati.filter((e) => e.verifica_id !== null).map((e) => [e.verifica_id, e]));
     const inElenco = new Set(verificheCantiere.value.map((x) => x.id));
 
@@ -368,6 +376,8 @@ async function preparaVerifiche(v) {
         ...salvati.filter((e) => e.verifica_id === null || !inElenco.has(e.verifica_id))
             .map((e) => riga(e, { verifica_id: null, tolta: true })),
     ];
+
+    if (eraPulito) ultimoSalvato = istantanea();
 }
 
 /** Un secondo tocco sullo stesso esito lo toglie: nessuno dei due è obbligatorio. */
@@ -447,6 +457,7 @@ function nuovo() {
     emailInput.value = '';
     errore.value = '';
     verbale.value = vuoto();
+    fissaPartenza();
     preparaVerifiche(verbale.value);
     // Le note possono essere cambiate da quando si è aperta la scheda: chi apre
     // un verbale per riprenderle vuole quelle di adesso.
@@ -489,6 +500,7 @@ function apri(v, soloLettura) {
         chiaveApertura: ++aperture,
     };
 
+    fissaPartenza();
     preparaVerifiche(verbale.value);
     mostraAnteprime(v.id, v.foto || []);
     caricaNote();
@@ -826,20 +838,226 @@ function payload() {
     return corpo;
 }
 
+// --- Il salvataggio automatico -----------------------------------------------
+
+/**
+ * La bozza si salva da sé mentre si scrive.
+ *
+ * Un verbale si scrive in riunione o in cantiere, spesso dal telefono: una
+ * telefonata che porta via l'app, un tocco su un'altra linguetta, il browser
+ * che chiude la scheda in fondo — e mezz'ora di appunti se ne va. Qui ogni
+ * modifica parte verso il server poco dopo l'ultimo tasto, e comunque quando il
+ * modulo si chiude, quando la pagina cambia e quando l'app va in secondo piano.
+ *
+ * Sul server e non nel browser: la bozza è la stessa che «Salva» avrebbe
+ * scritto, la si ritrova da un altro dispositivo, e non c'è una seconda copia
+ * che a un certo punto dice una cosa diversa da quella vera.
+ *
+ * Chi è sporco lo dice il confronto fra il payload di adesso e quello
+ * dell'ultimo salvataggio riuscito: un verbale aperto e richiuso senza toccare
+ * niente non viene riscritto, e uno nuovo lasciato com'era non nasce.
+ */
+const ATTESA_AUTOMATICO = 2000;
+
+/** Il payload dell'ultimo salvataggio riuscito, per sapere se c'è altro da salvare. */
+let ultimoSalvato = null;
+let timerAutomatico = null;
+
+/**
+ * I salvataggi passano uno alla volta, in fila: il primo di un verbale nuovo lo
+ * crea, e il secondo deve sapere con che id per non crearne un altro.
+ */
+let coda = Promise.resolve();
+
+/** Lo stato da mostrare accanto ai pulsanti: 'salvando', 'salvato', 'errore' o ''. */
+const statoAutomatico = ref('');
+const salvatoAlle = ref(null);
+const erroreAutomatico = ref('');
+
+const istantanea = () => JSON.stringify(payload());
+
+function sporco() {
+    return Boolean(verbale.value && !verbale.value.readonly && istantanea() !== ultimoSalvato);
+}
+
+/** Il punto di partenza: quello che c'è adesso non è una modifica da salvare. */
+function fissaPartenza() {
+    ultimoSalvato = verbale.value && !verbale.value.readonly ? istantanea() : null;
+    clearTimeout(timerAutomatico);
+    statoAutomatico.value = '';
+    salvatoAlle.value = null;
+    erroreAutomatico.value = '';
+}
+
+function inCoda(lavoro) {
+    const turno = coda.then(lavoro);
+
+    // La fila va avanti anche se un salvataggio fallisce.
+    coda = turno.catch(() => {});
+
+    return turno;
+}
+
+/**
+ * Manda la bozza così com'è adesso, se è cambiata.
+ *
+ * `urgente` è per quando la pagina potrebbe sparire subito dopo: la richiesta
+ * parte con `keepalive`, che il browser porta a termine anche a scheda chiusa.
+ * Restituisce il verbale come l'ha salvato il server, o null se non c'era
+ * niente da salvare.
+ */
+function salvaAutomatico({ urgente = false } = {}) {
+    clearTimeout(timerAutomatico);
+
+    return inCoda(async () => {
+        const v = verbale.value;
+
+        if (!v || v.readonly || !sporco()) return null;
+
+        const chiave = v.chiaveApertura;
+        const corpo = payload();
+        const fotografia = JSON.stringify(corpo);
+        const url = v.id ? `/verbali/${v.id}` : `/cantieri/${props.cantiereId}/verbali`;
+        const metodo = v.id ? 'put' : 'post';
+
+        statoAutomatico.value = 'salvando';
+
+        try {
+            const salvato = urgente
+                ? await inviaConKeepalive(metodo, url, fotografia)
+                : (await api[metodo](url, corpo)).data;
+
+            // Il modulo potrebbe essere stato chiuso, o un altro verbale
+            // aperto, mentre la richiesta viaggiava.
+            if (verbale.value?.chiaveApertura === chiave) {
+                ultimoSalvato = fotografia;
+                statoAutomatico.value = 'salvato';
+                salvatoAlle.value = new Date();
+                erroreAutomatico.value = '';
+
+                if (!verbale.value.id && salvato?.id) {
+                    verbale.value.id = salvato.id;
+                    // Il verbale appena nato compare nell'elenco sotto.
+                    carica();
+                }
+            }
+
+            return salvato;
+        } catch (e) {
+            if (verbale.value?.chiaveApertura === chiave) {
+                statoAutomatico.value = 'errore';
+                erroreAutomatico.value = messaggioDi(e);
+            }
+
+            throw e;
+        }
+    });
+}
+
+/**
+ * La stessa richiesta di `api`, fatta con fetch e `keepalive`: axios non lo
+ * sa fare, e una XHR partita mentre la scheda si chiude il browser la tronca.
+ * Le intestazioni sono quelle che aggiunge `lib/api.js`.
+ */
+async function inviaConKeepalive(metodo, url, corpo) {
+    const intestazioni = {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'Accept-Language': linguaAttiva(),
+    };
+    const token = localStorage.getItem('bcse_token');
+    const modalita = localStorage.getItem('cb_modalita');
+
+    if (token) intestazioni.Authorization = `Bearer ${token}`;
+    if (modalita) intestazioni['X-Modalita'] = modalita;
+
+    const risposta = await fetch(`/api${url}`, {
+        method: metodo.toUpperCase(),
+        headers: intestazioni,
+        body: corpo,
+        // Il browser rifiuta keepalive oltre i 64 KB: un verbale lunghissimo
+        // parte come richiesta normale, che almeno ci prova.
+        keepalive: corpo.length < 60000,
+    });
+    const dati = await risposta.json().catch(() => null);
+
+    if (!risposta.ok) {
+        const errore = new Error('Salvataggio non riuscito');
+        errore.response = { status: risposta.status, data: dati };
+        throw errore;
+    }
+
+    return dati;
+}
+
+// Ogni modifica rimette il conto alla rovescia: si salva quando si smette di
+// scrivere, non a ogni lettera.
+watch(
+    () => (verbale.value && !verbale.value.readonly ? istantanea() : null),
+    (adesso) => {
+        if (adesso === null || adesso === ultimoSalvato) return;
+
+        clearTimeout(timerAutomatico);
+        timerAutomatico = setTimeout(() => salvaAutomatico().catch(() => {}), ATTESA_AUTOMATICO);
+    },
+);
+
+// L'app che va in secondo piano — un'altra app sul telefono, un'altra scheda,
+// la scheda che si chiude — è l'ultimo momento sicuro per salvare.
+function quandoSiNasconde() {
+    if (document.visibilityState === 'hidden' && sporco()) salvaAutomatico({ urgente: true }).catch(() => {});
+}
+
+onMounted(() => document.addEventListener('visibilitychange', quandoSiNasconde));
+
+// Cambiare pagina o linguetta smonta il componente: quello che non era ancora
+// partito parte adesso.
+onBeforeUnmount(() => {
+    document.removeEventListener('visibilitychange', quandoSiNasconde);
+    if (sporco()) salvaAutomatico({ urgente: true }).catch(() => {});
+});
+
+/**
+ * Chiude il modulo. Le modifiche non si buttano: si salvano, come farebbe il
+ * salvataggio automatico di lì a un attimo. Se il server dice di no si resta
+ * aperti con il motivo, a meno che chi scrive non voglia davvero lasciar
+ * perdere.
+ */
+async function chiudi() {
+    if (sporco()) {
+        try {
+            await salvaAutomatico();
+            await carica();
+        } catch (e) {
+            if (!confirm(`Le ultime modifiche non sono state salvate: ${messaggioDi(e)}\n\nChiudere lo stesso e perderle?`)) {
+                errore.value = messaggioDi(e);
+                return;
+            }
+        }
+    }
+
+    verbale.value = null;
+}
+
 async function salvaBozza() {
     salvando.value = true;
     errore.value = '';
 
     try {
-        const salvato = verbale.value.id
+        // In fila con il salvataggio automatico: un verbale nuovo va creato
+        // una volta sola.
+        clearTimeout(timerAutomatico);
+        const salvato = await inCoda(async () => (verbale.value.id
             ? (await api.put(`/verbali/${verbale.value.id}`, payload())).data
-            : (await api.post(`/cantieri/${props.cantiereId}/verbali`, payload())).data;
+            : (await api.post(`/cantieri/${props.cantiereId}/verbali`, payload())).data));
 
         await carica();
 
         // Il form resta aperto sul verbale appena creato: senza, chi ha appena
         // scritto una bozza per allegarci le foto dovrebbe riaprirla a mano.
         apri(salvato, false);
+        statoAutomatico.value = 'salvato';
+        salvatoAlle.value = new Date();
     } catch (e) {
         errore.value = messaggioDi(e);
     } finally {
@@ -858,16 +1076,24 @@ async function salvaEInvia() {
 
     inviando.value = true;
     errore.value = '';
+    clearTimeout(timerAutomatico);
 
     try {
-        let id = verbale.value.id;
+        // Tutto in fila: un salvataggio automatico non deve infilarsi fra la
+        // creazione e l'invio, né scrivere su un verbale già partito.
+        await inCoda(async () => {
+            let id = verbale.value.id;
 
-        if (!id) {
-            const { data } = await api.post(`/cantieri/${props.cantiereId}/verbali`, payload());
-            id = data.id;
-        }
+            if (!id) {
+                const { data } = await api.post(`/cantieri/${props.cantiereId}/verbali`, payload());
+                id = data.id;
+                verbale.value.id = id;
+            }
 
-        await api.post(`/verbali/${id}/invia`, payload());
+            await api.post(`/verbali/${id}/invia`, payload());
+            // Partito: da qui il salvataggio automatico non ha più niente da fare.
+            verbale.value.readonly = true;
+        });
         verbale.value = null;
         await carica();
     } catch (e) {
@@ -1127,7 +1353,7 @@ function messaggioDi(e) {
     </div>
 
     <!-- Il verbale: creazione, modifica o sola lettura -->
-    <div v-if="verbale" class="modal-backdrop" @click.self="verbale = null">
+    <div v-if="verbale" class="modal-backdrop" @click.self="chiudi">
         <form class="modal" style="max-width:700px;" @submit.prevent="chiudiSalvando">
             <h3>
                 <template v-if="specie.conProvvedimento">{{ verbale.readonly ? nomeProvvedimento(verbale.provvedimento) : (verbale.id ? 'Modifica provvedimento' : 'Nuovo provvedimento') }}</template>
@@ -1473,8 +1699,8 @@ function messaggioDi(e) {
                 <label>Foto</label>
 
                 <p v-if="!verbale.id" class="muted piccolo">
-                    Per poter allegare fotografie devi prima salvare una bozza del verbale. Clicca
-                    «Salva» e poi allega le fotografie.
+                    Per poter allegare fotografie serve prima una bozza del verbale: si salva da sola
+                    appena scrivi qualcosa, oppure clicca «Salva».
                 </p>
 
                 <template v-else>
@@ -1547,9 +1773,16 @@ function messaggioDi(e) {
             <p v-if="errore" class="error">{{ errore }}</p>
 
             <div class="modal-actions">
-                <button type="button" class="btn btn-light" @click="verbale = null">
-                    {{ verbale.readonly ? 'Chiudi' : 'Annulla' }}
-                </button>
+                <span v-if="!verbale.readonly && statoAutomatico" class="stato-automatico"
+                      :class="{ 'stato-errore': statoAutomatico === 'errore' }"
+                      :title="statoAutomatico === 'errore' ? erroreAutomatico : ''">
+                    <template v-if="statoAutomatico === 'salvando'">Salvataggio automatico…</template>
+                    <template v-else-if="statoAutomatico === 'salvato'">Bozza salvata alle {{ salvatoAlle?.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) }}</template>
+                    <template v-else>Salvataggio automatico non riuscito: {{ erroreAutomatico }}</template>
+                </span>
+                <!-- «Chiudi» e non «Annulla»: quello che si è scritto è già
+                     salvato, o lo si salva chiudendo. -->
+                <button type="button" class="btn btn-light" @click="chiudi">Chiudi</button>
                 <template v-if="!verbale.readonly">
                     <button type="button" class="btn btn-light" :disabled="salvando || inviando" @click="salvaBozza">
                         {{ salvando ? 'Salvataggio…' : 'Salva' }}
@@ -1565,6 +1798,9 @@ function messaggioDi(e) {
 </template>
 
 <style scoped>
+/* Il salvataggio automatico, accanto ai pulsanti. */
+.stato-automatico { margin-right: auto; align-self: center; font-size: .82rem; color: #6b7280; }
+.stato-automatico.stato-errore { color: #a5281b; }
 /* I provvedimenti del CSE. */
 .nome-provvedimento { color: #8a1c12; }
 .catena { margin-top: 2px; }
