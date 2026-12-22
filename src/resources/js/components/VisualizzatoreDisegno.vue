@@ -4111,7 +4111,11 @@ function misuraSopra() {
     // Le opzioni vuote non si vedono e hanno altezza zero: non contano.
     const finoOpzioni = opzioni?.height ? opzioni.bottom : finoBarra;
 
-    largo.value = contenitore.value.clientWidth;
+    // La larghezza della tela e non del visualizzatore: accanto, nella pagina
+    // e sugli schermi larghi, c'è il pannello dei livelli, e la barra non deve
+    // finirgli sopra. La tela si stringe quando il pannello si apre, e
+    // l'osservatore la vede.
+    largo.value = tela.value?.clientWidth ?? 0;
     altoBarra.value = Math.max(0, Math.round(finoBarra - cima));
     altoSopra.value = Math.max(0, Math.round(Math.max(finoBarra, finoOpzioni) - cima));
 }
@@ -4121,7 +4125,7 @@ onMounted(() => {
 
     osservaSopra = new ResizeObserver(misuraSopra);
     osservaSopra.observe(barraStrumenti.value);
-    osservaSopra.observe(contenitore.value);
+    if (tela.value) osservaSopra.observe(tela.value);
     if (opzioniStrumento.value) osservaSopra.observe(opzioniStrumento.value);
     misuraSopra();
 });
@@ -6738,9 +6742,8 @@ function zoom(fattore) {
    ridimensiona e la vista non salta. Larghe quanto serve, non tutta la riga,
    così accanto resta disegno da vedere. `--cima` e `--lato` sono il margine
    fra il visualizzatore e la tavola, che a schermo intero c'è. `--largo` è la
-   larghezza del visualizzatore, misurata dallo script: le opzioni stanno
-   sotto la barra e quindi si misurano su di lei, ma devono poter essere più
-   larghe. */
+   larghezza della tela, misurata dallo script: barra e opzioni non escono
+   dal disegno e non vanno sopra il pannello dei livelli che gli sta accanto. */
 .visualizzatore { position: relative; --cima: 0px; --lato: 0px; }
 .visualizzatore.intero { --cima: 10px; --lato: 10px; }
 
@@ -6748,7 +6751,7 @@ function zoom(fattore) {
     position: absolute;
     top: calc(var(--cima) + 8px);
     left: calc(var(--lato) + 8px);
-    max-width: calc(100% - 2 * var(--lato) - 16px);
+    max-width: calc(var(--largo, 100%) - 16px);
     z-index: 5;
 }
 
@@ -6771,7 +6774,7 @@ function zoom(fattore) {
     align-items: center;
     gap: 8px;
     width: max-content;
-    max-width: min(720px, calc(var(--largo, 100vw) - 2 * var(--lato) - 16px));
+    max-width: min(720px, calc(var(--largo, 100vw) - 16px));
 }
 
 .opzioni-strumento:empty { display: none; }
@@ -6779,9 +6782,14 @@ function zoom(fattore) {
 .opzioni-strumento .lettura { flex: none; }
 .opzioni-strumento .scrittura-testo { flex-basis: 100%; margin: 0; }
 
-/* Il pannello dei livelli comincia sotto la barra, che altrimenti gli coprirebbe
-   la testa. Cambia il riempimento e non la larghezza: la tela resta ferma. */
-.livelli { padding-top: var(--alto-barra, 0px); }
+/* Sul telefono il pannello dei livelli si sovrappone alla tela (vedi in fondo),
+   e lì la barra gli passa sopra: comincia sotto di lei, o ne avrebbe la testa
+   coperta. Sugli schermi larghi il pannello sta accanto alla tela e la barra
+   non ci arriva. Cambia il riempimento e non la larghezza: la tela resta
+   ferma. */
+@media (max-width: 720px) {
+    .livelli { padding-top: var(--alto-barra, 0px); }
+}
 
 /* Il suggerimento del metro sta in cima alla tavola: lì ora c'è la barra. */
 .visualizzatore .suggerimento-metro { top: calc(var(--alto-sopra, 0px) + 10px); }
