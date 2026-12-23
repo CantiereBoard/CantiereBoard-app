@@ -9,6 +9,7 @@ import BarraSpazio from '../components/BarraSpazio.vue';
 import CampoQuota from '../components/CampoQuota.vue';
 import ImpostazioniGiornata from '../components/ImpostazioniGiornata.vue';
 import ImpostazioniCosePersonali from '../components/ImpostazioniCosePersonali.vue';
+import ImpostazioniAccesso from '../components/ImpostazioniAccesso.vue';
 import { disdici } from '../lib/push';
 
 const auth = useAuthStore();
@@ -624,6 +625,8 @@ function quando(iso) {
                 </label>
             </div>
         </div>
+
+        <ImpostazioniAccesso @avviso="avviso = $event" />
 
         <ImpostazioniGiornata v-if="auth.hasModule('giornata')" @avviso="avviso = $event" />
         <ImpostazioniCosePersonali v-if="auth.hasModule('cose_personali')" @avviso="avviso = $event" />

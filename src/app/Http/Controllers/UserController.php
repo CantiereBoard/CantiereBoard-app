@@ -6,6 +6,7 @@ use App\Enums\Ruolo;
 use App\Models\Organization;
 use App\Models\User;
 use App\Regole\PasswordSicura;
+use App\Services\DueFattori;
 use App\Services\SpazioOccupato;
 use App\Support\Moduli;
 use App\Support\Piani;
@@ -359,6 +360,9 @@ class UserController extends Controller
             // Dice al frontend se mostrare i pulsanti di modifica ed
             // eliminazione su questa riga.
             'gestibile' => $richiedente->puoGestire($user),
+            // Per offrire, a chi gestisce, di toglierla a chi ha perso il
+            // telefono.
+            'due_fattori' => DueFattori::attiva($user),
             'spazio' => $richiedente->ruolo()->gestisceUtenti() ? [
                 'usato' => $usati[$user->id] ?? 0,
                 'quota' => $user->quota_spazio,

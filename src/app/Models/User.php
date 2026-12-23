@@ -36,11 +36,20 @@ class User extends Authenticatable
         // Ha la sua rotta (`profilo/intestazione`), che lo restituisce con il
         // logo già pronto da mostrare invece del percorso sul disco.
         'profilo_personale',
+        // Il seme e i codici di riserva della verifica in due passaggi non
+        // escono mai da qui: un toArray() dimenticato in una risposta li
+        // consegnerebbe a chiunque la legga.
+        'due_fattori_segreto',
+        'due_fattori_riserva',
+        'due_fattori_ultimo_passo',
     ];
 
     protected $casts = [
         'email_verified_at' => 'datetime',
         'password' => 'hashed',
+        'due_fattori_segreto' => 'encrypted',
+        'due_fattori_attivo_dal' => 'datetime',
+        'due_fattori_ultimo_passo' => 'integer',
         'role' => Ruolo::class,
         'preferenze' => 'array',
         // Come si presenta quando un cantiere è suo e non dello studio: vedi

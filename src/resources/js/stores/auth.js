@@ -53,8 +53,14 @@ export const useAuthStore = defineStore('auth', {
                 this.token = token;
             }
         },
-        async login(email, password) {
-            const { data } = await api.post('/login', { email, password });
+        /**
+         * Entra, o risponde `{ serveCodice: true }` se l'account ha la
+         * verifica in due passaggi e il codice non c'era: la pagina lo chiede
+         * e richiama con email, password e codice insieme.
+         */
+        async login(email, password, codice = null) {
+            const { data } = await api.post('/login', { email, password, ...(codice ? { codice } : {}) });
+            if (data.serve_codice) return { serveCodice: true };
             this.token = data.token;
             this.user = data.user;
             localStorage.setItem(TOKEN_KEY, data.token);
@@ -64,6 +70,8 @@ export const useAuthStore = defineStore('auth', {
             if (localStorage.getItem(MODALITA_KEY) && (data.user?.modalita ?? []).length > 1) {
                 await this.fetchUser();
             }
+
+            return { serveCodice: false };
         },
         /**
          * Passa a un altro ruolo e ricarica la pagina: ogni elenco già in

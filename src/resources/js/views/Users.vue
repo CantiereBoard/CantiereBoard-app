@@ -168,6 +168,19 @@ async function reinvita(u) {
     }
 }
 
+// Per chi ha perso il telefono e i codici di riserva: dopo, entra con la sola
+// password e se la riaccende da sé.
+async function togliDueFattori(u) {
+    if (!confirm(`Togliere a ${u.name} la verifica in due passaggi? Potrà entrare con la sola password e riaccenderla dalle impostazioni.`)) return;
+    try {
+        await api.delete(`/users/${u.id}/due-fattori`);
+        u.due_fattori = false;
+        avviso.value = `Verifica in due passaggi tolta a ${u.name}.`;
+    } catch (e) {
+        alert(e.response?.data?.message || 'Non riesco a toglierla.');
+    }
+}
+
 async function elimina(u) {
     if (!confirm(`Eliminare l'utente "${u.name}"?`)) return;
     try {
@@ -238,6 +251,8 @@ async function elimina(u) {
                                 <!-- Non tocca la password attuale: serve a chi non ha mai
                                      ricevuto l'invito o se l'è fatto scadere. -->
                                 <button class="btn btn-light btn-sm" @click="reinvita(u)">Invia accesso</button>
+                                <button v-if="u.due_fattori" class="btn btn-light btn-sm" title="Per chi ha perso il telefono e i codici di riserva"
+                                        @click="togliDueFattori(u)">Togli 2FA</button>
                                 <button class="btn btn-danger btn-sm" @click="elimina(u)" :disabled="u.id === auth.user?.id">Elimina</button>
                             </template>
                             <span v-else class="muted">—</span>

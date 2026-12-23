@@ -70,7 +70,9 @@
         "nonRiuscito": "Accesso non riuscito.",
         "dimenticata": "Password dimenticata?",
         "nuovoAccount": "Non hai un account?",
-        "iscriviti": "Apri il tuo studio gratis"
+        "iscriviti": "Apri il tuo studio gratis",
+        "codice": "Codice di verifica",
+        "codiceAiuto": "Le sei cifre dell'app di autenticazione (Aegis, FreeOTP…), oppure un codice di riserva."
     },
     "iscrizione": {
         "titolo": "Apri il tuo studio",

@@ -70,7 +70,9 @@
         "nonRiuscito": "Login failed.",
         "dimenticata": "Forgot your password?",
         "nuovoAccount": "Don't have an account?",
-        "iscriviti": "Open your office for free"
+        "iscriviti": "Open your office for free",
+        "codice": "Verification code",
+        "codiceAiuto": "The six digits from your authenticator app (Aegis, FreeOTP…), or a backup code."
     },
     "iscrizione": {
         "titolo": "Open your office",

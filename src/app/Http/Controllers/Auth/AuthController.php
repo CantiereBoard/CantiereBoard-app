@@ -8,6 +8,7 @@ use App\Http\Controllers\SostegnoController;
 use App\Models\AuditEvento;
 use App\Models\User;
 use App\Regole\PasswordSicura;
+use App\Services\DueFattori;
 use App\Support\Demo;
 use App\Support\Moduli;
 use Illuminate\Http\JsonResponse;
@@ -24,6 +25,10 @@ class AuthController extends Controller
         $credentials = $request->validate([
             'email' => ['required', 'email'],
             'password' => ['required', 'string'],
+            // Il codice della verifica in due passaggi, per chi l'ha accesa:
+            // arriva alla seconda richiesta, insieme a email e password di
+            // nuovo (vedi sotto).
+            'codice' => ['nullable', 'string', 'max:32'],
         ]);
 
         // Il freno per singola email, da qualunque indirizzo arrivino i
@@ -57,6 +62,32 @@ class AuthController extends Controller
             throw ValidationException::withMessages([
                 'email' => ['Le credenziali inserite non sono corrette.'],
             ]);
+        }
+
+        // La verifica in due passaggi. Senza stato fra le due richieste: chi
+        // ha la password giusta si sente rispondere «serve il codice», senza
+        // token, e rimanda email, password e codice insieme. Un «mezzo
+        // accesso» salvato da qualche parte sarebbe una cosa in più da far
+        // scadere e da proteggere, e non darebbe niente: la password la
+        // ricontrolla bcrypt in un attimo.
+        //
+        // Il freno per email resta acceso fino al codice giusto: è lui che
+        // impedisce a chi conosce già la password di provare il milione di
+        // codici possibili. Per questo il contatore si azzera solo dopo.
+        if (DueFattori::attiva($user)) {
+            if (blank($credentials['codice'] ?? null)) {
+                return response()->json(['serve_codice' => true]);
+            }
+
+            if (! DueFattori::verifica($user, $credentials['codice'])) {
+                if ($frenoPerEmail) {
+                    RateLimiter::hit($chiave, 60);
+                }
+
+                throw ValidationException::withMessages([
+                    'codice' => ['Il codice non è giusto, o è già stato usato. Aspetta il prossimo e riprova.'],
+                ]);
+            }
         }
 
         RateLimiter::clear($chiave);
@@ -142,6 +173,7 @@ class AuthController extends Controller
             // comunque (vedi EnsurePasswordAggiornata).
             'deve_cambiare_password' => (bool) $user->deve_cambiare_password,
             'regole_password' => PasswordSicura::spiegazione(),
+            'due_fattori' => DueFattori::attiva($user),
             'organization' => $user->organization === null ? null : [
                 'id' => $user->organization->id,
                 'nome' => $user->organization->nome,

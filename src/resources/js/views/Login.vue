@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue';
+import { nextTick, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useAuthStore } from '../stores/auth';
@@ -12,6 +12,11 @@ const { t } = useI18n();
 
 const email = ref('');
 const password = ref('');
+// La verifica in due passaggi: compare il campo del codice solo quando il
+// server dice che serve, dopo la password giusta.
+const serveCodice = ref(false);
+const codice = ref('');
+const campoCodice = ref(null);
 const error = ref('');
 const loading = ref(false);
 
@@ -46,14 +51,21 @@ async function submit() {
     error.value = '';
     loading.value = true;
     try {
-        await auth.login(email.value, password.value);
+        const esito = await auth.login(email.value, password.value, serveCodice.value ? codice.value : null);
+        if (esito.serveCodice) {
+            serveCodice.value = true;
+            await nextTick();
+            campoCodice.value?.focus();
+            return;
+        }
         // La `home` è la dashboard personale, che non appartiene a nessun
         // modulo. La rotta `dashboard` è quella delle scadenze, del modulo
         // sicurezza: chi non ce l'ha veniva rimbalzato dalla guardia su
         // `moduli`, e chi ce l'aveva atterrava comunque sulla pagina sbagliata.
         router.push({ name: 'home' });
     } catch (e) {
-        error.value = e.response?.data?.message || t('login.nonRiuscito');
+        error.value = e.response?.data?.errors?.codice?.[0] || e.response?.data?.message || t('login.nonRiuscito');
+        codice.value = '';
     } finally {
         loading.value = false;
     }
@@ -88,6 +100,15 @@ async function submit() {
             <div class="form-field">
                 <label>{{ t('login.password') }}</label>
                 <input v-model="password" type="password" required />
+            </div>
+            <div v-if="serveCodice" class="form-field">
+                <label>{{ t('login.codice') }}</label>
+                <!-- one-time-code: il telefono propone da sé il codice
+                     ricevuto, e i gestori di password sanno che non è la
+                     password. -->
+                <input ref="campoCodice" v-model="codice" type="text" inputmode="numeric" autocomplete="one-time-code"
+                       maxlength="32" required />
+                <small class="muted">{{ t('login.codiceAiuto') }}</small>
             </div>
             <button class="btn" style="width:100%; justify-content:center;" :disabled="loading">
                 {{ loading ? t('login.accesso') : t('login.accedi') }}

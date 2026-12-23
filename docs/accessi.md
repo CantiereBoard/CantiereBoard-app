@@ -47,6 +47,42 @@ viene usato, chi era dentro resta dentro.
 - Il link punta alla SPA (`/imposta-password?token=…&email=…`), non a una rotta
   del backend: è Vue a raccogliere la nuova password.
 
+## Verifica in due passaggi
+
+Facoltativa, e la accende ognuno per sé da *Impostazioni → Accesso*: oltre alla
+password, all'accesso si scrive un codice di sei cifre di un'app di
+autenticazione. Consigliata **Aegis** (Android, libera, anche su F-Droid); su
+iPhone 2FAS o FreeOTP. Sono codici TOTP standard (RFC 6238: SHA1, sei cifre,
+trenta secondi), quindi va bene qualunque app.
+
+- **Come entra nel login.** `POST /api/login` con la password giusta e senza
+  `codice` risponde `{ "serve_codice": true }`, senza token; la pagina chiede il
+  codice e rimanda email, password e codice insieme. Nessuno stato fra le due
+  richieste. Il freno per email (dieci errori al minuto) conta anche i codici
+  sbagliati e si azzera solo all'accesso riuscito: è lui che impedisce a chi ha
+  già la password di provare i codici a raffica.
+- **Un codice vale una volta.** Si salva l'intervallo dell'ultimo codice
+  accettato (`due_fattori_ultimo_passo`) e non si accettano quelli uguali o
+  precedenti. Si tollera un intervallo prima e uno dopo, per l'orologio del
+  telefono.
+- **Il seme è cifrato** con la `APP_KEY` (cast `encrypted`): chi legge un dump
+  del database non si rifà i codici. Cambiare la `APP_KEY` vuol dire che tutti
+  dovranno riaccenderla.
+- **Dieci codici di riserva**, mostrati una volta sola all'attivazione e
+  conservati come SHA-256; ognuno vale un accesso. Si rifanno dalle impostazioni.
+- **Accenderla e spegnerla chiede la password**, e spegnerla anche un codice: una
+  sessione lasciata aperta non basta. Accenderla chiude le altre sessioni.
+- **Chi ha perso il telefono e i codici**: un amministratore la toglie
+  dall'elenco utenti (*Togli 2FA*, `DELETE /api/users/{id}/due-fattori`). Per il
+  superadmin, o per l'unico amministratore di uno studio, c'è la console:
+  `php artisan utente:due-fattori-spegni email@studio.it`.
+- **Nella demo è spenta**: un codice sul telefono di un visitatore chiuderebbe
+  fuori tutti gli altri (vedi `ProtezioneDemo`).
+
+Il codice sta in [`Totp`](../src/app/Support/Totp.php) (l'algoritmo, senza
+librerie) e [`DueFattori`](../src/app/Services/DueFattori.php) (attivazione,
+verifica, codici di riserva).
+
 ## Se l'invito non parte
 
 L'invio dipende da SMTP. Senza `MAIL_MAILER=smtp` configurato in `src/.env` le

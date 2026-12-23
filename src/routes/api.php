@@ -39,6 +39,7 @@ use App\Http\Controllers\AllegatoController;
 use App\Http\Controllers\CategoriaNotaController;
 use App\Http\Controllers\NotificheController;
 use App\Http\Controllers\OrganizationController;
+use App\Http\Controllers\DueFattoriController;
 use App\Http\Controllers\PasswordPropriaController;
 use App\Http\Controllers\PreferenzeController;
 use App\Http\Controllers\PraticaEdiliziaController;
@@ -168,6 +169,17 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
     // è l'unica cosa che gli resta da fare.
     Route::put('profilo/password', PasswordPropriaController::class);
 
+    // La verifica in due passaggi (codici di un'app come Aegis). Le scritture
+    // chiedono la password e qualcuna un codice: con il freno, una sessione
+    // rubata non diventa il posto da cui provarli a raffica.
+    Route::get('profilo/due-fattori', [DueFattoriController::class, 'stato']);
+    Route::middleware('throttle:10,1')->group(function () {
+        Route::post('profilo/due-fattori/prepara', [DueFattoriController::class, 'prepara']);
+        Route::post('profilo/due-fattori/attiva', [DueFattoriController::class, 'attiva']);
+        Route::post('profilo/due-fattori/codici-riserva', [DueFattoriController::class, 'codiciRiserva']);
+        Route::post('profilo/due-fattori/disattiva', [DueFattoriController::class, 'disattiva']);
+    });
+
     // Lo spazio occupato: il proprio e quello dello studio; il riepilogo dice
     // dove è andato, e a chi amministra anche di chi.
     Route::get('profilo/spazio', [SpazioController::class, 'mio']);
@@ -283,6 +295,8 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         Route::post('users', [UserController::class, 'store']);
         Route::put('users/{user}', [UserController::class, 'update']);
         Route::post('users/{user}/reinvita', [UserController::class, 'reinvita']);
+        // Per chi ha perso il telefono e i codici di riserva.
+        Route::delete('users/{user}/due-fattori', [DueFattoriController::class, 'azzera']);
         Route::delete('users/{user}', [UserController::class, 'destroy']);
     });
 

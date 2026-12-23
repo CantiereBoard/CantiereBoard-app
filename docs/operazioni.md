@@ -119,6 +119,9 @@ docker compose exec app php artisan org:moduli studio-rossi   # solo lettura
 # spostare un utente, con i suoi cantieri: prima il piano, poi --esegui
 docker compose exec app php artisan utente:sposta marco@studio.it --verso=studio-rossi
 docker compose exec app php artisan utente:sposta marco@studio.it --verso=studio-rossi --esegui
+
+# chi ha perso il telefono e i codici di riserva della verifica in due passaggi
+docker compose exec app php artisan utente:due-fattori-spegni marco@studio.it
 ```
 
 Dettagli in [multi-tenancy.md](multi-tenancy.md) e, per lo spostamento di un

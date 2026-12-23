@@ -57,6 +57,7 @@ class ProtezioneDemo
      */
     private const BLOCCATE = [
         [['PUT'], '#^api/profilo/password$#', 'Nella demo la password degli account non si cambia: la usano tutti i visitatori.'],
+        [['POST', 'PUT', 'PATCH', 'DELETE'], '#^api/profilo/due-fattori(/|$)#', 'Nella demo la verifica in due passaggi è spenta: un codice sul telefono di un visitatore chiuderebbe fuori tutti gli altri.'],
         [['POST'], '#^api/password/(richiedi|imposta)$#', 'Nella demo le password non si reimpostano: sono quelle scritte nella pagina di accesso.'],
         [['POST', 'PUT', 'PATCH', 'DELETE'], '#^api/profilo/canali(/|$)#', 'Nella demo le notifiche non escono dal server: niente email, Telegram, ntfy o notifiche push.'],
         [['POST', 'PUT', 'PATCH'], '#^api/profilo/giornata/calendari(/|$)#', 'Nella demo non ci si iscrive a calendari esterni.'],
@@ -124,7 +125,7 @@ class ProtezioneDemo
         // Gli account pubblici, e il superadmin di chi gestisce la demo, non si
         // modificano, non si eliminano e non si reinvitano (l'invito
         // reimposterebbe la password).
-        if (preg_match('#^api/users/\{user\}(/reinvita)?$#', $percorso) && in_array($metodo, ['PUT', 'PATCH', 'DELETE', 'POST'], true)) {
+        if (preg_match('#^api/users/\{user\}(/reinvita|/due-fattori)?$#', $percorso) && in_array($metodo, ['PUT', 'PATCH', 'DELETE', 'POST'], true)) {
             $bersaglio = $request->route('user');
             if (! $bersaglio instanceof User) {
                 $bersaglio = User::find($bersaglio);
