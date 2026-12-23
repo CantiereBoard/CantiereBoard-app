@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Lucido;
 use RuntimeException;
 
 /**
@@ -295,8 +296,10 @@ class AppuntiNelDxf
         $buoni = [];
 
         foreach ($fogli as $foglio) {
+            // In fila come li salva un foglio (vedi `Lucido::inFila`): dalla
+            // validazione arrivano a volte con gli indici fuori ordine.
             $tratti = array_values(array_filter(
-                $foglio['tratti'] ?? [],
+                Lucido::inFila($foglio['tratti'] ?? []),
                 fn ($t) => is_array($t) && (
                     (($t['tipo'] ?? null) === 'testo' && trim((string) ($t['testo'] ?? '')) !== '')
                     || (! empty($t['punti']) && count($t['punti']) >= 2)

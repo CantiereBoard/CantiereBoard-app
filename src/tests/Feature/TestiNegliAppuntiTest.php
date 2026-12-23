@@ -74,6 +74,31 @@ class TestiNegliAppuntiTest extends TestCase
         $this->assertSame("Spostare il pilastro\nvedi nota 3", $tratti[1]['testo'], 'Gli a capo battuti restano.');
     }
 
+    public function test_un_tratto_seguito_da_un_testo_resta_un_elenco_in_ordine(): void
+    {
+        $tratto = ['colore' => '#d92d20', 'spessore' => 4, 'punti' => [0, 0, 10, 10]];
+
+        $risposta = $this->postJson("/api/disegni/{$this->disegno->id}/lucidi", [
+            'nome' => 'Tratto e testo',
+            'tratti' => [$tratto, $this->testo()],
+        ])->assertCreated();
+
+        // Un oggetto {"1": ..., "0": ...} fermava il visualizzatore su `map`.
+        $this->assertTrue(array_is_list($risposta->json('tratti')), 'I segni tornano come elenco.');
+        $this->assertStringStartsWith('[', DB::table('lucidi')->where('id', $risposta->json('id'))->value('tratti'));
+        $this->assertEquals($tratto, $risposta->json('tratti.0'), 'E nell\'ordine in cui sono stati scritti.');
+
+        // Un foglio già salvato storto si legge in fila.
+        DB::table('lucidi')->where('id', $risposta->json('id'))
+            ->update(['tratti' => json_encode(['1' => $this->testo(), '0' => $tratto])]);
+
+        $letti = $this->getJson("/api/disegni/{$this->disegno->id}")->assertOk()->json('lucidi');
+        $foglio = collect($letti)->firstWhere('id', $risposta->json('id'));
+
+        $this->assertTrue(array_is_list($foglio['tratti']));
+        $this->assertEquals($tratto, $foglio['tratti'][0]);
+    }
+
     public function test_un_testo_senza_riquadro_o_vuoto_si_rifiuta(): void
     {
         $senza = $this->testo();

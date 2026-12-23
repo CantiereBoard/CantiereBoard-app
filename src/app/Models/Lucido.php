@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -28,7 +29,41 @@ class Lucido extends Model
 
     protected $fillable = ['disegno_id', 'user_id', 'nome', 'tratti'];
 
-    protected $casts = ['tratti' => 'array'];
+    /**
+     * I segni del foglio, **sempre in fila**: una lista, nell'ordine in cui
+     * sono stati scritti.
+     *
+     * Non è scontato. `validated()` ricompone l'elenco seguendo le regole, e
+     * la prima, `tipo`, ce l'hanno solo testi e quote: un tratto a mano seguito
+     * da un testo usciva come `{"1": testo, "0": tratto}`. Salvato così era un
+     * oggetto e non un array, e il visualizzatore, riaprendo la tavola, si
+     * fermava su `tratti.map`. Lo si rimette in fila qui, all'entrata e
+     * all'uscita, così vale per chiunque scriva un foglio e anche per quelli
+     * già salvati storti.
+     */
+    protected function tratti(): Attribute
+    {
+        return Attribute::make(
+            get: fn ($valore) => self::inFila(is_string($valore) ? json_decode($valore, true) : $valore),
+            set: fn ($valore) => json_encode(self::inFila($valore)),
+        );
+    }
+
+    /**
+     * Un elenco di segni rimesso in fila per indice.
+     *
+     * @return list<mixed>
+     */
+    public static function inFila($segni): array
+    {
+        if (! is_array($segni)) {
+            return [];
+        }
+
+        ksort($segni, SORT_NUMERIC);
+
+        return array_values($segni);
+    }
 
     /**
      * Il disegno resta fuori dal JSON anche quando è caricato.

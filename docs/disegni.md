@@ -923,6 +923,13 @@ leggere.
   le parole col carattere vero. Nell'immagine e nel PDF si scrivono sulla tela
   con lo stesso alone bianco che hanno a schermo.
 
+**I segni di un foglio sono sempre un elenco in ordine** (`Lucido::inFila`).
+`validated()` ricompone l'elenco seguendo le regole, e la prima, `tipo`, ce
+l'hanno solo testi e quote: un tratto seguito da un testo usciva come
+`{"1": …, "0": …}`, salvato come oggetto, e riaprendo la tavola il
+visualizzatore si fermava su `tratti.map`. Il modello lo rimette in fila
+all'entrata e all'uscita, anche per i fogli già salvati così.
+
 **La gomma toglie il tratto intero**, non il pezzo sotto il dito: cancellare per
 pezzi vorrebbe dire spezzare una polilinea e ricucire quello che resta, tanto
 lavoro per una cosa che su un appunto non serve. Quello che si vuole quasi sempre
