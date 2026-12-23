@@ -710,7 +710,7 @@ annullare, perché toccare la cosa sbagliata è facile.
 
 *✏️ Appunti* apre una barra sua, sotto quella principale, con la penna già in
 mano. Sulla prima riga tutti i pulsanti — nell'ordine *Penna*, *Testo*,
-*Quota*, *Gomma*, poi *Annulla* e, se c'è uno stilo, chi scrive — e sulla
+*Quota*, *Gomma*, poi annulla e rifai (↶ ↷) e, se c'è uno stilo, chi scrive — e sulla
 seconda colori e spessori. Lo stato del salvataggio degli appunti sta
 nell'angolo in basso a destra della tavola. La barra principale resta corta, e non va
 a capo sopra il disegno. Si richiude toccando di nuovo *Appunti*, con
@@ -1006,7 +1006,13 @@ all'entrata e all'uscita, anche per i fogli già salvati così.
 pezzi vorrebbe dire spezzare una polilinea e ricucire quello che resta, tanto
 lavoro per una cosa che su un appunto non serve. Quello che si vuole quasi sempre
 è togliere la freccia sbagliata, e quella se ne va con un tocco. Accanto c'è
-*Annulla*, che toglie l'ultimo tratto: sbagliare una riga a mano libera è normale.
+annulla e rifai (↶ ↷, il nome lo dice il mouse): sbagliare una riga a mano
+libera è normale. Annullano l'ultima modifica qualunque sia — un tratto, un
+testo corretto, una quota, la gomma, «butta via» — e dopo la gomma il segno
+tolto torna; una passata di gomma che ne toglie cinque torna tutta insieme. La
+cronologia è del foglio e resiste ai salvataggi automatici; si perde quando il
+foglio cambia da un'altra parte (il lavoro di un altro arrivato dal server),
+perché tornare indietro cancellerebbe quello.
 
 **Si mandano a chi serve, dal telefono.** Il pulsante *Condividi*, nell'angolo in
 basso a sinistra della tavola insieme a *Miniatura*, apre un foglio con l'anteprima dell'istantanea — l'inquadratura corrente con

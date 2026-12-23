@@ -1223,7 +1223,10 @@ function componiFogli() {
         // I tratti scritti sulla sessione mentre il salvataggio viaggiava sono
         // il seguito dello stesso foglio: ci vanno in coda, da salvare.
         const avanzati = eraSessione.tratti.slice(promessoAlDisegno.daSessione ?? eraSessione.tratti.length);
+        const storiaSessione = storiaDi(eraSessione);
+        const primaDellaSessione = promessoAlDisegno.tratti - (promessoAlDisegno.daSessione ?? 0);
 
+        delete storia.value[CHIAVE_SESSIONE];
         promessoAlDisegno = null;
         eraSessione.tratti = [];
         eraSessione.errore = false;
@@ -1237,6 +1240,8 @@ function componiFogli() {
             arrivato.modifiche++;
             programmaAutosalvataggio();
         }
+
+        passaStoria(storiaSessione, arrivato, primaDellaSessione);
     }
 
     fogli.value = [
@@ -1532,6 +1537,7 @@ function penGiu(e) {
     const punto = puntoDaEvento(e);
 
     if (strumento.value === 'gomma') {
+        gommaHaTolto = false;
         cancellaSotto(punto);
 
         return;
@@ -1772,7 +1778,7 @@ function aggiungiTratto(nuovo) {
 
     if (!foglio) return;
 
-    foglio.tratti.push(nuovo);
+    modifica(foglio, () => foglio.tratti.push(nuovo));
     segnaCambiato(foglio);
 }
 
@@ -1784,6 +1790,12 @@ function aggiungiTratto(nuovo) {
  * Quello che si vuole quasi sempre è togliere la freccia sbagliata, e quella se
  * ne va con un tocco.
  */
+/**
+ * Una passata di gomma è un gesto solo, anche se toglie cinque segni:
+ * annullandola tornano tutti insieme. Si azzera a ogni dito appoggiato.
+ */
+let gommaHaTolto = false;
+
 function cancellaSotto(punto) {
     const foglio = foglioCorrente.value;
 
@@ -1795,7 +1807,8 @@ function cancellaSotto(punto) {
 
     for (let i = foglio.tratti.length - 1; i >= 0; i--) {
         if (vicinoAlTratto(foglio.tratti[i], punto, raggio)) {
-            foglio.tratti.splice(i, 1);
+            modifica(foglio, () => foglio.tratti.splice(i, 1), { unisci: gommaHaTolto });
+            gommaHaTolto = true;
             segnaCambiato(foglio);
 
             return;
@@ -2015,15 +2028,13 @@ function confermaTesto() {
 
     if (!foglio) return;
 
-    if (indice < 0) {
-        if (!testo) return;
+    if (indice < 0 && !testo) return;
 
-        foglio.tratti.push(nuovo);
-    } else if (!testo) {
-        foglio.tratti.splice(indice, 1);
-    } else {
-        foglio.tratti.splice(indice, 1, nuovo);
-    }
+    modifica(foglio, () => {
+        if (indice < 0) foglio.tratti.push(nuovo);
+        else if (!testo) foglio.tratti.splice(indice, 1);
+        else foglio.tratti.splice(indice, 1, nuovo);
+    });
 
     foglio.visibile = true;
     segnaCambiato(foglio);
@@ -2286,15 +2297,13 @@ function confermaQuota() {
 
     if (!foglio) return;
 
-    if (indice < 0) {
-        if (s.originale || !valore) return;
+    if (indice < 0 && (s.originale || !valore)) return;
 
-        foglio.tratti.push({ ...s.elemento, valore });
-    } else if (!valore) {
-        foglio.tratti.splice(indice, 1);
-    } else {
-        foglio.tratti.splice(indice, 1, { ...s.elemento, valore });
-    }
+    modifica(foglio, () => {
+        if (indice < 0) foglio.tratti.push({ ...s.elemento, valore });
+        else if (!valore) foglio.tratti.splice(indice, 1);
+        else foglio.tratti.splice(indice, 1, { ...s.elemento, valore });
+    });
 
     foglio.visibile = true;
     segnaCambiato(foglio);
@@ -2589,21 +2598,124 @@ function spostaSuFoglioNuovo(foglio, preso) {
     salvataggio.value = preso?.message ?? `Su «${foglio.nome}» sta scrivendo un altro: scrivi su un foglio nuovo.`;
 }
 
-/** L'ultimo tratto se ne va: sbagliare una riga a mano libera è normale. */
-function annullaTratto() {
+// --- Annulla e rifai ----------------------------------------------------
+
+/**
+ * Annulla e rifai lavorano su istantanee dei segni di un foglio, non sul
+ * singolo gesto: tornare indietro dopo la gomma rimette il segno tolto, dopo
+ * una correzione rimette il testo com'era, dopo «butta via» rimette tutto. Il
+ * vecchio «Annulla» toglieva l'ultimo segno dell'elenco, e dopo la gomma
+ * toglieva un altro segno invece di ridare quello cancellato.
+ *
+ * Un'istantanea è un elenco degli stessi oggetti, non una copia: costa un
+ * array per gesto, e un segno rimesso è lo stesso che il server conosce
+ * (vedi `base`).
+ *
+ * La cronologia vale finché il foglio è quello che le si è lasciato. Se i
+ * segni sono cambiati da un'altra parte — l'elenco tornato dal server con il
+ * lavoro di un altro, il foglio passato su uno nuovo — tornare indietro
+ * rimetterebbe una versione che non è più la sua e cancellerebbe quella degli
+ * altri: la cronologia si butta. Lo si riconosce dal contenuto (`firmaSegni`)
+ * e non dagli oggetti, perché ogni salvataggio automatico fa ricomporre
+ * l'elenco con oggetti nuovi uguali ai nostri, e la cronologia sparirebbe
+ * dopo tre secondi.
+ */
+const storia = ref({});
+const MASSIMO_STORIA = 100;
+
+function firmaSegni(tratti) {
+    // Nove cifre bastano a dire «è lo stesso segno» e assorbono l'andata e
+    // ritorno delle coordinate fra locali e assolute.
+    return JSON.stringify(toRaw(tratti), (k, v) => (typeof v === 'number' ? Number(v.toPrecision(9)) : v));
+}
+
+/** I segni di adesso, fuori dalla reattività: un'istantanea non cambia. */
+function istantanea(foglio) {
+    return markRaw(toRaw(foglio.tratti).slice());
+}
+
+function storiaDi(foglio) {
+    const voce = storia.value[foglio.chiave];
+
+    if (voce && voce.firma !== firmaSegni(foglio.tratti)) {
+        delete storia.value[foglio.chiave];
+        return null;
+    }
+
+    return voce ?? null;
+}
+
+/**
+ * Cambia i segni di un foglio come gesto da poter annullare: `cambia` è il
+ * cambiamento, fatto in mezzo fra l'istantanea di prima e la firma di dopo.
+ * Rifare quello che si era annullato non si può più dopo un gesto nuovo.
+ * Con `unisci` il cambiamento continua il gesto di prima (la gomma trascinata).
+ */
+function modifica(foglio, cambia, { unisci = false } = {}) {
+    const voce = storiaDi(foglio) ?? { indietro: [], avanti: [], firma: '' };
+
+    // Unito al gesto di prima: l'istantanea di prima c'è già.
+    if (!unisci || !voce.indietro.length) voce.indietro.push(istantanea(foglio));
+    if (voce.indietro.length > MASSIMO_STORIA) voce.indietro.shift();
+    voce.avanti = [];
+
+    cambia();
+
+    voce.firma = firmaSegni(foglio.tratti);
+    storia.value[foglio.chiave] = voce;
+}
+
+/**
+ * Il foglio di sessione salvato sulla tavola diventa un foglio con un nome, e
+ * la cronologia va con lui: succede da solo pochi secondi dopo il primo segno,
+ * e senza questo annullare non avrebbe funzionato quasi mai. Se la sessione è
+ * finita in coda a un foglio che c'era già, ogni istantanea si porta davanti
+ * i segni che quel foglio aveva prima.
+ */
+function passaStoria(voce, foglio, primaDellaSessione) {
+    if (!voce) return;
+
+    const davanti = toRaw(foglio.tratti).slice(0, primaDellaSessione);
+    const conDavanti = (istantanea) => markRaw([...davanti, ...istantanea]);
+
+    storia.value[foglio.chiave] = {
+        indietro: voce.indietro.map(conDavanti),
+        avanti: voce.avanti.map(conDavanti),
+        firma: firmaSegni(foglio.tratti),
+    };
+}
+
+function percorriStoria(da, a) {
     const foglio = foglioCorrente.value;
+    const voce = foglio && storiaDi(foglio);
 
-    if (!foglio?.tratti.length) return;
+    if (!voce?.[da].length) return;
 
-    foglio.tratti.pop();
+    voce[a].push(istantanea(foglio));
+    // Una copia: l'istantanea è fuori dalla reattività, e l'elenco del
+    // foglio no, o i segni di dopo non si vedrebbero.
+    foglio.tratti = voce[da].pop().slice();
+    voce.firma = firmaSegni(foglio.tratti);
+    foglio.visibile = true;
     segnaCambiato(foglio);
 }
+
+function annullaTratto() {
+    percorriStoria('indietro', 'avanti');
+}
+
+function rifaiTratto() {
+    percorriStoria('avanti', 'indietro');
+}
+
+const siPuoAnnullare = computed(() => !!storia.value[foglioCorrente.value?.chiave]?.indietro.length);
+const siPuoRifare = computed(() => !!storia.value[foglioCorrente.value?.chiave]?.avanti.length);
 
 async function svuotaFoglio(foglio) {
     if (!foglio.tratti.length) return;
     if (!await chiedi(`Butto via tutti gli appunti di «${foglio.nome}»?`, { si: 'Butta via', pericolo: true })) return;
 
-    foglio.tratti = [];
+    modifica(foglio, () => { foglio.tratti = []; });
     segnaCambiato(foglio);
 }
 
@@ -5728,8 +5840,10 @@ function zoom(fattore) {
                         @click="scegliStrumentoAppunti(s.chiave)"
                     >{{ s.icona }} {{ s.nome }}</button>
 
-                    <button class="btn btn-light btn-sm" title="Togli l'ultimo tratto o testo"
-                            :disabled="!foglioCorrente?.tratti.length" @click="annullaTratto">⟲ Annulla</button>
+                    <button class="btn btn-light btn-sm" title="Annulla l'ultima modifica, gomma compresa"
+                            aria-label="Annulla" :disabled="!siPuoAnnullare" @click="annullaTratto">↶</button>
+                    <button class="btn btn-light btn-sm" title="Rifai la modifica annullata"
+                            aria-label="Rifai" :disabled="!siPuoRifare" @click="rifaiTratto">↷</button>
 
                     <!-- Chi scrive. Compare solo quando uno stilo si è fatto
                          vedere: dove non c'è, scegliere «stilo» vorrebbe dire una
