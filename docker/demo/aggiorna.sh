@@ -43,6 +43,19 @@ fi
 
 docker compose up -d
 
+# Con l'immagine nuova `up -d` ricrea `app`, e il suo entrypoint lancia da sé
+# `migrate --seed`. Lanciarne un secondo adesso vuol dire due migrazioni sullo
+# stesso database nello stesso istante: una crea la tabella, l'altra la trova
+# già lì e fallisce con «Base table or view already exists». Si aspetta che
+# l'entrypoint abbia finito, cioè che il processo 1 sia diventato php-fpm.
+echo "==> attendo l'avvio di app"
+for _ in $(seq 1 100); do
+    if [ "$(docker compose exec -T app cat /proc/1/comm 2>/dev/null)" = "php-fpm" ]; then
+        break
+    fi
+    sleep 3
+done
+
 if [ "$prima" != "$dopo" ] && git diff --name-only "$prima" "$dopo" | grep -qE '^src/composer\.(json|lock)$'; then
     echo "==> dipendenze PHP"
     # Da un container a parte: `app` sta su una rete senza uscita e Packagist
