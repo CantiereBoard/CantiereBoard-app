@@ -5710,10 +5710,12 @@ function zoom(fattore) {
                  testo. È un riquadro suo, sotto la barra e sempre sopra il
                  disegno, che va e viene senza muovere niente. -->
             <div class="opzioni-strumento" ref="opzioniStrumento">
-            <!-- La barra degli appunti: gli strumenti e, accanto, colori e
-                 spessori. Compare con «Appunti» e se ne va con lui: quando non
-                 si scrive sono pulsanti e pastiglie che non servono a niente, e
-                 tenerli nella barra principale la faceva andare a capo. -->
+            <!-- La barra degli appunti, su due righe: in cima tutti i
+                 pulsanti — gli strumenti, Annulla, chi scrive — e sotto colori
+                 e spessori. Compare con «Appunti» e se ne va con lui: quando
+                 non si scrive sono pulsanti e pastiglie che non servono a
+                 niente, e tenerli nella barra principale la faceva andare a
+                 capo. -->
             <span v-if="conInchiostro" class="penne">
                 <span class="strumenti-appunti" role="group" aria-label="Strumenti degli appunti">
                     <button
@@ -5725,62 +5727,64 @@ function zoom(fattore) {
                         :title="s.titolo"
                         @click="scegliStrumentoAppunti(s.chiave)"
                     >{{ s.icona }} {{ s.nome }}</button>
+
+                    <button class="btn btn-light btn-sm" title="Togli l'ultimo tratto o testo"
+                            :disabled="!foglioCorrente?.tratti.length" @click="annullaTratto">⟲ Annulla</button>
+
+                    <!-- Chi scrive. Compare solo quando uno stilo si è fatto
+                         vedere: dove non c'è, scegliere «stilo» vorrebbe dire una
+                         penna che non scrive. Dice lo stato e non l'azione — «✋
+                         Dito» come pulsante si legge «premi per passare al dito», e
+                         davanti a una penna che non scrive si finisce a premerlo
+                         avanti e indietro. -->
+                    <span v-if="stiloVisto" class="chi-scrive">
+                        <span class="muted">Scrive:</span>
+                        <button
+                            class="btn btn-sm"
+                            :class="mano === 'dito' ? 'btn-attivo' : 'btn-light'"
+                            title="Scrive tutto quello che tocca lo schermo, dito compreso."
+                            @click="scegliMano('dito')"
+                        >✋ dito</button>
+                        <button
+                            class="btn btn-sm"
+                            :class="mano === 'stilo' ? 'btn-attivo' : 'btn-light'"
+                            title="Scrive solo lo stilo: la mano appoggiata sullo schermo non lascia segni."
+                            @click="scegliMano('stilo')"
+                        >🖊 solo stilo</button>
+                    </span>
                 </span>
 
-                <button
-                    v-for="c in COLORI"
-                    :key="c.valore"
-                    class="pennarello"
-                    :class="{ scelto: colore === c.valore }"
-                    :style="{ background: c.valore }"
-                    :title="c.nome"
-                    @click="scegliColore(c.valore)"
-                ></button>
-
-                <template v-if="strumento === 'testo' || strumento === 'quota'">
+                <span class="tratto-appunti" role="group" aria-label="Colore e spessore">
                     <button
-                        v-for="g in GRANDEZZE"
-                        :key="`g${g.valore}`"
-                        class="calibro lettera"
-                        :class="{ scelto: grandezza === g.valore }"
-                        :title="`Testo ${g.nome}`"
-                        :style="{ fontSize: `${g.valore * 0.6}px` }"
-                        @click="scegliGrandezza(g.valore)"
-                    >A</button>
-                </template>
+                        v-for="c in COLORI"
+                        :key="c.valore"
+                        class="pennarello"
+                        :class="{ scelto: colore === c.valore }"
+                        :style="{ background: c.valore }"
+                        :title="c.nome"
+                        @click="scegliColore(c.valore)"
+                    ></button>
 
-                <button
-                    v-for="s in (strumento === 'testo' ? [] : SPESSORI)"
-                    :key="`s${s}`"
-                    class="calibro"
-                    :class="{ scelto: spessore === s }"
-                    :title="`Tratto ${s === 2 ? 'fine' : s === 4 ? 'medio' : 'grosso'}`"
-                    @click="scegliSpessore(s)"
-                ><span :style="{ width: `${s + 6}px`, height: `${s}px` }"></span></button>
+                    <template v-if="strumento === 'testo' || strumento === 'quota'">
+                        <button
+                            v-for="g in GRANDEZZE"
+                            :key="`g${g.valore}`"
+                            class="calibro lettera"
+                            :class="{ scelto: grandezza === g.valore }"
+                            :title="`Testo ${g.nome}`"
+                            :style="{ fontSize: `${g.valore * 0.6}px` }"
+                            @click="scegliGrandezza(g.valore)"
+                        >A</button>
+                    </template>
 
-                <button class="btn btn-light btn-sm" title="Togli l'ultimo tratto o testo"
-                        :disabled="!foglioCorrente?.tratti.length" @click="annullaTratto">⟲ Annulla</button>
-
-                <!-- Chi scrive. Compare solo quando uno stilo si è fatto
-                     vedere: dove non c'è, scegliere «stilo» vorrebbe dire una
-                     penna che non scrive. Dice lo stato e non l'azione — «✋
-                     Dito» come pulsante si legge «premi per passare al dito», e
-                     davanti a una penna che non scrive si finisce a premerlo
-                     avanti e indietro. -->
-                <span v-if="stiloVisto" class="chi-scrive">
-                    <span class="muted">Scrive:</span>
                     <button
-                        class="btn btn-sm"
-                        :class="mano === 'dito' ? 'btn-attivo' : 'btn-light'"
-                        title="Scrive tutto quello che tocca lo schermo, dito compreso."
-                        @click="scegliMano('dito')"
-                    >✋ dito</button>
-                    <button
-                        class="btn btn-sm"
-                        :class="mano === 'stilo' ? 'btn-attivo' : 'btn-light'"
-                        title="Scrive solo lo stilo: la mano appoggiata sullo schermo non lascia segni."
-                        @click="scegliMano('stilo')"
-                    >🖊 solo stilo</button>
+                        v-for="s in (strumento === 'testo' ? [] : SPESSORI)"
+                        :key="`s${s}`"
+                        class="calibro"
+                        :class="{ scelto: spessore === s }"
+                        :title="`Tratto ${s === 2 ? 'fine' : s === 4 ? 'medio' : 'grosso'}`"
+                        @click="scegliSpessore(s)"
+                    ><span :style="{ width: `${s + 6}px`, height: `${s}px` }"></span></button>
                 </span>
             </span>
 
@@ -5929,6 +5933,11 @@ function zoom(fattore) {
             </div>
 
             <span v-if="annuncio" class="muted annuncio">{{ annuncio }}</span>
+
+            <button class="btn btn-light btn-sm" @click="commutaSchermoIntero"
+                    :title="aSchermoIntero ? 'Esci da schermo intero' : 'Schermo intero'">
+                {{ aSchermoIntero ? '✕ Riduci' : '⛶ Schermo intero' }}
+            </button>
         </div>
 
 
@@ -6132,14 +6141,11 @@ function zoom(fattore) {
                 {{ ePdf ? 'Planimetria non calibrata: le misure sono in punti del foglio.' : 'Il file non dice in che unità è disegnato.' }}
             </div>
 
-            <!-- Condividere, rifare la miniatura e lo schermo intero stanno in
-                 una colonna loro, nell'angolo in basso a destra del disegno:
-                 si usano una volta ogni tanto, e nella barra in cima le
-                 scritte lunghe la facevano andare a capo sopra la tavola. Prima
-                 del pannello dei livelli, come lo stato degli appunti, così sul
-                 telefono, dove il pannello si sovrappone, ci va sotto. Si
-                 allinea al bordo destro della tela (`--largo`) e non dell'area,
-                 che sugli schermi larghi comprende il pannello. -->
+            <!-- Condividere e rifare la miniatura stanno in una colonna loro,
+                 nell'angolo in basso a sinistra del disegno: nella barra in cima
+                 le scritte lunghe la facevano andare a capo sopra la tavola.
+                 Prima del pannello dei livelli, come lo stato degli appunti,
+                 così sul telefono, dove il pannello si sovrappone, ci va sotto. -->
             <div v-if="!condiviso" class="barra-angolo">
                 <!-- Sta sopra il disegno e non fra gli scaricamenti del pannello perché
                      in cantiere è l'azione principale, e il pannello sul telefono
@@ -6169,15 +6175,10 @@ function zoom(fattore) {
                     title="Usa quello che vedi adesso — zoom, inquadratura e livelli accesi — come miniatura della tavola nell'elenco"
                     @click="salvaMiniatura()"
                 >{{ salvandoMiniatura ? 'Salvo…' : '🖼 Miniatura' }}</button>
-
-                <button class="btn btn-light btn-sm" @click="commutaSchermoIntero"
-                        :title="aSchermoIntero ? 'Esci da schermo intero' : 'Schermo intero'">
-                    {{ aSchermoIntero ? '✕ Riduci' : '⛶ Schermo intero' }}
-                </button>
             </div>
 
-            <!-- Lo stato degli appunti sta qui, nell'angolo in basso a sinistra
-                 sopra il disegno, dove non c'è nient'altro: si vede anche a
+            <!-- Lo stato degli appunti sta qui, nell'angolo in basso a destra
+                 sopra il disegno (a sinistra ci sono Condividi e Miniatura): si vede anche a
                  pannello chiuso, e
                  nella barra cambiava scritta a ogni salvataggio automatico, e
                  la tavola saltava con lui. Prima del pannello dei livelli, così
@@ -7077,12 +7078,15 @@ function zoom(fattore) {
     max-width: 220px;
 }
 
-.penne { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; margin-left: 2px; }
-.strumenti-appunti { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-right: 6px; }
+/* Due righe: i pulsanti, poi colori e spessori. Prende la riga intera delle
+   opzioni, e il suggerimento va sotto. */
+.penne { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; flex-basis: 100%; }
+.strumenti-appunti { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.tratto-appunti { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
 
 /* Due posizioni affiancate, non un interruttore che cambia scritta: quale
    delle due è accesa si vede senza doverlo interpretare. */
-.chi-scrive { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; }
+.chi-scrive { display: inline-flex; align-items: center; gap: 3px; margin-left: 4px; }
 .chi-scrive .muted { font-size: .78rem; }
 
 .pennarello {
@@ -7506,14 +7510,12 @@ function zoom(fattore) {
 /* Il suggerimento del metro sta in cima alla tavola: lì ora c'è la barra. */
 .visualizzatore .suggerimento-metro { top: calc(var(--alto-sopra, 0px) + 10px); }
 
-/* Condividi, Miniatura e Schermo intero: una colonna nell'angolo in basso a
-   destra della tela. `--largo` è la larghezza della tela, che sugli schermi
-   larghi si ferma prima del pannello dei livelli; senza, l'area intera. */
+/* Condividi e Miniatura: una colonna nell'angolo in basso a sinistra della
+   tela. */
 .barra-angolo {
     position: absolute;
-    left: calc(var(--largo, 100%) - 10px);
+    left: 10px;
     bottom: 10px;
-    transform: translateX(-100%);
     z-index: 3;
     display: flex;
     flex-direction: column;
@@ -7526,11 +7528,15 @@ function zoom(fattore) {
 }
 .barra-angolo .btn { white-space: nowrap; }
 
-/* Lo stato degli appunti, nell'angolo in basso a sinistra della tavola. */
+/* Lo stato degli appunti, nell'angolo in basso a destra della tela. `--largo`
+   è la larghezza della tela, che sugli schermi larghi si ferma prima del
+   pannello dei livelli; senza, l'area intera. */
 .stato-appunti.in-angolo {
     position: absolute;
-    left: 10px;
+    left: calc(var(--largo, 100%) - 10px);
     bottom: 10px;
+    transform: translateX(-100%);
+    max-width: calc(var(--largo, 100%) - 20px);
     z-index: 3;
     box-shadow: 0 2px 8px rgba(15, 34, 49, .16);
 }

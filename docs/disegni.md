@@ -164,7 +164,7 @@ Nasce in due modi:
   secondi dopo il caricamento; quelle caricate prima che le miniature
   esistessero se la fanno alla prima apertura da parte di qualcuno che può
   scrivere. È la vista d'insieme, la stessa di «Tutto»;
-- **per scelta**, con il pulsante *🖼 Miniatura* nell'angolo in basso a destra: si ingrandisce e
+- **per scelta**, con il pulsante *🖼 Miniatura* nell'angolo in basso a sinistra: si ingrandisce e
   si inquadra il particolare che fa riconoscere la tavola — o si spengono i
   livelli che la confondono — e quello che si vede prende il posto della
   miniatura di prima.
@@ -709,8 +709,10 @@ annullare, perché toccare la cosa sbagliata è facile.
 ### Gli appunti
 
 *✏️ Appunti* apre una barra sua, sotto quella principale, con la penna già in
-mano: lì stanno gli strumenti — nell'ordine *Penna*, *Testo*, *Quota*,
-*Gomma* — e accanto colori e spessori. La barra principale resta corta, e non va
+mano. Sulla prima riga tutti i pulsanti — nell'ordine *Penna*, *Testo*,
+*Quota*, *Gomma*, poi *Annulla* e, se c'è uno stilo, chi scrive — e sulla
+seconda colori e spessori. Lo stato del salvataggio degli appunti sta
+nell'angolo in basso a destra della tavola. La barra principale resta corta, e non va
 a capo sopra il disegno. Si richiude toccando di nuovo *Appunti*, con
 qualunque strumento si abbia in mano: toccare nella barra lo strumento già
 preso non lo posa, perché la barra se ne andrebbe con lui.
@@ -1007,7 +1009,7 @@ lavoro per una cosa che su un appunto non serve. Quello che si vuole quasi sempr
 *Annulla*, che toglie l'ultimo tratto: sbagliare una riga a mano libera è normale.
 
 **Si mandano a chi serve, dal telefono.** Il pulsante *Condividi*, nell'angolo in
-basso a destra della tavola insieme a *Miniatura* e *Schermo intero*, apre un foglio con l'anteprima dell'istantanea — l'inquadratura corrente con
+basso a sinistra della tavola insieme a *Miniatura*, apre un foglio con l'anteprima dell'istantanea — l'inquadratura corrente con
 sopra i fogli accesi — e chiede dove mandarla:
 
 - **con un'app** del dispositivo: mail, WhatsApp, quello che c'è. È il gesto del
