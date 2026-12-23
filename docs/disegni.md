@@ -337,11 +337,19 @@ Le differenze da una tavola, tutte volute:
 - **Gli appunti si aprono accesi.** Su una tavola un foglio salvato parte
   spento, perché aprendola si vuole la tavola; qui la tavola *sono* gli
   appunti, e aprirla bianca sembrerebbe averli persi.
-- **La miniatura porta gli appunti**, e si rifà da sola poco dopo ogni
-  salvataggio: senza, tutte le pagine a quadretti sarebbero la stessa
-  casella. Cambiando sfondo il server la butta, e il visualizzatore ne rifà
-  una appena ha ridisegnato. Una pagina bianca senza niente sopra resta senza
-  miniatura, come ogni tela tutta bianca.
+- **La miniatura porta gli appunti**: senza, tutte le pagine a quadretti
+  sarebbero la stessa casella. Si rifà da sola **uscendo dalla pagina**, se
+  nel frattempo è cambiato qualcosa, e quando la pagina si nasconde (un'altra
+  scheda, un'altra app): chiudendo o ricaricando, la tavola non si smonta e
+  l'uscita non arriva. Prima si rifaceva poco dopo ogni salvataggio, cioè ogni
+  pochi secondi mentre si scrive, e il pulsante *🖼 Miniatura* che si spegneva
+  e diventava «Salvo…» faceva ricomporre la barra: la tavola sobbalzava.
+  Quella automatica non tocca più il pulsante. Uscendo, la scena resta in
+  piedi finché la miniatura è composta, e la pagina riceve la versione nuova
+  come promessa (`miniatura` con `attesa`), perché arriva a tavola chiusa.
+  Cambiando sfondo il server la butta, e il visualizzatore ne rifà una appena
+  ha ridisegnato. Una pagina bianca senza niente sopra resta senza miniatura,
+  come ogni tela tutta bianca.
 - **Niente versioni**: non c'è un file da cui arrivi una revisione. Il server
   risponde 422 e il pulsante non compare.
 - **Nasce calibrata in centimetri**: le coordinate sono punti del foglio, e

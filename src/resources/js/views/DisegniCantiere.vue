@@ -687,8 +687,21 @@ async function impostaCalibrazione(calibrazione) {
  * arriva solo la versione nuova. Con l'id e non con la tavola aperta: quella
  * automatica si compone in sottofondo, e nel frattempo se ne può aver aperta
  * un'altra.
+ *
+ * Quella di una pagina per appunti si rifà alla chiusura, e arriva come
+ * promessa: il visualizzatore la manda finché c'è ancora, la versione arriva
+ * a tavola chiusa. Se non è venuta (niente da fotografare, rete giù) la riga
+ * resta com'era.
  */
-function miniaturaCambiata({ id, versione }) {
+function miniaturaCambiata({ id, versione, attesa }) {
+    if (attesa) {
+        attesa.then((nuova) => {
+            if (nuova !== undefined) aggiornaRiga(id, { miniatura_versione: nuova });
+        });
+
+        return;
+    }
+
     aggiornaRiga(id, { miniatura_versione: versione });
 }
 

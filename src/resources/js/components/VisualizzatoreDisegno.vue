@@ -376,14 +376,34 @@ onBeforeUnmount(() => {
         tela.value?.removeEventListener(evento, gestore, true);
     }
 
-    if (vista) {
-        vista.GetCanvas()?.removeEventListener('pointermove', seguiPuntatore);
-        vista.Destroy();
-        liberaAspetto();
-        vista = null;
+    if (!vista) {
+        liberaUrl();
+
+        return;
     }
 
-    liberaUrl();
+    vista.GetCanvas()?.removeEventListener('pointermove', seguiPuntatore);
+
+    const smonta = () => {
+        vista?.Destroy();
+        liberaAspetto();
+        vista = null;
+        liberaUrl();
+    };
+
+    // La miniatura di una pagina per appunti si rifà qui, uscendo, e non a
+    // ogni salvataggio (vedi `miniaturaDaRifare`). La scena resta in piedi
+    // finché la si è composta — è lei che sa disegnare la carta — e si smonta
+    // dopo. Il risultato arriva a tavola chiusa: l'evento parte adesso, finché
+    // il componente c'è, e porta con sé la promessa della versione nuova.
+    if (eFoglio.value && puoFareMiniatura.value && !caricamento.value && foglioCambiato()) {
+        const attesa = salvaMiniatura({ automatica: true, sostituisci: true, avvisa: false });
+
+        emit('miniatura', { id: props.disegno.id, attesa });
+        attesa.finally(smonta);
+    } else {
+        smonta();
+    }
 });
 
 function segnaInquadratura() {
@@ -2462,9 +2482,26 @@ function primaDiChiudere(evento) {
     }
 }
 
-/** Il telefono passa a un'altra app: può non tornare, si salva adesso. */
+/**
+ * Il telefono passa a un'altra app: può non tornare, si salva adesso. E su
+ * una pagina per appunti si rifà la miniatura: chiudendo la scheda, o
+ * ricaricando, la tavola non si smonta e quella dell'uscita non parte (vedi
+ * `miniaturaDaRifare`). Chi passa a un'altra scheda o a un'altra app è quasi
+ * sempre chi sta per chiuderla.
+ */
 function quandoSiNasconde() {
-    if (document.visibilityState === 'hidden') autosalva();
+    if (document.visibilityState !== 'hidden') return;
+
+    // Prima del salvataggio, che mette i fogli in viaggio e li farebbe
+    // sembrare cambiati anche quando non lo sono.
+    const daRifare = eFoglio.value && puoFareMiniatura.value && !caricamento.value && foglioCambiato();
+
+    autosalva();
+
+    if (daRifare) {
+        miniaturaDaRifare = false;
+        salvaMiniatura({ automatica: true, sostituisci: true });
+    }
 }
 
 let togliUscita = null;
@@ -2841,6 +2878,7 @@ const MINIATURA = { larghezza: 480, altezza: 360 };
 const ATTESA_MINIATURA = 8000;
 
 const salvandoMiniatura = ref(false);
+let miniaturaInSottofondo = false;
 
 /**
  * Chi può comporre la miniatura: non da un link e non su una versione
@@ -2871,7 +2909,11 @@ async function componiMiniatura() {
     // Un PDF fra chiedere il disegno e averlo ci mette del tempo: all'apertura
     // la tela è ancora vuota, dopo uno spostamento è l'immagine di prima
     // stirata. Una scena WebGL invece si ridisegna sul momento.
-    if (vista?.quandoNitido) {
+    // Un foglio di appunti si compone a parte (`componiFoglio`), su una tela
+    // sua: aspettare quella a schermo non serve, e uscendo non c'è più.
+    if (eFoglio.value) {
+        // niente da aspettare
+    } else if (vista?.quandoNitido) {
         await Promise.race([
             vista.quandoNitido(),
             new Promise((fatto) => window.setTimeout(fatto, ATTESA_MINIATURA)),
@@ -2967,12 +3009,18 @@ function tuttaBianca(pennello, larghezza, altezza) {
  * si inquadra il pezzo che fa riconoscere la tavola e lo si mette al posto di
  * quella che c'era.
  */
-async function salvaMiniatura({ automatica = false, sostituisci = !automatica } = {}) {
-    if (salvandoMiniatura.value) return;
+async function salvaMiniatura({ automatica = false, sostituisci = !automatica, avvisa = true } = {}) {
+    // Quella automatica non tocca il pulsante: è un lavoro di sottofondo, e un
+    // pulsante che si spegne e cambia scritta («Salvo…» è più corto) fa
+    // ricomporre la barra sopra la tavola, che si vede sobbalzare.
+    const occupata = automatica ? miniaturaInSottofondo : salvandoMiniatura.value;
+
+    if (occupata) return undefined;
 
     const id = props.disegno.id;
 
-    salvandoMiniatura.value = true;
+    if (automatica) miniaturaInSottofondo = true;
+    else salvandoMiniatura.value = true;
 
     try {
         const immagine = await componiMiniatura();
@@ -2980,7 +3028,7 @@ async function salvaMiniatura({ automatica = false, sostituisci = !automatica } 
         if (!immagine) {
             if (!automatica) annuncia('Qui non c\'è niente da mettere in miniatura.');
 
-            return;
+            return undefined;
         }
 
         const modulo = new FormData();
@@ -2990,13 +3038,18 @@ async function salvaMiniatura({ automatica = false, sostituisci = !automatica } 
 
         const { data } = await api.post(`/disegni/${id}/miniatura`, modulo);
 
-        emit('miniatura', { id, versione: data.miniatura_versione });
+        if (avvisa) emit('miniatura', { id, versione: data.miniatura_versione });
 
         if (!automatica) annuncia('Miniatura aggiornata.');
+
+        return data.miniatura_versione;
     } catch (e) {
         if (!automatica) annuncia('Non riesco a salvare la miniatura.');
+
+        return undefined;
     } finally {
-        salvandoMiniatura.value = false;
+        if (automatica) miniaturaInSottofondo = false;
+        else salvandoMiniatura.value = false;
     }
 }
 
@@ -3004,23 +3057,25 @@ async function salvaMiniatura({ automatica = false, sostituisci = !automatica } 
  * La miniatura di una pagina per appunti segue gli appunti.
  *
  * Su una tavola la miniatura è la tavola, e cambia solo se qualcuno la
- * sceglie. Su un foglio di appunti è quello che ci si è scritto: ogni volta
- * che un foglio arriva salvato dal server la si rifà, poco dopo e una volta
- * sola anche se i salvataggi arrivano a raffica.
+ * sceglie. Su un foglio di appunti è quello che ci si è scritto, e la si rifà
+ * **uscendo** dalla pagina, una volta sola, se nel frattempo è cambiato
+ * qualcosa. Rifarla a ogni salvataggio automatico voleva dire comporre e
+ * spedire un'immagine ogni pochi secondi mentre si scrive, per una casella
+ * dell'elenco che in quel momento nessuno sta guardando.
+ *
+ * Cambiato vuol dire: un foglio arrivato salvato dal server (anche uno tolto),
+ * o uno che al momento di uscire ha ancora tratti da salvare.
  */
-let attesaMiniaturaFoglio = 0;
+let miniaturaDaRifare = false;
 
 watch(() => props.disegno.lucidi, () => {
-    if (!eFoglio.value || !puoFareMiniatura.value || caricamento.value) return;
-
-    window.clearTimeout(attesaMiniaturaFoglio);
-    attesaMiniaturaFoglio = window.setTimeout(
-        () => salvaMiniatura({ automatica: true, sostituisci: true }),
-        1500,
-    );
+    if (!caricamento.value) miniaturaDaRifare = true;
 });
 
-onBeforeUnmount(() => window.clearTimeout(attesaMiniaturaFoglio));
+function foglioCambiato() {
+    return miniaturaDaRifare || fogli.value.some((f) => f.sporco || f.inViaggio
+        || (f.chiave === CHIAVE_SESSIONE && f.tratti.length));
+}
 
 const cambiandoSfondo = ref(false);
 
