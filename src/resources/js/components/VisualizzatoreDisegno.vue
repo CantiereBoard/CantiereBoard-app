@@ -1107,6 +1107,31 @@ let promessoAlDisegno = null;
 const ultimoSalvataggio = ref(null);
 
 const conInchiostro = computed(() => ['penna', 'gomma', 'testo', 'quota'].includes(strumento.value));
+
+/** Gli strumenti della barra degli appunti, nell'ordine in cui ci stanno. */
+const STRUMENTI_APPUNTI = [
+    { chiave: 'penna', icona: '✏️', nome: 'Penna', titolo: 'Scrivi a mano sopra il disegno' },
+    { chiave: 'testo', icona: '🔤', nome: 'Testo', titolo: 'Tocca dove scrivere un testo battuto, o un testo per correggerlo' },
+    { chiave: 'quota', icona: '↔', nome: 'Quota', titolo: 'Tira una linea da un punto a un altro e scrivi la misura; tocca una quota per correggerla' },
+    { chiave: 'gomma', icona: '🧽', nome: 'Gomma', titolo: 'Tocca un tratto, un testo o una quota per toglierlo' },
+];
+
+/**
+ * «Appunti» apre la barra con la penna in mano e la chiude con qualunque
+ * strumento degli appunti si abbia in mano: chi lo tocca di nuovo vuole
+ * smettere di scrivere, non tornare alla penna.
+ */
+function commutaAppunti() {
+    prendi(conInchiostro.value ? strumento.value : 'penna');
+}
+
+/**
+ * Nella barra degli appunti toccare lo strumento che si ha già in mano non lo
+ * posa: la barra se ne andrebbe con lui, e si chiude solo da «Appunti».
+ */
+function scegliStrumentoAppunti(quale) {
+    if (strumento.value !== quale) prendi(quale);
+}
 const foglioCorrente = computed(() => fogli.value.find((f) => f.chiave === foglioAttivo.value) ?? null);
 const conAppunti = computed(() => fogli.value.some((f) => f.visibile && f.tratti.length));
 
@@ -5607,14 +5632,18 @@ function zoom(fattore) {
              vista saltava. Sovrapposta può cambiare quanto vuole. -->
         <div v-if="!condiviso" class="barra" ref="barraStrumenti">
             <button class="btn btn-light btn-sm" @click="zoomEstensioni"
-                    :title="disegnoSparso ? 'Inquadra dove sta il disegno' : 'Inquadra tutto il disegno'">⤢ Tutto</button>
+                    :title="disegnoSparso ? 'Inquadra dove sta il disegno' : 'Inquadra tutto il disegno'"
+                    :aria-label="disegnoSparso ? 'Inquadra dove sta il disegno' : 'Inquadra tutto il disegno'">⤢</button>
 
             <!-- Compare solo quando i due modi danno risultati diversi, cioè
                  quando nel file c'è qualcosa di lontano dal disegno. Averlo
                  sempre lì vorrebbe dire due pulsanti identici in una barra che
-                 in cantiere si guarda di sfuggita. -->
+                 in cantiere si guarda di sfuggita. Tutti e due senza scritta:
+                 sono i pulsanti che si usano di più, e la scritta allargava la
+                 barra sopra il disegno; cosa fanno lo dice il mouse. -->
             <button v-if="disegnoSparso" class="btn btn-light btn-sm" @click="zoomTuttoIlFile"
-                    title="Inquadra tutto quello che c'è nel file, anche lontano dal disegno">⤢⤢ Tutto il file</button>
+                    title="Inquadra tutto quello che c'è nel file, anche lontano dal disegno"
+                    aria-label="Inquadra tutto quello che c'è nel file, anche lontano dal disegno">⤢⤢</button>
             <button class="btn btn-light btn-sm" @click="zoom(1 / 1.4)" title="Ingrandisci">+</button>
             <button class="btn btn-light btn-sm" @click="zoom(1.4)" title="Rimpicciolisci">−</button>
 
@@ -5637,11 +5666,14 @@ function zoom(fattore) {
                 @click="prendi('spegni')"
             >🎯 Spegni layer</button>
 
+            <!-- Apre e chiude la barra degli appunti, con la penna già in mano:
+                 gli altri strumenti degli appunti stanno là, non qui. -->
             <button
                 class="btn btn-sm"
-                :class="strumento === 'penna' ? 'btn-attivo' : 'btn-light'"
-                title="Scrivi a mano sopra il disegno"
-                @click="prendi('penna')"
+                :class="conInchiostro ? 'btn-attivo' : 'btn-light'"
+                :aria-pressed="conInchiostro"
+                :title="conInchiostro ? 'Chiudi gli strumenti degli appunti' : 'Scrivi sopra il disegno: penna, testo, quota, gomma'"
+                @click="commutaAppunti"
             >✏️ Appunti</button>
 
             <!-- La carta della pagina per appunti: si cambia quando si vuole,
@@ -5673,38 +5705,28 @@ function zoom(fattore) {
                 >{{ mostraPunti ? '🙈' : '👁' }} {{ puntiFoto.length }} {{ puntiFoto.length === 1 ? 'punto' : 'punti' }}</button>
             </template>
 
-            <button
-                v-if="conInchiostro"
-                class="btn btn-sm"
-                :class="strumento === 'gomma' ? 'btn-attivo' : 'btn-light'"
-                title="Tocca un tratto, un testo o una quota per toglierlo"
-                @click="prendi('gomma')"
-            >🧽 Gomma</button>
-
-            <button
-                v-if="conInchiostro"
-                class="btn btn-sm"
-                :class="strumento === 'testo' ? 'btn-attivo' : 'btn-light'"
-                title="Tocca dove scrivere un testo battuto, o un testo per correggerlo"
-                @click="prendi('testo')"
-            >🔤 Testo</button>
-
-            <button
-                v-if="conInchiostro"
-                class="btn btn-sm"
-                :class="strumento === 'quota' ? 'btn-attivo' : 'btn-light'"
-                title="Tira una linea da un punto a un altro e scrivi la misura; tocca una quota per correggerla"
-                @click="prendi('quota')"
-            >↔ Quota</button>
-
             <!-- Quello che uno strumento apre quando lo si prende: colori,
                  lettura della misura, calibrazione, suggerimenti, il campo del
                  testo. È un riquadro suo, sotto la barra e sempre sopra il
                  disegno, che va e viene senza muovere niente. -->
             <div class="opzioni-strumento" ref="opzioniStrumento">
-            <!-- I colori e lo spessore compaiono con la penna in mano: quando
-                 non si scrive sono quattro pastiglie che non servono a niente. -->
+            <!-- La barra degli appunti: gli strumenti e, accanto, colori e
+                 spessori. Compare con «Appunti» e se ne va con lui: quando non
+                 si scrive sono pulsanti e pastiglie che non servono a niente, e
+                 tenerli nella barra principale la faceva andare a capo. -->
             <span v-if="conInchiostro" class="penne">
+                <span class="strumenti-appunti" role="group" aria-label="Strumenti degli appunti">
+                    <button
+                        v-for="s in STRUMENTI_APPUNTI"
+                        :key="s.chiave"
+                        class="btn btn-sm"
+                        :class="strumento === s.chiave ? 'btn-attivo' : 'btn-light'"
+                        :aria-pressed="strumento === s.chiave"
+                        :title="s.titolo"
+                        @click="scegliStrumentoAppunti(s.chiave)"
+                    >{{ s.icona }} {{ s.nome }}</button>
+                </span>
+
                 <button
                     v-for="c in COLORI"
                     :key="c.valore"
@@ -5906,43 +5928,7 @@ function zoom(fattore) {
             </form>
             </div>
 
-            <!-- Sta nella barra e non fra gli scaricamenti del pannello perché
-                 in cantiere è l'azione principale, e il pannello sul telefono
-                 spesso è chiuso.
-                 **C'è sempre**, anche dove il dispositivo non sa allegare file.
-                 Il primo tentativo lo nascondeva in quel caso — corretto in
-                 teoria, e in pratica un pulsante che non si trova: da un
-                 portatile Linux non compariva, e chi lo cercava non aveva modo
-                 di sapere perché. Dove condividere non si può, si scarica, e la
-                 barra lo dice. -->
-            <button
-                class="btn btn-light btn-sm"
-                :disabled="condividendo || caricamento"
-                title="Manda quello che vedi — tavola e appunti accesi — a un'app, sul disco o in una cosa da fare"
-                @click="apriCondivisione"
-            >{{ condividendo ? 'Condivido…' : '📤 Condividi' }}</button>
-
-            <!-- La miniatura dell'elenco nasce da sola con la vista
-                 d'insieme; da qui la si rifà con quello che si sta guardando,
-                 che è il modo di scegliere il particolare — o i livelli — che
-                 fa riconoscere la tavola. Su un disegno temporaneo non c'è:
-                 non ha una riga in elenco in cui farsi vedere. -->
-            <button
-                v-if="auth.canWrite && !disegno.temporaneo && !versioneVecchia"
-                class="btn btn-light btn-sm"
-                :disabled="salvandoMiniatura || caricamento || !!errore"
-                title="Usa quello che vedi adesso — zoom, inquadratura e livelli accesi — come miniatura della tavola nell'elenco"
-                @click="salvaMiniatura()"
-            >{{ salvandoMiniatura ? 'Salvo…' : '🖼 Miniatura' }}</button>
-
-
             <span v-if="annuncio" class="muted annuncio">{{ annuncio }}</span>
-
-            <button class="btn btn-light btn-sm" @click="commutaSchermoIntero"
-                    :title="aSchermoIntero ? 'Esci da schermo intero' : 'Schermo intero'">
-                {{ aSchermoIntero ? '✕ Riduci' : '⛶ Schermo intero' }}
-            </button>
-
         </div>
 
 
@@ -6144,6 +6130,50 @@ function zoom(fattore) {
             <div v-if="condiviso && misurando && (ePdf ? daCalibrare : !disegno.unita) && !caricamento && !errore"
                  class="nota-metro muted" :class="{ sopra: conMirino }">
                 {{ ePdf ? 'Planimetria non calibrata: le misure sono in punti del foglio.' : 'Il file non dice in che unità è disegnato.' }}
+            </div>
+
+            <!-- Condividere, rifare la miniatura e lo schermo intero stanno in
+                 una colonna loro, nell'angolo in basso a destra del disegno:
+                 si usano una volta ogni tanto, e nella barra in cima le
+                 scritte lunghe la facevano andare a capo sopra la tavola. Prima
+                 del pannello dei livelli, come lo stato degli appunti, così sul
+                 telefono, dove il pannello si sovrappone, ci va sotto. Si
+                 allinea al bordo destro della tela (`--largo`) e non dell'area,
+                 che sugli schermi larghi comprende il pannello. -->
+            <div v-if="!condiviso" class="barra-angolo">
+                <!-- Sta sopra il disegno e non fra gli scaricamenti del pannello perché
+                     in cantiere è l'azione principale, e il pannello sul telefono
+                     spesso è chiuso.
+                     **C'è sempre**, anche dove il dispositivo non sa allegare file.
+                     Il primo tentativo lo nascondeva in quel caso — corretto in
+                     teoria, e in pratica un pulsante che non si trova: da un
+                     portatile Linux non compariva, e chi lo cercava non aveva modo
+                     di sapere perché. Dove condividere non si può, si scarica, e la
+                     barra lo dice. -->
+                <button
+                    class="btn btn-light btn-sm"
+                    :disabled="condividendo || caricamento"
+                    title="Manda quello che vedi — tavola e appunti accesi — a un'app, sul disco o in una cosa da fare"
+                    @click="apriCondivisione"
+                >{{ condividendo ? 'Condivido…' : '📤 Condividi' }}</button>
+
+                <!-- La miniatura dell'elenco nasce da sola con la vista
+                     d'insieme; da qui la si rifà con quello che si sta guardando,
+                     che è il modo di scegliere il particolare — o i livelli — che
+                     fa riconoscere la tavola. Su un disegno temporaneo non c'è:
+                     non ha una riga in elenco in cui farsi vedere. -->
+                <button
+                    v-if="auth.canWrite && !disegno.temporaneo && !versioneVecchia"
+                    class="btn btn-light btn-sm"
+                    :disabled="salvandoMiniatura || caricamento || !!errore"
+                    title="Usa quello che vedi adesso — zoom, inquadratura e livelli accesi — come miniatura della tavola nell'elenco"
+                    @click="salvaMiniatura()"
+                >{{ salvandoMiniatura ? 'Salvo…' : '🖼 Miniatura' }}</button>
+
+                <button class="btn btn-light btn-sm" @click="commutaSchermoIntero"
+                        :title="aSchermoIntero ? 'Esci da schermo intero' : 'Schermo intero'">
+                    {{ aSchermoIntero ? '✕ Riduci' : '⛶ Schermo intero' }}
+                </button>
             </div>
 
             <!-- Lo stato degli appunti sta qui, nell'angolo in basso a sinistra
@@ -7048,6 +7078,7 @@ function zoom(fattore) {
 }
 
 .penne { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; margin-left: 2px; }
+.strumenti-appunti { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-right: 6px; }
 
 /* Due posizioni affiancate, non un interruttore che cambia scritta: quale
    delle due è accesa si vede senza doverlo interpretare. */
@@ -7474,6 +7505,26 @@ function zoom(fattore) {
 
 /* Il suggerimento del metro sta in cima alla tavola: lì ora c'è la barra. */
 .visualizzatore .suggerimento-metro { top: calc(var(--alto-sopra, 0px) + 10px); }
+
+/* Condividi, Miniatura e Schermo intero: una colonna nell'angolo in basso a
+   destra della tela. `--largo` è la larghezza della tela, che sugli schermi
+   larghi si ferma prima del pannello dei livelli; senza, l'area intera. */
+.barra-angolo {
+    position: absolute;
+    left: calc(var(--largo, 100%) - 10px);
+    bottom: 10px;
+    transform: translateX(-100%);
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 6px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, .94);
+    box-shadow: 0 2px 10px rgba(15, 34, 49, .18);
+}
+.barra-angolo .btn { white-space: nowrap; }
 
 /* Lo stato degli appunti, nell'angolo in basso a sinistra della tavola. */
 .stato-appunti.in-angolo {

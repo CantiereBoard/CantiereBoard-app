@@ -164,7 +164,7 @@ Nasce in due modi:
   secondi dopo il caricamento; quelle caricate prima che le miniature
   esistessero se la fanno alla prima apertura da parte di qualcuno che può
   scrivere. È la vista d'insieme, la stessa di «Tutto»;
-- **per scelta**, con il pulsante *🖼 Miniatura* della barra: si ingrandisce e
+- **per scelta**, con il pulsante *🖼 Miniatura* nell'angolo in basso a destra: si ingrandisce e
   si inquadra il particolare che fa riconoscere la tavola — o si spengono i
   livelli che la confondono — e quello che si vede prende il posto della
   miniatura di prima.
@@ -708,6 +708,13 @@ annullare, perché toccare la cosa sbagliata è facile.
 
 ### Gli appunti
 
+*✏️ Appunti* apre una barra sua, sotto quella principale, con la penna già in
+mano: lì stanno gli strumenti — nell'ordine *Penna*, *Testo*, *Quota*,
+*Gomma* — e accanto colori e spessori. La barra principale resta corta, e non va
+a capo sopra il disegno. Si richiude toccando di nuovo *Appunti*, con
+qualunque strumento si abbia in mano: toccare nella barra lo strumento già
+preso non lo posa, perché la barra se ne andrebbe con lui.
+
 Si prende la penna e si scrive a mano sopra la tavola: una freccia, un cerchio
 intorno alla cosa che non torna, due parole che sul disegno non ci sono. I tratti
 non entrano nel disegno — vanno su un **lucido**, il foglio trasparente che si
@@ -999,8 +1006,8 @@ lavoro per una cosa che su un appunto non serve. Quello che si vuole quasi sempr
 è togliere la freccia sbagliata, e quella se ne va con un tocco. Accanto c'è
 *Annulla*, che toglie l'ultimo tratto: sbagliare una riga a mano libera è normale.
 
-**Si mandano a chi serve, dal telefono.** Il pulsante *Condividi* nella barra
-apre un foglio con l'anteprima dell'istantanea — l'inquadratura corrente con
+**Si mandano a chi serve, dal telefono.** Il pulsante *Condividi*, nell'angolo in
+basso a destra della tavola insieme a *Miniatura* e *Schermo intero*, apre un foglio con l'anteprima dell'istantanea — l'inquadratura corrente con
 sopra i fogli accesi — e chiede dove mandarla:
 
 - **con un'app** del dispositivo: mail, WhatsApp, quello che c'è. È il gesto del
@@ -1277,7 +1284,7 @@ più di tre volte quello, inquadra la geometria invece del file. Percentili e
 non minimo e massimo: un pugno di entità sperdute sposta gli estremi e non
 sposta i percentili.
 
-Non si nasconde niente — accanto a *Tutto* compare *Tutto il file*, che fa
+Non si nasconde niente — accanto a *Tutto* (⤢) compare *Tutto il file* (⤢⤢), che fa
 quello che faceva prima. E su una tavola normale i due coincidono, quindi il
 secondo pulsante non c'è: una barra che in cantiere si guarda di sfuggita non
 deve avere due pulsanti che fanno la stessa cosa.
