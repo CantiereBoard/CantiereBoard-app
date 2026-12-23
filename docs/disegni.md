@@ -294,7 +294,10 @@ che il formato impone in testa al file.
 Il conto fatto in cantiere, lo schizzo del particolare che sulla tavola non
 c'è, la lista delle cose viste al sopralluogo: con *+ Pagina per appunti*
 nell'elenco dei disegni nasce un A4, verticale o orizzontale, **bianco, a
-righe, a quadretti o a puntini**, e si apre subito con la penna in mano.
+righe, a quadretti o a puntini**, e si apre subito con la penna in mano —
+se è nuova. Una pagina su cui si è già scritto si apre a mani libere: ci si
+torna di solito per rileggerla o mostrarla, e il primo tocco per spostarsi
+lascerebbe un segno.
 
 **È una planimetria PDF che ha scritto il server**
 ([`FoglioAppunti`](../src/app/Services/FoglioAppunti.php),

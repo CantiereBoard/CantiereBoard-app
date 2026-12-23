@@ -501,9 +501,12 @@ async function carica() {
             salvaMiniatura({ automatica: true });
         }
 
-        // Una pagina per appunti si apre per scriverci: la penna è già in
-        // mano. Per spostarsi si posa, come su una tavola.
-        if (eFoglio.value && !props.condiviso && !versioneVecchia.value && strumento.value !== 'penna') {
+        // Una pagina per appunti nuova si apre per scriverci: la penna è già
+        // in mano. Una su cui si è già scritto no: ci si torna di solito per
+        // rileggerla o mostrarla, e il primo tocco per spostarsi lascerebbe
+        // un segno. Per scrivere la penna si prende, come su una tavola.
+        if (eFoglio.value && !props.condiviso && !versioneVecchia.value && strumento.value !== 'penna'
+            && !paginaGiaScritta()) {
             prendi('penna');
         }
     } catch (e) {
@@ -3071,6 +3074,12 @@ let miniaturaDaRifare = false;
 watch(() => props.disegno.lucidi, () => {
     if (!caricamento.value) miniaturaDaRifare = true;
 });
+
+/** Su questa pagina c'è già qualcosa: un foglio salvato o la sessione ripresa. */
+function paginaGiaScritta() {
+    return (props.disegno.lucidi ?? []).some((l) => l.tratti?.length)
+        || fogli.value.some((f) => f.tratti?.length);
+}
 
 function foglioCambiato() {
     return miniaturaDaRifare || fogli.value.some((f) => f.sporco || f.inViaggio
