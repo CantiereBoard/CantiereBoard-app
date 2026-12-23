@@ -764,6 +764,37 @@ un altro sparivano in silenzio. Il foglio di sessione, prima di diventare un
 foglio salvato, il browser lo conserva anche nella scheda a ogni tratto: un
 ricaricamento nei tre secondi prima del salvataggio non lo porta via.
 
+**Un foglio salvato lo scrive una persona alla volta**
+([`PresaFoglio`](../src/app/Services/PresaFoglio.php)). Salvare riscrive il
+foglio intero, e con due persone sopra lo stesso foglio vinceva l'ultima: i
+tratti dell'altra sparivano senza avviso. Adesso chi prende la penna su un
+foglio salvato lo **prende** (`POST lucidi/{id}/presa`) e lo rinnova ogni venti
+secondi finché ci scrive; posando la penna o passando a un altro foglio lo
+lascia (`DELETE lucidi/{id}/presa`), ma solo quando l'ultimo salvataggio è
+arrivato. Un altro che ci prova sente «✋ Lo sta scrivendo Anna» e passa al
+foglio nuovo, che si salva col nome della data: quello che scrive non si
+perde, e il foglio di Anna resta suo. Finché la presa è di un altro il server
+risponde 423 a salvataggio, eliminazione e unione di quel foglio; salvare
+prende il foglio, così anche una scheda aperta prima di questa regola non
+scrive sopra un collega.
+
+- **Una presa e non un lucchetto**: scade da sola in un minuto, così una
+  scheda chiusa di colpo o un telefono senza rete non tengono il foglio
+  bloccato. Sta nella cache e non in una colonna: è un fatto di adesso, e non
+  ha bisogno di migrazioni né di pulizie spostando un utente o eliminando uno
+  studio.
+- **Prendendo il foglio arriva com'è adesso sul server** (evento
+  `lucido-fresco`), e sostituisce la copia che si aveva: chi ha aperto la
+  tavola prima che un collega ci scrivesse ne ha una vecchia, e scriverci
+  sopra la salverebbe al posto di quella nuova. Per questo, nell'attimo in cui
+  la risposta non c'è ancora, la penna non scrive.
+- **Senza rete si scrive lo stesso.** Se al salvataggio il foglio risulta di un
+  altro, i tratti che il server non ha (`foglio.base` dice quali ha) passano al
+  foglio nuovo, e quello del collega torna com'era.
+- Guardare un foglio preso, accenderlo e spegnerlo, esportarlo restano liberi.
+  Le modifiche non si vedono in diretta: chi guarda vede quelle del collega
+  quando prende il foglio o riapre la tavola.
+
 **Quello che non è sulla tavola si vede**: in barra un'etichetta — *● Da
 salvare*, *Salvo gli appunti…*, *⚠ Appunti non salvati*, *● 3 tratti non
 salvati* per la sessione di chi ha la sola lettura, e dopo il primo salvataggio

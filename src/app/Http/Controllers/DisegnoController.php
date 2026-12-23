@@ -11,6 +11,7 @@ use App\Models\VersioneDisegno;
 use App\Services\AppuntiNelDxf;
 use App\Services\ConversioneDwg;
 use App\Services\FoglioAppunti;
+use App\Services\PresaFoglio;
 use App\Services\SpazioOccupato;
 use App\Services\TabellaLayerDxf;
 use App\Services\TratteggiDxf;
@@ -825,8 +826,13 @@ class DisegnoController extends Controller
      * qualche byte e in cambio bisognerebbe decidere chi vince quando due
      * persone annotano insieme; così l'ultimo che salva ha davanti quello che
      * ha disegnato lui, che è anche quello che si aspetta.
+     *
+     * Che non annotino insieme lo garantisce la presa (`PresaFoglio`): un
+     * foglio preso da un altro non si riscrive. Salvare prende il foglio, o
+     * rinnova la presa: chi salva sta scrivendo, anche da una scheda aperta
+     * prima che la presa esistesse e che non la chiede.
      */
-    public function aggiornaLucido(Request $request, Lucido $lucido): JsonResponse
+    public function aggiornaLucido(Request $request, Lucido $lucido, PresaFoglio $prese): JsonResponse
     {
         abort_unless(
             $lucido->disegno && $lucido->disegno->userCanWrite($request->user()),
@@ -834,18 +840,78 @@ class DisegnoController extends Controller
             'Appunti non accessibili in scrittura.'
         );
 
-        $lucido->update($this->validaLucido($request, $lucido->disegno, $lucido->id));
+        $dati = $this->validaLucido($request, $lucido->disegno, $lucido->id);
+
+        if ($altro = $prese->prendi($lucido, $request->user())) {
+            return $this->foglioPreso($lucido, $altro);
+        }
+
+        $lucido->update($dati);
 
         return response()->json($lucido->load('utente:id,name'));
     }
 
-    public function eliminaLucido(Request $request, Lucido $lucido): JsonResponse
+    /**
+     * Prende un foglio per scriverci, o rinnova la presa.
+     *
+     * Risponde con il foglio **com'è adesso sul server**: chi l'ha aperto
+     * prima che un altro ci scrivesse ne ha una copia vecchia, e scrivendoci
+     * sopra la salverebbe al posto di quella nuova. Il browser la sostituisce
+     * alla sua prima del primo tratto.
+     */
+    public function prendiLucido(Request $request, Lucido $lucido, PresaFoglio $prese): JsonResponse
     {
         abort_unless(
             $lucido->disegno && $lucido->disegno->userCanWrite($request->user()),
             403,
             'Appunti non accessibili in scrittura.'
         );
+
+        if ($altro = $prese->prendi($lucido, $request->user())) {
+            return $this->foglioPreso($lucido, $altro);
+        }
+
+        return response()->json($lucido->load('utente:id,name')->toArray() + ['presa_per' => PresaFoglio::DURATA]);
+    }
+
+    /** Lascia il foglio: chi lo voleva può prenderlo subito, senza aspettare che scada. */
+    public function lasciaLucido(Request $request, Lucido $lucido, PresaFoglio $prese): JsonResponse
+    {
+        abort_unless(
+            $lucido->disegno && $lucido->disegno->userCanWrite($request->user()),
+            403,
+            'Appunti non accessibili in scrittura.'
+        );
+
+        $prese->lascia($lucido, $request->user());
+
+        return response()->json(null, 204);
+    }
+
+    /**
+     * 423 Locked, con chi lo tiene: il browser lo dice e passa a un foglio
+     * nuovo, invece di mostrare un errore generico.
+     */
+    protected function foglioPreso(Lucido $lucido, array $chi): JsonResponse
+    {
+        return response()->json([
+            'message' => PresaFoglio::messaggio($lucido, $chi),
+            'preso_da' => $chi['nome'],
+        ], 423);
+    }
+
+    public function eliminaLucido(Request $request, Lucido $lucido, PresaFoglio $prese): JsonResponse
+    {
+        abort_unless(
+            $lucido->disegno && $lucido->disegno->userCanWrite($request->user()),
+            403,
+            'Appunti non accessibili in scrittura.'
+        );
+
+        // Il foglio su cui un altro sta scrivendo non gli sparisce da sotto.
+        if ($altro = $prese->chi($lucido, $request->user())) {
+            return $this->foglioPreso($lucido, $altro);
+        }
 
         $lucido->delete();
 
@@ -891,6 +957,16 @@ class DisegnoController extends Controller
         ], ['nome.unique' => 'C\'è già un foglio di appunti con questo nome su questo disegno.']);
 
         $fogli = $disegno->lucidi()->whereIn('id', $ids)->get()->keyBy('id');
+
+        // Unire riscrive il primo foglio e cancella gli altri: nessuno dei due
+        // si fa su un foglio su cui un altro sta scrivendo.
+        $prese = app(PresaFoglio::class);
+
+        foreach ($fogli as $foglio) {
+            if ($altro = $prese->chi($foglio, $request->user())) {
+                return $this->foglioPreso($foglio, $altro);
+            }
+        }
         $tratti = collect($ids)->flatMap(fn (int $id) => $fogli[$id]->tratti ?? [])->values()->all();
 
         // Lo stesso tetto di un foglio salvato a mano: unire non è un modo per

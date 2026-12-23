@@ -759,9 +759,26 @@ async function aggiornaLucido({ id, nome, tratti, automatico = false, fatto }) {
             });
         }
     } catch (e) {
-        fatto?.(false);
-        if (!automatico) avviso.value = { testo: messaggio(e, 'Non riesco a salvare gli appunti.'), tipo: 'errore' };
+        // Il foglio lo sta scrivendo un altro: lo dice il visualizzatore, che
+        // sposta quello che si era scritto su un foglio nuovo.
+        const preso = e.response?.status === 423 ? e.response.data : null;
+
+        fatto?.(false, preso);
+        if (!automatico && !preso) avviso.value = { testo: messaggio(e, 'Non riesco a salvare gli appunti.'), tipo: 'errore' };
     }
+}
+
+/**
+ * Il foglio com'è adesso sul server, arrivato prendendolo per scriverci:
+ * prende il posto della copia dell'elenco, che può essere di prima che un
+ * collega ci scrivesse.
+ */
+function lucidoFresco(data) {
+    if (!aperto.value) return;
+
+    aggiornaRiga(aperto.value.id, {
+        lucidi: (aperto.value.lucidi ?? []).map((l) => (l.id === data.id ? data : l)),
+    });
 }
 
 async function eliminaLucido(id) {
@@ -770,7 +787,7 @@ async function eliminaLucido(id) {
 
         aggiornaRiga(aperto.value.id, { lucidi: (aperto.value.lucidi ?? []).filter((l) => l.id !== id) });
     } catch (e) {
-        avviso.value = { testo: 'Non riesco a eliminare gli appunti.', tipo: 'errore' };
+        avviso.value = { testo: messaggio(e, 'Non riesco a eliminare gli appunti.'), tipo: 'errore' };
     }
 }
 
@@ -1217,6 +1234,7 @@ async function scaricaOriginale(disegno) {
                 @aggiorna-lucido="aggiornaLucido"
                 @elimina-lucido="eliminaLucido"
                 @unisci-lucidi="unisciLucidi"
+                @lucido-fresco="lucidoFresco"
                 :punti-foto="conFotografie && !aperto.temporaneo ? puntiFoto : null"
                 :punto-evidenziato="puntoEvidenziato"
                 @posa-punto-foto="apriPannello({ nuovo: $event })"

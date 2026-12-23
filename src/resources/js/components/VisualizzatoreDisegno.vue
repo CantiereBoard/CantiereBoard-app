@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick, markRaw, toRaw } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 import { registraUscita } from '../lib/uscitaTavola';
 import { COLORI_APPUNTI } from '../lib/coloriAppunti';
@@ -60,7 +60,7 @@ const versioneVecchia = computed(() => props.versione != null && props.versione 
 const emit = defineEmits([
     'salva-gruppo', 'aggiorna-gruppo', 'elimina-gruppo',
     'salva-inquadratura', 'aggiorna-inquadratura', 'elimina-inquadratura',
-    'salva-lucido', 'aggiorna-lucido', 'elimina-lucido', 'unisci-lucidi',
+    'salva-lucido', 'aggiorna-lucido', 'elimina-lucido', 'unisci-lucidi', 'lucido-fresco',
     'imposta-unita', 'imposta-calibrazione',
     'miniatura', 'sfondo',
     'posa-punto-foto', 'apri-punto-foto',
@@ -1143,6 +1143,11 @@ function componiFogli() {
         ...STATO_PULITO,
     }));
 
+    // I segni che il server ha già: quello che non c'è è scritto qui, ed è
+    // quello che si salva su un foglio nuovo se questo lo ha preso un altro
+    // (vedi `spostaSuFoglioNuovo`).
+    for (const foglio of salvati) foglio.base = markRaw(new Set(foglio.tratti));
+
     // Le modifiche non ancora salvate non si buttano via perché l'elenco è
     // tornato dal server: torna anche quando si salva *un altro* foglio, e
     // prima un foglio ritoccato perdeva i suoi tratti nuovi così, in silenzio.
@@ -1162,6 +1167,7 @@ function componiFogli() {
 
         if (vecchio.sporco) {
             foglio.tratti = vecchio.tratti;
+            foglio.base = vecchio.base;
             foglio.sporco = true;
         }
     }
@@ -1462,6 +1468,17 @@ function penGiu(e) {
     // In modalità stilo tutto il resto — dito, mouse — torna al
     // visualizzatore: non si ferma l'evento e la tavola si sposta come sempre.
     if (!scriveQuesto(e)) return;
+
+    // Il foglio sta arrivando dal server, com'è adesso: scriverci sopra la
+    // copia di prima vorrebbe dire salvarla al posto di quella vera. È questione
+    // di un attimo, ma il tocco non deve né scrivere né spostare la tavola.
+    if (presaInArrivo()) {
+        e.stopPropagation();
+        e.preventDefault();
+        annuncia('Un attimo: prendo il foglio…');
+
+        return;
+    }
 
     // Fermare l'evento qui, prima che arrivi alla tela, è quello che impedisce
     // al trascinamento di portarsi via anche l'inquadratura.
@@ -2383,6 +2400,170 @@ function disegnaQuotaSullaTela(pennello, q, aPixel, k) {
     pennello.restore();
 }
 
+// --- Appunti: chi scrive su un foglio ------------------------------------------
+
+/**
+ * Un foglio salvato lo scrive una persona alla volta.
+ *
+ * Salvare riscrive il foglio intero, e con due persone sopra lo stesso foglio
+ * vinceva l'ultima: i tratti dell'altra sparivano senza avviso. Adesso chi
+ * prende la penna su un foglio salvato lo **prende** dal server
+ * (`POST lucidi/{id}/presa`, vedi `PresaFoglio`), e lo rinnova ogni venti
+ * secondi finché ci scrive. Se lo tiene un altro lo si dice, e si passa al
+ * foglio nuovo: quello che si scrive non va perso, e il foglio dell'altro
+ * resta suo.
+ *
+ * Prendendolo arriva il foglio com'è adesso sul server, e prende il posto
+ * della copia che si aveva: chi ha aperto la tavola prima che un collega ci
+ * scrivesse ne ha una vecchia, e scriverci sopra la salverebbe al posto di
+ * quella nuova. Per questo, finché la risposta non c'è, la penna non scrive.
+ *
+ * Senza rete la presa non arriva, e non per questo si smette di scrivere: si
+ * scrive, e se al salvataggio il foglio risulta preso i tratti nuovi passano
+ * al foglio nuovo (`spostaSuFoglioNuovo`).
+ *
+ * Si lascia posando la penna o passando a un altro foglio, ma solo a
+ * salvataggio arrivato: lasciarlo prima vorrebbe dire che un altro lo prende
+ * mentre gli ultimi tratti sono ancora per strada. Una scheda chiusa di colpo
+ * non lo lascia: scade da solo in un minuto.
+ */
+const RINNOVO_PRESA = 20000;
+
+/** Il foglio preso, o che si sta prendendo: `{ id, stato: 'chiesta' | 'mia' }`, o null. */
+const presa = ref(null);
+const daLasciare = new Set();
+let timerPresa = 0;
+
+/** Il foglio su cui si vuole scrivere adesso, se è uno salvato. */
+function foglioDaPrendere() {
+    const foglio = foglioCorrente.value;
+
+    if (!auth.canWrite || props.condiviso || versioneVecchia.value || !conInchiostro.value) return null;
+
+    return foglio?.id ?? null;
+}
+
+function presaInArrivo() {
+    const id = foglioCorrente.value?.id;
+
+    return !!id && presa.value?.id === id && presa.value.stato === 'chiesta';
+}
+
+watch([foglioAttivo, conInchiostro], () => aggiornaPresa());
+
+function aggiornaPresa() {
+    const voluto = foglioDaPrendere();
+
+    if (presa.value && presa.value.id !== voluto) lasciaPresa();
+    if (voluto && presa.value?.id !== voluto) chiediPresa(voluto);
+}
+
+async function chiediPresa(id, { rinnovo = false } = {}) {
+    if (!rinnovo) presa.value = { id, stato: 'chiesta' };
+
+    try {
+        const { data } = await api.post(`/lucidi/${id}/presa`);
+
+        if (presa.value?.id !== id) return;
+
+        presa.value = { id, stato: 'mia' };
+        // La copia fresca va alla pagina, che rifà l'elenco: un foglio con
+        // modifiche non ancora salvate tiene le sue (vedi `componiFogli`).
+        if (!rinnovo) emit('lucido-fresco', data);
+    } catch (e) {
+        if (presa.value?.id !== id) return;
+
+        if (e.response?.status === 423) {
+            presa.value = null;
+            fermaRinnovoPresa();
+
+            const foglio = fogli.value.find((f) => f.id === id);
+
+            if (foglio) spostaSuFoglioNuovo(foglio, e.response.data);
+
+            return;
+        }
+
+        // Rete giù o server che non risponde: si scrive lo stesso, e ci
+        // pensa il salvataggio a dire se il foglio era di un altro.
+        presa.value = { id, stato: 'mia' };
+    }
+
+    programmaRinnovoPresa();
+}
+
+function programmaRinnovoPresa() {
+    fermaRinnovoPresa();
+
+    timerPresa = window.setInterval(() => {
+        if (presa.value?.stato === 'mia') chiediPresa(presa.value.id, { rinnovo: true });
+    }, RINNOVO_PRESA);
+}
+
+function fermaRinnovoPresa() {
+    window.clearInterval(timerPresa);
+    timerPresa = 0;
+}
+
+function lasciaPresa() {
+    const id = presa.value?.id;
+
+    presa.value = null;
+    fermaRinnovoPresa();
+
+    if (!id) return;
+
+    const foglio = fogli.value.find((f) => f.id === id);
+
+    // Gli ultimi tratti prima: si lascia quando il salvataggio è arrivato.
+    if (foglio && (foglio.sporco || foglio.inViaggio)) {
+        daLasciare.add(id);
+
+        return;
+    }
+
+    api.delete(`/lucidi/${id}/presa`).catch(() => {});
+}
+
+function lasciaSeDaLasciare(id) {
+    if (!daLasciare.has(id) || presa.value?.id === id) return;
+
+    daLasciare.delete(id);
+    api.delete(`/lucidi/${id}/presa`).catch(() => {});
+}
+
+/**
+ * Il foglio lo tiene un altro: quello che si è scritto e il server non ha va
+ * sul foglio nuovo, che si salva da solo col nome della data, e il foglio
+ * dell'altro torna com'era. Da lì si continua a scrivere sul foglio nuovo.
+ */
+function spostaSuFoglioNuovo(foglio, preso) {
+    const base = foglio.base ?? new Set();
+    const nuovi = foglio.tratti.filter((t) => !base.has(toRaw(t)));
+    const sessione = fogli.value.find((f) => f.chiave === CHIAVE_SESSIONE);
+
+    foglio.tratti = foglio.tratti.filter((t) => base.has(toRaw(t)));
+    foglio.sporco = false;
+    foglio.errore = false;
+    foglio.modifiche = foglio.confermate;
+    daLasciare.delete(foglio.id);
+
+    if (sessione) {
+        if (nuovi.length) {
+            sessione.tratti.push(...nuovi);
+            segnaCambiato(sessione);
+        }
+
+        sessione.visibile = true;
+        if (foglioAttivo.value === foglio.chiave) foglioAttivo.value = CHIAVE_SESSIONE;
+    }
+
+    // Nella barra due parole: una frase intera la farebbe andare a capo, e
+    // la tavola sotto scenderebbe. Il perché, per intero, sta nel pannello.
+    annuncia(preso?.preso_da ? `✋ Lo sta scrivendo ${preso.preso_da}` : '✋ Lo sta scrivendo un altro');
+    salvataggio.value = preso?.message ?? `Su «${foglio.nome}» sta scrivendo un altro: scrivi su un foglio nuovo.`;
+}
+
 /** L'ultimo tratto se ne va: sbagliare una riga a mano libera è normale. */
 function annullaTratto() {
     const foglio = foglioCorrente.value;
@@ -2679,6 +2860,7 @@ function segnaSalvato() {
  */
 function inviaFoglio(foglio, { nome = foglio.nome, tratti = trattiDaMandare(foglio), automatico = false } = {}) {
     const generazione = foglio.modifiche;
+    const inviati = foglio.tratti.map((t) => toRaw(t));
 
     foglio.inViaggio = true;
     if (!automatico) salvataggio.value = `Salvo «${nome}»…`;
@@ -2688,7 +2870,7 @@ function inviaFoglio(foglio, { nome = foglio.nome, tratti = trattiDaMandare(fogl
         nome,
         tratti,
         automatico,
-        fatto: (riuscito) => {
+        fatto: (riuscito, preso = null) => {
             // Lo stesso oggetto, se c'è ancora: la risposta arriva prima che
             // l'elenco si ricomponga.
             const adesso = fogli.value.find((f) => f.id === foglio.id) ?? foglio;
@@ -2699,9 +2881,15 @@ function inviaFoglio(foglio, { nome = foglio.nome, tratti = trattiDaMandare(fogl
                 adesso.errore = false;
                 adesso.confermate = generazione;
                 adesso.sporco = adesso.modifiche !== generazione;
+                adesso.base = markRaw(new Set(inviati));
                 if (adesso.sporco) programmaAutosalvataggio();
 
                 segnaSalvato();
+                if (!adesso.sporco) lasciaSeDaLasciare(adesso.id);
+            } else if (preso) {
+                // Lo ha preso un altro: riprovare fra quindici secondi vorrebbe
+                // dire, appena lo lascia, salvarci sopra la copia di prima.
+                spostaSuFoglioNuovo(adesso, preso);
             } else {
                 adesso.errore = true;
                 if (!automatico) salvataggio.value = '';
@@ -2880,6 +3068,9 @@ onBeforeUnmount(() => {
     // Quello che è ancora da salvare parte adesso: la risposta arriva anche a
     // tavola chiusa, e i tratti sono al sicuro.
     autosalva();
+    // Dopo il salvataggio, che lo ha messo in viaggio: lo si lascia quando
+    // arriva (vedi `lasciaPresa`).
+    lasciaPresa();
     smontato = true;
     clearTimeout(timerAutosalvataggio);
     togliUscita?.();

@@ -849,6 +849,9 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         Route::post('disegni/{disegno}/lucidi', [DisegnoController::class, 'creaLucido']);
         Route::post('disegni/{disegno}/lucidi/unisci', [DisegnoController::class, 'unisciLucidi']);
         Route::put('lucidi/{lucido}', [DisegnoController::class, 'aggiornaLucido']);
+        // Chi scrive su un foglio lo prende, e gli altri non lo riscrivono (PresaFoglio).
+        Route::post('lucidi/{lucido}/presa', [DisegnoController::class, 'prendiLucido']);
+        Route::delete('lucidi/{lucido}/presa', [DisegnoController::class, 'lasciaLucido']);
         Route::delete('lucidi/{lucido}', [DisegnoController::class, 'eliminaLucido']);
 
         // Il PDF di quello che si sta guardando, appunti compresi. È un POST
