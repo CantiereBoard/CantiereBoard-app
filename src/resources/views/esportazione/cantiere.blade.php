@@ -274,7 +274,7 @@
         <div class="scheda">
             <h2>Pratiche edilizie</h2>
             <table>
-                <thead><tr><th>Tipo</th><th>Data</th><th>Protocollo</th><th>Descrizione</th></tr></thead>
+                <thead><tr><th>Tipo</th><th>Data</th><th>Efficacia</th><th>Protocollo</th><th>Descrizione</th></tr></thead>
                 <tbody>
                 @foreach ($pratiche as $pratica)
                     <tr>
@@ -283,6 +283,28 @@
                              lette anche nel programma lavori. --}}
                         <td>{{ $pratica->tipo }}@if ($pratica->mostra_nel_gantt) <span title="Mostrata come milestone nel Gantt">&#9670;</span>@endif</td>
                         <td data-label="Data">{{ optional($pratica->data)->format('d/m/Y') }}</td>
+                        {{-- Lo stato del giorno dell'esportazione: chi apre lo
+                             ZIP fra un anno legge com'era quel giorno, e le
+                             interruzioni sotto dicono da dove viene. --}}
+                        @php
+                            $efficacia = $pratica->efficacia();
+                            $gg = fn (?string $d) => $d ? \Carbon\Carbon::parse($d)->format('d/m/Y') : '';
+                            $statoPratica = match ($efficacia['stato']) {
+                                'in_attesa', 'efficace' => 'Efficace dal '.$gg($efficacia['data_efficacia']),
+                                'interrotta' => 'Interrotta per integrazioni'.($efficacia['integrare_entro'] ? ', da integrare entro il '.$gg($efficacia['integrare_entro']) : ''),
+                                'decaduta' => 'Decaduta: integrazione non fatta entro il '.$gg($efficacia['integrare_entro']),
+                                default => '',
+                            };
+                        @endphp
+                        <td data-label="Efficacia">
+                            {{ $statoPratica }}
+                            @foreach ($pratica->interruzioni ?? [] as $i)
+                                <br><small>{{ 'Integrazioni chieste il '.$gg($i['richiesta_il'])
+                                    .($i['termine_il'] ? ', entro il '.$gg($i['termine_il']) : '')
+                                    .($i['integrata_il'] ? ', integrate il '.$gg($i['integrata_il']) : '')
+                                    .($i['nota'] ? ' — '.$i['nota'] : '') }}</small>
+                            @endforeach
+                        </td>
                         <td data-label="Protocollo">
                             @if ($pratica->protocollo_comune)Comune {{ $pratica->protocollo_comune }}@endif
                             @if ($pratica->protocollo_comune && $pratica->protocollo_suap)<br>@endif

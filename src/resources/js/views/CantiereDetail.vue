@@ -667,6 +667,47 @@ const TIPI_PRATICA = [
     'Aggiornamento catastale',
 ];
 
+/**
+ * I giorni dopo cui una pratica diventa efficace, proposti quando si sceglie
+ * il tipo. Solo dove il termine è lo stesso dappertutto: per il resto il campo
+ * resta vuoto e lo riempie chi conosce il proprio ufficio.
+ */
+const GIORNI_EFFICACIA_DI_SERIE = {
+    'SCIA alternativa al permesso di costruire': 30,
+};
+
+function propostaGiorni() {
+    const proposta = GIORNI_EFFICACIA_DI_SERIE[pratica.value?.tipo?.trim()];
+    if (proposta !== undefined && (pratica.value.giorni_efficacia === null || pratica.value.giorni_efficacia === '')) {
+        pratica.value.giorni_efficacia = proposta;
+    }
+}
+
+function aggiungiInterruzione() {
+    pratica.value.interruzioni.push({
+        richiesta_il: new Date().toISOString().slice(0, 10),
+        termine_il: '',
+        integrata_il: '',
+        nota: '',
+    });
+}
+
+/** Come lo stato calcolato dal server si dice in una riga dell'elenco. */
+function statoPratica(p) {
+    switch (p.stato) {
+        case 'in_attesa': return { classe: 'attesa', testo: `efficace dal ${fmtData(p.data_efficacia)}` };
+        case 'efficace': return { classe: 'efficace', testo: `efficace dal ${fmtData(p.data_efficacia)}` };
+        case 'interrotta': return {
+            classe: 'interrotta',
+            testo: p.integrare_entro ? `interrotta: integrare entro il ${fmtData(p.integrare_entro)}` : 'interrotta per integrazioni',
+        };
+        case 'decaduta': return { classe: 'decaduta', testo: `decaduta: integrazione non fatta entro il ${fmtData(p.integrare_entro)}` };
+        default: return null;
+    }
+}
+
+const errorePratica = ref('');
+
 async function loadPratiche() {
     pratiche.value = (await api.get(`/cantieri/${props.id}/pratiche`)).data;
 }
@@ -687,16 +728,26 @@ function apriNuovaPratica() {
         // d'ufficio, e accenderle tutte riempirebbe il diagramma di rombi
         // nascondendo le lavorazioni, che sono il motivo per cui lo si guarda.
         mostra_nel_gantt: false,
+        giorni_efficacia: null,
+        interruzioni: [],
         protocollo_comune: '',
         protocollo_suap: '',
         descrizione: '',
     };
+    errorePratica.value = '';
 }
 
 function apriPratica(p) {
     // Copia e non riferimento: annullando il modulo, le modifiche a metà non
-    // devono restare nella riga dell'elenco.
-    pratica.value = { ...p };
+    // devono restare nella riga dell'elenco. Le interruzioni una per una,
+    // perché sono oggetti anche loro.
+    pratica.value = {
+        ...p,
+        interruzioni: (p.interruzioni ?? []).map((i) => ({
+            richiesta_il: i.richiesta_il, termine_il: i.termine_il ?? '', integrata_il: i.integrata_il ?? '', nota: i.nota ?? '',
+        })),
+    };
+    errorePratica.value = '';
 }
 
 const praticaValida = computed(
@@ -716,7 +767,16 @@ async function salvaPratica() {
             protocollo_comune: pratica.value.protocollo_comune || null,
             protocollo_suap: pratica.value.protocollo_suap || null,
             descrizione: pratica.value.descrizione || null,
+            giorni_efficacia: pratica.value.giorni_efficacia === '' || pratica.value.giorni_efficacia === null
+                ? null : Number(pratica.value.giorni_efficacia),
+            interruzioni: pratica.value.interruzioni.map((i) => ({
+                richiesta_il: i.richiesta_il,
+                termine_il: i.termine_il || null,
+                integrata_il: i.integrata_il || null,
+                nota: i.nota || null,
+            })),
         };
+        errorePratica.value = '';
 
         if (pratica.value.id) {
             const { data } = await api.put(`/cantieri/${props.id}/pratiche/${pratica.value.id}`, corpo);
@@ -729,6 +789,9 @@ async function salvaPratica() {
 
         ordinaPratiche();
         pratica.value = null;
+    } catch (e) {
+        const errs = e.response?.data?.errors;
+        errorePratica.value = errs ? [...new Set(Object.values(errs).flat())].join(' ') : (e.response?.data?.message || 'Salvataggio non riuscito.');
     } finally {
         salvandoPratica.value = false;
     }
@@ -1422,6 +1485,7 @@ async function salvaCantiere() {
                             <tr>
                                 <th>Data</th>
                                 <th>Tipo</th>
+                                <th>Efficacia</th>
                                 <th>Prot. Comune</th>
                                 <th>Prot. SUAP</th>
                                 <th>Descrizione</th>
@@ -1438,6 +1502,13 @@ async function salvaCantiere() {
                                          deve chiedersi da dove esce là. -->
                                     <span v-if="p.mostra_nel_gantt" class="rombo-gantt"
                                           title="Mostrata come milestone nel Gantt">◆</span>
+                                </td>
+                                <td data-label="Efficacia">
+                                    <span v-if="statoPratica(p)" class="stato-pratica" :class="statoPratica(p).classe">{{ statoPratica(p).testo }}</span>
+                                    <span v-else class="muted">—</span>
+                                    <small v-if="p.giorni_sospensione" class="muted sospensione">
+                                        +{{ p.giorni_sospensione }} gg di interruzione
+                                    </small>
                                 </td>
                                 <td data-label="Prot. Comune">
                                     <span v-if="p.protocollo_comune">{{ p.protocollo_comune }}</span>
@@ -2431,14 +2502,56 @@ async function salvaCantiere() {
                     <div>
                         <label>Tipo di pratica</label>
                         <input v-model="pratica.tipo" list="tipi-pratica" required
-                               placeholder="CILA, SCIA, permesso di costruire…" />
+                               placeholder="CILA, SCIA, permesso di costruire…" @change="propostaGiorni" />
                         <datalist id="tipi-pratica">
                             <option v-for="t in TIPI_PRATICA" :key="t" :value="t"></option>
                         </datalist>
                     </div>
                     <div>
-                        <label>Data</label>
+                        <label>Data di deposito</label>
                         <input v-model="pratica.data" type="date" required />
+                    </div>
+                </div>
+
+                <!-- Quando diventa efficace e le interruzioni. La data di
+                     efficacia non si scrive: la calcola il server dal deposito,
+                     dai giorni e dalle interruzioni, così non resta indietro
+                     quando se ne aggiunge una. -->
+                <div class="form-row">
+                    <div>
+                        <label>Efficace dopo (giorni dal deposito)</label>
+                        <input v-model="pratica.giorni_efficacia" type="number" min="0" max="3650"
+                               placeholder="vuoto se non ha un termine; 0 se vale subito" />
+                    </div>
+                    <div></div>
+                </div>
+
+                <div class="interruzioni">
+                    <div class="interruzioni-testata">
+                        <strong>Interruzioni per integrazioni</strong>
+                        <button type="button" class="btn btn-light btn-sm" @click="aggiungiInterruzione">+ Richiesta di integrazione</button>
+                    </div>
+                    <p v-if="!pratica.interruzioni.length" class="muted">
+                        Se l'ufficio chiede integrazioni, la pratica si ferma: i giorni fino all'integrazione
+                        spostano in avanti la data di efficacia. Se l'integrazione non arriva entro il termine,
+                        la pratica risulta decaduta.
+                    </p>
+                    <div v-for="(i, n) in pratica.interruzioni" :key="n" class="interruzione">
+                        <div>
+                            <label>Richiesta il</label>
+                            <input v-model="i.richiesta_il" type="date" required />
+                        </div>
+                        <div>
+                            <label>Integrare entro</label>
+                            <input v-model="i.termine_il" type="date" />
+                        </div>
+                        <div>
+                            <label>Integrata il</label>
+                            <input v-model="i.integrata_il" type="date" />
+                        </div>
+                        <button type="button" class="btn btn-light btn-sm togli" title="Togli questa interruzione"
+                                @click="pratica.interruzioni.splice(n, 1)">✕</button>
+                        <input v-model="i.nota" class="nota" placeholder="Che cosa è stato chiesto (facoltativo)" maxlength="500" />
                     </div>
                 </div>
 
@@ -2473,6 +2586,8 @@ async function salvaCantiere() {
                         </small>
                     </span>
                 </label>
+
+                <p v-if="errorePratica" class="error">{{ errorePratica }}</p>
 
                 <div class="modal-actions">
                     <button type="button" class="btn btn-light" @click="pratica = null">Annulla</button>
@@ -2688,6 +2803,23 @@ async function salvaCantiere() {
 .pratiche-tabella table { font-size: 14px; }
 .pratiche-tabella .nowrap { white-space: nowrap; }
 .pratiche-tabella .testo { white-space: pre-line; }
+.stato-pratica { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12.5px; white-space: nowrap; }
+.stato-pratica.attesa { background: #eef3f9; color: #1f3a5f; }
+.stato-pratica.efficace { background: #e3f4e8; color: #1f6b3a; }
+.stato-pratica.interrotta { background: #fff4d6; color: #7a5600; }
+.stato-pratica.decaduta { background: #fde4e1; color: #a12a1c; font-weight: 600; }
+.sospensione { display: block; font-size: 11.5px; margin-top: 2px; }
+.interruzioni { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin: 6px 0 10px; }
+.interruzioni-testata { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.interruzioni p { margin: 6px 0 0; font-size: .85rem; }
+.interruzione { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 6px 8px; align-items: end; padding-top: 8px; margin-top: 8px; border-top: 1px dashed var(--border); }
+.interruzione label { font-size: .8rem; }
+.interruzione .nota { grid-column: 1 / -1; }
+.interruzione .togli { margin-bottom: 2px; }
+@media (max-width: 560px) {
+    .interruzione { grid-template-columns: minmax(0, 1fr); }
+    .interruzione .togli { justify-self: end; }
+}
 
 /* Il rombo delle pratiche portate nel diagramma: lo stesso segno che il Gantt
    usa per le milestone, nel colore istituzionale con cui le disegna. */
