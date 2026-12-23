@@ -1295,8 +1295,10 @@ onBeforeUnmount(() => {
 }
 .banda-titolo strong, .banda-titolo small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .banda-titolo small { color: #5d6873; }
-.chips { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; }
-.chip-evento { padding: 2px 8px; border: 1px dashed; border-radius: 999px; font-size: 12px; }
+/* min-width e overflow-wrap per la stessa ragione: un titolo che è un
+   indirizzo web, senza spazi, non deve uscire dal foglio. */
+.chips { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.chip-evento { max-width: 100%; padding: 2px 8px; border: 1px dashed; border-radius: 999px; font-size: 12px; overflow-wrap: anywhere; }
 
 /* L'altezza la dà la finestra: il foglio si vede tutto, dalla prima
    all'ultima ora, senza scorrere. Sotto un minimo si scorre la pagina —
@@ -1461,7 +1463,11 @@ onBeforeUnmount(() => {
 .riga-check input { width: auto; margin: 0; }
 
 @media (max-width: 980px) {
-    .corpo { grid-template-columns: 1fr; }
+    /* minmax(0, 1fr) e non 1fr, come sopra: 1fr vuol dire «almeno quanto
+       il contenuto più largo», e i titoli delle bande, che stanno su una riga
+       sola, sommati facevano la colonna più larga del telefono. La pagina
+       intera si allargava, e il telefono la rimpiccioliva per farcela stare. */
+    .corpo { grid-template-columns: minmax(0, 1fr); }
     .lato { position: static; max-height: none; }
     .telefonate, .rimasti { max-height: none; }
     .voci { max-height: 50vh; }
