@@ -992,11 +992,13 @@ class DisegnoController extends Controller
             'tratti.*.colore.regex' => 'Il colore di un tratto non è uno di quelli della penna.',
             'tratti.*.punti.min' => 'Un tratto senza punti non è un tratto.',
             'tratti.*.testo.max' => 'Un testo sopra la tavola sta in cinquecento caratteri.',
+            'tratti.*.valore.max' => 'La misura di una quota sta in sessanta caratteri.',
         ]);
     }
 
     /**
-     * Le regole di un segno su un foglio di appunti: un tratto o un testo.
+     * Le regole di un segno su un foglio di appunti: un tratto, un testo o una
+     * quota.
      *
      * Il campo resta `tratti` anche se dentro adesso ci sono anche testi: è
      * la colonna, il formato dei link e dell'unione, e un nome nuovo avrebbe
@@ -1010,15 +1012,37 @@ class DisegnoController extends Controller
      * toglie da ogni segno i campi dell'altro tipo, così nel database non
      * finisce niente che non sia del formato.
      *
+     * Una quota è come sulle foto: colore, spessore e grandezza della scritta,
+     * i due estremi (quattro numeri, non di più) e la misura come l'ha scritta
+     * chi quota. È testo e non un numero: «2,40 m», «h 90», «da verificare».
+     * Il disegno la saprebbe calcolare, ma la quota dice quello che si è
+     * misurato in cantiere, che è proprio la cosa che può non tornare.
+     *
      * @return array<string, list<mixed>>
      */
     protected function regoleSegni(string $p): array
     {
         $soloTesti = "exclude_unless:{$p}.*.tipo,testo";
+        // Spessore e punti li hanno il tratto e la quota.
         $soloTratti = "exclude_if:{$p}.*.tipo,testo";
+        $soloQuote = "exclude_unless:{$p}.*.tipo,quota";
+        // La grandezza dei caratteri la hanno il testo e la quota.
+        $conScritta = "exclude_unless:{$p}.*.tipo,testo,quota";
+
+        // Una quota va da un punto a un altro: quattro numeri, non una
+        // polilinea. La regola dei punti è la stessa del tratto, e il tipo lo
+        // si legge accanto, dal nome del campo («tratti.3.punti»): una regola
+        // sul segno intero porterebbe nei dati validati anche i campi estranei.
+        $quattroPerLaQuota = function (string $attributo, $punti, \Closure $fail) {
+            $tipo = request()->input(substr($attributo, 0, -strlen('.punti')).'.tipo');
+
+            if ($tipo === 'quota' && count((array) $punti) !== 4) {
+                $fail('Una quota va da un punto a un altro: quattro numeri.');
+            }
+        };
 
         return [
-            "{$p}.*.tipo" => ['sometimes', Rule::in(['tratto', 'testo'])],
+            "{$p}.*.tipo" => ['sometimes', Rule::in(['tratto', 'testo', 'quota'])],
             // Sei cifre esadecimali e nient'altro: il colore finisce dentro un
             // attributo SVG, e una stringa libera lì sarebbe un modo per
             // scriverci dentro qualcos'altro.
@@ -1026,12 +1050,13 @@ class DisegnoController extends Controller
             "{$p}.*.spessore" => [$soloTratti, 'required', 'numeric', 'gt:0'],
             // Coppie x,y in fila: almeno due numeri, cioè un punto — un tocco
             // secco è un punto e va conservato com'è.
-            "{$p}.*.punti" => [$soloTratti, 'required', 'array', 'min:2', 'max:20000'],
+            "{$p}.*.punti" => [$soloTratti, 'required', 'array', 'min:2', 'max:20000', $quattroPerLaQuota],
             "{$p}.*.punti.*" => [$soloTratti, 'numeric'],
+            "{$p}.*.valore" => [$soloQuote, 'required', 'string', 'max:60'],
             "{$p}.*.testo" => [$soloTesti, 'required', 'string', 'max:500'],
             "{$p}.*.x" => [$soloTesti, 'required', 'numeric'],
             "{$p}.*.y" => [$soloTesti, 'required', 'numeric'],
-            "{$p}.*.dimensione" => [$soloTesti, 'required', 'numeric', 'gt:0'],
+            "{$p}.*.dimensione" => [$conScritta, 'required', 'numeric', 'gt:0'],
             "{$p}.*.larghezza" => [$soloTesti, 'required', 'numeric', 'gt:0'],
         ];
     }

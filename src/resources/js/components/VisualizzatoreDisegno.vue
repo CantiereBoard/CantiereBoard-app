@@ -5,6 +5,7 @@ import { registraUscita } from '../lib/uscitaTavola';
 import { COLORI_APPUNTI } from '../lib/coloriAppunti';
 import { basaleDi, LARGHEZZA_MINIMA, riquadroDi, righeDi } from '../lib/riquadroTesto';
 import { tracciato } from '../lib/tracciatoMano';
+import { geometriaQuota } from '../lib/segniFoto';
 import { DxfViewer } from 'dxf-viewer';
 import * as three from 'three';
 import api from '../lib/api';
@@ -1006,6 +1007,17 @@ let puntiVivi = null;
 let coloreVivo = null;
 let spessoreVivo = 0;
 let fotogrammaChiesto = 0;
+
+/**
+ * La quota che si sta tirando (`quotaTirata`, già un segno intero) e il gesto
+ * che la tira. Stanno qui e non con le funzioni delle quote perché
+ * `fermaTrattoVivo` le azzera, e la si chiama anche prima che si arrivi là.
+ */
+const quotaTirata = ref(null);
+let gestoQuota = null;
+/** La misura che si sta scrivendo: `{ foglio, originale, elemento, testo }`, o null. */
+const scritturaQuota = ref(null);
+const campoQuota = ref(null);
 const salvataggio = ref('');
 const esportando = ref(false);
 const esportandoDxf = ref(false);
@@ -1094,7 +1106,7 @@ let promessoAlDisegno = null;
 /** L'ora dell'ultimo salvataggio riuscito, per l'etichetta in barra. */
 const ultimoSalvataggio = ref(null);
 
-const conInchiostro = computed(() => ['penna', 'gomma', 'testo'].includes(strumento.value));
+const conInchiostro = computed(() => ['penna', 'gomma', 'testo', 'quota'].includes(strumento.value));
 const foglioCorrente = computed(() => fogli.value.find((f) => f.chiave === foglioAttivo.value) ?? null);
 const conAppunti = computed(() => fogli.value.some((f) => f.visibile && f.tratti.length));
 
@@ -1237,6 +1249,9 @@ function versoLocale(tratto, origine) {
         punti[i + 1] = tratto.punti[i + 1] - origine.y;
     }
 
+    // Una quota si porta dietro la scritta: misura e grandezza.
+    if (tratto.tipo === 'quota') return { ...tratto, punti };
+
     return { colore: tratto.colore, spessore: tratto.spessore, punti };
 }
 
@@ -1250,6 +1265,8 @@ function versoAssoluto(tratto, origine) {
         punti[i] = tratto.punti[i] + origine.x;
         punti[i + 1] = tratto.punti[i + 1] + origine.y;
     }
+
+    if (tratto.tipo === 'quota') return { ...tratto, punti };
 
     return { colore: tratto.colore, spessore: tratto.spessore, punti };
 }
@@ -1294,7 +1311,8 @@ const trattiVisibili = computed(() => {
         if (!foglio.visibile) continue;
 
         foglio.tratti.forEach((t, i) => {
-            if (t.tipo === 'testo') return;
+            // Testi e quote si disegnano in pixel dello schermo, a parte.
+            if (t.tipo === 'testo' || t.tipo === 'quota') return;
 
             elenco.push({
                 chiave: `${foglio.chiave}:${i}`,
@@ -1463,6 +1481,12 @@ function penGiu(e) {
         return;
     }
 
+    if (strumento.value === 'quota') {
+        quotaGiu(e);
+
+        return;
+    }
+
     const punto = puntoDaEvento(e);
 
     if (strumento.value === 'gomma') {
@@ -1507,6 +1531,12 @@ function penMuovi(e) {
 
     if (strumento.value === 'testo') {
         testoMuovi(e);
+
+        return;
+    }
+
+    if (strumento.value === 'quota') {
+        quotaMuovi(e);
 
         return;
     }
@@ -1570,6 +1600,10 @@ function fermaTrattoVivo() {
     fotogrammaChiesto = 0;
     puntiVivi = null;
     tratto.value = null;
+    // La quota che si stava tirando fa la stessa fine del tratto: un palmo o
+    // un pizzico non la devono lasciare a metà sulla tavola.
+    gestoQuota = null;
+    quotaTirata.value = null;
 }
 
 function penSu(e) {
@@ -1579,6 +1613,13 @@ function penSu(e) {
     if (gestoTesto) {
         e.stopPropagation();
         testoSu(e);
+
+        return;
+    }
+
+    if (gestoQuota) {
+        e.stopPropagation();
+        quotaSu(e);
 
         return;
     }
@@ -1976,6 +2017,7 @@ function scegliColore(valore) {
     colore.value = valore;
 
     if (scrittura.value) scrittura.value.elemento = { ...scrittura.value.elemento, colore: valore };
+    if (scritturaQuota.value) scritturaQuota.value.elemento = { ...scritturaQuota.value.elemento, colore: valore };
 }
 
 function scegliGrandezza(valore) {
@@ -1985,10 +2027,28 @@ function scegliGrandezza(valore) {
         scrittura.value.elemento = { ...scrittura.value.elemento, dimensione: valore * unitaPerPixel() };
         mettiFuocoTesto();
     }
+
+    if (scritturaQuota.value) {
+        scritturaQuota.value.elemento = { ...scritturaQuota.value.elemento, dimensione: valore * unitaPerPixel() };
+        mettiFuocoQuota();
+    }
+}
+
+/** Lo spessore scelto mentre si scrive una misura vale anche per quella quota. */
+function scegliSpessore(valore) {
+    spessore.value = valore;
+
+    if (scritturaQuota.value) {
+        scritturaQuota.value.elemento = { ...scritturaQuota.value.elemento, spessore: valore * unitaPerPixel() };
+        mettiFuocoQuota();
+    }
 }
 
 // Cambiando strumento, o posando la penna, quello che si stava scrivendo resta.
-watch(strumento, () => { if (scrittura.value) confermaTesto(); });
+watch(strumento, () => {
+    if (scrittura.value) confermaTesto();
+    if (scritturaQuota.value) confermaQuota();
+});
 
 /**
  * I testi dei fogli accesi, più quello che si sta scrivendo, in pixel dello
@@ -2026,6 +2086,302 @@ const testiSchermo = computed(() => {
 
     return elenco;
 });
+
+// --- Appunti: le quote ------------------------------------------------------
+
+/**
+ * Una quota come sulle foto: si tira la linea da un punto a un altro e ci si
+ * scrive sopra la misura. Sta sul foglio insieme a tratti e testi, con
+ * `tipo: 'quota'`, i due estremi in coordinate del disegno e spessore e
+ * grandezza della scritta in unità del disegno, così cresce con la tavola.
+ *
+ * **La misura la scrive chi quota.** Dove la tavola sa la sua scala — un DXF
+ * con l'unità dichiarata, un PDF calibrato — il campo nasce con la lunghezza
+ * della linea, già scritta come la scriverebbe il metro: basta un Invio. Ma
+ * resta un campo libero, perché la quota di un sopralluogo dice quello che si
+ * è misurato sul posto, e il caso interessante è proprio quando non torna con
+ * il disegno. Dove la scala non c'è, il campo nasce vuoto: un numero in
+ * «punti del foglio» su una quota sarebbe peggio di niente.
+ *
+ * Gli estremi si agganciano agli spigoli della tavola come il metro: una
+ * quota fra due muri va da muro a muro, non da dove è caduto il dito. Su una
+ * pagina per appunti no: lì gli spigoli sono i quadretti.
+ *
+ * A schermo si disegna in pixel, come i testi e per la stessa ragione: la
+ * scritta dentro la matrice dei tratti verrebbe arrotondata dal browser.
+ */
+function quotaGiu(e) {
+    gestoQuota = { schermo: schermoDaEvento(e), inizio: estremoQuota(e) };
+    quotaTirata.value = null;
+}
+
+function quotaMuovi(e) {
+    if (!gestoQuota) return;
+
+    const qui = schermoDaEvento(e);
+
+    // Qualche pixel prima di cominciare: un tocco che trema non è una quota.
+    if (!quotaTirata.value && Math.hypot(qui.x - gestoQuota.schermo.x, qui.y - gestoQuota.schermo.y) < 8) return;
+
+    quotaTirata.value = nuovaQuota(gestoQuota.inizio, estremoQuota(e));
+}
+
+function quotaSu(e) {
+    const g = gestoQuota;
+    const tirata = quotaTirata.value;
+
+    gestoQuota = null;
+    quotaTirata.value = null;
+
+    // Toccare la tavola mentre si scrive una misura la conferma, come per i
+    // testi: è il gesto di chi passa alla prossima. Una quota nuova tirata
+    // nel frattempo vale come conferma della prima, e poi si apre lei.
+    if (scritturaQuota.value) {
+        confermaQuota();
+
+        if (!tirata) return;
+    }
+
+    if (!tirata) {
+        const qui = schermoDaEvento(e);
+
+        if (Math.hypot(qui.x - g.schermo.x, qui.y - g.schermo.y) <= 10) riapriQuota(puntoDaEvento(e));
+
+        return;
+    }
+
+    if (!foglioCorrente.value) return;
+
+    scritturaQuota.value = {
+        foglio: foglioCorrente.value.chiave,
+        originale: null,
+        elemento: tirata,
+        testo: misuraProposta(tirata),
+    };
+    mettiFuocoQuota();
+}
+
+/** Un estremo della quota: lo spigolo vicino, se c'è, o il punto toccato. */
+function estremoQuota(e) {
+    const punto = puntoDaEvento(e);
+
+    if (eFoglio.value) return punto;
+
+    return agganciaVicino(punto, unitaPerPixel() * raggioAggancio(e.pointerType)) ?? punto;
+}
+
+function nuovaQuota(a, b) {
+    const k = unitaPerPixel();
+
+    return {
+        tipo: 'quota',
+        colore: colore.value,
+        spessore: spessore.value * k,
+        dimensione: grandezza.value * k,
+        punti: [a.x, a.y, b.x, b.y],
+        valore: '',
+    };
+}
+
+/** La lunghezza della linea come la scriverebbe il metro, o niente se la tavola non ha una scala. */
+function misuraProposta(q) {
+    const [x1, y1, x2, y2] = q.punti;
+    const unita = props.disegno.unita;
+
+    if (daCalibrare.value || !unita) return '';
+
+    return lunghezzaScritta(Math.hypot(x2 - x1, y2 - y1) / (props.disegno.calibrazione || 1), unita);
+}
+
+/** Toccare una quota la riapre: si corregge la misura, o la si toglie. */
+function riapriQuota(punto) {
+    const foglio = foglioCorrente.value;
+
+    if (!foglio) return;
+
+    const raggio = unitaPerPixel() * 12;
+
+    for (let i = foglio.tratti.length - 1; i >= 0; i--) {
+        const t = foglio.tratti[i];
+
+        if (t.tipo !== 'quota') continue;
+
+        // La linea o la scritta, che le sta sopra a metà.
+        const meta = { x: (t.punti[0] + t.punti[2]) / 2, y: (t.punti[1] + t.punti[3]) / 2 };
+
+        if (vicinoAlTratto(t, punto, raggio) || Math.hypot(punto.x - meta.x, punto.y - meta.y) <= raggio + t.dimensione * 1.5) {
+            scritturaQuota.value = { foglio: foglio.chiave, originale: t, elemento: { ...t }, testo: t.valore };
+            mettiFuocoQuota();
+
+            return;
+        }
+    }
+}
+
+/** È la quota che si sta correggendo? Allora a schermo la disegna il campo. */
+function quotaInCorrezione(t) {
+    const o = scritturaQuota.value?.originale;
+
+    return !!o && (t === o || (t.tipo === 'quota' && t.valore === o.valore && t.punti.every((v, i) => v === o.punti[i])));
+}
+
+/**
+ * La quota va sul foglio, come un testo: una nuova su quello in cui si scrive
+ * adesso, una corretta al suo posto. Senza misura una quota nuova non resta —
+ * è una linea con due frecce che non dice niente — e una vecchia svuotata se
+ * ne va, come un testo svuotato.
+ */
+function confermaQuota() {
+    const s = scritturaQuota.value;
+
+    if (!s) return;
+
+    const valore = s.testo.trim();
+    const foglio = s.originale ? fogli.value.find((f) => f.chiave === s.foglio) : foglioCorrente.value;
+    const indice = s.originale && foglio ? foglio.tratti.findIndex(quotaInCorrezione) : -1;
+
+    chiudiQuota();
+
+    if (!foglio) return;
+
+    if (indice < 0) {
+        if (s.originale || !valore) return;
+
+        foglio.tratti.push({ ...s.elemento, valore });
+    } else if (!valore) {
+        foglio.tratti.splice(indice, 1);
+    } else {
+        foglio.tratti.splice(indice, 1, { ...s.elemento, valore });
+    }
+
+    foglio.visibile = true;
+    segnaCambiato(foglio);
+}
+
+function eliminaQuota() {
+    if (scritturaQuota.value?.originale) scritturaQuota.value.testo = '';
+
+    confermaQuota();
+}
+
+function chiudiQuota() {
+    scritturaQuota.value = null;
+}
+
+function mettiFuocoQuota() {
+    nextTick(() => {
+        campoQuota.value?.focus();
+        campoQuota.value?.select();
+    });
+}
+
+function tastoQuota(e) {
+    if (e.key === 'Escape') {
+        e.stopPropagation();
+        chiudiQuota();
+    }
+}
+
+/**
+ * Le quote dei fogli accesi, più quella che si tira e quella che si scrive,
+ * in pixel dello schermo. La forma è quella delle foto (`geometriaQuota`), e
+ * le si passano gli estremi già proiettati: lo schermo ha le y in giù come una
+ * foto, e così la scritta sta sopra la linea e mai a testa in giù.
+ */
+const quoteSchermo = computed(() => {
+    inquadratura.value;
+
+    if (!vista?.HasRenderer()) return [];
+
+    const k = 1 / unitaPerPixel();
+    const elenco = [];
+    const aSchermo = (q, chiave) => {
+        const g = quotaInPixel(q, versoSchermo, k);
+
+        if (g) elenco.push({ chiave, colore: q.colore, valore: q.valore, ...g });
+    };
+
+    for (const foglio of fogli.value) {
+        if (!foglio.visibile) continue;
+
+        foglio.tratti.forEach((t, i) => {
+            if (t.tipo === 'quota' && !quotaInCorrezione(t)) aSchermo(t, `${foglio.chiave}:${i}`);
+        });
+    }
+
+    if (scritturaQuota.value) {
+        aSchermo({ ...scritturaQuota.value.elemento, valore: scritturaQuota.value.testo || '…' }, 'scrivendo');
+    }
+
+    if (quotaTirata.value) aSchermo({ ...quotaTirata.value, valore: misuraProposta(quotaTirata.value) }, 'tirata');
+
+    return elenco;
+});
+
+/**
+ * La forma di una quota in pixel di una tela: `aPixel` porta un punto del
+ * disegno sulla tela, `k` dice quanti pixel vale un'unità.
+ */
+function quotaInPixel(q, aPixel, k) {
+    const a = aPixel({ x: q.punti[0], y: q.punti[1] });
+    const b = aPixel({ x: q.punti[2], y: q.punti[3] });
+    const spessore = Math.max(q.spessore * k, 1);
+    const d = q.dimensione * k;
+    const g = geometriaQuota({ punti: [a.x, a.y, b.x, b.y], spessore, dimensione: d });
+
+    return g ? { ...g, a, b, spessore, d } : null;
+}
+
+/** Una quota sull'immagine esportata, uguale a come la si vede a schermo. */
+function disegnaQuotaSullaTela(pennello, q, aPixel, k) {
+    const g = quotaInPixel(q, aPixel, k);
+
+    if (!g) return;
+
+    const linee = new Path2D(g.linee);
+
+    pennello.save();
+    pennello.lineCap = 'round';
+    pennello.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    pennello.lineWidth = g.spessore * 2.4;
+    pennello.stroke(linee);
+    pennello.strokeStyle = q.colore;
+    pennello.lineWidth = g.spessore;
+    pennello.stroke(linee);
+    pennello.fillStyle = q.colore;
+
+    for (const f of g.frecce) {
+        const v = f.split(' ').map((c) => c.split(',').map(Number));
+
+        pennello.beginPath();
+        pennello.moveTo(v[0][0], v[0][1]);
+        pennello.lineTo(v[1][0], v[1][1]);
+        pennello.lineTo(v[2][0], v[2][1]);
+        pennello.closePath();
+        pennello.fill();
+    }
+
+    if (q.valore) {
+        // Lo stesso verso di `geometriaQuota`: mai a testa in giù.
+        let angolo = Math.atan2(g.b.y - g.a.y, g.b.x - g.a.x);
+
+        if (angolo >= Math.PI / 2) angolo -= Math.PI;
+        else if (angolo < -Math.PI / 2) angolo += Math.PI;
+
+        pennello.translate((g.a.x + g.b.x) / 2, (g.a.y + g.b.y) / 2);
+        pennello.rotate(angolo);
+        pennello.font = `700 ${g.d}px sans-serif`;
+        pennello.textAlign = 'center';
+        pennello.textBaseline = 'alphabetic';
+        pennello.lineJoin = 'round';
+        pennello.lineWidth = g.d * 0.18;
+        pennello.strokeStyle = '#ffffff';
+        pennello.strokeText(q.valore, 0, g.testoY);
+        pennello.fillText(q.valore, 0, g.testoY);
+    }
+
+    pennello.restore();
+}
 
 /** L'ultimo tratto se ne va: sbagliare una riga a mano libera è normale. */
 function annullaTratto() {
@@ -2692,6 +3048,12 @@ function disegnaAppuntiSu(pennello, aPixel, k) {
                 continue;
             }
 
+            if (t.tipo === 'quota') {
+                disegnaQuotaSullaTela(pennello, t, aPixel, k);
+
+                continue;
+            }
+
             pennello.strokeStyle = t.colore;
             pennello.lineWidth = Math.max(t.spessore * k, 1);
             pennello.beginPath();
@@ -2767,7 +3129,9 @@ function fogliScritti() {
                 continue;
             }
 
-            const m = t.spessore / 2;
+            // La misura sta sopra la linea, e i trattini ne escono di lato:
+            // la grandezza della scritta basta a tenerli dentro.
+            const m = t.tipo === 'quota' ? t.spessore * 2 + t.dimensione * 1.5 : t.spessore / 2;
 
             for (let i = 0; i + 1 < t.punti.length; i += 2) {
                 allarga(t.punti[i] - m, t.punti[i] + m, t.punti[i + 1] - m, t.punti[i + 1] + m);
@@ -4838,11 +5202,17 @@ const misuraScritta = computed(() => {
 
     if (daCalibrare.value) return `${numero(valore, 1)} punti del foglio`;
     if (!unita) return `${numero(valore, 2)} unità di disegno`;
+
+    return lunghezzaScritta(valore, unita);
+});
+
+/** Una lunghezza nell'unità della tavola, come la scrive il metro (e la quota). */
+function lunghezzaScritta(valore, unita) {
     if (unita === 'mm' && valore >= 1000) return `${numero(valore / 1000, 2)} m`;
     if (unita === 'cm' && valore >= 100) return `${numero(valore / 100, 2)} m`;
 
     return `${numero(valore, unita === 'mm' ? 0 : 2)} ${unita}`;
-});
+}
 
 function numero(valore, decimali) {
     return new Intl.NumberFormat('it-IT', {
@@ -5116,7 +5486,7 @@ function zoom(fattore) {
                 v-if="conInchiostro"
                 class="btn btn-sm"
                 :class="strumento === 'gomma' ? 'btn-attivo' : 'btn-light'"
-                title="Tocca un tratto o un testo per toglierlo"
+                title="Tocca un tratto, un testo o una quota per toglierlo"
                 @click="prendi('gomma')"
             >🧽 Gomma</button>
 
@@ -5127,6 +5497,14 @@ function zoom(fattore) {
                 title="Tocca dove scrivere un testo battuto, o un testo per correggerlo"
                 @click="prendi('testo')"
             >🔤 Testo</button>
+
+            <button
+                v-if="conInchiostro"
+                class="btn btn-sm"
+                :class="strumento === 'quota' ? 'btn-attivo' : 'btn-light'"
+                title="Tira una linea da un punto a un altro e scrivi la misura; tocca una quota per correggerla"
+                @click="prendi('quota')"
+            >↔ Quota</button>
 
             <!-- Quello che uno strumento apre quando lo si prende: colori,
                  lettura della misura, calibrazione, suggerimenti, il campo del
@@ -5146,7 +5524,7 @@ function zoom(fattore) {
                     @click="scegliColore(c.valore)"
                 ></button>
 
-                <template v-if="strumento === 'testo'">
+                <template v-if="strumento === 'testo' || strumento === 'quota'">
                     <button
                         v-for="g in GRANDEZZE"
                         :key="`g${g.valore}`"
@@ -5164,7 +5542,7 @@ function zoom(fattore) {
                     class="calibro"
                     :class="{ scelto: spessore === s }"
                     :title="`Tratto ${s === 2 ? 'fine' : s === 4 ? 'medio' : 'grosso'}`"
-                    @click="spessore = s"
+                    @click="scegliSpessore(s)"
                 ><span :style="{ width: `${s + 6}px`, height: `${s}px` }"></span></button>
 
                 <button class="btn btn-light btn-sm" title="Togli l'ultimo tratto o testo"
@@ -5278,7 +5656,8 @@ function zoom(fattore) {
             </span>
 
             <span v-else-if="conInchiostro" class="muted separatore">
-                <template v-if="strumento === 'testo'">Tocca dove scrivere, o un testo per correggerlo.</template>
+                <template v-if="strumento === 'testo'">Tocca dove scrivere, o un testo per correggerlo. </template>
+                <template v-if="strumento === 'quota'">Tira la linea, poi scrivi la misura. </template>
                 <template v-if="auth.canWrite && foglioCorrente && !foglioCorrente.id">
                     Scrivi su <strong>un foglio nuovo</strong>: si salva da solo col nome della data.
                 </template>
@@ -5314,6 +5693,25 @@ function zoom(fattore) {
                 <button v-if="scrittura.originale" type="button" class="btn btn-light btn-sm" title="Togli questo testo"
                         @click="eliminaTesto">🗑</button>
                 <small class="muted">Va a capo dentro il riquadro: trascinalo per spostarlo, tira il pallino per allargarlo o stringerlo.</small>
+            </form>
+
+            <!-- La misura della quota, nello stesso posto del testo e per le
+                 stesse ragioni. Invio conferma: è una riga sola. -->
+            <form v-if="scritturaQuota" class="scrittura-testo" @submit.prevent="confermaQuota">
+                <label class="muted" for="misura-quota">Misura</label>
+                <input
+                    id="misura-quota"
+                    ref="campoQuota"
+                    v-model="scritturaQuota.testo"
+                    maxlength="60"
+                    placeholder="es. 2,40 m"
+                    autocomplete="off"
+                    @keydown="tastoQuota"
+                />
+                <button class="btn btn-sm">Fatto</button>
+                <button type="button" class="btn btn-light btn-sm" @click="chiudiQuota">Annulla</button>
+                <button v-if="scritturaQuota.originale" type="button" class="btn btn-light btn-sm" title="Togli questa quota"
+                        @click="eliminaQuota">🗑</button>
             </form>
             </div>
 
@@ -5379,7 +5777,7 @@ function zoom(fattore) {
                      stessa ragione. I punti sono in coordinate del disegno e a
                      portarli a schermo ci pensa una matrice sola sul gruppo,
                      così trascinare la tavola non rifà il conto su ogni punto. -->
-                <svg v-if="(trattiVisibili.length || tratto || testiSchermo.length || riquadroVivo) && trasformazione" class="lucido">
+                <svg v-if="(trattiVisibili.length || tratto || testiSchermo.length || riquadroVivo || quoteSchermo.length) && trasformazione" class="lucido">
                     <g :transform="trasformazione">
                         <path
                             v-for="t in trattiVisibili"
@@ -5420,6 +5818,20 @@ function zoom(fattore) {
                         paint-order="stroke"
                         xml:space="preserve"
                     ><tspan v-for="(riga, j) in t.righe" :key="j" :x="t.x" :y="riga.y">{{ riga.testo }}</tspan></text>
+
+                    <!-- Le quote, in pixel dello schermo: vedi `quoteSchermo`.
+                         L'alone bianco sotto la linea la stacca dal disegno,
+                         come la scritta. -->
+                    <g v-for="q in quoteSchermo" :key="q.chiave">
+                        <path :d="q.linee" fill="none" stroke="#ffffff" stroke-opacity="0.85"
+                              :stroke-width="q.spessore * 2.4" stroke-linecap="round" />
+                        <path :d="q.linee" fill="none" :stroke="q.colore" :stroke-width="q.spessore" stroke-linecap="round" />
+                        <polygon v-for="(f, j) in q.frecce" :key="j" :points="f" :fill="q.colore" />
+                        <text v-if="q.valore" :transform="q.trasforma" x="0" :y="q.testoY"
+                              text-anchor="middle" font-family="sans-serif" font-weight="700" :font-size="q.d"
+                              :fill="q.colore" stroke="#ffffff" :stroke-width="q.d * 0.18" stroke-linejoin="round"
+                              paint-order="stroke">{{ q.valore }}</text>
+                    </g>
 
                     <!-- Il riquadro del testo che si sta scrivendo: si
                          trascina, e il pallino lo allarga o lo stringe. -->
@@ -6473,7 +6885,7 @@ function zoom(fattore) {
     margin: 0 0 6px;
 }
 
-.scrittura-testo textarea {
+.scrittura-testo textarea, .scrittura-testo input {
     flex: 1;
     min-width: 200px;
     font: inherit;

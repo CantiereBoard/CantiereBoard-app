@@ -934,6 +934,27 @@ leggere.
   le parole col carattere vero. Nell'immagine e nel PDF si scrivono sulla tela
   con lo stesso alone bianco che hanno a schermo.
 
+**Si quota come sulle foto.** Con *↔ Quota* si tira una linea da un punto a
+un altro e nella barra si scrive la misura; Invio conferma, e toccare una
+quota la riapre per correggerla o toglierla. La linea ha le frecce e i
+trattini, la misura sta sopra a metà, mai a testa in giù.
+
+- **La misura la scrive chi quota**, ma dove la tavola sa la sua scala — un DXF
+  con l'unità dichiarata, un PDF calibrato — il campo nasce con la lunghezza
+  della linea scritta come la scrive il metro, e basta un Invio. Resta un campo
+  libero: la quota di un sopralluogo dice quello che si è misurato sul posto,
+  e il caso interessante è quando non torna col disegno. Senza scala nasce
+  vuoto.
+- **Gli estremi si agganciano agli spigoli** come il metro; sulle pagine per
+  appunti no, lì gli spigoli sono i quadretti.
+- **Sta sul foglio come un testo**, `{tipo: 'quota', colore, spessore,
+  dimensione, punti: [x1, y1, x2, y2], valore}`, in unità del disegno. Il
+  server vuole quattro numeri esatti e una misura non vuota. A schermo, e
+  nell'immagine esportata, la forma è quella delle foto (`geometriaQuota` di
+  `lib/segniFoto.js`) calcolata sugli estremi già in pixel; nel DXF diventa
+  tre linee (con trattini obliqui) e un TEXT ruotato, non una DIMENSION, che
+  si scriverebbe da sé il valore misurato al posto di quello scritto.
+
 **I segni di un foglio sono sempre un elenco in ordine** (`Lucido::inFila`).
 `validated()` ricompone l'elenco seguendo le regole, e la prima, `tipo`, ce
 l'hanno solo testi e quote: un tratto seguito da un testo usciva come

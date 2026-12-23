@@ -117,6 +117,8 @@ class AppuntiNelDxf
                         foreach ($foglio['tratti'] as $tratto) {
                             if (($tratto['tipo'] ?? null) === 'testo') {
                                 $this->scriviTesto($out, $foglio['nome'], $tratto);
+                            } elseif (($tratto['tipo'] ?? null) === 'quota') {
+                                $this->scriviQuota($out, $foglio['nome'], $tratto);
                             } else {
                                 $this->scriviTratto($out, $foglio['nome'], $tratto);
                             }
@@ -254,6 +256,92 @@ class AppuntiNelDxf
         $righe[] = ['1', $ultimo];
 
         $this->coppie($out, $righe);
+    }
+
+    /**
+     * Una quota: la linea con i due trattini di estremità e la misura scritta
+     * sopra, a metà, nel verso della linea.
+     *
+     * Non una DIMENSION del CAD: quella si scrive da sé il valore misurato, e
+     * la quota di un appunto porta quello che ha scritto chi quotava — che è
+     * la cosa da confrontare col disegno, non da rimpiazzare. Linee e TEXT
+     * sono quello che ogni lettore legge uguale. I trattini sono obliqui a
+     * 45°, come le quote architettoniche: le frecce piene, che a schermo ci
+     * sono, in CAD sarebbero due solidi in più per lo stesso segno.
+     */
+    protected function scriviQuota($out, string $nomeFoglio, array $quota): void
+    {
+        [$x1, $y1, $x2, $y2] = array_map('floatval', array_pad(array_values($quota['punti'] ?? []), 4, 0));
+        $lunghezza = hypot($x2 - $x1, $y2 - $y1);
+
+        if ($lunghezza <= 0) {
+            return;
+        }
+
+        $spessore = (float) ($quota['spessore'] ?? 0);
+        $d = (float) ($quota['dimensione'] ?? 1);
+        $colore = (string) $this->coloreVero($quota['colore'] ?? null);
+        $ux = ($x2 - $x1) / $lunghezza;
+        $uy = ($y2 - $y1) / $lunghezza;
+        // La normale a sinistra della linea: con le y che salgono, è «sopra».
+        $nx = -$uy;
+        $ny = $ux;
+        $t = max($d * 0.45, $spessore * 4);
+        // Il trattino obliquo: mezzo lungo la linea e mezzo di traverso.
+        $ox = ($ux + $nx) * $t * 0.7071;
+        $oy = ($uy + $ny) * $t * 0.7071;
+
+        foreach ([[$x1, $y1, $x2, $y2], [$x1 - $ox, $y1 - $oy, $x1 + $ox, $y1 + $oy], [$x2 - $ox, $y2 - $oy, $x2 + $ox, $y2 + $oy]] as $s) {
+            $this->scriviTratto($out, $nomeFoglio, [
+                'colore' => $quota['colore'] ?? null,
+                'spessore' => $spessore,
+                'punti' => $s,
+            ]);
+        }
+
+        $valore = trim(str_replace(["\r", "\n"], ' ', (string) ($quota['valore'] ?? '')));
+
+        if ($valore === '') {
+            return;
+        }
+
+        // Mai a testa in giù, come a schermo: fra -90 (escluso) e 90 (compreso).
+        $angolo = rad2deg(atan2($y2 - $y1, $x2 - $x1));
+        if ($angolo > 90) {
+            $angolo -= 180;
+        } elseif ($angolo <= -90) {
+            $angolo += 180;
+        }
+
+        // Il testo si appoggia sopra la linea, a metà: con il verso rimesso a
+        // diritto, «sopra» è la normale dell'angolo che si scrive.
+        $r = deg2rad($angolo);
+        $scosta = $spessore * 1.5 + $d * 0.25;
+        $cx = ($x1 + $x2) / 2 - sin($r) * $scosta;
+        $cy = ($y1 + $y2) / 2 + cos($r) * $scosta;
+
+        $this->coppie($out, [
+            ['0', 'TEXT'],
+            ['100', 'AcDbEntity'],
+            ['8', self::PREFISSO.$nomeFoglio],
+            ['62', '1'],
+            ['420', $colore],
+            ['100', 'AcDbText'],
+            ['10', $this->numero($cx)],
+            ['20', $this->numero($cy)],
+            ['30', '0'],
+            ['40', $this->numero($d * 0.7)],
+            ['1', mb_substr($valore, 0, 250)],
+            ['50', $this->numero($angolo)],
+            // Centrato sulla linea e appoggiato sulla base: il punto che
+            // conta è il secondo, l'11/21.
+            ['72', '1'],
+            ['11', $this->numero($cx)],
+            ['21', $this->numero($cy)],
+            ['31', '0'],
+            ['100', 'AcDbText'],
+            ['73', '0'],
+        ]);
     }
 
     /**
