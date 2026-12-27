@@ -54,6 +54,32 @@ Scelte che contano:
 - Il pannello vive **fuori dal visualizzatore**: a schermo intero non si
   vedrebbe, quindi aprendolo si esce dallo schermo intero.
 
+### Il cono ottico e l'app per telefono
+
+L'app **CantiereBoard Foto** (repository `CantiereBoard-mobile-app`) scatta con
+la planimetria aperta accanto alla fotocamera e posa ogni foto come **un punto
+con una foto**, con il suo cono ottico:
+
+- `direzione`: gradi antiorari dall'asse +X del disegno (Y in su, come nel
+  CAD), normalizzati in (-180, 180]. Null per i punti posati dal web.
+- `apertura`: ampiezza del cono in gradi.
+- `da_posizionare`: foto di una serie, appoggiata al centro della sua area
+  finché non viene posizionata dal telefono. Sulla tavola è viola e
+  tratteggiata.
+
+Spostare un punto dal web senza mandare `direzione` non la cancella.
+
+La tavola aperta chiede la **firma** dei punti ogni 5 secondi (solo con la
+scheda in primo piano) e rilegge l'elenco solo quando cambia: le foto che
+arrivano dal telefono compaiono sul tablet senza ricaricare la pagina.
+
+**Wedge.** `GET /api/cantieri/{cantiere}/fotografie/wedge` restituisce uno ZIP
+con la forma di una cartella di progetto Wedge. `photos/wedge.json` porta per
+ogni foto le coordinate del disegno così come sono, e Wedge le converte da sé
+aprendo lo stesso PDF (`app/sidecar.py` nel repository Wedge). Solo tavole PDF
+e solo foto già posizionate. Il segno dell'angolo si inverte, perché Wedge
+misura in senso orario con Y in giù.
+
 ## Le foto caricate dalla linguetta
 
 Con **📷 Aggiungi foto**, nella linguetta Foto, si caricano foto che non hanno
@@ -250,8 +276,10 @@ anche i disegni) lo controlla `FotografieController`.
 | `POST` | `/api/cantieri/{cantiere}/fotografie` | Foto attaccate al cantiere: `foto[]`, `etichette[]`; risponde con le voci della cronologia |
 | `DELETE` | `/api/cantieri/{cantiere}/fotografie/{allegato}` | Una foto caricata dalla linguetta |
 | `GET` | `/api/disegni/{disegno}/punti-foto` | I punti di una tavola, con le foto |
-| `POST` | `/api/disegni/{disegno}/punti-foto` | Un punto nuovo: `x`, `y`, `titolo`, `anteprima`, `foto[]`, `etichette[]` |
-| `POST` | `/api/punti-foto/{punto}` | Titolo, posizione, anteprima rifatta (POST perché può portare un file) |
+| `GET` | `/api/disegni/{disegno}/punti-foto/firma` | Una firma che cambia quando cambiano punti o foto della tavola (aggiornamento in tempo reale) |
+| `POST` | `/api/disegni/{disegno}/punti-foto` | Un punto nuovo: `x`, `y`, `direzione`, `apertura`, `da_posizionare`, `titolo`, `anteprima`, `foto[]`, `etichette[]` |
+| `POST` | `/api/punti-foto/{punto}` | Titolo, posizione, cono, anteprima rifatta (POST perché può portare un file) |
+| `GET` | `/api/cantieri/{cantiere}/fotografie/wedge` | ZIP per Wedge: `plans/`, `photos/<tavola>/`, `photos/wedge.json` |
 | `DELETE` | `/api/punti-foto/{punto}` | Il punto con le sue foto |
 | `GET` | `/api/punti-foto/{punto}/anteprima` | Il ritaglio della tavola |
 | `POST` | `/api/punti-foto/{punto}/foto` | Altre foto, con le etichette della serie |

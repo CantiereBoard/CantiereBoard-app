@@ -460,6 +460,51 @@ watch(aperto, async (adesso, prima) => {
 });
 
 /**
+ * Le foto che arrivano dal telefono, in tempo reale.
+ *
+ * Chi è in cantiere scatta con l'app CantiereBoard Foto e chi tiene il tablet
+ * deve vedersele comparire sulla tavola senza ricaricare. Ogni pochi secondi
+ * si chiede la **firma** dei punti (due conteggi lato server, pochi byte) e
+ * solo quando cambia si rilegge l'elenco. Con la scheda nascosta non si chiede
+ * niente: il controllo riparte appena la scheda torna in primo piano.
+ */
+const OGNI_QUANTO_FIRMA = 5000;
+let firmaPunti = null;
+let timerFirma = null;
+
+async function controllaFirmaPunti() {
+    const tavola = aperto.value;
+    if (!props.conFotografie || !tavola || tavola.temporaneo || document.hidden) return;
+
+    try {
+        const { firma } = (await api.get(`/disegni/${tavola.id}/punti-foto/firma`)).data;
+        // La prima firma della tavola è il punto di partenza, non un cambiamento.
+        if (firmaPunti !== null && firma !== firmaPunti && aperto.value?.id === tavola.id) {
+            const aggiornati = (await api.get(`/disegni/${tavola.id}/punti-foto`)).data;
+            puntiFoto.value = aggiornati;
+            // Il pannello aperto si aggiorna solo se le sue foto sono cambiate:
+            // chi sta scrivendo appunti su una foto non deve vedersi rifare il
+            // pannello sotto le dita per un punto spostato altrove.
+            const nelPannello = pannelloPunto.value?.punto;
+            if (nelPannello) {
+                const fresco = aggiornati.find((p) => p.id === nelPannello.id);
+                const ids = (p) => (p.foto ?? []).map((f) => f.id).join(',');
+                if (fresco && ids(fresco) !== ids(nelPannello)) {
+                    pannelloPunto.value = { ...pannelloPunto.value, punto: fresco };
+                }
+            }
+        }
+        firmaPunti = firma;
+    } catch {
+        // Rete assente o fotografie spente: si riprova al giro dopo.
+    }
+}
+
+watch(aperto, () => { firmaPunti = null; });
+onMounted(() => { timerFirma = setInterval(controllaFirmaPunti, OGNI_QUANTO_FIRMA); });
+onBeforeUnmount(() => clearInterval(timerFirma));
+
+/**
  * A schermo intero si vede solo il visualizzatore: il pannello, che sta fuori,
  * resterebbe invisibile dietro. Si esce dallo schermo intero, che è anche
  * quello che si vuole — le foto si guardano grandi.

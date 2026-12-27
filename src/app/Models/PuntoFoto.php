@@ -21,11 +21,19 @@ class PuntoFoto extends Model
 
     protected $table = 'punti_foto';
 
-    protected $fillable = ['cantiere_id', 'disegno_id', 'user_id', 'x', 'y', 'titolo', 'anteprima_path'];
+    protected $fillable = [
+        'cantiere_id', 'disegno_id', 'user_id', 'x', 'y',
+        // Il cono ottico (vedi la migrazione add_cono_ai_punti_foto).
+        'direzione', 'apertura', 'da_posizionare',
+        'titolo', 'anteprima_path',
+    ];
 
     protected $casts = [
         'x' => 'float',
         'y' => 'float',
+        'direzione' => 'float',
+        'apertura' => 'float',
+        'da_posizionare' => 'boolean',
     ];
 
     protected $hidden = ['anteprima_path'];

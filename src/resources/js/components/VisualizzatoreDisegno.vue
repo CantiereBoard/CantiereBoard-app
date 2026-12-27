@@ -5165,9 +5165,38 @@ const segniPunti = computed(() => {
     const t = vista.GetCanvas();
 
     return props.puntiFoto
-        .map((punto) => ({ punto, ...versoSchermo({ x: punto.x, y: punto.y }) }))
-        .filter((s) => s.x > -20 && s.y > -20 && s.x < t.clientWidth + 20 && s.y < t.clientHeight + 20);
+        .map((punto) => {
+            const s = versoSchermo({ x: punto.x, y: punto.y });
+            return { punto, ...s, cono: conoSchermo(punto, s) };
+        })
+        .filter((s) => s.x > -LUNGHEZZA_CONO && s.y > -LUNGHEZZA_CONO
+            && s.x < t.clientWidth + LUNGHEZZA_CONO && s.y < t.clientHeight + LUNGHEZZA_CONO);
 });
+
+/** Lunghezza del cono ottico sullo schermo, in pixel: resta uguale a ogni ingrandimento. */
+const LUNGHEZZA_CONO = 64;
+
+/**
+ * Il cono ottico di un punto, come tracciato SVG in pixel dello schermo.
+ *
+ * `direzione` è in gradi antiorari dall'asse +X del disegno (la scrive l'app
+ * CantiereBoard Foto, la legge Wedge col segno cambiato). Invece di
+ * ribaltare l'angolo a mano si proietta un secondo punto lungo la direzione:
+ * così il cono resta giusto anche con la vista ruotata.
+ */
+function conoSchermo(punto, s) {
+    if (punto.direzione === null || punto.direzione === undefined) return null;
+
+    const r = (punto.direzione * Math.PI) / 180;
+    const avanti = versoSchermo({ x: punto.x + Math.cos(r), y: punto.y + Math.sin(r) });
+    const centro = Math.atan2(avanti.y - s.y, avanti.x - s.x);
+    const meta = ((punto.apertura || 60) * Math.PI) / 360;
+    const a = { x: s.x + LUNGHEZZA_CONO * Math.cos(centro - meta), y: s.y + LUNGHEZZA_CONO * Math.sin(centro - meta) };
+    const b = { x: s.x + LUNGHEZZA_CONO * Math.cos(centro + meta), y: s.y + LUNGHEZZA_CONO * Math.sin(centro + meta) };
+    const grande = meta * 2 > Math.PI ? 1 : 0;
+
+    return `M ${s.x} ${s.y} L ${a.x} ${a.y} A ${LUNGHEZZA_CONO} ${LUNGHEZZA_CONO} 0 ${grande} 1 ${b.x} ${b.y} Z`;
+}
 
 /**
  * Un tocco con lo strumento delle foto: si posa un punto lì.
@@ -6149,12 +6178,17 @@ function zoom(fattore) {
                      quanto un dito a qualunque ingrandimento. Il contenitore
                      lascia passare i gesti, i pulsanti no. -->
                 <div v-if="segniPunti.length" class="punti-foto">
+                    <!-- I coni ottici, sotto i pulsanti: dicono dove guardava la foto. -->
+                    <svg class="coni-foto">
+                        <path v-for="s in segniPunti.filter((x) => x.cono)" :key="`cono-${s.punto.id}`" :d="s.cono"
+                              :class="{ evidenziato: s.punto.id === puntoEvidenziato }" />
+                    </svg>
                     <button
                         v-for="s in segniPunti"
                         :key="s.punto.id"
                         type="button"
                         class="punto-foto"
-                        :class="{ evidenziato: s.punto.id === puntoEvidenziato, vuoto: !s.punto.foto?.length }"
+                        :class="{ evidenziato: s.punto.id === puntoEvidenziato, vuoto: !s.punto.foto?.length, 'da-posizionare': s.punto.da_posizionare }"
                         :style="{ left: `${s.x}px`, top: `${s.y}px` }"
                         :title="`${s.punto.titolo || 'Punto senza titolo'} — ${s.punto.foto?.length ?? 0} foto`"
                         @pointerdown.stop
@@ -7141,6 +7175,14 @@ function zoom(fattore) {
 /* Un punto senza foto ancora: segnato prima del giro, si riempirà passando. */
 .punto-foto.vuoto { background: #8b95a1; }
 .punto-foto.evidenziato { outline: 3px solid #ffbf00; outline-offset: 1px; }
+/* Una foto di una serie, appoggiata al centro della sua area finché qualcuno
+   dal telefono non la posiziona: si vede subito, ma non dove è stata presa. */
+.punto-foto.da-posizionare { background: #7c3aed; border-style: dashed; }
+
+/* I coni ottici: sotto i pulsanti e senza puntatore, si guardano e basta. */
+.coni-foto { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.coni-foto path { fill: rgba(214, 51, 51, .22); stroke: #d63333; stroke-width: 1.5; }
+.coni-foto path.evidenziato { fill: rgba(255, 191, 0, .3); stroke: #e0a800; }
 
 /* Con la penna in mano il dito scrive: niente scorrimento della pagina, o il
    primo tratto su un tablet porterebbe via la pagina invece del segno. */

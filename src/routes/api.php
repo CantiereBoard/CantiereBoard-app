@@ -15,6 +15,7 @@ use App\Http\Controllers\CosaDaFareController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\EsportazioneCantiereController;
+use App\Http\Controllers\EsportazioneWedgeController;
 use App\Http\Controllers\EtichettaDaFareController;
 use App\Http\Controllers\FotografieController;
 use App\Http\Controllers\DisegnoController;
@@ -915,6 +916,12 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         Route::delete('cantieri/{cantiere}/fotografie/{allegato}', [FotografieController::class, 'eliminaFotoCantiere']);
 
         Route::get('disegni/{disegno}/punti-foto', [FotografieController::class, 'punti']);
+        // La firma dei punti: la tavola aperta la chiede di continuo per
+        // mostrare in tempo reale le foto che arrivano dal telefono.
+        Route::get('disegni/{disegno}/punti-foto/firma', [FotografieController::class, 'firmaPunti']);
+        // Le foto posizionate in uno ZIP pronto per Wedge (tavole + wedge.json).
+        Route::get('cantieri/{cantiere}/fotografie/wedge', EsportazioneWedgeController::class)
+            ->middleware('throttle:esportazione');
         Route::post('disegni/{disegno}/punti-foto', [FotografieController::class, 'creaPunto']);
         // POST e non PUT: può portare l'anteprima rifatta, cioè un file, e PHP
         // non legge i file di una PUT multipart.

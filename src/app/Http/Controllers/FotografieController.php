@@ -71,6 +71,79 @@ class FotografieController extends Controller
     }
 
     /**
+     * Una firma dei punti della tavola, per accorgersi che qualcosa è cambiato
+     * senza rileggerli tutti.
+     *
+     * La tavola aperta sul tablet la chiede ogni pochi secondi: quando chi è
+     * in cantiere scatta dal telefono, la foto compare sul tablet senza
+     * ricaricare la pagina. Costa due aggregati su indici, non una lista.
+     */
+    public function firmaPunti(Request $request, Disegno $disegno): JsonResponse
+    {
+        $this->assicuraTavola($disegno, $request->user());
+
+        $punti = PuntoFoto::where('disegno_id', $disegno->id)
+            ->selectRaw('COUNT(*) AS quanti, MAX(updated_at) AS ultimo, MAX(id) AS massimo')
+            ->first();
+
+        $foto = Allegato::where('allegabile_type', (new PuntoFoto)->getMorphClass())
+            ->whereIn('allegabile_id', PuntoFoto::where('disegno_id', $disegno->id)->select('id'))
+            ->selectRaw('COUNT(*) AS quanti, MAX(updated_at) AS ultimo')
+            ->first();
+
+        return response()->json([
+            'firma' => sha1(implode('|', [
+                $punti->quanti, $punti->ultimo, $punti->massimo, $foto->quanti, $foto->ultimo,
+            ])),
+        ]);
+    }
+
+    /** Regole del cono ottico, uguali per creazione e aggiornamento. */
+    private const REGOLE_CONO = [
+        'direzione' => ['nullable', 'numeric', 'between:-360,360'],
+        'apertura' => ['nullable', 'numeric', 'between:1,180'],
+        'da_posizionare' => ['sometimes', 'boolean'],
+    ];
+
+    /**
+     * I campi del cono presenti nella richiesta, pronti per il modello.
+     * La direzione si porta in (-180, 180], come la scrive anche Wedge.
+     *
+     * @param  array<string, mixed>  $dati
+     * @return array<string, mixed>
+     */
+    private function cono(array $dati): array
+    {
+        $cono = [];
+
+        if (array_key_exists('direzione', $dati)) {
+            $cono['direzione'] = $dati['direzione'] === null ? null : self::angoloNormale((float) $dati['direzione']);
+        }
+        if (array_key_exists('apertura', $dati)) {
+            $cono['apertura'] = $dati['apertura'] === null ? null : (float) $dati['apertura'];
+        }
+        if (array_key_exists('da_posizionare', $dati)) {
+            $cono['da_posizionare'] = (bool) $dati['da_posizionare'];
+        }
+
+        return $cono;
+    }
+
+    /** Un angolo in gradi portato in (-180, 180]. */
+    private static function angoloNormale(float $gradi): float
+    {
+        $a = fmod($gradi, 360.0);
+
+        if ($a <= -180.0) {
+            $a += 360.0;
+        } elseif ($a > 180.0) {
+            $a -= 360.0;
+        }
+
+        return $a;
+    }
+
+    /**
      * Un punto nuovo, di solito con le sue prime foto.
      *
      * Le foto possono anche arrivare dopo: chi è in cantiere segna i punti
@@ -87,6 +160,7 @@ class FotografieController extends Controller
             // database né il JSON accettano.
             'x' => ['required', 'numeric', 'between:-1e12,1e12'],
             'y' => ['required', 'numeric', 'between:-1e12,1e12'],
+            ...self::REGOLE_CONO,
             'titolo' => ['nullable', 'string', 'max:160'],
             'anteprima' => ['nullable', 'file', 'image', 'max:2048'],
             ...Allegati::regole(true, 'foto'),
@@ -103,6 +177,7 @@ class FotografieController extends Controller
                     'user_id' => $request->user()->id,
                     'x' => $dati['x'],
                     'y' => $dati['y'],
+                    ...$this->cono($dati),
                     'titolo' => $this->testo($dati['titolo'] ?? null),
                     'anteprima_path' => $request->file('anteprima')?->store('punti-foto/anteprime', 'public'),
                 ]);
@@ -137,6 +212,7 @@ class FotografieController extends Controller
             'titolo' => ['nullable', 'string', 'max:160'],
             'x' => ['sometimes', 'numeric', 'between:-1e12,1e12'],
             'y' => ['sometimes', 'numeric', 'between:-1e12,1e12'],
+            ...self::REGOLE_CONO,
             'anteprima' => ['nullable', 'file', 'image', 'max:2048'],
         ]);
 
@@ -148,6 +224,10 @@ class FotografieController extends Controller
             $punto->x = $dati['x'];
             $punto->y = $dati['y'];
         }
+
+        // Il cono si aggiorna solo se arriva: il web, che non lo conosce,
+        // spostando un punto non cancella la direzione messa dal telefono.
+        $punto->fill($this->cono($dati));
 
         if ($request->hasFile('anteprima')) {
             $vecchia = $punto->anteprima_path;
@@ -885,6 +965,9 @@ class FotografieController extends Controller
             'disegno_id' => $punto->disegno_id,
             'x' => $punto->x,
             'y' => $punto->y,
+            'direzione' => $punto->direzione,
+            'apertura' => $punto->apertura,
+            'da_posizionare' => (bool) $punto->da_posizionare,
             'titolo' => $punto->titolo,
             'autore' => $punto->autore?->name,
             'user_id' => $punto->user_id,
