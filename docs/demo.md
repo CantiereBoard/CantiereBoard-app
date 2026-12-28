@@ -222,7 +222,7 @@ vedono e non si contendono niente:
 
 | | Produzione | Demo |
 |---|---|---|
-| cartella | `~/FoscoDocker/CantiereBoard` | `~/CantiereBoard-demo` |
+| cartella | `~/CantiereBoard` | `~/CantiereBoard-demo` |
 | container | `bcse_*` | `demo_*` |
 | rete | `buntcse` | `cantiereboard_demo_interna`, chiusa; `cantiereboard_demo` solo per `demo_web` e NPM |
 | immagine | `cantiereboard-app` | `cantiereboard-demo-app` |

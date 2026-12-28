@@ -6,7 +6,7 @@ Sulla stessa macchina girano due installazioni di CantiereBoard:
 |---|---|---|
 | cosa | l'installazione di sempre, con gli studi di oggi | la produzione stabile, nuova, per chi compra il servizio |
 | codice | il ramo `main` | il ramo `stabile` |
-| cartella | `~/FoscoDocker/CantiereBoard` | `~/CantiereBoard-app` |
+| cartella | `~/CantiereBoard` | `~/CantiereBoard-app` |
 | file Compose | `docker-compose.yml` + [`docker-compose.bunt.yml`](../docker-compose.bunt.yml) | `docker-compose.yml` + [`docker-compose.stabile.yml`](../docker-compose.stabile.yml) |
 | container | `bcse_*` | `stabile_*` |
 | rete | `buntcse` | `cantiereboard_stabile` |
@@ -102,7 +102,7 @@ curl -sI https://app.cantiereboard.it/login | head -1     # HTTP/2 200, come pri
 
 ### 1.3 L'indirizzo dell'applicazione
 
-In `~/FoscoDocker/CantiereBoard/src/.env`:
+In `~/CantiereBoard/src/.env`:
 
 ```dotenv
 APP_URL=https://bunt.cantiereboard.it
@@ -116,7 +116,7 @@ nomi da cui il browser può restare collegato. Senza `bunt.` lì dentro, da
 `bunt.` non si entra (la pagina di accesso torna indietro senza errore).
 
 ```bash
-cd ~/FoscoDocker/CantiereBoard
+cd ~/CantiereBoard
 docker compose exec app php artisan optimize:clear
 ```
 
@@ -163,7 +163,7 @@ fermo per il tempo della copia.
 ### 2.1 Misurare e scegliere la dimensione
 
 ```bash
-cd ~/FoscoDocker/CantiereBoard
+cd ~/CantiereBoard
 sudo du -sh .                 # tutto: codice, database, file
 sudo du -sh data backup       # quanto è dato e quanto è backup
 df -h /srv                    # lo spazio libero dove andrà l'immagine
@@ -192,14 +192,14 @@ spostano fuori:
 
 ```bash
 sudo mkdir -p /srv/backup/bunt && sudo chown $USER: /srv/backup/bunt
-mv ~/FoscoDocker/CantiereBoard/backup/* /srv/backup/bunt/
+mv ~/CantiereBoard/backup/* /srv/backup/bunt/
 ```
 
 e nel cron (`crontab -e`) la riga del backup notturno prende la destinazione
 nuova:
 
 ```bash
-30 2 * * * cd ~/FoscoDocker/CantiereBoard && bash docker/dati/backup.sh /srv/backup/bunt 14 >> /srv/backup/bunt/backup.log 2>&1
+30 2 * * * cd ~/CantiereBoard && bash docker/dati/backup.sh /srv/backup/bunt 14 >> /srv/backup/bunt/backup.log 2>&1
 ```
 
 Una copia fuori dalla macchina (`rsync`, `rclone`) resta necessaria come
@@ -208,7 +208,7 @@ rottura del disco.
 
 ### 2.3 I tetti di bunt
 
-In `~/FoscoDocker/CantiereBoard/.env` (quello della radice) si aggiunge:
+In `~/CantiereBoard/.env` (quello della radice) si aggiunge:
 
 ```dotenv
 COMPOSE_FILE=docker-compose.yml:docker-compose.bunt.yml
@@ -225,7 +225,7 @@ riavvio dei container, al passo 2.5.
 Si parte da un backup fresco, fatto a bunt acceso:
 
 ```bash
-cd ~/FoscoDocker/CantiereBoard
+cd ~/CantiereBoard
 bash docker/dati/backup.sh /srv/backup/bunt 14
 ```
 
@@ -251,14 +251,14 @@ Su un disco che contiene solo dati, il resto è spazio buttato.
 ### 2.5 La cartella va sull'immagine
 
 ```bash
-mv ~/FoscoDocker/CantiereBoard ~/FoscoDocker/CantiereBoard.vecchia
-mkdir ~/FoscoDocker/CantiereBoard
-sudo chattr +i ~/FoscoDocker/CantiereBoard
-echo "/srv/cantiereboard-bunt.img $HOME/FoscoDocker/CantiereBoard ext4 loop,nodev,nosuid,nofail,x-systemd.before=docker.service 0 2" | sudo tee -a /etc/fstab
+mv ~/CantiereBoard ~/CantiereBoard.vecchia
+mkdir ~/CantiereBoard
+sudo chattr +i ~/CantiereBoard
+echo "/srv/cantiereboard-bunt.img $HOME/CantiereBoard ext4 loop,nodev,nosuid,nofail,x-systemd.before=docker.service 0 2" | sudo tee -a /etc/fstab
 sudo systemctl daemon-reload
-sudo mount ~/FoscoDocker/CantiereBoard
-sudo chown $USER: ~/FoscoDocker/CantiereBoard
-sudo rsync -aHAX --info=progress2 ~/FoscoDocker/CantiereBoard.vecchia/ ~/FoscoDocker/CantiereBoard/
+sudo mount ~/CantiereBoard
+sudo chown $USER: ~/CantiereBoard
+sudo rsync -aHAX --info=progress2 ~/CantiereBoard.vecchia/ ~/CantiereBoard/
 ```
 
 Riga per riga, quello che non è ovvio:
@@ -281,14 +281,14 @@ Riga per riga, quello che non è ovvio:
   la cartella dentro la cartella.
 
 Il percorso va scritto com'è sul server, maiuscole comprese. Se non è
-`~/FoscoDocker/CantiereBoard`, va cambiato in tutte le righe, quella di
+`~/CantiereBoard`, va cambiato in tutte le righe, quella di
 `/etc/fstab` per prima.
 
 ### 2.6 Riaccendere e controllare
 
 ```bash
-findmnt ~/FoscoDocker/CantiereBoard          # deve mostrare l'immagine, ext4
-cd ~/FoscoDocker/CantiereBoard
+findmnt ~/CantiereBoard          # deve mostrare l'immagine, ext4
+cd ~/CantiereBoard
 git status                                   # come prima: lost+found è ignorata
 docker compose up -d
 docker compose ps                            # tutti «running»
@@ -312,13 +312,13 @@ solo bunt:
 ```bash
 sudo reboot
 # dopo il riavvio:
-findmnt ~/FoscoDocker/CantiereBoard
-cd ~/FoscoDocker/CantiereBoard && docker compose ps
+findmnt ~/CantiereBoard
+cd ~/CantiereBoard && docker compose ps
 ```
 
 Se `findmnt` non mostra niente, l'immagine non si è montata e bunt è spento
 (non vuoto: è la cartella immutabile che lavora). Il motivo lo dice
-`sudo journalctl -b -u "$(systemd-escape -p --suffix=mount $HOME/FoscoDocker/CantiereBoard)"`.
+`sudo journalctl -b -u "$(systemd-escape -p --suffix=mount $HOME/CantiereBoard)"`.
 Spesso è un errore di battitura nella riga di `/etc/fstab`.
 
 ### 2.8 La cartella vecchia
@@ -326,7 +326,7 @@ Spesso è un errore di battitura nella riga di `/etc/fstab`.
 Dopo qualche giorno di bunt funzionante:
 
 ```bash
-sudo rm -rf ~/FoscoDocker/CantiereBoard.vecchia
+sudo rm -rf ~/CantiereBoard.vecchia
 ```
 
 Con `sudo`, per lo stesso motivo di `rsync`: dentro ci sono file che non sono
@@ -339,19 +339,19 @@ la si cancella e si rimette `CantiereBoard.vecchia` al suo nome.
 Un controllo nel cron che avvisa prima che sia tardi, per esempio con ntfy:
 
 ```bash
-*/30 * * * * [ "$(df --output=pcent ~/FoscoDocker/CantiereBoard | tail -1 | tr -dc 0-9)" -ge 85 ] && curl -s -d "Il disco di bunt è quasi pieno" https://<il tuo ntfy>/<argomento> >/dev/null
+*/30 * * * * [ "$(df --output=pcent ~/CantiereBoard | tail -1 | tr -dc 0-9)" -ge 85 ] && curl -s -d "Il disco di bunt è quasi pieno" https://<il tuo ntfy>/<argomento> >/dev/null
 ```
 
 E quando serve si allarga, senza perdere niente, a bunt fermo:
 
 ```bash
-cd ~/FoscoDocker/CantiereBoard && docker compose stop && cd ~
-sudo umount ~/FoscoDocker/CantiereBoard
+cd ~/CantiereBoard && docker compose stop && cd ~
+sudo umount ~/CantiereBoard
 sudo truncate -s 100G /srv/cantiereboard-bunt.img      # la misura nuova, più grande
 sudo e2fsck -f /srv/cantiereboard-bunt.img
 sudo resize2fs /srv/cantiereboard-bunt.img
-sudo mount ~/FoscoDocker/CantiereBoard
-cd ~/FoscoDocker/CantiereBoard && docker compose up -d
+sudo mount ~/CantiereBoard
+cd ~/CantiereBoard && docker compose up -d
 ```
 
 `truncate` solo per **allargare**: con una misura più piccola taglierebbe via
@@ -408,7 +408,7 @@ Si parte da quello di bunt, che ha già posta, informativa e il resto della
 configurazione. Si **cambiano o svuotano** le righe che devono essere sue:
 
 ```bash
-cp ~/FoscoDocker/CantiereBoard/src/.env src/.env
+cp ~/CantiereBoard/src/.env src/.env
 ```
 
 ```dotenv
@@ -546,14 +546,14 @@ frontend vecchio dopo un aggiornamento.
 
 ### 4.2 bunt smette di rispondere al nome vecchio
 
-In `~/FoscoDocker/CantiereBoard/src/.env`:
+In `~/CantiereBoard/src/.env`:
 
 ```dotenv
 SANCTUM_STATEFUL_DOMAINS=bunt.cantiereboard.it
 ```
 
 ```bash
-cd ~/FoscoDocker/CantiereBoard
+cd ~/CantiereBoard
 docker compose exec app php artisan optimize:clear
 ```
 
@@ -584,7 +584,7 @@ che arriva il codice non ancora provato su dati veri, e una migrazione
 sbagliata si annulla solo rimettendo il backup.
 
 ```bash
-cd ~/FoscoDocker/CantiereBoard
+cd ~/CantiereBoard
 bash docker/dati/backup.sh /srv/backup/bunt 14
 git pull
 # poi i comandi del rilascio

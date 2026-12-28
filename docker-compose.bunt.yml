@@ -1,5 +1,5 @@
 # bunt: l'installazione che segue `main`, quella dove il codice nuovo arriva
-# per primo. È la cartella di sempre (~/FoscoDocker/CantiereBoard), con i nomi
+# per primo. È la cartella di sempre (~/CantiereBoard), con i nomi
 # di sempre (`bcse_*`, `buntcse`); questo file le aggiunge solo dei tetti.
 # Si attiva dal `.env` della radice:
 #
