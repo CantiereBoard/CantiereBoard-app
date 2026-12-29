@@ -2,7 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\Allegato;
 use App\Models\Cantiere;
+use App\Models\CosaDaFare;
+use App\Models\Disegno;
+use App\Models\NotaCantiere;
+use App\Models\PuntoFoto;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
@@ -102,22 +107,70 @@ class EtichetteFotoTest extends TestCase
         $this->assertSame(['getto'], $dopo[$libera]);
     }
 
-    public function test_si_tolgono_insieme_solo_le_foto_caricate_dalla_linguetta(): void
+    /** Una foto attaccata a una nota, a una cosa da fare o a un punto, caricata da `$autore`. */
+    private function fotoSu(string $tipo, int $id, int $autore): string
     {
-        [$a, $b, $resta] = $this->carica([], [], []);
-        $altrove = collect($this->getJson("/api/cantieri/{$this->cantiere->id}/fotografie")->json('foto'))
-            ->first(fn (array $f) => $f['fonte']['tipo'] !== 'cantiere');
-        $this->assertNotNull($altrove, 'Nella demo serve una foto che venga da una nota, un punto o un verbale.');
+        $foto = Allegato::create([
+            'allegabile_type' => $tipo, 'allegabile_id' => $id, 'user_id' => $autore,
+            'path' => 'prove/'.uniqid().'.jpg', 'nome' => 'foto.jpg', 'mime' => 'image/jpeg', 'dimensione' => 1, 'ordine' => 1,
+        ]);
 
-        $this->deleteJson("/api/cantieri/{$this->cantiere->id}/fotografie", ['foto' => [$a, $b, $altrove['chiave']]])
-            ->assertOk()
-            ->assertJsonCount(2, 'eliminate');
+        return "allegato-{$foto->id}";
+    }
 
-        $dopo = $this->etichettePerChiave();
-        $this->assertArrayNotHasKey($a, $dopo);
-        $this->assertArrayNotHasKey($b, $dopo);
-        $this->assertArrayHasKey($resta, $dopo);
-        $this->assertArrayHasKey($altrove['chiave'], $dopo);
+    /** @return array<string, bool> chiave => se la cronologia la dice eliminabile */
+    private function eliminabili(): array
+    {
+        return collect($this->getJson("/api/cantieri/{$this->cantiere->id}/fotografie")->assertOk()->json('foto'))
+            ->mapWithKeys(fn (array $f) => [$f['chiave'] => $f['eliminabile'] ?? false])
+            ->all();
+    }
+
+    public function test_ognuno_toglie_le_sue_foto_e_chi_amministra_tutte(): void
+    {
+        $admin = DueStudi::utente('adminA');
+        $editor = DueStudi::utente('editorA');
+
+        // L'editor vede il cantiere ma non ne è il proprietario.
+        $this->cantiere->utenti()->syncWithoutDetaching([$editor->id => ['role' => 'member']]);
+        $this->assertFalse($this->cantiere->isOwner($editor));
+
+        $tavola = Disegno::withoutGlobalScopes()->where('cantiere_id', $this->cantiere->id)->where('temporaneo', false)->first()
+            ?? $this->markTestSkipped('Nella demo il cantiere non ha tavole.');
+        $punto = PuntoFoto::create(['cantiere_id' => $this->cantiere->id, 'disegno_id' => $tavola->id, 'user_id' => $admin->id, 'x' => 1, 'y' => 1]);
+        $cosa = CosaDaFare::create(['cantiere_id' => $this->cantiere->id, 'user_id' => $admin->id, 'testo' => 'Prova', 'ambito' => CosaDaFare::CANTIERE]);
+        $nota = NotaCantiere::create(['cantiere_id' => $this->cantiere->id, 'user_id' => $editor->id, 'testo' => 'Prova', 'data' => now()]);
+
+        $sue = [
+            $this->fotoSu('punto_foto', $punto->id, $editor->id),
+            $this->fotoSu('cosa_da_fare', $cosa->id, $editor->id),
+            $this->fotoSu('cantiere', $this->cantiere->id, $editor->id),
+        ];
+        $altrui = [
+            $this->fotoSu('punto_foto', $punto->id, $admin->id),
+            $this->fotoSu('cosa_da_fare', $cosa->id, $admin->id),
+            $this->fotoSu('cantiere', $this->cantiere->id, $admin->id),
+        ];
+        // Una nota è datata e firmata: la foto non si toglie nemmeno a chi l'ha messa.
+        $dellaNota = $this->fotoSu('nota', $nota->id, $editor->id);
+
+        $tutte = ['foto' => [...$sue, ...$altrui, $dellaNota]];
+
+        Sanctum::actingAs($editor, ['*']);
+        $prima = $this->eliminabili();
+        foreach ($sue as $chiave) {
+            $this->assertTrue($prima[$chiave]);
+        }
+        foreach ([...$altrui, $dellaNota] as $chiave) {
+            $this->assertFalse($prima[$chiave]);
+        }
+        $tolte = $this->deleteJson("/api/cantieri/{$this->cantiere->id}/fotografie", $tutte)->assertOk()->json('eliminate');
+        $this->assertEqualsCanonicalizing($sue, $tolte);
+
+        Sanctum::actingAs($admin, ['*']);
+        $tolte = $this->deleteJson("/api/cantieri/{$this->cantiere->id}/fotografie", $tutte)->assertOk()->json('eliminate');
+        $this->assertEqualsCanonicalizing($altrui, $tolte);
+        $this->assertArrayHasKey($dellaNota, $this->eliminabili());
     }
 
     public function test_da_un_altro_studio_non_si_tocca_niente(): void

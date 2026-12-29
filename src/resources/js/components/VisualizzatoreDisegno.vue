@@ -6912,6 +6912,7 @@ function zoom(fattore) {
             :filtro="filtroFoto"
             @vai-al-punto="mostraPuntoDellaFoto"
             @apri-punto="apriPuntoFoto"
+            @punto-aggiornato="emit('punto-aggiornato', $event)"
         />
 
         <!-- Il foglio della condivisione.

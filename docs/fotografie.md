@@ -47,7 +47,8 @@ pannello del punto mostra quelle con un pulsante per le altre. Posare un punto
 nuovo toglie il filtro, o il punto ancora vuoto non si vedrebbe.
 
 Toccando una miniatura la foto si apre grande, con le frecce per scorrere le
-altre; **📍 Sulla tavola** la chiude e porta la vista sul suo punto. Le foto del
+altre; **📍 Sulla tavola** la chiude e porta la vista sul suo punto, **🗑 Elimina**
+la cancella e passa alla vicina (lo vede solo chi può farlo). Le foto del
 cantiere che non stanno su un punto di questa tavola si vedono nella linguetta
 **📷 Foto**.
 
@@ -162,15 +163,19 @@ sono poche per foto, se ne vanno con la foto, e si filtrano nella pagina.
 
 Nella linguetta, **☑ Seleziona** fa scegliere molte foto: una a una, con Maiusc
 da una all'altra, un giorno intero o tutte quelle in vista. Sulle foto scelte si
-mettono e si tolgono etichette, e si cancellano quelle caricate dalla linguetta.
+mettono e si tolgono etichette, e si cancellano quelle che si possono togliere.
 
 - **Si manda cosa aggiungere e cosa togliere, non l'elenco finale**: le foto
   scelte hanno etichette diverse, e le altre devono restare.
 - **Quello che non si può toccare si salta e si dice** — le foto di sopralluogo
   senza il permesso sulla sicurezza, quelle che supererebbero le dodici
   etichette, quelle cancellate nel frattempo — invece di rifiutare tutto.
-- **Cancellare vale solo per le foto caricate qui**, con le regole della foto
-  singola. Quelle di note, tavole e verbali si tolgono da dove stanno.
+- **Cancellare vale per le foto caricate qui, dei punti e delle cose da fare**, da
+  sole (🗑 nella scheda e sulla foto grande) o insieme: può farlo chi le ha
+  caricate, il proprietario del cantiere e chi amministra (per una cosa da fare,
+  anche chi l'ha scritta). Le foto di note e commenti no, perché sono appunti
+  datati e firmati che si eliminano interi; quelle dei verbali si tolgono dal
+  verbale, finché è una bozza.
 - Una foto nascosta da un filtro **esce dalla selezione**: non si cambia
   quello che non si vede.
 
@@ -334,7 +339,7 @@ anche i disegni) lo controlla `FotografieController`.
 | `GET` | `/api/cantieri/{cantiere}/fotografie` | La cronologia, con le etichette usate e i loro conteggi |
 | `POST` | `/api/cantieri/{cantiere}/fotografie` | Foto attaccate al cantiere: `foto[]`, `etichette[]`; risponde con le voci della cronologia |
 | `DELETE` | `/api/cantieri/{cantiere}/fotografie/{allegato}` | Una foto caricata dalla linguetta |
-| `DELETE` | `/api/cantieri/{cantiere}/fotografie` | Molte foto caricate dalla linguetta: `foto[]` con le chiavi della cronologia; risponde con quelle tolte |
+| `DELETE` | `/api/cantieri/{cantiere}/fotografie` | Una o molte foto della linguetta, dei punti e delle cose da fare: `foto[]` con le chiavi della cronologia; risponde con quelle tolte |
 | `PUT` | `/api/cantieri/{cantiere}/fotografie/etichette` | Etichette su molte foto: `foto[]` con le chiavi, `aggiungi[]`, `togli[]`; risponde con le nuove etichette e quante foto ha saltato |
 | `GET` | `/api/disegni/{disegno}/punti-foto` | I punti di una tavola, con le foto |
 | `GET` | `/api/disegni/{disegno}/punti-foto/firma` | Una firma che cambia quando cambiano punti o foto della tavola (aggiornamento in tempo reale) |

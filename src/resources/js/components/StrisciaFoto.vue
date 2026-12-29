@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { usaImmaginiProtette, vInVista } from '../lib/immaginiProtette';
 import { usaAppuntiFoto } from '../lib/segniFoto';
 import { formatDataOra } from '../lib/format';
+import api from '../lib/api';
 import AppuntiSopraFoto from './AppuntiSopraFoto.vue';
 
 /**
@@ -20,7 +21,7 @@ const props = defineProps({
     filtro: { type: Object, required: true },
 });
 
-const emit = defineEmits(['vai-al-punto', 'apri-punto']);
+const emit = defineEmits(['vai-al-punto', 'apri-punto', 'punto-aggiornato']);
 
 const { tutte, visibili, etichette, etichetteScelte, giorni, giorno, attivo, commutaEtichetta, scegliGiorno, azzera } = props.filtro;
 
@@ -88,6 +89,8 @@ function inVista(f) {
 
 // Per id e non per posizione: mentre si guarda ne possono arrivare altre.
 const idAperta = ref(null);
+const errore = ref('');
+const eliminando = ref(false);
 const indice = computed(() => visibili.value.findIndex((f) => f.id === idAperta.value));
 const aperta = computed(() => visibili.value[indice.value] ?? null);
 
@@ -97,6 +100,7 @@ function intera(f) {
 
 function apri(f) {
     idAperta.value = f.id;
+    errore.value = '';
     caricaSubito(intera(f));
     appunti.carica(f.foto, true);
 }
@@ -116,6 +120,37 @@ function apriPunto() {
     const { punto } = aperta.value;
     idAperta.value = null;
     emit('apri-punto', punto);
+}
+
+/**
+ * Via la foto aperta: di chi l'ha caricata, del proprietario del cantiere e di
+ * chi amministra (`eliminabile` lo dice il server). Si passa alla vicina, così
+ * chi ne toglie più d'una non riapre ogni volta.
+ */
+async function elimina() {
+    const { id, foto, punto } = aperta.value;
+
+    if (eliminando.value || !confirm(`Eliminare «${foto.nome}»? La foto si cancella.`)) return;
+
+    eliminando.value = true;
+    errore.value = '';
+
+    try {
+        const { data } = await api.delete(`/punti-foto/${punto.id}/foto/${id}`);
+
+        // Nel frattempo si può essere andati avanti: si sposta solo chi è ancora qui.
+        if (idAperta.value === id) {
+            const vicina = visibili.value[indice.value + 1] ?? visibili.value[indice.value - 1];
+            if (vicina) apri(vicina);
+            else idAperta.value = null;
+        }
+
+        emit('punto-aggiornato', data);
+    } catch (e) {
+        errore.value = e.response?.data?.message || 'Non riesco a eliminare la foto.';
+    } finally {
+        eliminando.value = false;
+    }
 }
 
 function tastiera(e) {
@@ -194,6 +229,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera, true));
                         <strong>{{ aperta.punto.titolo || 'Punto senza titolo' }}</strong>
                         · {{ formatDataOra(aperta.quando) }}
                         <template v-if="aperta.foto.etichette?.length"> · {{ aperta.foto.etichette.join(', ') }}</template>
+                        <template v-if="errore"><br><span role="alert">⚠ {{ errore }}</span></template>
                     </span>
                     <div class="comandi">
                         <button type="button" class="btn btn-light btn-sm" aria-label="Foto precedente" :disabled="indice === 0" @click="scorri(-1)">←</button>
@@ -201,6 +237,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera, true));
                         <button type="button" class="btn btn-light btn-sm" aria-label="Foto successiva" :disabled="indice === visibili.length - 1" @click="scorri(1)">→</button>
                         <button type="button" class="btn btn-light btn-sm" title="Chiudi e porta la vista sul punto" @click="sullaTavola">📍 Sulla tavola</button>
                         <button type="button" class="btn btn-light btn-sm" title="Etichette, appunti e altre foto del punto" @click="apriPunto">Apri il punto</button>
+                        <button v-if="aperta.foto.eliminabile" type="button" class="btn btn-danger btn-sm" title="Elimina questa foto" :disabled="eliminando" @click="elimina">🗑 Elimina</button>
                         <button type="button" class="btn btn-light btn-sm" @click="idAperta = null">✕ Chiudi</button>
                     </div>
                 </div>

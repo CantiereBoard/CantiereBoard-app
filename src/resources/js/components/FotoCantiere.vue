@@ -22,8 +22,11 @@ import EtichetteFoto from './EtichetteFoto.vue';
  *
  * Se ne caricano anche qui, con **📷 Aggiungi foto**: si attaccano al cantiere
  * e basta, per le foto che non hanno una nota o un punto dove stare — lo
- * stato dei luoghi, il giro della settimana. Chi le ha caricate, il
- * proprietario e chi amministra le possono togliere da qui.
+ * stato dei luoghi, il giro della settimana.
+ *
+ * Chi ha caricato una foto, il proprietario e chi amministra la possono
+ * togliere da qui, anche se sta su una tavola o su una cosa da fare. Quelle di
+ * note, commenti e verbali no: seguono il documento che le porta.
  *
  * Gli appunti scritti sopra una foto si vedono subito, sulla miniatura e
  * sulla foto aperta: chi ha cerchiato la crepa voleva che la si notasse. Si
@@ -31,7 +34,7 @@ import EtichetteFoto from './EtichetteFoto.vue';
  *
  * Con **☑ Seleziona** se ne scelgono molte — una a una, con Maiusc da una
  * all'altra, un giorno intero o tutte quelle in vista — per mettere o togliere
- * etichette in un colpo, o cancellare quelle caricate qui.
+ * etichette in un colpo, o cancellare quelle che si possono togliere.
  *
  * Si filtra qui e non sul server: le foto di un cantiere sono al massimo
  * qualche migliaio di righe corte, e un filtro che risponde subito si usa;
@@ -237,12 +240,24 @@ async function caricaFoto() {
 }
 
 async function eliminaFoto(f) {
-    if (!confirm(`Togliere «${f.nome}»? La foto si cancella.`)) return;
+    const daDove = { punto: ' anche dalla tavola', cosa_da_fare: ' anche dalla cosa da fare' }[f.fonte.tipo] ?? '';
+
+    if (!confirm(`Togliere «${f.nome}»? La foto si cancella${daDove}.`)) return;
+
+    // La foto grande copre la pagina, errore compreso.
+    aperta.value = null;
+    errore.value = '';
 
     try {
-        await api.delete(`/cantieri/${props.cantiereId}/fotografie/${f.id}`);
+        // La stessa rotta di quando se ne tolgono molte: vale da dovunque
+        // venga la foto, e salta in silenzio quelle che non si possono toccare.
+        const { data } = await api.delete(`/cantieri/${props.cantiereId}/fotografie`, { data: { foto: [f.chiave] } });
 
-        aperta.value = null;
+        if (!data.eliminate.includes(f.chiave)) {
+            errore.value = 'Questa foto non si può togliere: forse non c\'è già più. Ricarica la pagina.';
+            return;
+        }
+
         foto.value = foto.value.filter((x) => x.chiave !== f.chiave);
         ricontaEtichette();
     } catch (e) {
@@ -364,7 +379,7 @@ async function eliminaSelezionate() {
 
     if (operando.value || !quali.length) return;
     if (!confirm(`Togliere ${quali.length} foto? Si cancellano.`
-        + (altre ? `\n\nLe altre ${altre} restano: vengono da note, tavole o verbali e si tolgono da lì, oppure le ha caricate qualcun altro.` : ''))) return;
+        + (altre ? `\n\nLe altre ${altre} restano: vengono da note, commenti o verbali, oppure le ha caricate qualcun altro.` : ''))) return;
 
     operando.value = true;
     erroreSelezione.value = '';
@@ -591,8 +606,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
                             </button>
 
                             <div class="dettagli">
-                                <div class="muted piccolo">
-                                    {{ ora(f.quando) }}<template v-if="f.autore"> · {{ f.autore }}</template>
+                                <div class="muted piccolo quando">
+                                    <span>{{ ora(f.quando) }}<template v-if="f.autore"> · {{ f.autore }}</template></span>
+                                    <button v-if="f.eliminabile && !selezionando" type="button" class="togli" title="Elimina questa foto" @click="eliminaFoto(f)">🗑</button>
                                 </div>
 
                                 <RouterLink v-if="collegamento(f)" :to="collegamento(f)" class="fonte" :title="`Apri: ${f.fonte.etichetta}`">
@@ -606,7 +622,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
                                 <div v-else class="fonte">
                                     <span>{{ FONTI[f.fonte.tipo]?.icona }}</span>
                                     <span><strong>{{ f.fonte.etichetta }}</strong></span>
-                                    <button v-if="f.eliminabile" type="button" class="togli" title="Togli questa foto" @click="eliminaFoto(f)">🗑</button>
                                 </div>
 
                                 <!-- Dove sta sulla tavola: il ritaglio attorno al punto, con
@@ -657,6 +672,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
                     <button type="button" class="annota" @click="apriAppunti(fotoAperta)">
                         ✏️ {{ fotoAperta.con_appunti ? 'Modifica gli appunti' : 'Appunti e quote' }}
                     </button>
+                    <button v-if="fotoAperta.eliminabile" type="button" class="annota" @click="eliminaFoto(fotoAperta)">🗑 Elimina</button>
                 </figcaption>
             </figure>
             <button type="button" class="freccia destra" :disabled="aperta >= visibili.length - 1" @click="scorri(1)">›</button>
@@ -750,6 +766,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
 .caricamento-foto .etichetta { font-weight: 600; font-size: 13px; }
 .caricamento-foto .serie { display: flex; flex-direction: column; gap: 6px; }
 .caricamento-foto .azioni { justify-content: flex-end; }
+.quando { display: flex; align-items: center; gap: 6px; }
 .togli {
     margin-left: auto; background: none; border: 0; cursor: pointer; font-size: 14px;
     padding: 0 2px; opacity: .65;

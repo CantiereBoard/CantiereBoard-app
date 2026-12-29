@@ -383,9 +383,10 @@ class FotografieController extends Controller
     }
 
     /**
-     * Molte foto caricate dalla linguetta, tolte in una volta. Le regole sono
-     * quelle della foto singola: quelle di altri si saltano, e la risposta dice
-     * quali sono andate, così la pagina toglie solo quelle.
+     * Una o molte foto della cronologia, tolte in una volta: quelle caricate
+     * dalla linguetta, dei punti sulle tavole e delle cose da fare. Quelle che
+     * non si possono togliere si saltano, e la risposta dice quali sono andate,
+     * così la pagina toglie solo quelle.
      */
     public function eliminaFotoMultiple(Request $request, Cantiere $cantiere): JsonResponse
     {
@@ -395,9 +396,9 @@ class FotografieController extends Controller
 
         $dati = $request->validate(['foto' => ['required', 'array', 'max:5000']]);
 
-        // Solo quelle del cantiere: le foto di note, punti e verbali si tolgono
-        // da dove stanno, e una loro chiave qui non trova niente.
-        $eliminate = $this->dalCantiere($cantiere, $utente)
+        // Si parte dalle voci che la cronologia mostra a chi chiede: quello
+        // che non vede, o che non porta `eliminabile`, qui non si trova.
+        $eliminate = $this->voci($cantiere, $utente)
             ->whereIn('chiave', array_filter($dati['foto'], 'is_string'))
             ->where('eliminabile', true);
 
@@ -904,7 +905,7 @@ class FotografieController extends Controller
     {
         return collect()
             ->merge($this->dalleNote($cantiere))
-            ->merge($this->dalleCoseDaFare($cantiere))
+            ->merge($this->dalleCoseDaFare($cantiere, $utente))
             ->merge($this->daiVerbali($cantiere, $utente))
             ->merge($this->daiPunti($cantiere, $utente))
             ->merge($this->dalCantiere($cantiere, $utente));
@@ -933,9 +934,10 @@ class FotografieController extends Controller
     }
 
     /** Le foto delle cose da fare e dei loro commenti. @return Collection<int, array<string, mixed>> */
-    private function dalleCoseDaFare(Cantiere $cantiere): Collection
+    private function dalleCoseDaFare(Cantiere $cantiere, User $utente): Collection
     {
-        $cose = CosaDaFare::where('cantiere_id', $cantiere->id)->get(['id', 'testo', 'ambito'])->keyBy('id');
+        $toglibile = $this->chiPuoTogliere($cantiere, $utente);
+        $cose = CosaDaFare::where('cantiere_id', $cantiere->id)->get(['id', 'testo', 'ambito', 'user_id'])->keyBy('id');
         $commenti = CommentoCosaDaFare::whereIn('cosa_da_fare_id', $cose->keys()->all() ?: [0])->get(['id', 'cosa_da_fare_id', 'testo'])->keyBy('id');
 
         $dalleCose = $this->allegatiDi('cosa_da_fare', $cose->keys()->all())
@@ -944,7 +946,10 @@ class FotografieController extends Controller
                 'etichetta' => $cose[$a->allegabile_id]->ambito === 'studio' ? 'Da fare in studio' : 'Da fare in cantiere',
                 'dettaglio' => $this->estratto($cose[$a->allegabile_id]->testo),
                 'collegamento' => ['scheda' => 'da-fare', 'voce' => $a->allegabile_id],
-            ]));
+            ]) + [
+                // Anche chi ha scritto la voce, come in `AllegatoController::elimina()`.
+                'eliminabile' => $toglibile($a->user_id) || $toglibile($cose[$a->allegabile_id]->user_id),
+            ]);
 
         $daiCommenti = $this->allegatiDi('commento_cosa_da_fare', $commenti->keys()->all())
             ->map(function (Allegato $a) use ($cose, $commenti) {
@@ -1017,9 +1022,10 @@ class FotografieController extends Controller
             ->with('disegno:id,nome')
             ->get()
             ->keyBy('id');
+        $toglibile = $this->chiPuoTogliere($cantiere, $utente);
 
         return $this->allegatiDi('punto_foto', $punti->keys()->all())
-            ->map(function (Allegato $a) use ($punti) {
+            ->map(function (Allegato $a) use ($punti, $toglibile) {
                 $punto = $punti[$a->allegabile_id];
 
                 return $this->voceAllegato($a, [
@@ -1027,7 +1033,7 @@ class FotografieController extends Controller
                     'etichetta' => 'Tavola '.$punto->disegno->nome,
                     'dettaglio' => $punto->titolo,
                     'collegamento' => ['scheda' => 'disegni', 'disegno' => $punto->disegno_id, 'punto' => $punto->id],
-                ], $this->riassuntoPunto($punto));
+                ], $this->riassuntoPunto($punto)) + ['eliminabile' => $toglibile($a->user_id)];
             });
     }
 
@@ -1052,9 +1058,28 @@ class FotografieController extends Controller
             'dettaglio' => null,
             'collegamento' => null,
         ]) + [
-            'eliminabile' => $utente->puoScrivere()
-                && ((int) $a->user_id === (int) $utente->id || $cantiere->isOwner($utente) || $cantiere->amministrataDa($utente)),
+            'eliminabile' => $this->chiPuoTogliere($cantiere, $utente)($a->user_id),
         ];
+    }
+
+    /**
+     * Se l'utente può togliere una foto, dato chi l'ha caricata: lui stesso, il
+     * proprietario del cantiere o chi amministra, purché possa scrivere.
+     *
+     * Le voci di note, commenti e verbali non lo chiedono e non si tolgono
+     * dalla cronologia: sono documenti datati e firmati, e le loro foto seguono
+     * le regole di chi le porta (vedi `AllegatoController::elimina()`).
+     *
+     * Il ruolo si guarda una volta sola, non a ogni foto.
+     *
+     * @return \Closure(?int): bool
+     */
+    private function chiPuoTogliere(Cantiere $cantiere, User $utente): \Closure
+    {
+        $scrive = $utente->puoScrivere();
+        $responsabile = $cantiere->isOwner($utente) || $cantiere->amministrataDa($utente);
+
+        return fn (?int $autore): bool => $scrive && ($responsabile || $autore === (int) $utente->id);
     }
 
     /** @return Collection<int, Allegato> le sole immagini */

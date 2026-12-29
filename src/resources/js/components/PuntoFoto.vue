@@ -171,6 +171,9 @@ async function etichetteCambiate(foto, nuove) {
 async function eliminaFoto(foto) {
     if (!confirm(`Togliere «${foto.nome}» da questo punto? La foto si cancella.`)) return;
 
+    // La foto grande copre il pannello, errore compreso.
+    grande.value = null;
+
     try {
         const { data } = await api.delete(`/punti-foto/${props.punto.id}/foto/${foto.id}`);
         emit('salvato', data, false);
@@ -271,7 +274,7 @@ function salvati(f, con, foglio) {
                                     :title="f.con_appunti ? 'Vedi gli appunti e le quote sulla foto' : 'Scrivi appunti e quote sulla foto'"
                                     @click="apriAppunti(f)">✏️ {{ f.con_appunti ? 'Appunti' : 'Annota' }}</button>
                             <button v-if="f.eliminabile" type="button" class="btn btn-light btn-sm"
-                                    title="Togli questa foto" @click="eliminaFoto(f)">🗑</button>
+                                    title="Elimina questa foto" @click="eliminaFoto(f)">🗑</button>
                         </div>
                     </figcaption>
                 </figure>
@@ -320,9 +323,12 @@ function salvati(f, con, foglio) {
                 <AppuntiSopraFoto v-if="mostraAppunti && appunti.di(grande)" :appunti="appunti.di(grande)" />
             </div>
             <span v-else class="caricamento">Carico la foto…</span>
-            <button v-if="grande.con_appunti" type="button" class="interruttore" @click.stop="mostraAppunti = !mostraAppunti">
-                {{ mostraAppunti ? '🙈 Nascondi appunti' : '👁 Mostra appunti' }}
-            </button>
+            <div class="comandi">
+                <button v-if="grande.con_appunti" type="button" class="interruttore" @click.stop="mostraAppunti = !mostraAppunti">
+                    {{ mostraAppunti ? '🙈 Nascondi appunti' : '👁 Mostra appunti' }}
+                </button>
+                <button v-if="grande.eliminabile" type="button" class="interruttore" @click.stop="eliminaFoto(grande)">🗑 Elimina</button>
+            </div>
         </div>
 
         <AppuntiFoto
@@ -375,8 +381,8 @@ figcaption { display: flex; flex-direction: column; gap: 4px; position: relative
 .grande .cornice { position: relative; line-height: 0; }
 .grande .cornice img { display: block; }
 .grande img { max-width: 96vw; max-height: 94vh; object-fit: contain; }
+.comandi { position: absolute; bottom: 16px; left: 0; right: 0; display: flex; justify-content: center; gap: 8px; }
 .interruttore {
-    position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
     background: rgba(0, 0, 0, .6); color: #fff; border: 1px solid rgba(255, 255, 255, .35);
     border-radius: 999px; padding: 6px 14px; font-size: 13px; cursor: pointer;
 }
