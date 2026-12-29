@@ -415,7 +415,7 @@ onBeforeUnmount(() => window.removeEventListener('pagehide', allaChiusuraDellaPa
  * tavola si deve aprire anche dove le fotografie sono spente.
  */
 const puntiFoto = ref([]);
-const pannelloPunto = ref(null);   // { punto } oppure { nuovo: { x, y, anteprima } }
+const pannelloPunto = ref(null);   // { punto, soloFoto } oppure { nuovo: { x, y, anteprima } }
 const puntoEvidenziato = ref(null);
 
 /**
@@ -1277,7 +1277,7 @@ async function scaricaOriginale(disegno) {
                 :punti-foto="conFotografie && !aperto.temporaneo ? puntiFoto : null"
                 :punto-evidenziato="puntoEvidenziato"
                 @posa-punto-foto="pannelloPunto = { nuovo: $event }"
-                @apri-punto-foto="pannelloPunto = { punto: $event }"
+                @apri-punto-foto="(punto, soloFoto) => (pannelloPunto = { punto, soloFoto })"
                 @punto-aggiornato="puntoAggiornato"
             />
 
@@ -1287,6 +1287,7 @@ async function scaricaOriginale(disegno) {
                 :disegno-id="aperto.id"
                 :punto="pannelloPunto.punto ?? null"
                 :nuovo="pannelloPunto.nuovo ?? null"
+                :solo-foto="pannelloPunto.soloFoto ?? null"
                 :puo-scrivere="auth.canWrite"
                 :suggerimenti="etichetteUsate"
                 @salvato="puntoSalvato"

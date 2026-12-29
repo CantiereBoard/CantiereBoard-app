@@ -30,6 +30,9 @@ const props = defineProps({
     punto: { type: Object, default: null },
     // Il punto appena posato: { x, y, anteprima: Blob|null }.
     nuovo: { type: Object, default: null },
+    // Gli id delle foto da mostrare, quando sulla tavola c'è un filtro acceso.
+    // Null vuol dire tutte.
+    soloFoto: { type: Array, default: null },
     puoScrivere: { type: Boolean, default: false },
     // Le etichette già usate nel cantiere, da suggerire mentre si scrive.
     suggerimenti: { type: Array, default: () => [] },
@@ -49,6 +52,15 @@ const errore = ref('');
 const grande = ref(null);   // la foto aperta a tutto schermo
 const annotando = ref(null);   // la foto su cui si scrivono appunti e quote
 const mostraAppunti = ref(true);
+
+/** Le foto fuori dal filtro della tavola si nascondono, ma si dice che ci sono. */
+const ancheLeAltre = ref(false);
+const fotoMostrate = computed(() => {
+    const foto = props.punto?.foto ?? [];
+
+    return props.soloFoto && !ancheLeAltre.value ? foto.filter((f) => props.soloFoto.includes(f.id)) : foto;
+});
+const nascoste = computed(() => (props.punto?.foto?.length ?? 0) - fotoMostrate.value.length);
 
 /** L'anteprima del punto appena posato è un blob: si mostra da sé. */
 const anteprimaNuova = props.nuovo?.anteprima ? URL.createObjectURL(props.nuovo.anteprima) : null;
@@ -232,7 +244,7 @@ function salvati(f, con, foglio) {
 
             <!-- Le foto del punto. -->
             <div v-if="punto?.foto?.length" class="griglia">
-                <figure v-for="f in punto.foto" :key="f.id">
+                <figure v-for="f in fotoMostrate" :key="f.id">
                     <button type="button" class="francobollo" @click="apriGrande(f)" :title="f.nome">
                         <img v-if="url[miniatura(f)]" :src="url[miniatura(f)]" :alt="f.nome" />
                         <span v-else-if="errori[miniatura(f)]" class="muted">📷 {{ f.nome }}</span>
@@ -265,6 +277,10 @@ function salvati(f, con, foglio) {
                 </figure>
             </div>
             <p v-else-if="punto" class="muted">Ancora nessuna foto su questo punto.</p>
+
+            <button v-if="nascoste" type="button" class="btn btn-light btn-sm" @click="ancheLeAltre = true">
+                {{ nascoste === 1 ? 'Mostra anche l\'altra foto, fuori dal filtro' : `Mostra anche le altre ${nascoste} foto, fuori dal filtro` }}
+            </button>
 
             <!-- Aggiungere foto: al punto nuovo e a uno esistente. -->
             <div v-if="puoScrivere" class="aggiungi">

@@ -25,7 +25,31 @@ dove serve e si apre il pannello del punto — cosa c'è lì, le foto, le
 etichette. Le foto si possono anche lasciare per dopo: chi è in cantiere segna
 i punti prima del giro e scatta passando. Un punto ancora senza foto è grigio,
 uno con le foto è rosso e dice quante sono. Il pulsante con il numero dei punti
-li nasconde, perché su una tavola fitta coprono.
+li nasconde, perché su una tavola fitta coprono, e con loro la striscia delle
+foto.
+
+### La striscia delle foto
+
+Finché le foto sono in vista, sotto la tavola ci sono **tutte quelle dei suoi
+punti**, dalla più recente (`StrisciaFoto.vue`):
+
+- le **etichette** filtrano; con più d'una accesa restano le foto che le hanno
+  tutte, come nella cronologia;
+- la **linea del tempo** ha un passo per ogni giorno con delle foto: scorrendola
+  restano solo quelle di quel giorno, e in fondo a sinistra ci sono tutte le
+  date. Una foto senza data di scatto sta nel giorno in cui è stata caricata;
+- **✕ Tutte** toglie i filtri; il titolo riduce la striscia a una riga, e il
+  browser se lo ricorda.
+
+Il filtro è uno solo (`lib/filtroFoto.js`) e vale anche sulla tavola: restano i
+punti con almeno una foto da vedere, il numero sul segno conta quelle, e il
+pannello del punto mostra quelle con un pulsante per le altre. Posare un punto
+nuovo toglie il filtro, o il punto ancora vuoto non si vedrebbe.
+
+Toccando una miniatura la foto si apre grande, con le frecce per scorrere le
+altre; **📍 Sulla tavola** la chiude e porta la vista sul suo punto. Le foto del
+cantiere che non stanno su un punto di questa tavola si vedono nella linguetta
+**📷 Foto**.
 
 | Tabella | Cosa tiene |
 |---|---|

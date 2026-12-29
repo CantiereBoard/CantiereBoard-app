@@ -1129,6 +1129,9 @@ class FotografieController extends Controller
             'foto' => $punto->allegati
                 ->filter(fn (Allegato $a) => $a->isImmagine())
                 ->map(fn (Allegato $a) => $a->perElenco() + [
+                    // Per le foto senza data di scatto: la striscia sotto la
+                    // tavola le mette nel giorno in cui sono arrivate.
+                    'caricata_il' => $a->created_at?->toIso8601String(),
                     'autore' => $a->autore?->name,
                     'eliminabile' => $utente->puoScrivere() && ($responsabile || (int) $a->user_id === (int) $utente->id),
                 ])

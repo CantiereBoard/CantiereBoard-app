@@ -14,6 +14,8 @@ import { PRIORITA, PRIORITA_PREDEFINITA } from '../lib/priorita';
 import fontUrl from '../../fonts/LiberationSans-Regular.ttf?url';
 import { applicaAspettoDxf, liberaAspetto, MODI_COLORE } from '../lib/aspettoLivelli';
 import SceltaInterruttori from './SceltaInterruttori.vue';
+import StrisciaFoto from './StrisciaFoto.vue';
+import { usaFiltroFoto } from '../lib/filtroFoto';
 
 /**
  * Un disegno da guardare: si sposta, si ingrandisce, e i livelli si accendono.
@@ -5168,6 +5170,30 @@ function posaAlMirino() {
 /** I segni dei punti si possono nascondere: su una tavola fitta coprono. */
 const mostraPunti = ref(true);
 
+/** Etichette e giorno scelti nella striscia: valgono anche per i segni. */
+const filtroFoto = usaFiltroFoto(() => props.puntiFoto);
+
+/** Il punto della foto da cui si è chiesto «sulla tavola», da evidenziare. */
+const puntoCercato = ref(null);
+
+function evidenziato(punto) {
+    return punto.id === (puntoCercato.value ?? props.puntoEvidenziato);
+}
+
+/** Porta la vista sul punto di una foto, all'ingrandimento che c'è già. */
+function mostraPuntoDellaFoto(punto) {
+    if (!vista?.HasRenderer()) return;
+
+    puntoCercato.value = punto.id;
+    centraSu(puntoInScena(punto));
+    segnaInquadratura();
+}
+
+/** Col filtro acceso il pannello del punto riceve anche quali foto mostrare. */
+function apriPuntoFoto(punto) {
+    emit('apri-punto-foto', punto, filtroFoto.attivo.value ? filtroFoto.perPunto.value.get(punto.id) ?? [] : null);
+}
+
 /**
  * Un punto foto nelle coordinate della scena.
  *
@@ -5199,11 +5225,15 @@ const segniPunti = computed(() => {
 
     const t = vista.GetCanvas();
 
+    const filtrato = filtroFoto.attivo.value;
+
     return props.puntiFoto
+        .filter((punto) => !filtrato || filtroFoto.perPunto.value.has(punto.id))
         .map((punto) => {
             const posto = puntoInScena(punto);
             const s = versoSchermo(posto);
-            return { punto, ...s, cono: conoSchermo(punto, posto, s) };
+            const quante = filtrato ? filtroFoto.perPunto.value.get(punto.id).length : punto.foto?.length ?? 0;
+            return { punto, quante, ...s, cono: conoSchermo(punto, posto, s) };
         })
         .filter((s) => s.x > -LUNGHEZZA_CONO && s.y > -LUNGHEZZA_CONO
             && s.x < t.clientWidth + LUNGHEZZA_CONO && s.y < t.clientHeight + LUNGHEZZA_CONO);
@@ -5247,6 +5277,9 @@ async function posaPuntoFoto(punto) {
     const anteprima = await componiAnteprimaPunto(punto);
 
     prendi('foto');
+    // Col filtro acceso il punto nuovo, ancora vuoto, non si vedrebbe.
+    filtroFoto.azzera();
+    puntoCercato.value = null;
     // Si salva nelle coordinate del file, non della scena: vedi `puntoInScena`.
     emit('posa-punto-foto', { x: punto.x + origine.x, y: punto.y + origine.y, anteprima });
 }
@@ -6059,7 +6092,7 @@ function zoom(fattore) {
                     v-if="puntiFoto.length"
                     class="btn btn-sm"
                     :class="mostraPunti ? 'btn-light' : 'btn-attivo'"
-                    :title="mostraPunti ? 'Nascondi i punti delle foto' : 'Mostra i punti delle foto'"
+                    :title="mostraPunti ? 'Nascondi le foto: i punti sulla tavola e la striscia sotto' : 'Mostra le foto: i punti sulla tavola e la striscia sotto'"
                     @click="mostraPunti = !mostraPunti"
                 >{{ mostraPunti ? '🙈' : '👁' }} {{ puntiFoto.length }} {{ puntiFoto.length === 1 ? 'punto' : 'punti' }}</button>
             </template>
@@ -6399,19 +6432,19 @@ function zoom(fattore) {
                     <!-- I coni ottici, sotto i pulsanti: dicono dove guardava la foto. -->
                     <svg class="coni-foto">
                         <path v-for="s in segniPunti.filter((x) => x.cono)" :key="`cono-${s.punto.id}`" :d="s.cono"
-                              :class="{ evidenziato: s.punto.id === puntoEvidenziato }" />
+                              :class="{ evidenziato: evidenziato(s.punto) }" />
                     </svg>
                     <button
                         v-for="s in segniPunti"
                         :key="s.punto.id"
                         type="button"
                         class="punto-foto"
-                        :class="{ evidenziato: s.punto.id === puntoEvidenziato, vuoto: !s.punto.foto?.length, 'da-posizionare': s.punto.da_posizionare }"
+                        :class="{ evidenziato: evidenziato(s.punto), vuoto: !s.quante, 'da-posizionare': s.punto.da_posizionare }"
                         :style="{ left: `${s.x}px`, top: `${s.y}px` }"
-                        :title="`${s.punto.titolo || 'Punto senza titolo'} — ${s.punto.foto?.length ?? 0} foto`"
+                        :title="`${s.punto.titolo || 'Punto senza titolo'} — ${s.quante} foto`"
                         @pointerdown.stop
-                        @click.stop="emit('apri-punto-foto', s.punto)"
-                    >📷<span v-if="s.punto.foto?.length" class="quante">{{ s.punto.foto.length }}</span></button>
+                        @click.stop="apriPuntoFoto(s.punto)"
+                    >📷<span v-if="s.quante" class="quante">{{ s.quante }}</span></button>
                 </div>
 
                 <!-- Il metro si disegna sopra la tela, non dentro la scena: in
@@ -6871,6 +6904,15 @@ function zoom(fattore) {
                 </ul>
             </aside>
         </div>
+
+        <!-- Le foto della tavola: sotto e non sopra il disegno, che resta
+             tutto da toccare. Va e viene con i segni dei punti. -->
+        <StrisciaFoto
+            v-if="mostraPunti && filtroFoto.tutte.value.length"
+            :filtro="filtroFoto"
+            @vai-al-punto="mostraPuntoDellaFoto"
+            @apri-punto="apriPuntoFoto"
+        />
 
         <!-- Il foglio della condivisione.
              Sta **dentro** il contenitore del visualizzatore e non in fondo
@@ -7809,7 +7851,9 @@ function zoom(fattore) {
     box-sizing: border-box;
 }
 
-.visualizzatore.intero .area { height: 100%; flex: 1; }
+/* `min-height: 0`: su un telefono di traverso la striscia delle foto deve
+   poterla stringere, o finirebbe fuori dallo schermo. */
+.visualizzatore.intero .area { height: 100%; flex: 1; min-height: 0; }
 
 /* Lo schermo intero è un riquadro sopra tutta l'applicazione: sui tablet solo
    quello, che lascia al sistema la sua barra con l'ora e la batteria; sul
