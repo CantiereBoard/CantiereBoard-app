@@ -6088,13 +6088,17 @@ function zoom(fattore) {
                     title="Tocca la tavola nel punto a cui attaccare delle foto"
                     @click="prendi('foto')"
                 >📷 Punto foto</button>
+                <!-- Colorato quando le foto si vedono, come gli altri strumenti,
+                     e con un'icona sola: due emoji hanno larghezze diverse, e
+                     a ogni tocco la barra si spostava. -->
                 <button
                     v-if="puntiFoto.length"
                     class="btn btn-sm"
-                    :class="mostraPunti ? 'btn-light' : 'btn-attivo'"
+                    :class="mostraPunti ? 'btn-attivo' : 'btn-light'"
+                    :aria-pressed="mostraPunti"
                     :title="mostraPunti ? 'Nascondi le foto: i punti sulla tavola e la striscia sotto' : 'Mostra le foto: i punti sulla tavola e la striscia sotto'"
                     @click="mostraPunti = !mostraPunti"
-                >{{ mostraPunti ? '🙈' : '👁' }} {{ puntiFoto.length }} {{ puntiFoto.length === 1 ? 'punto' : 'punti' }}</button>
+                >👁 {{ puntiFoto.length }} {{ puntiFoto.length === 1 ? 'punto' : 'punti' }}</button>
             </template>
 
             <!-- Quello che uno strumento apre quando lo si prende: colori,

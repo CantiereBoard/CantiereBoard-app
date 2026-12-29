@@ -26,7 +26,7 @@ etichette. Le foto si possono anche lasciare per dopo: chi è in cantiere segna
 i punti prima del giro e scatta passando. Un punto ancora senza foto è grigio,
 uno con le foto è rosso e dice quante sono. Il pulsante con il numero dei punti
 li nasconde, perché su una tavola fitta coprono, e con loro la striscia delle
-foto.
+foto: è colorato quando si vedono, grigio quando sono nascosti.
 
 ### La striscia delle foto
 
