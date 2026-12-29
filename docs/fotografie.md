@@ -124,6 +124,22 @@ cronologia si etichettano anche quelle arrivate da una nota o da un verbale.
 Stanno in una colonna JSON (`allegati.etichette`, `foto_verbale.etichette`):
 sono poche per foto, se ne vanno con la foto, e si filtrano nella pagina.
 
+## Più foto insieme
+
+Nella linguetta, **☑ Seleziona** fa scegliere molte foto: una a una, con Maiusc
+da una all'altra, un giorno intero o tutte quelle in vista. Sulle foto scelte si
+mettono e si tolgono etichette, e si cancellano quelle caricate dalla linguetta.
+
+- **Si manda cosa aggiungere e cosa togliere, non l'elenco finale**: le foto
+  scelte hanno etichette diverse, e le altre devono restare.
+- **Quello che non si può toccare si salta e si dice** — le foto di sopralluogo
+  senza il permesso sulla sicurezza, quelle che supererebbero le dodici
+  etichette, quelle cancellate nel frattempo — invece di rifiutare tutto.
+- **Cancellare vale solo per le foto caricate qui**, con le regole della foto
+  singola. Quelle di note, tavole e verbali si tolgono da dove stanno.
+- Una foto nascosta da un filtro **esce dalla selezione**: non si cambia
+  quello che non si vede.
+
 ## Appunti e quote sopra una foto
 
 Dalla foto aperta — nella cronologia (**✏️ Appunti e quote**) o nel pannello di
@@ -284,6 +300,8 @@ anche i disegni) lo controlla `FotografieController`.
 | `GET` | `/api/cantieri/{cantiere}/fotografie` | La cronologia, con le etichette usate e i loro conteggi |
 | `POST` | `/api/cantieri/{cantiere}/fotografie` | Foto attaccate al cantiere: `foto[]`, `etichette[]`; risponde con le voci della cronologia |
 | `DELETE` | `/api/cantieri/{cantiere}/fotografie/{allegato}` | Una foto caricata dalla linguetta |
+| `DELETE` | `/api/cantieri/{cantiere}/fotografie` | Molte foto caricate dalla linguetta: `foto[]` con le chiavi della cronologia; risponde con quelle tolte |
+| `PUT` | `/api/cantieri/{cantiere}/fotografie/etichette` | Etichette su molte foto: `foto[]` con le chiavi, `aggiungi[]`, `togli[]`; risponde con le nuove etichette e quante foto ha saltato |
 | `GET` | `/api/disegni/{disegno}/punti-foto` | I punti di una tavola, con le foto |
 | `GET` | `/api/disegni/{disegno}/punti-foto/firma` | Una firma che cambia quando cambiano punti o foto della tavola (aggiornamento in tempo reale) |
 | `POST` | `/api/disegni/{disegno}/punti-foto` | Un punto nuovo: `x`, `y`, `direzione`, `apertura`, `da_posizionare`, `chiave`, `titolo`, `anteprima`, `foto[]`, `etichette[]` |

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import api from '../lib/api';
 import { usaImmaginiProtette, vInVista } from '../lib/immaginiProtette';
 import { usaAppuntiFoto } from '../lib/segniFoto';
@@ -28,6 +28,10 @@ import EtichetteFoto from './EtichetteFoto.vue';
  * Gli appunti scritti sopra una foto si vedono subito, sulla miniatura e
  * sulla foto aperta: chi ha cerchiato la crepa voleva che la si notasse. Si
  * spengono con un tasto, quando coprono quello che si vuole guardare.
+ *
+ * Con **☑ Seleziona** se ne scelgono molte — una a una, con Maiusc da una
+ * all'altra, un giorno intero o tutte quelle in vista — per mettere o togliere
+ * etichette in un colpo, o cancellare quelle caricate qui.
  *
  * Si filtra qui e non sul server: le foto di un cantiere sono al massimo
  * qualche migliaio di righe corte, e un filtro che risponde subito si usa;
@@ -246,6 +250,142 @@ async function eliminaFoto(f) {
     }
 }
 
+// --- Scegliere più foto e lavorarci insieme ------------------------------
+
+const selezionando = ref(false);
+const selezione = ref(new Set());   // le chiavi delle foto scelte
+const operando = ref(false);
+const erroreSelezione = ref('');
+const esitoSelezione = ref('');
+let ultimaToccata = null;   // da dove parte l'intervallo con Maiusc
+
+const selezionate = computed(() => visibili.value.filter((f) => selezione.value.has(f.chiave)));
+const eliminabili = computed(() => selezionate.value.filter((f) => f.eliminabile));
+
+/** Le etichette delle foto scelte, e quante di loro ce l'hanno. */
+const etichetteSelezione = computed(() => {
+    const conteggi = {};
+    selezionate.value.forEach((f) => f.etichette.forEach((e) => { conteggi[e] = (conteggi[e] ?? 0) + 1; }));
+
+    return Object.keys(conteggi).sort().map((nome) => ({ nome, quante: conteggi[nome] }));
+});
+
+// Una foto che un filtro nasconde esce dalla selezione: togliere un'etichetta
+// o cancellare foto che non si vedono sarebbe una brutta sorpresa.
+watch(visibili, (elenco) => {
+    if (!selezione.value.size) return;
+
+    const inVistaOra = new Set(elenco.map((f) => f.chiave));
+    selezione.value = new Set([...selezione.value].filter((c) => inVistaOra.has(c)));
+});
+
+function iniziaSelezione() {
+    selezionando.value = true;
+    erroreSelezione.value = '';
+    esitoSelezione.value = '';
+}
+
+function fineSelezione() {
+    selezionando.value = false;
+    selezione.value = new Set();
+    ultimaToccata = null;
+}
+
+function scegliFoto(f, evento) {
+    const nuova = new Set(selezione.value);
+    const da = visibili.value.findIndex((x) => x.chiave === ultimaToccata);
+
+    if (evento.shiftKey && da >= 0) {
+        const a = visibili.value.indexOf(f);
+        visibili.value.slice(Math.min(da, a), Math.max(da, a) + 1).forEach((x) => nuova.add(x.chiave));
+    } else if (!nuova.delete(f.chiave)) {
+        nuova.add(f.chiave);
+    }
+
+    ultimaToccata = f.chiave;
+    selezione.value = nuova;
+}
+
+function tutteScelte(elenco) {
+    return elenco.length > 0 && elenco.every((f) => selezione.value.has(f.chiave));
+}
+
+/** Un giorno, o tutte quelle in vista: se ci sono già tutte si tolgono. */
+function commutaGruppo(elenco) {
+    const togliere = tutteScelte(elenco);
+    const nuova = new Set(selezione.value);
+    elenco.forEach((f) => (togliere ? nuova.delete(f.chiave) : nuova.add(f.chiave)));
+    selezione.value = nuova;
+}
+
+/** Perché qualche foto è rimasta com'era: in silenzio sembrerebbe un guasto. */
+function raccontaSaltate({ permesso, piene, sparite }) {
+    return [
+        permesso && `${permesso} non modificabili con i tuoi permessi`,
+        piene && `${piene} con troppe etichette`,
+        sparite && `${sparite} non più disponibili`,
+    ].filter(Boolean).join(', ');
+}
+
+async function cambiaEtichette(modifica) {
+    if (operando.value || !selezionate.value.length) return;
+
+    operando.value = true;
+    erroreSelezione.value = '';
+    esitoSelezione.value = '';
+
+    try {
+        const { data } = await api.put(`/cantieri/${props.cantiereId}/fotografie/etichette`, {
+            foto: selezionate.value.map((f) => f.chiave),
+            ...modifica,
+        });
+
+        const nuove = new Map(data.foto.map((x) => [x.chiave, x.etichette]));
+        foto.value.forEach((f) => { if (nuove.has(f.chiave)) f.etichette = nuove.get(f.chiave); });
+        ricontaEtichette();
+
+        const saltate = raccontaSaltate(data.saltate);
+        esitoSelezione.value = `${data.foto.length} foto aggiornate${saltate ? ` — saltate: ${saltate}` : ''}.`;
+    } catch (e) {
+        erroreSelezione.value = messaggio(e, 'Non riesco a salvare le etichette.');
+    } finally {
+        operando.value = false;
+    }
+}
+
+function togliEtichetta({ nome, quante }) {
+    if (!confirm(`Togliere l'etichetta «${nome}» da ${quante} foto?`)) return;
+    cambiaEtichette({ togli: [nome] });
+}
+
+async function eliminaSelezionate() {
+    const quali = eliminabili.value;
+    const altre = selezionate.value.length - quali.length;
+
+    if (operando.value || !quali.length) return;
+    if (!confirm(`Togliere ${quali.length} foto? Si cancellano.`
+        + (altre ? `\n\nLe altre ${altre} restano: vengono da note, tavole o verbali e si tolgono da lì, oppure le ha caricate qualcun altro.` : ''))) return;
+
+    operando.value = true;
+    erroreSelezione.value = '';
+    esitoSelezione.value = '';
+
+    try {
+        const { data } = await api.delete(`/cantieri/${props.cantiereId}/fotografie`, {
+            data: { foto: quali.map((f) => f.chiave) },
+        });
+
+        const via = new Set(data.eliminate);
+        foto.value = foto.value.filter((f) => !via.has(f.chiave));
+        ricontaEtichette();
+        esitoSelezione.value = `${via.size} foto tolte.`;
+    } catch (e) {
+        erroreSelezione.value = messaggio(e, 'Non riesco a togliere le foto.');
+    } finally {
+        operando.value = false;
+    }
+}
+
 // --- La foto a tutto schermo -------------------------------------------
 
 const fotoAperta = computed(() => (aperta.value === null ? null : visibili.value[aperta.value] ?? null));
@@ -282,6 +422,10 @@ function salvati(f, con, foglio) {
 }
 
 function tastiera(e) {
+    // Esc esce dalla selezione, ma non mentre si scrive un'etichetta: lì
+    // chiude l'elenco dei suggerimenti.
+    if (selezionando.value && e.key === 'Escape' && e.target.tagName !== 'INPUT') fineSelezione();
+
     // Con gli appunti aperti Esc e le frecce sono loro.
     if (aperta.value === null || annotando.value) return;
 
@@ -359,6 +503,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
                         <button v-if="puoScrivere && !aggiungendo" type="button" class="btn btn-sm" @click="apriCaricamento">
                             📷 Aggiungi foto
                         </button>
+                        <button v-if="puoScrivere && !selezionando" type="button" class="btn btn-light btn-sm" @click="iniziaSelezione">
+                            ☑ Seleziona
+                        </button>
                     </div>
 
                     <div v-if="etichetteCantiere.length" class="riga etichette">
@@ -373,19 +520,64 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
                     </div>
                 </div>
 
+                <!-- Cosa fare delle foto scelte: resta in vista scorrendo, perché
+                     si sceglie in fondo e si agisce da qui. -->
+                <div v-if="selezionando" class="card barra-selezione">
+                    <div class="riga">
+                        <strong>{{ selezionate.length }} {{ selezionate.length === 1 ? 'foto scelta' : 'foto scelte' }}</strong>
+                        <button type="button" class="btn btn-light btn-sm" :disabled="!visibili.length" @click="commutaGruppo(visibili)">
+                            {{ tutteScelte(visibili) ? 'Nessuna' : `Tutte (${visibili.length})` }}
+                        </button>
+                        <button
+                            v-if="eliminabili.length"
+                            type="button"
+                            class="btn btn-danger btn-sm"
+                            :disabled="operando"
+                            @click="eliminaSelezionate"
+                        >🗑 Togli {{ eliminabili.length }} foto</button>
+                        <button type="button" class="btn btn-sm fine" @click="fineSelezione">Fine</button>
+                    </div>
+
+                    <div v-if="selezionate.length" class="riga">
+                        <span class="muted piccolo">Etichette:</span>
+                        <span v-for="e in etichetteSelezione" :key="e.nome" class="etichetta-comune">
+                            {{ e.nome }} <span class="muted">{{ e.quante }}/{{ selezionate.length }}</span>
+                            <button type="button" :title="`Togli «${e.nome}» dalle foto scelte`" :disabled="operando" @click="togliEtichetta(e)">×</button>
+                        </span>
+                        <!-- Sempre vuoto: quello che si scrive va subito sulle foto, e
+                             ricompare fra le pastiglie qui accanto. -->
+                        <EtichetteFoto
+                            :etichette="[]"
+                            modificabili
+                            :suggerimenti="suggerimenti"
+                            @cambiate="cambiaEtichette({ aggiungi: $event })"
+                        />
+                    </div>
+                    <span v-else class="muted piccolo">Tocca le foto da scegliere. Con Maiusc si prendono tutte quelle in mezzo.</span>
+
+                    <p v-if="erroreSelezione" class="errore esito">{{ erroreSelezione }}</p>
+                    <p v-else-if="esitoSelezione" class="muted piccolo esito">{{ esitoSelezione }}</p>
+                </div>
+
                 <p v-if="!visibili.length" class="muted">Nessuna foto con questi filtri.</p>
 
                 <section v-for="g in giorni" :key="g.giorno" class="giorno">
-                    <h3>{{ nomeGiorno(g.giorno) }} <span class="muted">· {{ g.foto.length }}</span></h3>
+                    <h3>{{ nomeGiorno(g.giorno) }} <span class="muted">· {{ g.foto.length }}</span>
+                        <button v-if="selezionando" type="button" class="scegli-giorno" @click="commutaGruppo(g.foto.map((x) => x.f))">
+                            {{ tutteScelte(g.foto.map((x) => x.f)) ? 'togli il giorno' : 'scegli il giorno' }}
+                        </button>
+                    </h3>
 
                     <div class="griglia">
-                        <article v-for="{ f, indice } in g.foto" :key="f.chiave" class="voce">
+                        <article v-for="{ f, indice } in g.foto" :key="f.chiave" class="voce" :class="{ scelta: selezione.has(f.chiave) }">
                             <button
                                 v-in-vista="() => inVista(f)"
                                 type="button"
                                 class="francobollo"
+                                :class="{ 'da-scegliere': selezionando }"
                                 :title="f.nome"
-                                @click="apri(indice)"
+                                :aria-pressed="selezionando ? selezione.has(f.chiave) : undefined"
+                                @click="selezionando ? scegliFoto(f, $event) : apri(indice)"
                             >
                                 <img v-if="url[miniatura(f)]" :src="url[miniatura(f)]" :alt="f.nome" loading="lazy" />
                                 <span v-else-if="errori[miniatura(f)]" class="muted">📷<br>{{ f.nome }}</span>
@@ -394,6 +586,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
                                     :appunti="appunti.di(f)"
                                     copri
                                 />
+                                <span v-if="selezionando" class="casella" aria-hidden="true">{{ selezione.has(f.chiave) ? '✓' : '' }}</span>
                                 <span v-if="f.con_appunti" class="con-appunti" title="Sopra questa foto ci sono appunti o quote">✏️</span>
                             </button>
 
@@ -495,6 +688,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
 .filtro-etichetta.scelta { background: var(--blu-scuro, #0f2231); border-color: var(--blu-scuro, #0f2231); color: #fff; }
 .filtro-etichetta.scelta .muted { color: rgba(255, 255, 255, .7); }
 
+.barra-selezione {
+    position: sticky; top: 8px; z-index: 20; display: flex; flex-direction: column; gap: 8px;
+    padding: 12px 18px; box-shadow: 0 4px 14px rgba(15, 34, 49, .12);
+}
+.barra-selezione .fine { margin-left: auto; }
+.barra-selezione .esito { margin: 0; }
+.etichetta-comune {
+    display: inline-flex; align-items: center; gap: 4px; background: #eef1f5; color: #44505d;
+    border-radius: 999px; padding: 2px 10px; font-size: 12.5px;
+}
+.etichetta-comune button { border: 0; background: none; padding: 0 2px; cursor: pointer; color: inherit; font-size: 15px; line-height: 1; }
+.scegli-giorno { border: 0; background: none; color: var(--blu, #2a6fb0); cursor: pointer; font-size: 12.5px; margin-left: 6px; }
+
 .giorno h3 { font-size: 15px; margin: 22px 0 10px; }
 /* «Mercoledì 25 novembre»: maiuscolo il giorno, non il mese. */
 .giorno h3::first-letter { text-transform: uppercase; }
@@ -510,6 +716,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
     font-size: 12px; text-align: center; overflow: hidden;
 }
 .francobollo { position: relative; }
+.francobollo.da-scegliere { cursor: pointer; }
+.voce.scelta { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
+.casella {
+    position: absolute; top: 6px; left: 6px; width: 24px; height: 24px; border-radius: 6px;
+    background: rgba(255, 255, 255, .92); border: 2px solid var(--primary); color: #fff;
+    display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700;
+}
+.voce.scelta .casella { background: var(--primary); }
 .francobollo img { width: 100%; height: 100%; object-fit: cover; }
 .con-appunti {
     position: absolute; top: 6px; right: 6px; background: rgba(255, 255, 255, .92);
@@ -561,6 +775,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
     width: 44px; height: 44px; font-size: 26px; cursor: pointer; flex: none;
 }
 .freccia:disabled { opacity: .25; cursor: default; }
+
+/* Sul telefono in cima c'è la testata, che è fissa e starebbe sopra la barra. */
+@media (max-width: 768px) { .barra-selezione { top: 76px; } }
 
 @media (max-width: 720px) {
     .griglia { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }

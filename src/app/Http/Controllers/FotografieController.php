@@ -47,9 +47,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class FotografieController extends Controller
 {
+    /** Quante etichette può avere una foto. */
+    private const MASSIMO_ETICHETTE = 12;
+
     /** Le etichette di una foto: poche e corte, sono parole per ritrovarla. */
     private const REGOLE_ETICHETTE = [
-        'etichette' => ['nullable', 'array', 'max:12'],
+        'etichette' => ['nullable', 'array', 'max:'.self::MASSIMO_ETICHETTE],
         'etichette.*' => ['string', 'max:40'],
     ];
 
@@ -349,6 +352,33 @@ class FotografieController extends Controller
         return response()->json(null, 204);
     }
 
+    /**
+     * Molte foto caricate dalla linguetta, tolte in una volta. Le regole sono
+     * quelle della foto singola: quelle di altri si saltano, e la risposta dice
+     * quali sono andate, così la pagina toglie solo quelle.
+     */
+    public function eliminaFotoMultiple(Request $request, Cantiere $cantiere): JsonResponse
+    {
+        $utente = $request->user();
+        $this->assicuraCantiere($cantiere, $utente);
+        abort_unless($utente->puoScrivere(), 403, 'Il tuo utente ha accesso in sola lettura.');
+
+        $dati = $request->validate(['foto' => ['required', 'array', 'max:5000']]);
+
+        // Solo quelle del cantiere: le foto di note, punti e verbali si tolgono
+        // da dove stanno, e una loro chiave qui non trova niente.
+        $eliminate = $this->dalCantiere($cantiere, $utente)
+            ->whereIn('chiave', array_filter($dati['foto'], 'is_string'))
+            ->where('eliminabile', true);
+
+        foreach (Allegato::whereIn('id', $eliminate->pluck('id'))->get() as $allegato) {
+            Storage::disk('public')->delete($allegato->path);
+            $allegato->delete();
+        }
+
+        return response()->json(['eliminate' => $eliminate->pluck('chiave')->values()]);
+    }
+
     /** Il ritaglio della tavola attorno al punto. */
     public function anteprima(Request $request, PuntoFoto $punto): StreamedResponse
     {
@@ -381,6 +411,79 @@ class FotografieController extends Controller
         $foto->save();
 
         return response()->json(['etichette' => $foto->etichette ?? []]);
+    }
+
+    /**
+     * Le stesse etichette messe o tolte su molte foto in una volta.
+     *
+     * Si dice cosa **aggiungere** e cosa **togliere**, non l'elenco finale: le
+     * foto scelte hanno etichette diverse fra loro, e riscriverle con un elenco
+     * solo cancellerebbe quelle che non c'entrano — comprese quelle che un
+     * altro ha appena messo.
+     *
+     * Le foto si cercano fra quelle della cronologia di chi chiede, che è
+     * anche il controllo di accesso. Quelle che non si possono toccare si
+     * saltano e si contano, invece di rifiutare tutto: chi sceglie un giorno
+     * intero non deve andare a caccia dell'unica foto di sopralluogo.
+     */
+    public function etichetteMultiple(Request $request, Cantiere $cantiere): JsonResponse
+    {
+        $utente = $request->user();
+        $this->assicuraCantiere($cantiere, $utente);
+        abort_unless($utente->puoScrivere(), 403, 'Il tuo utente ha accesso in sola lettura.');
+
+        // Niente regola a asterisco su `foto`: con migliaia di chiavi il
+        // validatore ci mette secondi, e una chiave sbagliata non trova niente.
+        $dati = $request->validate([
+            'foto' => ['required', 'array', 'max:5000'],
+            'aggiungi' => ['required_without:togli', 'array', 'max:'.self::MASSIMO_ETICHETTE],
+            'aggiungi.*' => ['string', 'max:40'],
+            'togli' => ['required_without:aggiungi', 'array', 'max:100'],
+            'togli.*' => ['string', 'max:40'],
+        ]);
+
+        $aggiungi = $this->pulisciEtichette($dati['aggiungi'] ?? []);
+        $togli = $this->pulisciEtichette($dati['togli'] ?? []);
+        $chieste = collect($dati['foto'])->filter(fn ($c) => is_string($c))->unique();
+        $voci = $this->voci($cantiere, $utente)->whereIn('chiave', $chieste->all());
+
+        $fatte = [];
+        $saltate = ['permesso' => 0, 'piene' => 0, 'sparite' => $chieste->count() - $voci->count()];
+
+        DB::transaction(function () use ($voci, $cantiere, $utente, $aggiungi, $togli, &$fatte, &$saltate) {
+            $foto = Allegato::whereIn('id', $voci->where('tipo', 'allegato')->pluck('id'))->lockForUpdate()->get()
+                ->concat(FotoVerbale::whereIn('id', $voci->where('tipo', 'verbale')->pluck('id'))->with('verbale')->lockForUpdate()->get());
+
+            foreach ($foto as $una) {
+                if (! $this->puoModificareFoto($una, $cantiere, $utente)) {
+                    $saltate['permesso']++;
+
+                    continue;
+                }
+
+                $prima = $una->etichette ?? [];
+                $dopo = array_values(array_unique([...array_diff($prima, $togli), ...$aggiungi]));
+
+                // Lo stesso tetto della foto singola; toglierne è sempre permesso.
+                if (count($dopo) > self::MASSIMO_ETICHETTE && count($dopo) > count($prima)) {
+                    $saltate['piene']++;
+
+                    continue;
+                }
+
+                if ($dopo !== $prima) {
+                    $una->etichette = $dopo === [] ? null : $dopo;
+                    $una->save();
+                }
+
+                $fatte[] = [
+                    'chiave' => ($una instanceof FotoVerbale ? 'verbale-' : 'allegato-').$una->id,
+                    'etichette' => $dopo,
+                ];
+            }
+        });
+
+        return response()->json(['foto' => $fatte, 'saltate' => $saltate]);
     }
 
     /** La miniatura per la cronologia, fatta la prima volta che serve. */

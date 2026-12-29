@@ -914,6 +914,9 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         // Foto caricate dalla linguetta stessa, attaccate al cantiere e basta.
         Route::post('cantieri/{cantiere}/fotografie', [FotografieController::class, 'caricaFoto']);
         Route::delete('cantieri/{cantiere}/fotografie/{allegato}', [FotografieController::class, 'eliminaFotoCantiere']);
+        // Le foto scelte nella cronologia, tutte insieme: le chiavi stanno nel corpo.
+        Route::put('cantieri/{cantiere}/fotografie/etichette', [FotografieController::class, 'etichetteMultiple']);
+        Route::delete('cantieri/{cantiere}/fotografie', [FotografieController::class, 'eliminaFotoMultiple']);
 
         Route::get('disegni/{disegno}/punti-foto', [FotografieController::class, 'punti']);
         // La firma dei punti: la tavola aperta la chiede di continuo per
