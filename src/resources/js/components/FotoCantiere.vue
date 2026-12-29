@@ -295,7 +295,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
 </script>
 
 <template>
-    <div class="foto-cantiere">
+    <div class="cronologia-foto">
         <p v-if="caricando" class="muted">Carico le foto…</p>
         <p v-else-if="errore" class="errore">{{ errore }}</p>
 
@@ -479,9 +479,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
 </template>
 
 <style scoped>
-/* Una colonna sola, larga quanto la scheda: dentro la linguetta l'elenco
-   finirebbe altrimenti accanto ai filtri. */
-.foto-cantiere { display: flex; flex-direction: column; width: 100%; align-self: stretch; }
+/* Una colonna sola, larga quanto la pagina. La classe non si chiama
+   `foto-cantiere`: è già quella della miniatura del cantiere in
+   CantiereDetail, e lo stile con ambito di un genitore vale anche sulla radice
+   del figlio. Il suo `align-items: center` stringeva tutto al centro. */
+.cronologia-foto { display: flex; flex-direction: column; width: 100%; }
 .filtri { display: flex; flex-direction: column; gap: 10px; }
 .riga { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .riga select { width: auto; }
