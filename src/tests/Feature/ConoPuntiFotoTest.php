@@ -86,6 +86,37 @@ class ConoPuntiFotoTest extends TestCase
         $this->assertFalse($posizionato['da_posizionare']);
     }
 
+    public function test_lo_stesso_caricamento_due_volte_fa_un_punto_solo(): void
+    {
+        $primo = $this->creaPunto(['chiave' => 'prova-1']);
+
+        // La risposta si è persa e il telefono rimanda la stessa foto.
+        $secondo = $this->post("/api/disegni/{$this->disegno->id}/punti-foto", [
+            'x' => 120.5,
+            'y' => -300.25,
+            'chiave' => 'prova-1',
+            'foto' => [UploadedFile::fake()->image('IMG_20261227_101500.jpg', 40, 30)],
+        ], ['Accept' => 'application/json'])->assertOk()->json();
+
+        $this->assertSame($primo['id'], $secondo['id']);
+        $this->assertCount(1, $secondo['foto']);
+        $this->assertNotSame($primo['id'], $this->creaPunto(['chiave' => 'prova-2'])['id']);
+    }
+
+    public function test_una_posizione_nuova_e_nelle_coordinate_del_file(): void
+    {
+        $punto = $this->creaPunto();
+        $this->assertFalse($punto['coordinate_locali']);
+
+        // Un punto posato dal web prima della correzione, riposizionato.
+        DB::table('punti_foto')->where('id', $punto['id'])->update(['coordinate_locali' => true]);
+        $solo = $this->postJson("/api/punti-foto/{$punto['id']}", ['titolo' => 'Bagno'])->assertOk()->json();
+        $this->assertTrue($solo['coordinate_locali']);
+
+        $spostato = $this->postJson("/api/punti-foto/{$punto['id']}", ['x' => 1, 'y' => 2])->assertOk()->json();
+        $this->assertFalse($spostato['coordinate_locali']);
+    }
+
     public function test_la_firma_cambia_quando_arriva_una_foto(): void
     {
         $prima = $this->getJson("/api/disegni/{$this->disegno->id}/punti-foto/firma")->assertOk()->json('firma');

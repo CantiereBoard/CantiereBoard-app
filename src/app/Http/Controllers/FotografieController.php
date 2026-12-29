@@ -161,11 +161,26 @@ class FotografieController extends Controller
             'x' => ['required', 'numeric', 'between:-1e12,1e12'],
             'y' => ['required', 'numeric', 'between:-1e12,1e12'],
             ...self::REGOLE_CONO,
+            'chiave' => ['nullable', 'string', 'max:64'],
             'titolo' => ['nullable', 'string', 'max:160'],
             'anteprima' => ['nullable', 'file', 'image', 'max:2048'],
             ...Allegati::regole(true, 'foto'),
             ...self::REGOLE_ETICHETTE,
         ], Allegati::messaggi('foto'));
+
+        // Un caricamento già riuscito, di cui il telefono non ha avuto la
+        // risposta: si restituisce il punto che c'è, non se ne fa un altro.
+        if ($dati['chiave'] ?? null) {
+            $esistente = PuntoFoto::where('user_id', $request->user()->id)
+                ->where('chiave', $dati['chiave'])
+                ->where('disegno_id', $disegno->id)
+                ->with(['allegati', 'autore:id,name'])
+                ->first();
+
+            if ($esistente) {
+                return response()->json($this->punto($esistente, $request->user()));
+            }
+        }
 
         $scritti = [];
 
@@ -175,6 +190,7 @@ class FotografieController extends Controller
                     'cantiere_id' => $disegno->cantiere_id,
                     'disegno_id' => $disegno->id,
                     'user_id' => $request->user()->id,
+                    'chiave' => $dati['chiave'] ?? null,
                     'x' => $dati['x'],
                     'y' => $dati['y'],
                     ...$this->cono($dati),
@@ -223,6 +239,8 @@ class FotografieController extends Controller
         if (isset($dati['x'], $dati['y'])) {
             $punto->x = $dati['x'];
             $punto->y = $dati['y'];
+            // Chi manda una posizione la manda nelle coordinate del file.
+            $punto->coordinate_locali = false;
         }
 
         // Il cono si aggiorna solo se arriva: il web, che non lo conosce,
@@ -965,6 +983,7 @@ class FotografieController extends Controller
             'disegno_id' => $punto->disegno_id,
             'x' => $punto->x,
             'y' => $punto->y,
+            'coordinate_locali' => (bool) $punto->coordinate_locali,
             'direzione' => $punto->direzione,
             'apertura' => $punto->apertura,
             'da_posizionare' => (bool) $punto->da_posizionare,

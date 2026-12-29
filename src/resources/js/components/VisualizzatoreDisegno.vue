@@ -5150,6 +5150,22 @@ function posaAlMirino() {
 const mostraPunti = ref(true);
 
 /**
+ * Un punto foto nelle coordinate della scena.
+ *
+ * Sui disegni di CAD dxf-viewer sottrae a tutto un'origine (vedi
+ * `versoLocale`), mentre il punto è salvato nelle coordinate del file: senza
+ * il passaggio, le foto dell'app finivano lontano dal disegno. I punti posati
+ * dal web prima della correzione (`coordinate_locali`) sono già della scena.
+ */
+function puntoInScena(punto) {
+    if (punto.coordinate_locali) return { x: punto.x, y: punto.y };
+
+    const origine = vista.GetOrigin() ?? { x: 0, y: 0 };
+
+    return { x: punto.x - origine.x, y: punto.y - origine.y };
+}
+
+/**
  * I punti, portati a schermo.
  *
  * Non stanno nel gruppo con la matrice come i tratti: sono pulsanti, e un
@@ -5166,8 +5182,9 @@ const segniPunti = computed(() => {
 
     return props.puntiFoto
         .map((punto) => {
-            const s = versoSchermo({ x: punto.x, y: punto.y });
-            return { punto, ...s, cono: conoSchermo(punto, s) };
+            const posto = puntoInScena(punto);
+            const s = versoSchermo(posto);
+            return { punto, ...s, cono: conoSchermo(punto, posto, s) };
         })
         .filter((s) => s.x > -LUNGHEZZA_CONO && s.y > -LUNGHEZZA_CONO
             && s.x < t.clientWidth + LUNGHEZZA_CONO && s.y < t.clientHeight + LUNGHEZZA_CONO);
@@ -5184,11 +5201,11 @@ const LUNGHEZZA_CONO = 64;
  * ribaltare l'angolo a mano si proietta un secondo punto lungo la direzione:
  * così il cono resta giusto anche con la vista ruotata.
  */
-function conoSchermo(punto, s) {
+function conoSchermo(punto, posto, s) {
     if (punto.direzione === null || punto.direzione === undefined) return null;
 
     const r = (punto.direzione * Math.PI) / 180;
-    const avanti = versoSchermo({ x: punto.x + Math.cos(r), y: punto.y + Math.sin(r) });
+    const avanti = versoSchermo({ x: posto.x + Math.cos(r), y: posto.y + Math.sin(r) });
     const centro = Math.atan2(avanti.y - s.y, avanti.x - s.x);
     const meta = ((punto.apertura || 60) * Math.PI) / 360;
     const a = { x: s.x + LUNGHEZZA_CONO * Math.cos(centro - meta), y: s.y + LUNGHEZZA_CONO * Math.sin(centro - meta) };
@@ -5207,10 +5224,12 @@ function conoSchermo(punto, s) {
  * cronologia la mostra accanto alle foto.
  */
 async function posaPuntoFoto(punto) {
+    const origine = vista.GetOrigin() ?? { x: 0, y: 0 };
     const anteprima = await componiAnteprimaPunto(punto);
 
     prendi('foto');
-    emit('posa-punto-foto', { x: punto.x, y: punto.y, anteprima });
+    // Si salva nelle coordinate del file, non della scena: vedi `puntoInScena`.
+    emit('posa-punto-foto', { x: punto.x + origine.x, y: punto.y + origine.y, anteprima });
 }
 
 /** Il pezzo di tavola attorno al punto: 4:3, con il segno al suo posto. */
@@ -5272,7 +5291,7 @@ function vaiAlPunto(id) {
     const camera = vista.GetCamera();
     const larghezza = (camera.right - camera.left) / camera.zoom;
 
-    vista.SetView({ x: punto.x, y: punto.y }, larghezza / 4);
+    vista.SetView(puntoInScena(punto), larghezza / 4);
     vista.Render();
     segnaInquadratura();
 }

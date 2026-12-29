@@ -69,6 +69,15 @@ con una foto**, con il suo cono ottico:
 
 Spostare un punto dal web senza mandare `direzione` non la cancella.
 
+`x` e `y` sono le coordinate **del file**. Sui disegni di CAD dxf-viewer
+sottrae a tutto un'origine sua: il visualizzatore la toglie per disegnare i
+punti e la riaggiunge quando se ne posa uno (`puntoInScena`). I punti posati dal
+web prima del 29 dicembre 2026 erano salvati senza origine, e la colonna
+`coordinate_locali` li riconosce.
+
+L'app manda con ogni foto una `chiave` sua: se la risposta si perde e la foto
+riparte, il server restituisce il punto che ha già invece di farne un altro.
+
 La tavola aperta chiede la **firma** dei punti ogni 5 secondi (solo con la
 scheda in primo piano) e rilegge l'elenco solo quando cambia: le foto che
 arrivano dal telefono compaiono sul tablet senza ricaricare la pagina.
@@ -277,7 +286,7 @@ anche i disegni) lo controlla `FotografieController`.
 | `DELETE` | `/api/cantieri/{cantiere}/fotografie/{allegato}` | Una foto caricata dalla linguetta |
 | `GET` | `/api/disegni/{disegno}/punti-foto` | I punti di una tavola, con le foto |
 | `GET` | `/api/disegni/{disegno}/punti-foto/firma` | Una firma che cambia quando cambiano punti o foto della tavola (aggiornamento in tempo reale) |
-| `POST` | `/api/disegni/{disegno}/punti-foto` | Un punto nuovo: `x`, `y`, `direzione`, `apertura`, `da_posizionare`, `titolo`, `anteprima`, `foto[]`, `etichette[]` |
+| `POST` | `/api/disegni/{disegno}/punti-foto` | Un punto nuovo: `x`, `y`, `direzione`, `apertura`, `da_posizionare`, `chiave`, `titolo`, `anteprima`, `foto[]`, `etichette[]` |
 | `POST` | `/api/punti-foto/{punto}` | Titolo, posizione, cono, anteprima rifatta (POST perché può portare un file) |
 | `GET` | `/api/cantieri/{cantiere}/fotografie/wedge` | ZIP per Wedge: `plans/`, `photos/<tavola>/`, `photos/wedge.json` |
 | `DELETE` | `/api/punti-foto/{punto}` | Il punto con le sue foto |

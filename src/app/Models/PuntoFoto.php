@@ -25,6 +25,8 @@ class PuntoFoto extends Model
         'cantiere_id', 'disegno_id', 'user_id', 'x', 'y',
         // Il cono ottico (vedi la migrazione add_cono_ai_punti_foto).
         'direzione', 'apertura', 'da_posizionare',
+        // Vedi la migrazione add_origine_e_chiave_ai_punti_foto.
+        'coordinate_locali', 'chiave',
         'titolo', 'anteprima_path',
     ];
 
@@ -34,9 +36,10 @@ class PuntoFoto extends Model
         'direzione' => 'float',
         'apertura' => 'float',
         'da_posizionare' => 'boolean',
+        'coordinate_locali' => 'boolean',
     ];
 
-    protected $hidden = ['anteprima_path'];
+    protected $hidden = ['anteprima_path', 'chiave'];
 
     protected static function booted(): void
     {
