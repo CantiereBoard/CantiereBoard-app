@@ -72,7 +72,7 @@ const contenitore = ref(null);
 const tela = ref(null);
 const pannello = ref(true);
 const aSchermoIntero = ref(false);
-/** Vero quando lo «schermo intero» è un riquadro sopra la pagina e non quello del browser. */
+/** Vero quando la tavola è un riquadro che copre la pagina: lo schermo intero, con o senza quello del browser. */
 const inFinestra = ref(false);
 /** { tipo: 'gruppo' | 'inquadratura', nome, id } mentre si dà un nome a qualcosa. */
 const battesimo = ref(null);
@@ -353,7 +353,6 @@ onMounted(async () => {
     vista.Subscribe('viewChanged', segnaInquadratura);
     vista.GetCanvas().addEventListener('pointermove', seguiPuntatore);
     window.addEventListener('keydown', tastiera);
-    document.addEventListener('fullscreenchange', segnaSchermoIntero);
 
     // La penna ascolta in cattura sul contenitore della tela, cioè prima che
     // l'evento arrivi al visualizzatore che sta sotto: è l'unico modo perché il
@@ -369,8 +368,6 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
     window.removeEventListener('keydown', tastiera);
-    document.removeEventListener('fullscreenchange', segnaSchermoIntero);
-    document.body.classList.remove('disegno-schermo-intero');
     osservaSopra?.disconnect();
 
     for (const [evento, gestore] of gestoriPenna) {
@@ -4806,26 +4803,37 @@ const interruttoriAperti = ref(false);
 async function commutaSchermoIntero() {
     if (inFinestra.value) return esciFinestra();
 
+    entraFinestra();
+
     // Su tablet e telefoni lo schermo intero vero nasconde la barra del
     // sistema, e con lei l'ora e la batteria: in cantiere si guardano
     // continuamente, e uscire per vederle è una seccatura. Lì la tavola copre
     // la finestra dell'applicazione e basta — installata, è quasi tutto lo
     // schermo. Vale anche per l'iPhone, che lo schermo intero non lo concede.
-    if (window.matchMedia('(pointer: coarse)').matches) return entraFinestra();
+    if (window.matchMedia('(pointer: coarse)').matches) return;
 
     try {
-        if (document.fullscreenElement) await document.exitFullscreen();
-        else await contenitore.value?.requestFullscreen();
+        // Va a schermo intero la pagina, con la tavola che la copre, e non il
+        // visualizzatore da solo: il browser mostra soltanto l'elemento
+        // ingrandito, e il pannello delle foto — come ogni finestra che vive
+        // fuori da qui — resterebbe invisibile dietro.
+        await document.documentElement.requestFullscreen();
     } catch (e) {
-        // Su iPhone il browser non lo concede: il pulsante resta, non succede
-        // niente, e non è il caso di spaventare nessuno con un errore.
+        // Il browser può non concederlo: la tavola copre comunque la pagina, e
+        // non è il caso di spaventare nessuno con un errore.
     }
 }
 
+/** Il browser è uscito dallo schermo intero per conto suo: con Esc, di solito. */
 function segnaSchermoIntero() {
-    if (inFinestra.value) return;
+    if (document.fullscreenElement || !inFinestra.value) return;
 
-    aSchermoIntero.value = Boolean(document.fullscreenElement);
+    // Con una finestra aperta la tavola resta grande: Chrome esce dallo schermo
+    // intero anche solo per scegliere un file o chiedere una conferma, e chi
+    // sta aggiungendo una foto non ha chiesto di rimpicciolire il disegno.
+    if (document.querySelector('.modal-backdrop')) return;
+
+    esciFinestra();
 }
 
 function entraFinestra() {
@@ -4838,7 +4846,18 @@ function esciFinestra() {
     inFinestra.value = false;
     aSchermoIntero.value = false;
     document.body.classList.remove('disegno-schermo-intero');
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
+
+// A sé e non con gli altri ascolti della tavola, che si saltano quando il
+// disegno non parte: da qui si deve poter uscire comunque.
+onMounted(() => document.addEventListener('fullscreenchange', segnaSchermoIntero));
+onBeforeUnmount(() => {
+    document.removeEventListener('fullscreenchange', segnaSchermoIntero);
+    // A schermo intero c'è la pagina, che resta: chiudendo la tavola non si
+    // uscirebbe da sé.
+    if (inFinestra.value) esciFinestra();
+});
 
 /*
  * La barra e le opzioni dello strumento stanno sopra il disegno,
@@ -7749,8 +7768,9 @@ function zoom(fattore) {
 
 .visualizzatore.intero .area { height: 100%; flex: 1; }
 
-/* Lo schermo intero dei tablet: un riquadro sopra tutta l'applicazione, che
-   lascia al sistema la sua barra con l'ora e la batteria. I dialoghi che
+/* Lo schermo intero è un riquadro sopra tutta l'applicazione: sui tablet solo
+   quello, che lascia al sistema la sua barra con l'ora e la batteria; sul
+   computer va a schermo intero anche la pagina che copre. I dialoghi che
    stanno fuori, come il pannello delle foto, gli vanno sopra: vedi
    `disegno-schermo-intero` in bootstrap.css. */
 .visualizzatore.intero.finestra {
@@ -7854,7 +7874,7 @@ function zoom(fattore) {
 }
 
 /* La domanda di conferma sta sopra il foglio della condivisione, da cui spesso
-   nasce, anche a schermo intero su tablet (lì le modali salgono a 53). */
+   nasce, anche a schermo intero (lì le modali salgono a 53). */
 .modal-backdrop.domanda { z-index: 60; }
 .domanda .modal { max-width: 440px; }
 .testo-domanda { margin: 0; white-space: pre-line; }

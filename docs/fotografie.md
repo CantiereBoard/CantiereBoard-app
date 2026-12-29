@@ -58,8 +58,9 @@ Scelte che contano:
 - Posare un punto è **scrivere sul cantiere**: non con la sola lettura e non su
   una tavola temporanea. Toglierlo, o togliere una foto, è di chi l'ha messa,
   del proprietario del cantiere e di chi amministra.
-- Il pannello vive **fuori dal visualizzatore**: a schermo intero non si
-  vedrebbe, quindi aprendolo si esce dallo schermo intero.
+- Il pannello vive **fuori dal visualizzatore**, e a schermo intero gli compare
+  sopra: il disegno resta grande sotto (vedi *Schermo intero* in
+  [disegni.md](disegni.md)).
 
 ### Il cono ottico e l'app per telefono
 

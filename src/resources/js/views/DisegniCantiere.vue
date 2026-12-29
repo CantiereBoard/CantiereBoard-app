@@ -504,17 +504,6 @@ watch(aperto, () => { firmaPunti = null; });
 onMounted(() => { timerFirma = setInterval(controllaFirmaPunti, OGNI_QUANTO_FIRMA); });
 onBeforeUnmount(() => clearInterval(timerFirma));
 
-/**
- * A schermo intero si vede solo il visualizzatore: il pannello, che sta fuori,
- * resterebbe invisibile dietro. Si esce dallo schermo intero, che è anche
- * quello che si vuole — le foto si guardano grandi.
- */
-function apriPannello(cosa) {
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-
-    pannelloPunto.value = cosa;
-}
-
 function puntoSalvato(punto, appenaCreato) {
     const altri = puntiFoto.value.filter((p) => p.id !== punto.id);
     puntiFoto.value = [...altri, punto];
@@ -1287,8 +1276,8 @@ async function scaricaOriginale(disegno) {
                 @lucido-fresco="lucidoFresco"
                 :punti-foto="conFotografie && !aperto.temporaneo ? puntiFoto : null"
                 :punto-evidenziato="puntoEvidenziato"
-                @posa-punto-foto="apriPannello({ nuovo: $event })"
-                @apri-punto-foto="apriPannello({ punto: $event })"
+                @posa-punto-foto="pannelloPunto = { nuovo: $event }"
+                @apri-punto-foto="pannelloPunto = { punto: $event }"
                 @punto-aggiornato="puntoAggiornato"
             />
 

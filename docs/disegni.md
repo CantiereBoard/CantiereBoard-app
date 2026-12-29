@@ -1168,8 +1168,15 @@ con il limite di trenta richieste al minuto. Vedi D68.
 
 Una tavola sta stretta in mezza pagina. A schermo intero ci va tutto il
 visualizzatore — barra e pannello dei livelli compresi — perché spegnere un
-livello mentre si guarda un particolare è proprio quello che si fa. Su iPhone il
-browser può rifiutarlo: il pulsante resta, non succede niente.
+livello mentre si guarda un particolare è proprio quello che si fa.
+
+La tavola copre la pagina con un riquadro, e sul computer è **la pagina** ad
+andare a schermo intero, non il visualizzatore: il browser mostra solo
+l'elemento ingrandito, e il pannello delle foto, che sta fuori, non si vedrebbe.
+Su tablet e telefoni c'è solo il riquadro, così restano in vista l'ora e la
+batteria. Se il browser esce da sé mentre una finestra è aperta (Chrome lo fa per
+scegliere un file o chiedere una conferma) la tavola resta grande, e si riduce
+con Esc o con il pulsante a finestra chiusa.
 
 ## Limiti del visualizzatore
 
