@@ -63,7 +63,7 @@ const emit = defineEmits([
     'salva-lucido', 'aggiorna-lucido', 'elimina-lucido', 'unisci-lucidi', 'lucido-fresco',
     'imposta-unita', 'imposta-calibrazione',
     'miniatura', 'sfondo',
-    'posa-punto-foto', 'apri-punto-foto',
+    'posa-punto-foto', 'apri-punto-foto', 'punto-aggiornato',
 ]);
 
 const auth = useAuthStore();
@@ -5265,8 +5265,28 @@ function componiAnteprimaPunto(punto) {
         pennello.globalCompositeOperation = 'source-over';
     }
 
-    const mx = ((centro.x * scala - sx) / sw) * 320;
-    const my = ((centro.y * scala - sy) / sh) * 240;
+    segnaSuAnteprima(pennello, ((centro.x * scala - sx) / sw) * 320, ((centro.y * scala - sy) / sh) * 240);
+
+    return new Promise((fatto) => fuori.toBlob(fatto, 'image/png'));
+}
+
+/** Il segno del punto sull'anteprima, con il cono se si sa dove guardava la foto. */
+function segnaSuAnteprima(pennello, mx, my, punto = null) {
+    if (punto?.direzione !== null && punto?.direzione !== undefined) {
+        // Gradi antiorari con Y in su: sulla tela, che ha Y in giù, il segno si inverte.
+        const centro = (-punto.direzione * Math.PI) / 180;
+        const meta = ((punto.apertura || 60) * Math.PI) / 360;
+
+        pennello.beginPath();
+        pennello.moveTo(mx, my);
+        pennello.arc(mx, my, LUNGHEZZA_CONO, centro - meta, centro + meta);
+        pennello.closePath();
+        pennello.fillStyle = 'rgba(214, 51, 51, .25)';
+        pennello.fill();
+        pennello.lineWidth = 1.5;
+        pennello.strokeStyle = 'rgba(214, 51, 51, .9)';
+        pennello.stroke();
+    }
 
     pennello.beginPath();
     pennello.arc(mx, my, 9, 0, Math.PI * 2);
@@ -5275,9 +5295,126 @@ function componiAnteprimaPunto(punto) {
     pennello.lineWidth = 3;
     pennello.strokeStyle = '#ffffff';
     pennello.stroke();
+}
+
+/** Quanta tavola sta in un'anteprima fatta da sé: un terzo della larghezza. */
+const PARTE_IN_ANTEPRIMA = 1 / 3;
+
+/**
+ * L'anteprima di un punto che non ce l'ha, senza spostare la vista di chi
+ * guarda: la tavola potrebbe essere sotto le sue dita.
+ *
+ * Un PDF si compone su una tela a parte. Una scena WebGL si disegna con una
+ * camera sua sulla stessa tela, si copia, e si ridisegna subito com'era: tutto
+ * nello stesso giro, quindi a schermo non arriva mai.
+ */
+async function ritraiPunto(punto) {
+    const limiti = estensioniUtili.value ?? vista?.GetBounds();
+
+    if (!limiti || !vista.HasRenderer()) return null;
+
+    const posto = puntoInScena(punto);
+    const largo = limiti.maxX - limiti.minX;
+    // Le pagine di un PDF stanno in colonna: l'altezza è quella del fascicolo
+    // intero e non dice niente della tavola.
+    const tutto = ePdf.value ? largo : Math.max(largo, ((limiti.maxY - limiti.minY) * 4) / 3);
+    const l = tutto * PARTE_IN_ANTEPRIMA;
+    const a = (l * 3) / 4;
+
+    if (!(l > 0)) return null;
+
+    const fuori = document.createElement('canvas');
+    fuori.width = 320;
+    fuori.height = 240;
+
+    const pennello = fuori.getContext('2d');
+    pennello.fillStyle = '#ffffff';
+    pennello.fillRect(0, 0, 320, 240);
+    pennello.imageSmoothingQuality = 'high';
+
+    if (ePdf.value) {
+        const tela = await vista.ComponiRiquadro(posto.x - l / 2, posto.x + l / 2, posto.y - a / 2, posto.y + a / 2, 640 / l);
+        pennello.drawImage(tela, 0, 0, 320, 240);
+    } else {
+        const tela = vista.GetCanvas();
+        // Il pezzo 4:3 al centro della tela, grande quanto l'anteprima: le
+        // linee sono larghe un pixel, e rimpicciolendo qualcuna sparirebbe.
+        const sw = Math.min(320, tela.width, (tela.height * 4) / 3);
+        const sh = (sw * 3) / 4;
+        const perPixel = l / sw;
+        const camera = vista.GetCamera().clone();
+
+        camera.left = (-tela.width * perPixel) / 2;
+        camera.right = (tela.width * perPixel) / 2;
+        camera.top = (tela.height * perPixel) / 2;
+        camera.bottom = (-tela.height * perPixel) / 2;
+        camera.zoom = 1;
+        camera.position.set(posto.x, posto.y, 1);
+        camera.rotation.set(0, 0, 0);
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld(true);
+
+        vista.renderer.render(vista.GetScene(), camera);
+        pennello.drawImage(tela, Math.floor((tela.width - sw) / 2), Math.floor((tela.height - sh) / 2), sw, sh, 0, 0, 320, 240);
+        vista.Render();
+    }
+
+    // Un segno sul vuoto non fa riconoscere niente.
+    if (tuttaBianca(pennello, 320, 240)) return null;
+
+    segnaSuAnteprima(pennello, 160, 120, punto);
 
     return new Promise((fatto) => fuori.toBlob(fatto, 'image/png'));
 }
+
+/**
+ * Le anteprime che mancano, fatte in sottofondo a tavola aperta.
+ *
+ * Le foto dell'app arrivano senza: il telefono non le compone e il server non
+ * sa disegnare un DXF. Le fa quindi chi apre la tavola da qui, per tutti, e
+ * anche per le foto che arrivano mentre è aperta. Una per volta, e ogni punto
+ * si prova una volta sola finché non si sposta: se non riesce, pazienza.
+ * Quelli ancora da posizionare si saltano, perché non sono da nessuna parte.
+ */
+const anteprimeProvate = new Set();
+let anteprimeInCorso = false;
+
+async function faiAnteprimeMancanti() {
+    if (anteprimeInCorso || caricamento.value || errore.value || !puoFareMiniatura.value) return;
+
+    const chiave = (p) => [p.id, p.x, p.y, p.direzione, p.apertura].join('|');
+    const prossimo = () => props.puntiFoto?.find((p) => !p.anteprima && !p.da_posizionare && !anteprimeProvate.has(chiave(p)));
+
+    anteprimeInCorso = true;
+
+    try {
+        for (let punto = prossimo(); punto && vista; punto = prossimo()) {
+            anteprimeProvate.add(chiave(punto));
+
+            const immagine = await ritraiPunto(punto);
+
+            if (!immagine) continue;
+
+            const modulo = new FormData();
+            modulo.append('anteprima', immagine, 'anteprima.png');
+            modulo.append('ritratto[x]', punto.x);
+            modulo.append('ritratto[y]', punto.y);
+            if (punto.direzione !== null) modulo.append('ritratto[direzione]', punto.direzione);
+
+            const { data } = await api.post(`/punti-foto/${punto.id}`, modulo);
+            emit('punto-aggiornato', data);
+            // Il genitore passa l'elenco nuovo al prossimo giro.
+            await nextTick();
+        }
+    } catch (e) {
+        // È un di più: ci riprova chi apre la tavola la prossima volta.
+        console.warn('Anteprime dei punti non fatte:', e);
+    } finally {
+        anteprimeInCorso = false;
+    }
+}
+
+watch(() => [caricamento.value, props.puntiFoto], faiAnteprimeMancanti);
 
 /**
  * Porta la vista sul punto chiesto, abbastanza vicino da riconoscerlo: un

@@ -117,6 +117,30 @@ class ConoPuntiFotoTest extends TestCase
         $this->assertFalse($spostato['coordinate_locali']);
     }
 
+    public function test_l_anteprima_si_perde_spostando_il_punto_e_si_rifa_solo_per_il_posto_giusto(): void
+    {
+        $punto = $this->creaPunto(['x' => 10, 'y' => 20, 'direzione' => 30]);
+        $manda = fn (array $ritratto) => $this->post("/api/punti-foto/{$punto['id']}", [
+            'anteprima' => UploadedFile::fake()->image('a.png', 32, 24),
+            'ritratto' => $ritratto,
+        ], ['Accept' => 'application/json'])->assertOk()->json('anteprima');
+
+        $this->assertNull($manda(['x' => 11, 'y' => 20, 'direzione' => 30]), 'Il punto non è lì.');
+        $this->assertNull($manda(['x' => 10, 'y' => 20]), 'Il punto ha un cono.');
+        $prima = $manda(['x' => 10, 'y' => 20, 'direzione' => 30]);
+        $this->assertNotNull($prima);
+        $this->assertSame($prima, $manda(['x' => 10, 'y' => 20, 'direzione' => 30]), 'Ce n\'era già una.');
+        $this->assertCount(1, Storage::disk('public')->files('punti-foto/anteprime'));
+
+        // Il titolo, o la stessa posizione rimandata, non la toccano.
+        $uguale = $this->postJson("/api/punti-foto/{$punto['id']}", ['titolo' => 'Bagno', 'x' => 10, 'y' => 20])->assertOk();
+        $this->assertSame($prima, $uguale->json('anteprima'));
+
+        $girato = $this->postJson("/api/punti-foto/{$punto['id']}", ['direzione' => 90])->assertOk();
+        $this->assertNull($girato->json('anteprima'));
+        $this->assertCount(0, Storage::disk('public')->files('punti-foto/anteprime'));
+    }
+
     public function test_la_firma_cambia_quando_arriva_una_foto(): void
     {
         $prima = $this->getJson("/api/disegni/{$this->disegno->id}/punti-foto/firma")->assertOk()->json('firma');

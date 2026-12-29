@@ -523,6 +523,11 @@ function puntoSalvato(punto, appenaCreato) {
     if (appenaCreato) puntoEvidenziato.value = punto.id;
 }
 
+/** L'anteprima fatta in sottofondo dal visualizzatore: il pannello non si tocca. */
+function puntoAggiornato(punto) {
+    puntiFoto.value = puntiFoto.value.map((p) => (p.id === punto.id ? punto : p));
+}
+
 function puntoEliminato(id) {
     puntiFoto.value = puntiFoto.value.filter((p) => p.id !== id);
     pannelloPunto.value = null;
@@ -1284,6 +1289,7 @@ async function scaricaOriginale(disegno) {
                 :punto-evidenziato="puntoEvidenziato"
                 @posa-punto-foto="apriPannello({ nuovo: $event })"
                 @apri-punto-foto="apriPannello({ punto: $event })"
+                @punto-aggiornato="puntoAggiornato"
             />
 
             <PuntoFoto

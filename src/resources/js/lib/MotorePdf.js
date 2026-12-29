@@ -930,6 +930,9 @@ export class MotorePdf {
      * ma tutti i fogli su cui si è scritto. Senza i fili dei bordi: sulla
      * carta stampata il bordo è quello del foglio.
      *
+     * Su un PDF qualunque sono le sue pagine, senza toccare la vista: serve
+     * alle anteprime dei punti foto.
+     *
      * @returns {Promise<HTMLCanvasElement>}
      */
     async ComponiRiquadro(minX, maxX, minY, maxY, scala) {
@@ -948,6 +951,23 @@ export class MotorePdf {
         // I compiti sono suoi, fuori dall'elenco della vista: uno spostamento
         // durante l'esportazione li fermerebbe, e il file uscirebbe bianco.
         const tenuta = this.piastrella;
+
+        if (!this.infinito) {
+            for (const pagina of this.pagine) {
+                if (pagina.x > maxX || pagina.x + pagina.larghezza < minX
+                    || pagina.y > maxY || pagina.y + pagina.altezza < minY) continue;
+
+                await pagina.pagina.render({
+                    canvasContext: p,
+                    viewport: pagina.pagina.getViewport({ scale: scala }),
+                    transform: [1, 0, 0, 1, (pagina.x - minX) * scala, (maxY - pagina.y - pagina.altezza) * scala],
+                    background: 'rgba(0, 0, 0, 0)',
+                    optionalContentConfigPromise: this.ocg ? Promise.resolve(this.ocg) : undefined,
+                }).promise;
+            }
+
+            return tela;
+        }
 
         try {
             await this.dipingiTasselli(

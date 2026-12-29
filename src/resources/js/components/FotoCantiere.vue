@@ -609,16 +609,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
                                     <button v-if="f.eliminabile" type="button" class="togli" title="Togli questa foto" @click="eliminaFoto(f)">🗑</button>
                                 </div>
 
-                                <!-- Dove sta sulla tavola: il ritaglio fatto quando il
-                                     punto è stato posato, con il segno sopra. -->
-                                <RouterLink v-if="f.punto" :to="collegamento(f)" class="punto"
+                                <!-- Dove sta sulla tavola: il ritaglio attorno al punto, con
+                                     il segno e il cono. Finché non c'è (le foto dell'app lo
+                                     hanno da quando qualcuno apre la tavola) non si mette
+                                     niente: il collegamento alla tavola è già qui sopra. -->
+                                <RouterLink v-if="anteprimaPunto(f) && !errori[anteprimaPunto(f)]" :to="collegamento(f)" class="punto"
                                             :title="`Apri la tavola ${f.punto.disegno} sul punto`">
                                     <img
-                                        v-if="anteprimaPunto(f) && url[anteprimaPunto(f)]"
+                                        v-if="url[anteprimaPunto(f)]"
                                         :src="url[anteprimaPunto(f)]"
                                         alt="Il punto sulla tavola"
                                     />
-                                    <span v-else v-in-vista="() => carica(anteprimaPunto(f))" class="muted">📐</span>
+                                    <span v-else v-in-vista="() => carica(anteprimaPunto(f))" class="muted piccolo">Carico la tavola…</span>
                                 </RouterLink>
 
                                 <p v-if="f.didascalia" class="didascalia">{{ f.didascalia }}</p>

@@ -48,6 +48,13 @@ Scelte che contano:
   tocca ha davanti — quella con cui l'ha scelto, quindi quella che lo fa
   riconoscere. Non si ricava dalla miniatura del disegno, che è un'inquadratura
   qualsiasi e non sa dove stia il punto; e il server non sa disegnare un DXF.
+- **Le anteprime che mancano si fanno da sole, a tavola aperta** nella webapp
+  (`faiAnteprimeMancanti`): le foto dell'app arrivano senza. Ritraggono un terzo
+  della larghezza della tavola, con il cono se la foto ha una direzione, e non
+  spostano la vista di chi guarda. Serve qualcuno che possa scrivere: finché
+  nessuno apre la tavola, nella cronologia l'anteprima non compare. Un punto
+  spostato o girato senza un'anteprima nuova perde la vecchia, e si rifà allo
+  stesso modo. I punti ancora da posizionare non ne hanno.
 - Posare un punto è **scrivere sul cantiere**: non con la sola lettura e non su
   una tavola temporanea. Toglierlo, o togliere una foto, è di chi l'ha messa,
   del proprietario del cantiere e di chi amministra.
@@ -305,7 +312,7 @@ anche i disegni) lo controlla `FotografieController`.
 | `GET` | `/api/disegni/{disegno}/punti-foto` | I punti di una tavola, con le foto |
 | `GET` | `/api/disegni/{disegno}/punti-foto/firma` | Una firma che cambia quando cambiano punti o foto della tavola (aggiornamento in tempo reale) |
 | `POST` | `/api/disegni/{disegno}/punti-foto` | Un punto nuovo: `x`, `y`, `direzione`, `apertura`, `da_posizionare`, `chiave`, `titolo`, `anteprima`, `foto[]`, `etichette[]` |
-| `POST` | `/api/punti-foto/{punto}` | Titolo, posizione, cono, anteprima rifatta (POST perché può portare un file) |
+| `POST` | `/api/punti-foto/{punto}` | Titolo, posizione, cono, anteprima rifatta (POST perché può portare un file). `ritratto[x,y,direzione]` accompagna le anteprime fatte da sé: si tengono solo se mancavano e se il punto è ancora lì |
 | `GET` | `/api/cantieri/{cantiere}/fotografie/wedge` | ZIP per Wedge: `plans/`, `photos/<tavola>/`, `photos/wedge.json` |
 | `DELETE` | `/api/punti-foto/{punto}` | Il punto con le sue foto |
 | `GET` | `/api/punti-foto/{punto}/anteprima` | Il ritaglio della tavola |

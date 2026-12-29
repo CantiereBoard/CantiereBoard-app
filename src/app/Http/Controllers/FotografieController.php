@@ -222,7 +222,16 @@ class FotografieController extends Controller
         return response()->json($this->punto($punto->fresh(['allegati', 'autore:id,name']), $request->user()), 201);
     }
 
-    /** Titolo e posizione; l'anteprima, se il punto si è spostato, arriva rifatta. */
+    /**
+     * Titolo, posizione, cono e anteprima.
+     *
+     * Un punto spostato o girato senza un'anteprima nuova — è il caso del
+     * telefono, che non la sa fare — perde quella che ha: mostrerebbe il posto
+     * di prima. La rifà la webapp alla prossima apertura della tavola, e con
+     * `ritratto` dice dove stava il punto quando l'ha disegnata: se nel
+     * frattempo si è mosso, o l'ha già fatta un altro, quell'immagine si lascia
+     * cadere e la risposta porta il punto com'è adesso.
+     */
     public function aggiornaPunto(Request $request, PuntoFoto $punto): JsonResponse
     {
         $this->assicuraPuntoScrivibile($punto, $request->user());
@@ -233,6 +242,10 @@ class FotografieController extends Controller
             'y' => ['sometimes', 'numeric', 'between:-1e12,1e12'],
             ...self::REGOLE_CONO,
             'anteprima' => ['nullable', 'file', 'image', 'max:2048'],
+            'ritratto' => ['sometimes', 'array'],
+            'ritratto.x' => ['required_with:ritratto', 'numeric'],
+            'ritratto.y' => ['required_with:ritratto', 'numeric'],
+            'ritratto.direzione' => ['nullable', 'numeric'],
         ]);
 
         if (array_key_exists('titolo', $dati)) {
@@ -250,18 +263,35 @@ class FotografieController extends Controller
         // spostando un punto non cancella la direzione messa dal telefono.
         $punto->fill($this->cono($dati));
 
-        if ($request->hasFile('anteprima')) {
-            $vecchia = $punto->anteprima_path;
-            $punto->anteprima_path = $request->file('anteprima')->store('punti-foto/anteprime', 'public');
+        $vecchia = $punto->anteprima_path;
 
-            if ($vecchia) {
-                Storage::disk('public')->delete($vecchia);
+        if ($request->hasFile('anteprima')) {
+            if (! isset($dati['ritratto']) || ($vecchia === null && $this->ritraeIlPunto($dati['ritratto'], $punto))) {
+                $punto->anteprima_path = $request->file('anteprima')->store('punti-foto/anteprime', 'public');
             }
+        } elseif ($punto->isDirty(['x', 'y', 'coordinate_locali', 'direzione', 'apertura', 'da_posizionare'])) {
+            $punto->anteprima_path = null;
         }
 
         $punto->save();
 
+        if ($vecchia && $vecchia !== $punto->anteprima_path) {
+            Storage::disk('public')->delete($vecchia);
+        }
+
         return response()->json($this->punto($punto->fresh(['allegati', 'autore:id,name']), $request->user()));
+    }
+
+    /** Se il punto è ancora dove stava quando la pagina ne ha disegnato l'anteprima. */
+    private function ritraeIlPunto(array $ritratto, PuntoFoto $punto): bool
+    {
+        $direzione = $ritratto['direzione'] ?? null;
+
+        return ! $punto->da_posizionare
+            && abs((float) $ritratto['x'] - $punto->x) < 1e-6
+            && abs((float) $ritratto['y'] - $punto->y) < 1e-6
+            && ($direzione === null) === ($punto->direzione === null)
+            && abs((float) $direzione - (float) $punto->direzione) < 1e-6;
     }
 
     /** Il punto con tutte le sue foto: le righe le toglie il modello, i file pure. */
