@@ -742,7 +742,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
 .fonte .dettaglio { display: block; color: var(--testo-tenue, #6b7785); font-size: 12px; }
 .fonte .vai { margin-left: auto; color: var(--blu, #2a6fb0); font-size: 18px; line-height: 1; }
 .fonte:hover strong { text-decoration: underline; }
-.punto img { width: 100%; max-width: 200px; border: 1px solid var(--bordo, #e2e6ec); border-radius: 5px; display: block; }
+.punto img { width: 100%; max-width: 320px; border: 1px solid var(--bordo, #e2e6ec); border-radius: 5px; display: block; }
 .didascalia { margin: 0; font-size: 13px; }
 
 .vuoto p { margin: 0 0 6px; }

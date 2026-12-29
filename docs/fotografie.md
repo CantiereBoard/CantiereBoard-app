@@ -49,8 +49,10 @@ Scelte che contano:
   riconoscere. Non si ricava dalla miniatura del disegno, che è un'inquadratura
   qualsiasi e non sa dove stia il punto; e il server non sa disegnare un DXF.
 - **Le anteprime che mancano si fanno da sole, a tavola aperta** nella webapp
-  (`faiAnteprimeMancanti`): le foto dell'app arrivano senza. Ritraggono un terzo
-  della larghezza della tavola, con il cono se la foto ha una direzione, e non
+  (`faiAnteprimeMancanti`): le foto dell'app arrivano senza. Su un DWG o
+  DXF ritraggono una decina di metri attorno al punto, in scala di grigi perché
+  si stacchino il segno e il cono; su un PDF, di cui non sempre si sa la scala,
+  un terzo della larghezza a colori. Hanno il cono se la foto ha una direzione, e non
   spostano la vista di chi guarda. Serve qualcuno che possa scrivere: finché
   nessuno apre la tavola, nella cronologia l'anteprima non compare. Un punto
   spostato o girato senza un'anteprima nuova perde la vecchia, e si rifà allo

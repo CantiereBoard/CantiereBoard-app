@@ -5316,8 +5316,50 @@ function segnaSuAnteprima(pennello, mx, my, punto = null) {
     pennello.stroke();
 }
 
-/** Quanta tavola sta in un'anteprima fatta da sé: un terzo della larghezza. */
+/** Quanta planimetria PDF sta in un'anteprima fatta da sé: un terzo della larghezza. */
 const PARTE_IN_ANTEPRIMA = 1 / 3;
+
+/** Quanti metri veri stanno in larghezza in quella di un DWG o DXF: la stanza e le sue vicine. */
+const METRI_IN_ANTEPRIMA = 10;
+
+const UNITA_PER_METRO = { mm: 1000, cm: 100, m: 1, km: 0.001, in: 39.37, ft: 3.281, yd: 1.094 };
+
+/**
+ * Quanto disegno CAD ritrarre attorno a un punto.
+ *
+ * In metri e non in parte della tavola: un DWG tiene spesso tutti i piani e le
+ * sezioni uno accanto all'altro, e un terzo di quello è un francobollo in cui
+ * non si riconosce niente. L'unità scritta nel file però mente spesso (il
+ * modello in millimetri, il disegno in metri): se con quella i dieci metri
+ * vengono fuori di misura rispetto alla tavola, si indovina dalla larghezza.
+ */
+function larghezzaRitratto(tutto) {
+    const dichiarati = METRI_IN_ANTEPRIMA * (UNITA_PER_METRO[props.disegno.unita] ?? 0);
+
+    if (dichiarati >= tutto / 60 && dichiarati <= tutto * 3) return Math.min(dichiarati, tutto / 2);
+
+    const perMetro = tutto < 1000 ? 1 : (tutto < 20000 ? 100 : 1000);
+
+    return Math.min(METRI_IN_ANTEPRIMA * perMetro, tutto / 2);
+}
+
+/**
+ * Il ritaglio in scala di grigi, perché il segno rosso e il suo cono siano
+ * l'unica cosa colorata: i colori dei livelli li coprivano. I grigi si
+ * scuriscono, o il giallo e il celeste sparirebbero nel bianco.
+ */
+function ingrigisci(pennello, larghezza, altezza) {
+    const immagine = pennello.getImageData(0, 0, larghezza, altezza);
+    const d = immagine.data;
+
+    for (let i = 0; i < d.length; i += 4) {
+        const l = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+
+        d[i] = d[i + 1] = d[i + 2] = l >= 250 ? 255 : l * 0.65;
+    }
+
+    pennello.putImageData(immagine, 0, 0);
+}
 
 /**
  * L'anteprima di un punto che non ce l'ha, senza spostare la vista di chi
@@ -5337,7 +5379,7 @@ async function ritraiPunto(punto) {
     // Le pagine di un PDF stanno in colonna: l'altezza è quella del fascicolo
     // intero e non dice niente della tavola.
     const tutto = ePdf.value ? largo : Math.max(largo, ((limiti.maxY - limiti.minY) * 4) / 3);
-    const l = tutto * PARTE_IN_ANTEPRIMA;
+    const l = ePdf.value ? tutto * PARTE_IN_ANTEPRIMA : larghezzaRitratto(tutto);
     const a = (l * 3) / 4;
 
     if (!(l > 0)) return null;
@@ -5376,6 +5418,7 @@ async function ritraiPunto(punto) {
         vista.renderer.render(vista.GetScene(), camera);
         pennello.drawImage(tela, Math.floor((tela.width - sw) / 2), Math.floor((tela.height - sh) / 2), sw, sh, 0, 0, 320, 240);
         vista.Render();
+        ingrigisci(pennello, 320, 240);
     }
 
     // Un segno sul vuoto non fa riconoscere niente.
