@@ -5,6 +5,7 @@ import { useAuthStore } from '../stores/auth';
 import { formatDataOra, formatDimensione } from '../lib/format';
 import Avviso from '../components/Avviso.vue';
 import MiniaturaDisegno from '../components/MiniaturaDisegno.vue';
+import PuntiComuni from '../components/PuntiComuni.vue';
 import PuntoFoto from '../components/PuntoFoto.vue';
 import { useRoute } from 'vue-router';
 import { puoUscire } from '../lib/uscitaTavola';
@@ -418,6 +419,45 @@ const puntiFoto = ref([]);
 const pannelloPunto = ref(null);   // { punto, soloFoto } oppure { nuovo: { x, y, anteprima } }
 const puntoEvidenziato = ref(null);
 
+/** Anche le foto delle altre tavole con dei punti comuni, al loro posto su questa. */
+const CON_RIFLESSI = { params: { riflessi: 1 } };
+const leggiPunti = async (id) => (await api.get(`/disegni/${id}/punti-foto`, CON_RIFLESSI)).data;
+
+// --- Punti comuni con le altre tavole -----------------------------------
+
+/** Quello che il pannello dei punti comuni fa vedere sulla tavola; null è chiuso. */
+const puntiComuni = ref(null);
+const pannelloComuni = ref(null);
+const visualizzatore = ref(null);
+
+function commutaPuntiComuni() {
+    // I punti stanno sulla tavola attuale: il pulsante non c'è su una versione vecchia.
+    puntiComuni.value = puntiComuni.value ? null : { punti: {}, riquadro: null, daSegnare: null };
+}
+
+async function rileggiPunti() {
+    const id = aperto.value?.id;
+
+    try {
+        const freschi = await leggiPunti(id);
+        if (aperto.value?.id === id) puntiFoto.value = freschi;
+    } catch {
+        // Ci pensa la firma, al prossimo giro.
+    }
+}
+
+/**
+ * Il punto come lo ridà il server, tenendo il posto che ha su questa tavola:
+ * salvando il titolo di una foto messa altrove tornano le coordinate di là.
+ */
+function suQuestaTavola(punto) {
+    const prima = puntiFoto.value.find((p) => p.id === punto.id);
+
+    return prima?.riflesso
+        ? { ...punto, x: prima.x, y: prima.y, direzione: prima.direzione, riflesso: prima.riflesso }
+        : punto;
+}
+
 /**
  * Le etichette da suggerire: quelle di tutto il cantiere — note, verbali,
  * altre tavole — più quelle messe adesso su questa, che il server ancora
@@ -443,13 +483,14 @@ watch(aperto, async (adesso, prima) => {
 
     puntiFoto.value = [];
     pannelloPunto.value = null;
+    puntiComuni.value = null;
 
     if (!props.conFotografie || !adesso || adesso.temporaneo) return;
 
     if (!etichetteCantiere.value.length) caricaEtichetteCantiere();
 
     try {
-        puntiFoto.value = (await api.get(`/disegni/${adesso.id}/punti-foto`)).data;
+        puntiFoto.value = await leggiPunti(adesso.id);
 
         // Arrivati dalla cronologia delle foto: il punto si apre da sé.
         const chiesto = puntiFoto.value.find((p) => p.id === puntoEvidenziato.value);
@@ -477,10 +518,10 @@ async function controllaFirmaPunti() {
     if (!props.conFotografie || !tavola || tavola.temporaneo || document.hidden) return;
 
     try {
-        const { firma } = (await api.get(`/disegni/${tavola.id}/punti-foto/firma`)).data;
+        const { firma } = (await api.get(`/disegni/${tavola.id}/punti-foto/firma`, CON_RIFLESSI)).data;
         // La prima firma della tavola è il punto di partenza, non un cambiamento.
         if (firmaPunti !== null && firma !== firmaPunti && aperto.value?.id === tavola.id) {
-            const aggiornati = (await api.get(`/disegni/${tavola.id}/punti-foto`)).data;
+            const aggiornati = await leggiPunti(tavola.id);
             puntiFoto.value = aggiornati;
             // Il pannello aperto si aggiorna solo se le sue foto sono cambiate:
             // chi sta scrivendo appunti su una foto non deve vedersi rifare il
@@ -504,7 +545,8 @@ watch(aperto, () => { firmaPunti = null; });
 onMounted(() => { timerFirma = setInterval(controllaFirmaPunti, OGNI_QUANTO_FIRMA); });
 onBeforeUnmount(() => clearInterval(timerFirma));
 
-function puntoSalvato(punto, appenaCreato) {
+function puntoSalvato(salvato, appenaCreato) {
+    const punto = suQuestaTavola(salvato);
     const altri = puntiFoto.value.filter((p) => p.id !== punto.id);
     puntiFoto.value = [...altri, punto];
     pannelloPunto.value = { punto };
@@ -514,7 +556,7 @@ function puntoSalvato(punto, appenaCreato) {
 
 /** L'anteprima fatta in sottofondo dal visualizzatore: il pannello non si tocca. */
 function puntoAggiornato(punto) {
-    puntiFoto.value = puntiFoto.value.map((p) => (p.id === punto.id ? punto : p));
+    puntiFoto.value = puntiFoto.value.map((p) => (p.id === punto.id ? suQuestaTavola(punto) : p));
 }
 
 function puntoEliminato(id) {
@@ -1251,10 +1293,23 @@ async function scaricaOriginale(disegno) {
                 <a href="#" @click.prevent="guardaVersione(null)">Torna all'attuale</a>
             </p>
 
+            <PuntiComuni
+                v-if="puntiComuni && !versioneVista"
+                :key="aperto.id"
+                ref="pannelloComuni"
+                :disegno="aperto"
+                :punti-vecchi="puntiFoto.filter((p) => p.coordinate_locali)"
+                :origine="() => visualizzatore?.origine?.() ?? null"
+                @mostra="puntiComuni = $event"
+                @cambiati="rileggiPunti"
+                @chiudi="puntiComuni = null"
+            />
+
             <!-- La chiave rimonta il visualizzatore quando si passa a un'altra
                  tavola, o a un'altra versione: una scena vecchia mezza
                  smontata è peggio di un'attesa. -->
             <VisualizzatoreDisegno
+                ref="visualizzatore"
                 :key="`${aperto.id}-${aperto.versione}-${versioneAperta ?? 'attuale'}`"
                 :disegno="disegnoVisto"
                 :sorgente="sorgenteVista"
@@ -1279,6 +1334,10 @@ async function scaricaOriginale(disegno) {
                 @posa-punto-foto="pannelloPunto = { nuovo: $event }"
                 @apri-punto-foto="(punto, soloFoto) => (pannelloPunto = { punto, soloFoto })"
                 @punto-aggiornato="puntoAggiornato"
+                :punti-comuni="versioneVista ? null : puntiComuni"
+                @punti-comuni="commutaPuntiComuni"
+                @segna-comune="pannelloComuni?.segna($event)"
+                @smetti-comune="pannelloComuni?.smetti()"
             />
 
             <PuntoFoto

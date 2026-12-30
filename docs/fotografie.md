@@ -124,6 +124,45 @@ aprendo lo stesso PDF (`app/sidecar.py` nel repository Wedge). Solo tavole PDF
 e solo foto già posizionate. Il segno dell'angolo si inverte, perché Wedge
 misura in senso orario con Y in giù.
 
+## Le stesse foto su più tavole
+
+Lo stesso piano gira in DXF e in PDF, e una foto sta su una tavola sola. Con
+**🧭 Punti comuni** si segnano gli stessi spigoli sulle due tavole, e da lì in
+poi le foto di una si vedono anche sull'altra, in blu.
+
+1. Si apre la prima tavola, si dà un nome al piano e si segnano A, B e C. Sui
+   DWG e DXF il tocco si aggancia agli spigoli, sul PDF conviene ingrandire.
+2. Si apre l'altra tavola, si sceglie lo stesso piano e si segnano gli stessi
+   punti. La nota accanto a ognuno («spigolo nord del vano scale») serve a
+   ritrovarlo.
+3. Il pannello dice quanto tornano, nelle unità del CAD.
+
+| Tabella | Cosa tiene |
+|---|---|
+| `riferimenti` | il piano, per cantiere: nome e note dei punti |
+| `riferimento_tavole` | dove cadono i punti su una tavola, in coordinate del file, il riquadro e la versione su cui sono stati segnati |
+
+Scelte che contano:
+
+- **La foto resta dov'è stata messa.** Il posto sulle altre tavole si calcola a
+  ogni lettura (`PuntiComuni`): spostata la foto, o corretto un punto, torna
+  tutto da sé. Una copia andrebbe corretta due volte.
+- **Ogni tavola si allinea al piano**, non alle altre una per una. La terza
+  tavola eredita le foto delle prime due.
+- **Spostamento, rotazione e una scala sola** (`Trasformazione`). Due punti
+  bastano, dal terzo in poi si misura lo scarto. Una trasformazione più libera si
+  adatterebbe anche a un punto sbagliato, nascondendolo. Una scansione
+  deformata quindi non torna del tutto, e lo scarto lo dice.
+- **Il riquadro** serve quando una tavola porta più piani: solo le foto lì
+  dentro passano alle altre tavole di quel piano.
+- **Una versione nuova della tavola** non toglie i punti, ma il pannello chiede di
+  ricontrollarli: un PDF reimpaginato li sposta.
+- **L'app non le riceve.** Le foto di altre tavole arrivano solo con
+  `?riflessi=1`: l'app sposta i punti che legge, e quelle coordinate sono di
+  un'altra tavola.
+- **Restano fuori** le foto da posizionare e i punti con `coordinate_locali`.
+  Questi ultimi si correggono dal pannello, a tavola aperta.
+
 ## Le foto caricate dalla linguetta
 
 Con **📷 Aggiungi foto**, nella linguetta Foto, si caricano foto che non hanno
@@ -324,7 +363,10 @@ fatta per riconoscere il cantiere, non una foto del suo stato.
   `<foto> - appunti.svg`. Le foto caricate dalla linguetta vanno in
   `fotografie/senza tavola/`, con un riquadro nella scheda; basta il modulo
   `fotografie`.
-- **Spostamento di un utente**: niente da fare. I punti e le foto caricate
+  I punti comuni sono una tabella della scheda.
+- I **punti comuni** non hanno file: se ne vanno in cascata con il cantiere e
+  con la tavola.
+- **Spostamento di un utente**: niente da fare. I punti, quelli comuni e le foto caricate
   dalla linguetta sono figli del cantiere e lo seguono; `user_id` dice solo chi
   li ha messi. Gli appunti sulle foto
   non nominano nessuno: sono sulla riga della foto, e la seguono.
@@ -341,8 +383,11 @@ anche i disegni) lo controlla `FotografieController`.
 | `DELETE` | `/api/cantieri/{cantiere}/fotografie/{allegato}` | Una foto caricata dalla linguetta |
 | `DELETE` | `/api/cantieri/{cantiere}/fotografie` | Una o molte foto della linguetta, dei punti e delle cose da fare: `foto[]` con le chiavi della cronologia; risponde con quelle tolte |
 | `PUT` | `/api/cantieri/{cantiere}/fotografie/etichette` | Etichette su molte foto: `foto[]` con le chiavi, `aggiungi[]`, `togli[]`; risponde con le nuove etichette e quante foto ha saltato |
-| `GET` | `/api/disegni/{disegno}/punti-foto` | I punti di una tavola, con le foto |
-| `GET` | `/api/disegni/{disegno}/punti-foto/firma` | Una firma che cambia quando cambiano punti o foto della tavola (aggiornamento in tempo reale) |
+| `GET` | `/api/disegni/{disegno}/punti-foto` | I punti di una tavola, con le foto; con `?riflessi=1` anche quelli delle tavole con punti comuni, con `riflesso` a dire da quale vengono |
+| `GET` | `/api/disegni/{disegno}/punti-foto/firma` | Una firma che cambia quando cambiano punti o foto della tavola (aggiornamento in tempo reale); con `?riflessi=1` conta anche le tavole con punti comuni |
+| `GET` | `/api/disegni/{disegno}/punti-comuni` | I piani del cantiere, i loro punti su questa tavola e quanto tornano con le altre |
+| `PUT` | `/api/disegni/{disegno}/punti-comuni` | Il foglio intero di un piano su questa tavola: `riferimento_id` (senza, ne nasce uno), `nome`, `note`, `punti`, `riquadro` |
+| `DELETE` | `/api/disegni/{disegno}/punti-comuni/{riferimento}` | Toglie i punti da questa tavola; dall'ultima, anche il piano |
 | `POST` | `/api/disegni/{disegno}/punti-foto` | Un punto nuovo: `x`, `y`, `direzione`, `apertura`, `da_posizionare`, `chiave`, `titolo`, `anteprima`, `foto[]`, `etichette[]` |
 | `POST` | `/api/punti-foto/{punto}` | Titolo, posizione, cono, anteprima rifatta (POST perché può portare un file). `ritratto[x,y,direzione]` accompagna le anteprime fatte da sé: si tengono solo se mancavano e se il punto è ancora lì |
 | `GET` | `/api/cantieri/{cantiere}/fotografie/wedge` | ZIP per Wedge: `plans/`, `photos/<tavola>/`, `photos/wedge.json` |

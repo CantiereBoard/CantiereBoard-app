@@ -240,7 +240,8 @@ function salvati(f, con, foglio) {
                         @keydown.enter.prevent="salvaTitolo"
                     />
                     <small v-if="punto" class="muted">
-                        Messo da {{ punto.autore || 'qualcuno' }} il {{ formatDataOra(punto.created_at) }}
+                        Messo da {{ punto.autore || 'qualcuno' }} il {{ formatDataOra(punto.created_at) }}<template v-if="punto.riflesso">
+                            sulla tavola «{{ punto.riflesso.disegno }}»: qui il posto è calcolato dai punti comuni</template>
                     </small>
                 </div>
             </div>

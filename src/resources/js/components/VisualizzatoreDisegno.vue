@@ -37,6 +37,10 @@ const props = defineProps({
     // Il punto da far vedere all'apertura — si arriva dalla cronologia delle
     // foto — e da tenere evidenziato.
     puntoEvidenziato: { type: Number, default: null },
+    // I punti comuni con le altre tavole, quando se ne ha il pannello aperto
+    // (vedi PuntiComuni.vue): `{ punti, riquadro, daSegnare }`. Con
+    // `daSegnare` il prossimo tocco segna quello. Null quando è chiuso.
+    puntiComuni: { type: Object, default: null },
     // Aperto da un link in sola lettura (vedi PubDisegno): `{ stato,
     // interruttori }`, i livelli e l'inquadratura scelti da chi l'ha condiviso
     // e i livelli che chi guarda può accendere e spegnere (con i nomi dati
@@ -66,6 +70,7 @@ const emit = defineEmits([
     'imposta-unita', 'imposta-calibrazione',
     'miniatura', 'sfondo',
     'posa-punto-foto', 'apri-punto-foto', 'punto-aggiornato',
+    'punti-comuni', 'segna-comune', 'smetti-comune',
 ]);
 
 const auth = useAuthStore();
@@ -5098,7 +5103,7 @@ function raggioAggancio(tipo) {
 }
 
 function seguiPuntatore(e) {
-    if (!misurando.value || !vista) return;
+    if (!(misurando.value || segnandoComune.value) || !vista) return;
 
     // Col mirino il dito sposta la tavola e basta: il punto è quello in mezzo,
     // e lo rimette a posto `aggiornaMirino` a ogni spostamento.
@@ -5238,6 +5243,60 @@ const segniPunti = computed(() => {
         .filter((s) => s.x > -LUNGHEZZA_CONO && s.y > -LUNGHEZZA_CONO
             && s.x < t.clientWidth + LUNGHEZZA_CONO && s.y < t.clientHeight + LUNGHEZZA_CONO);
 });
+
+// --- Punti comuni con le altre tavole ----------------------------------
+
+/**
+ * Vero mentre si segna un punto comune: si aggancia agli spigoli come il
+ * metro, perché dallo stesso spigolo si passa sull'altra tavola. Gli angoli
+ * del riquadro no: stanno nel bianco fra un piano e l'altro.
+ */
+const segnandoComune = computed(() => strumento.value === 'comune' && !props.puntiComuni?.daSegnare?.startsWith('riquadro'));
+
+/** Il pannello sceglie cosa segnare, e lo strumento lo segue. */
+watch(() => props.puntiComuni?.daSegnare ?? null, (cosa) => {
+    if (!!cosa !== (strumento.value === 'comune')) prendi('comune');
+    if (!cosa) aggancio.value = null;
+});
+
+// Preso un altro strumento, o premuto Esc: il pannello non aspetta più il tocco.
+watch(strumento, (adesso, prima) => {
+    if (prima === 'comune' && props.puntiComuni?.daSegnare) emit('smetti-comune');
+});
+
+/** Il pannello sta nella pagina, sopra la tavola: a schermo intero non si vedrebbe. */
+function apriPuntiComuni() {
+    if (inFinestra.value) esciFinestra();
+
+    emit('punti-comuni');
+}
+
+function segnaComune(posizione, puntatore) {
+    const punto = (segnandoComune.value && agganciaVicino(posizione, unitaPerPixel() * raggioAggancio(puntatore))) || posizione;
+    const origine = vista.GetOrigin() ?? { x: 0, y: 0 };
+
+    emit('segna-comune', { x: punto.x + origine.x, y: punto.y + origine.y });
+}
+
+const segniComuni = computed(() => {
+    inquadratura.value;
+
+    if (!props.puntiComuni || caricamento.value || !vista?.HasRenderer()) return null;
+
+    const r = props.puntiComuni.riquadro;
+
+    return {
+        punti: Object.entries(props.puntiComuni.punti).map(([nome, p]) => ({ nome, ...versoSchermo(puntoInScena(p)) })),
+        // Quattro angoli e non un rettangolo: la vista può essere girata.
+        riquadro: r && [[r.min_x, r.min_y], [r.max_x, r.min_y], [r.max_x, r.max_y], [r.min_x, r.max_y]]
+            .map(([x, y]) => versoSchermo(puntoInScena({ x, y })))
+            .map((s) => `${s.x},${s.y}`)
+            .join(' '),
+    };
+});
+
+/** Lo spostamento fra la scena e il file: lo sa solo chi ha la tavola aperta. */
+defineExpose({ origine: () => (caricamento.value ? null : vista?.GetOrigin() ?? { x: 0, y: 0 }) });
 
 /** Lunghezza del cono ottico sullo schermo, in pixel: resta uguale a ogni ingrandimento. */
 const LUNGHEZZA_CONO = 64;
@@ -5478,7 +5537,7 @@ async function faiAnteprimeMancanti() {
     if (anteprimeInCorso || caricamento.value || errore.value || !puoFareMiniatura.value) return;
 
     const chiave = (p) => [p.id, p.x, p.y, p.direzione, p.apertura].join('|');
-    const prossimo = () => props.puntiFoto?.find((p) => !p.anteprima && !p.da_posizionare && !anteprimeProvate.has(chiave(p)));
+    const prossimo = () => props.puntiFoto?.find((p) => !p.anteprima && !p.da_posizionare && !p.riflesso && !anteprimeProvate.has(chiave(p)));
 
     anteprimeInCorso = true;
 
@@ -5619,6 +5678,14 @@ function chiudiGesto(e) {
         return;
     }
 
+    if (strumento.value === 'comune') {
+        if (dom.pointerType === 'touch' && pennaInUso()) return;
+
+        segnaComune(e.detail.position, dom.pointerType);
+
+        return;
+    }
+
     // Da qui in giù il tocco posa un estremo della misura, e quello è solo del
     // metro. Con la penna, la gomma o il testo in mano il gesto che arriva
     // fin qui non è loro — in modalità stilo è il palmo, che la penna lascia
@@ -5714,7 +5781,7 @@ const segmento = computed(() => {
 const segnoAggancio = computed(() => {
     inquadratura.value;
 
-    return misurando.value && aggancio.value && vista?.HasRenderer()
+    return (misurando.value || segnandoComune.value) && aggancio.value && vista?.HasRenderer()
         ? versoSchermo(aggancio.value)
         : null;
 });
@@ -6099,6 +6166,14 @@ function zoom(fattore) {
                     :title="mostraPunti ? 'Nascondi le foto: i punti sulla tavola e la striscia sotto' : 'Mostra le foto: i punti sulla tavola e la striscia sotto'"
                     @click="mostraPunti = !mostraPunti"
                 >👁 {{ puntiFoto.length }} {{ puntiFoto.length === 1 ? 'punto' : 'punti' }}</button>
+                <button
+                    v-if="auth.canWrite && !disegno.temporaneo && !versioneVecchia && !eFoglio"
+                    class="btn btn-sm"
+                    :class="puntiComuni ? 'btn-attivo' : 'btn-light'"
+                    :aria-pressed="!!puntiComuni"
+                    title="Segna gli stessi punti su più tavole: le foto di una si vedono anche sulle altre"
+                    @click="apriPuntiComuni"
+                >🧭 Punti comuni</button>
             </template>
 
             <!-- Quello che uno strumento apre quando lo si prende: colori,
@@ -6260,6 +6335,12 @@ function zoom(fattore) {
                     <button class="azzera" title="Riaccendilo" @click="riaccendiUltimo">↩ annulla</button>
                 </template>
                 <template v-else>Qui non c'è niente da spegnere.</template>
+            </span>
+
+            <span v-else-if="strumento === 'comune' && puntiComuni" class="muted separatore">
+                <template v-if="puntiComuni.daSegnare === 'riquadro-1'">Tocca un angolo della zona di questo piano.</template>
+                <template v-else-if="puntiComuni.daSegnare === 'riquadro-2'">Ora l'angolo opposto.</template>
+                <template v-else>Tocca il punto <strong>{{ puntiComuni.daSegnare }}</strong><template v-if="puntiComuni.nota"> — {{ puntiComuni.nota }}</template>.</template>
             </span>
 
             <span v-else-if="strumento === 'foto'" class="muted separatore">
@@ -6443,12 +6524,18 @@ function zoom(fattore) {
                         :key="s.punto.id"
                         type="button"
                         class="punto-foto"
-                        :class="{ evidenziato: evidenziato(s.punto), vuoto: !s.quante, 'da-posizionare': s.punto.da_posizionare }"
+                        :class="{ evidenziato: evidenziato(s.punto), vuoto: !s.quante, 'da-posizionare': s.punto.da_posizionare, riflesso: s.punto.riflesso }"
                         :style="{ left: `${s.x}px`, top: `${s.y}px` }"
-                        :title="`${s.punto.titolo || 'Punto senza titolo'} — ${s.quante} foto`"
+                        :title="`${s.punto.titolo || 'Punto senza titolo'} — ${s.quante} foto${s.punto.riflesso ? `, dalla tavola ${s.punto.riflesso.disegno}` : ''}`"
                         @pointerdown.stop
                         @click.stop="apriPuntoFoto(s.punto)"
                     >📷<span v-if="s.quante" class="quante">{{ s.quante }}</span></button>
+                </div>
+
+                <!-- I punti comuni si guardano e basta: si correggono dal pannello. -->
+                <div v-if="segniComuni" class="punti-comuni">
+                    <svg v-if="segniComuni.riquadro"><polygon :points="segniComuni.riquadro" /></svg>
+                    <span v-for="s in segniComuni.punti" :key="s.nome" :style="{ left: `${s.x}px`, top: `${s.y}px` }"><b>{{ s.nome }}</b></span>
                 </div>
 
                 <!-- Il metro si disegna sopra la tela, non dentro la scena: in
@@ -7443,6 +7530,18 @@ function zoom(fattore) {
 /* Una foto di una serie, appoggiata al centro della sua area finché qualcuno
    dal telefono non la posiziona: si vede subito, ma non dove è stata presa. */
 .punto-foto.da-posizionare { background: #7c3aed; border-style: dashed; }
+
+/* Una foto messa su un'altra tavola dello stesso piano: qui il posto è calcolato. */
+.punto-foto.riflesso { background: #1f6fb2; }
+
+/* I punti comuni: una croce sul posto esatto, il nome accanto per non coprirlo. */
+.punti-comuni, .punti-comuni svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; overflow: hidden; }
+.punti-comuni polygon { fill: rgba(15, 138, 95, .06); stroke: #0f8a5f; stroke-width: 1.5; stroke-dasharray: 8 5; }
+.punti-comuni span { position: absolute; width: 0; height: 0; }
+.punti-comuni span::before, .punti-comuni span::after { content: ''; position: absolute; background: #0f8a5f; box-shadow: 0 0 0 1px #fff; }
+.punti-comuni span::before { left: -10px; top: -1px; width: 20px; height: 2px; }
+.punti-comuni span::after { left: -1px; top: -10px; width: 2px; height: 20px; }
+.punti-comuni b { position: absolute; left: 7px; top: -25px; padding: 1px 6px; border-radius: 4px; background: #0f8a5f; color: #fff; font-size: 13px; }
 
 /* I coni ottici: sotto i pulsanti e senza puntatore, si guardano e basta. */
 .coni-foto { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }

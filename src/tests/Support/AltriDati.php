@@ -84,7 +84,7 @@ final class AltriDati
             'stato' => ['accesi' => [], 'spenti' => [], 'colori' => 'originali', 'vista' => ['min_x' => 0, 'min_y' => 0, 'max_x' => 10, 'max_y' => 10]],
             'lucidi' => [],
         ]);
-
+        self::api($admin, 'PUT', "disegni/{$disegno->id}/punti-comuni", ['nome' => 'Piano terra', 'punti' => ['A' => ['x' => 0, 'y' => 0]]]);
     }
 
     /** La libreria dello studio e le cose personali di chi è indicato. */

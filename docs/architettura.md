@@ -170,7 +170,7 @@ Tutto ciò che è specifico di un modo di lavorare:
 | `disegni` | `disegni` (il file caricato, il DXF derivato, lo stato dei livelli) |
 | `psc` | `piani_sicurezza`, `voci_piano`, `revisioni_piano` (del cantiere); `voci_libreria`, `testi_studio_sicurezza` (dello studio). L'elenco dei rischi e lo scheletro dei documenti stanno in `config/psc.php` |
 | `segnalazioni` | `segnalazioni` — il gemello locale di un ticket Redmine: stato e risposte |
-| `fotografie` | `punti_foto` (le foto sono `allegati`); `etichette` e `scattata_il` su `allegati` e `foto_verbale`. Vedi [fotografie.md](fotografie.md) |
+| `fotografie` | `punti_foto` (le foto sono `allegati`); `riferimenti` e `riferimento_tavole` (i punti comuni fra le tavole); `etichette` e `scattata_il` su `allegati` e `foto_verbale`. Vedi [fotografie.md](fotografie.md) |
 | `aggiornamento` | `corsi_aggiornamento`, `avvisi_aggiornamento` — della persona, non dello studio: solo `user_id` |
 | `cose_personali` | `cose_personali`, `collegamenti_caldav`, `liste_caldav` — della persona dentro il suo studio: `user_id` e `organization_id`. Le attività CalDAV non si copiano, si leggono e scrivono sul server. Vedi [cose-personali.md](cose-personali.md) |
 

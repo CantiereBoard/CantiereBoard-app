@@ -48,6 +48,7 @@ use App\Http\Controllers\PreventivoController;
 use App\Http\Controllers\PromemoriaController;
 use App\Http\Controllers\PubCantiereController;
 use App\Http\Controllers\PubGanttController;
+use App\Http\Controllers\PuntiComuniController;
 use App\Http\Controllers\LinkDisegnoController;
 use App\Http\Controllers\RapportoCspController;
 use App\Http\Controllers\RicercaController;
@@ -925,6 +926,11 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         // Le foto posizionate in uno ZIP pronto per Wedge (tavole + wedge.json).
         Route::get('cantieri/{cantiere}/fotografie/wedge', EsportazioneWedgeController::class)
             ->middleware('throttle:esportazione');
+        // I punti comuni fra le tavole: con quelli una foto messa sul DXF si
+        // vede anche sul PDF dello stesso piano.
+        Route::get('disegni/{disegno}/punti-comuni', [PuntiComuniController::class, 'index']);
+        Route::put('disegni/{disegno}/punti-comuni', [PuntiComuniController::class, 'salva']);
+        Route::delete('disegni/{disegno}/punti-comuni/{riferimento}', [PuntiComuniController::class, 'elimina']);
         Route::post('disegni/{disegno}/punti-foto', [FotografieController::class, 'creaPunto']);
         // POST e non PUT: può portare l'anteprima rifatta, cioè un file, e PHP
         // non legge i file di una PUT multipart.

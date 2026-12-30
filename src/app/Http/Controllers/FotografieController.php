@@ -10,10 +10,12 @@ use App\Models\Disegno;
 use App\Models\FotoVerbale;
 use App\Models\NotaCantiere;
 use App\Models\PuntoFoto;
+use App\Models\RiferimentoTavola;
 use App\Models\User;
 use App\Models\Verbale;
 use App\Services\Allegati;
 use App\Services\MiniatureFoto;
+use App\Services\PuntiComuni;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -60,8 +62,14 @@ class FotografieController extends Controller
 
     // --- Punti ------------------------------------------------------------
 
-    /** I punti di una tavola, ognuno con le sue foto. */
-    public function punti(Request $request, Disegno $disegno): JsonResponse
+    /**
+     * I punti di una tavola, ognuno con le sue foto.
+     *
+     * Con `riflessi` anche quelli delle altre tavole con dei punti comuni, al
+     * loro posto su questa. Vanno chiesti: l'app del telefono sposta i punti
+     * che legge, e questi stanno in coordinate di un'altra tavola.
+     */
+    public function punti(Request $request, Disegno $disegno, PuntiComuni $comuni): JsonResponse
     {
         $this->assicuraTavola($disegno, $request->user());
 
@@ -70,7 +78,17 @@ class FotografieController extends Controller
             ->orderBy('id')
             ->get();
 
-        return response()->json($punti->map(fn (PuntoFoto $p) => $this->punto($p, $request->user()))->values());
+        $elenco = $punti->map(fn (PuntoFoto $p) => $this->punto($p, $request->user()));
+
+        if ($request->boolean('riflessi')) {
+            $elenco = $elenco->concat($comuni->riflessi($disegno)->map(fn (array $r) => [
+                ...$this->punto($r['punto'], $request->user()),
+                ...$r['posto'],
+                'riflesso' => ['disegno_id' => $r['punto']->disegno_id, 'disegno' => $r['punto']->disegno->nome],
+            ]));
+        }
+
+        return response()->json($elenco->values());
     }
 
     /**
@@ -85,18 +103,31 @@ class FotografieController extends Controller
     {
         $this->assicuraTavola($disegno, $request->user());
 
-        $punti = PuntoFoto::where('disegno_id', $disegno->id)
+        $tavole = [$disegno->id];
+        $allineamenti = null;
+
+        // Le altre tavole dello stesso piano: contano le loro foto, e i punti
+        // comuni stessi, che correggendoli spostano tutto.
+        if ($request->boolean('riflessi')) {
+            $vicine = RiferimentoTavola::whereIn('riferimento_id', RiferimentoTavola::where('disegno_id', $disegno->id)->select('riferimento_id'))
+                ->orderBy('id')
+                ->get();
+            $tavole = $vicine->pluck('disegno_id')->push($disegno->id)->unique()->values()->all();
+            $allineamenti = $vicine->map(fn (RiferimentoTavola $t) => [$t->id, $t->punti, $t->riquadro])->toJson();
+        }
+
+        $punti = PuntoFoto::whereIn('disegno_id', $tavole)
             ->selectRaw('COUNT(*) AS quanti, MAX(updated_at) AS ultimo, MAX(id) AS massimo')
             ->first();
 
         $foto = Allegato::where('allegabile_type', (new PuntoFoto)->getMorphClass())
-            ->whereIn('allegabile_id', PuntoFoto::where('disegno_id', $disegno->id)->select('id'))
+            ->whereIn('allegabile_id', PuntoFoto::whereIn('disegno_id', $tavole)->select('id'))
             ->selectRaw('COUNT(*) AS quanti, MAX(updated_at) AS ultimo')
             ->first();
 
         return response()->json([
             'firma' => sha1(implode('|', [
-                $punti->quanti, $punti->ultimo, $punti->massimo, $foto->quanti, $foto->ultimo,
+                $punti->quanti, $punti->ultimo, $punti->massimo, $foto->quanti, $foto->ultimo, $allineamenti,
             ])),
         ]);
     }

@@ -10,6 +10,7 @@ use App\Models\FotoVerbale;
 use App\Models\Gantt;
 use App\Models\Lavorazione;
 use App\Models\PuntoFoto;
+use App\Models\Riferimento;
 use App\Models\RevisionePiano;
 use App\Models\User;
 use App\Models\Verbale;
@@ -210,6 +211,10 @@ class EsportazioneCantiere
             'importi' => $this->riepilogoImporti($cantiere, in_array('gantt', $moduli, true)),
             'disegni' => $disegni,
             'puntiFoto' => $puntiFoto,
+            // Come le foto sulle tavole: senza i due moduli non si elencano.
+            'riferimenti' => in_array('fotografie', $moduli, true) && in_array('disegni', $moduli, true)
+                ? Riferimento::where('cantiere_id', $cantiere->id)->with('tavole.disegno:id,nome')->orderBy('nome')->get()
+                : collect(),
             'fotoCantiere' => $fotoCantiere,
             'coseDaFare' => $cantiere->coseDaFare,
             'allegati' => $this->allegati,

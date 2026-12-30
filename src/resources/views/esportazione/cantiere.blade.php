@@ -490,6 +490,31 @@
         </div>
     @endif
 
+    @if ($riferimenti->isNotEmpty())
+        <div class="scheda">
+            <h2>Punti comuni fra le tavole</h2>
+            <p class="muted">Gli stessi punti dell'edificio, segnati su più tavole: con due o più si riporta una foto da una tavola all'altra. Le coordinate sono quelle del file di ogni tavola.</p>
+            <table>
+                <thead><tr><th>Riferimento</th><th>Tavola</th><th>Punti</th></tr></thead>
+                <tbody>
+                @foreach ($riferimenti as $riferimento)
+                    @foreach ($riferimento->tavole as $tavola)
+                        <tr>
+                            <td data-label="Riferimento">{{ $riferimento->nome }}</td>
+                            <td data-label="Tavola">{{ $tavola->disegno?->nome }}</td>
+                            <td data-label="Punti">
+                                @foreach ($tavola->punti as $etichetta => $posto)
+                                    <div><strong>{{ $etichetta }}</strong> {{ round($posto['x'], 3) }}; {{ round($posto['y'], 3) }}@if ($riferimento->note[$etichetta] ?? null) <span class="muted">— {{ $riferimento->note[$etichetta] }}</span>@endif</div>
+                                @endforeach
+                            </td>
+                        </tr>
+                    @endforeach
+                @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
     @if ($fotoCantiere->isNotEmpty())
         <div class="scheda">
             <h2>Altre fotografie del cantiere</h2>
