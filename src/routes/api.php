@@ -926,8 +926,9 @@ Route::middleware(['auth:sanctum', 'modalita-editor', 'scrittura', 'password-agg
         // Le foto posizionate in uno ZIP pronto per Wedge (tavole + wedge.json).
         Route::get('cantieri/{cantiere}/fotografie/wedge', EsportazioneWedgeController::class)
             ->middleware('throttle:esportazione');
+        Route::get('cantieri/{cantiere}/fotografie/wedge/riepilogo', [EsportazioneWedgeController::class, 'riepilogo']);
         // I punti comuni fra le tavole: con quelli una foto messa sul DXF si
-        // vede anche sul PDF dello stesso piano.
+        // vede anche sul PDF dello stesso piano, ed esce per Wedge.
         Route::get('disegni/{disegno}/punti-comuni', [PuntiComuniController::class, 'index']);
         Route::put('disegni/{disegno}/punti-comuni', [PuntiComuniController::class, 'salva']);
         Route::delete('disegni/{disegno}/punti-comuni/{riferimento}', [PuntiComuniController::class, 'elimina']);

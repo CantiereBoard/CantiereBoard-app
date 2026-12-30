@@ -13,10 +13,12 @@ use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\DueStudi;
 use Tests\TestCase;
+use ZipArchive;
 
 /**
  * I punti comuni fra le tavole: una foto messa sul DXF si vede sul PDF dello
- * stesso piano, girata e scalata come la tavola.
+ * stesso piano, girata e scalata come la tavola, ed esce per Wedge già nelle
+ * coordinate del PDF.
  */
 class PuntiComuniTest extends TestCase
 {
@@ -75,6 +77,21 @@ class PuntiComuniTest extends TestCase
         return $this->post("/api/disegni/{$disegno->id}/punti-foto", [
             'foto' => [UploadedFile::fake()->image('muro.jpg', 40, 30)], ...$campi,
         ], ['Accept' => 'application/json'])->assertCreated()->json();
+    }
+
+    private function wedge(string $parametri = ''): array
+    {
+        $file = $this->get("/api/cantieri/{$this->pdf->cantiere_id}/fotografie/wedge{$parametri}")->assertOk()->baseResponse->getFile();
+        $zip = new ZipArchive();
+        $this->assertTrue($zip->open($file->getPathname()) === true);
+        $json = json_decode($zip->getFromName('photos/wedge.json'), true);
+        foreach ($json['foto'] as $foto) {
+            $this->assertNotFalse($zip->locateName("photos/{$foto['file']}"));
+            $this->assertNotFalse($zip->locateName("plans/{$foto['planimetria']}"));
+        }
+        $zip->close();
+
+        return $json;
     }
 
     public function test_la_trasformazione_ritrova_scala_rotazione_e_scarto(): void
@@ -143,6 +160,33 @@ class PuntiComuniTest extends TestCase
 
         $this->segna($this->pdf, [...self::SUL_PDF, 'C' => ['x' => 201, 'y' => -500]], ['riferimento_id' => $id]);
         $this->assertNotSame($dopo, $firma());
+    }
+
+    public function test_l_esportazione_per_wedge_porta_le_foto_del_dxf_sul_pdf(): void
+    {
+        $this->fotografa($this->dxf, ['x' => 500010, 'y' => 4600020, 'direzione' => 0, 'apertura' => 50]);
+        $riepilogo = fn (string $p = '') => $this->getJson("/api/cantieri/{$this->pdf->cantiere_id}/fotografie/wedge/riepilogo{$p}")->assertOk()->json();
+
+        // Prima dei punti comuni la foto resta fuori, e lo si dice.
+        $this->assertSame(0, $riepilogo()['foto']);
+        $this->assertSame(['Pianta dxf'], $riepilogo()['escluse'][0]['tavole']);
+        $this->assertCount(1, $this->wedge()['escluse']);
+
+        $this->allinea();
+        $this->fotografa($this->dxf, ['x' => 500010, 'y' => 4600020, 'da_posizionare' => true]);
+        $this->assertSame(1, $riepilogo()['foto']);
+        $this->assertSame('ancora da posizionare', $riepilogo()['escluse'][0]['motivo']);
+        $this->assertSame(0, $riepilogo('?tavole[]=0')['foto'], 'Nessun PDF scelto.');
+
+        $json = $this->wedge("?tavole[]={$this->pdf->id}");
+        $this->assertSame(1, $json['versione']);
+        $this->assertCount(1, $json['foto']);
+        $foto = $json['foto'][0];
+        $this->assertSame('pianta.pdf', $foto['planimetria']);
+        $this->assertEqualsWithDelta(-90, $foto['angolo'], 1e-9);
+        $this->assertEqualsWithDelta(50, $foto['apertura'], 1e-9);
+        $this->assertEqualsWithDelta(260, $foto['cantiereboard']['x'], 1e-6);
+        $this->assertEqualsWithDelta(-480, $foto['cantiereboard']['y'], 1e-6);
     }
 
     public function test_l_elenco_dice_quanto_tornano_i_punti_e_se_la_tavola_e_cambiata(): void

@@ -5,6 +5,7 @@ import { usaImmaginiProtette, vInVista } from '../lib/immaginiProtette';
 import { usaAppuntiFoto } from '../lib/segniFoto';
 import AppuntiFoto from './AppuntiFoto.vue';
 import AppuntiSopraFoto from './AppuntiSopraFoto.vue';
+import EsportaWedge from './EsportaWedge.vue';
 import EtichetteFoto from './EtichetteFoto.vue';
 
 /**
@@ -60,6 +61,7 @@ const recentiPrima = ref(true);
 const aperta = ref(null);   // indice in `visibili` della foto a tutto schermo
 const annotando = ref(null);   // la foto su cui si scrivono appunti e quote
 const mostraAppunti = ref(true);
+const esportandoWedge = ref(false);
 
 // Il caricamento dalla linguetta: le foto scelte e le etichette della serie.
 const aggiungendo = ref(false);
@@ -521,6 +523,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
                         <button v-if="puoScrivere && !selezionando" type="button" class="btn btn-light btn-sm" @click="iniziaSelezione">
                             ☑ Seleziona
                         </button>
+                        <button v-if="fontiPresenti.includes('punto')" type="button" class="btn btn-light btn-sm"
+                                title="Le foto sulle tavole, con i PDF, pronte da aprire in Wedge" @click="esportandoWedge = true">
+                            ⬇ Per Wedge
+                        </button>
                     </div>
 
                     <div v-if="etichetteCantiere.length" class="riga etichette">
@@ -677,6 +683,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tastiera));
             </figure>
             <button type="button" class="freccia destra" :disabled="aperta >= visibili.length - 1" @click="scorri(1)">›</button>
         </div>
+
+        <EsportaWedge v-if="esportandoWedge" :cantiere-id="cantiereId" @chiudi="esportandoWedge = false" />
 
         <AppuntiFoto
             v-if="annotando"

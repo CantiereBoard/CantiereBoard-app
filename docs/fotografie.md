@@ -119,10 +119,20 @@ arrivano dal telefono compaiono sul tablet senza ricaricare la pagina.
 
 **Wedge.** `GET /api/cantieri/{cantiere}/fotografie/wedge` restituisce uno ZIP
 con la forma di una cartella di progetto Wedge. `photos/wedge.json` porta per
-ogni foto le coordinate del disegno così come sono, e Wedge le converte da sé
-aprendo lo stesso PDF (`app/sidecar.py` nel repository Wedge). Solo tavole PDF
-e solo foto già posizionate. Il segno dell'angolo si inverte, perché Wedge
-misura in senso orario con Y in giù.
+ogni foto le coordinate sul PDF così come sono, e Wedge le converte da sé
+aprendo lo stesso file (`app/sidecar.py` nel repository Wedge). Il segno
+dell'angolo si inverte, perché Wedge misura in senso orario con Y in giù.
+
+Wedge apre solo PDF. Le foto messe su un DWG o DXF escono sul PDF che ha con
+quella tavola dei punti comuni, già convertite. Il pulsante **⬇ Per Wedge** sta
+nella linguetta Foto: si scelgono i PDF da usare e, prima di scaricare, si legge
+quante foto escono e quali no, con il motivo. In Wedge una foto sta su una
+planimetria sola, quindi esce sul PDF dov'è stata messa, se è fra quelli scelti,
+altrimenti sul primo che la può ricevere. Wedge mostra solo la prima pagina, e
+una foto che cade fuori resta là «da posizionare».
+
+L'app del telefono non esporta più per Wedge: i punti comuni li conosce il
+server, e due esportazioni avrebbero dato due risultati diversi.
 
 ## Le stesse foto su più tavole
 
@@ -390,7 +400,8 @@ anche i disegni) lo controlla `FotografieController`.
 | `DELETE` | `/api/disegni/{disegno}/punti-comuni/{riferimento}` | Toglie i punti da questa tavola; dall'ultima, anche il piano |
 | `POST` | `/api/disegni/{disegno}/punti-foto` | Un punto nuovo: `x`, `y`, `direzione`, `apertura`, `da_posizionare`, `chiave`, `titolo`, `anteprima`, `foto[]`, `etichette[]` |
 | `POST` | `/api/punti-foto/{punto}` | Titolo, posizione, cono, anteprima rifatta (POST perché può portare un file). `ritratto[x,y,direzione]` accompagna le anteprime fatte da sé: si tengono solo se mancavano e se il punto è ancora lì |
-| `GET` | `/api/cantieri/{cantiere}/fotografie/wedge` | ZIP per Wedge: `plans/`, `photos/<tavola>/`, `photos/wedge.json` |
+| `GET` | `/api/cantieri/{cantiere}/fotografie/wedge` | ZIP per Wedge: `plans/`, `photos/<tavola>/`, `photos/wedge.json`; `tavole[]` sceglie i PDF |
+| `GET` | `/api/cantieri/{cantiere}/fotografie/wedge/riepilogo` | Quante foto escono, su quali PDF, e quali no |
 | `DELETE` | `/api/punti-foto/{punto}` | Il punto con le sue foto |
 | `GET` | `/api/punti-foto/{punto}/anteprima` | Il ritaglio della tavola |
 | `POST` | `/api/punti-foto/{punto}/foto` | Altre foto, con le etichette della serie |
