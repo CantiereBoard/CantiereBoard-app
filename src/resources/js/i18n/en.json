@@ -11,6 +11,15 @@
         "privacy": "Privacy",
         "cookie": "Cookies",
         "sostieni": "♥ Support the project",
+        "progetto": {
+            "etichetta": "The CantiereBoard project",
+            "sito": "cantiereboard.it",
+            "sitoTitolo": "The CantiereBoard website",
+            "codice": "Web app",
+            "codiceTitolo": "Web app source code on GitHub",
+            "codiceMobile": "Mobile app",
+            "codiceMobileTitolo": "Mobile app source code on GitHub"
+        },
         "chiudi": "Close",
         "demo": {
             "titolo": "Public demo.",
