@@ -11,3 +11,8 @@ UNO SCOPO PARTICOLARE.
 
 CantiereBoard è disponibile anche con licenza commerciale separata, per chi non può o
 non vuole rispettare gli obblighi dell'AGPL-3.0. Vedi LICENSING.md.
+
+Le fotografie in src/database/seeders/Demo/foto/, usate dalla demo, sono di altri
+autori e restano con le loro licenze Creative Commons: non sono coperte né
+dall'AGPL-3.0 né dalla licenza commerciale. Autori, licenze e collegamenti agli
+originali sono nel README.md della stessa cartella.

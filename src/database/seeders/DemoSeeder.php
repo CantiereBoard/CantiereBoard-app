@@ -297,7 +297,7 @@ class DemoSeeder extends Seeder
         $this->condividi($c, $this->editor);
 
         $this->api($this->admin, 'POST', "cantieri/{$c}/foto", [], [
-            'foto' => $this->materiale->foto('copertina-villa-aurora.jpg', 'Villa Aurora - fronte su strada', 2),
+            'foto' => $this->materiale->foto('copertina'),
         ]);
 
         // Documenti del cantiere e dell'impresa per questo cantiere.
@@ -319,7 +319,7 @@ class DemoSeeder extends Seeder
             ['Fine lavori', 75, 75, 0, null, null, 'milestone'],
         ]);
 
-        // La tavola, con tre punti fotografati sopra. In due versioni: la
+        // La tavola, con i punti fotografati sopra. In due versioni: la
         // prima con bagno e studio ancora un locale solo, poi la revisione con
         // il tramezzo, caricata sopra come versione nuova — è anche la prova,
         // a ogni ripristino, che la rotta delle versioni funziona.
@@ -332,40 +332,25 @@ class DemoSeeder extends Seeder
         $this->miniatura($tavola['id'], $this->materiale->piantaMiniatura('A02-miniatura.png'));
         $this->appuntiSullaPianta($tavola['id']);
 
-        // I punti stanno accanto ai nomi dei locali, non sopra: il segnaposto li
-        // coprirebbe.
+        $this->fotoSullaPianta($tavola['id']);
+
+        // La cronologia delle foto del cantiere, distribuite nelle settimane:
+        // quelle che non hanno un posto sulla pianta.
         foreach ([
-            [1.4, 6.2, 'Soggiorno: tracce impianto elettrico', 0, -22],
-            [4.6, 1.7, 'Cucina: predisposizione scarichi', 1, -13],
-            [8.0, 7.3, 'Bagno: collettore e prove di tenuta', 2, -2],
-        ] as $i => [$x, $y, $titolo, $variante, $giorni]) {
-            $punto = $this->api($this->editor, 'POST', "disegni/{$tavola['id']}/punti-foto", [
-                'x' => $x, 'y' => $y, 'titolo' => $titolo, 'etichette' => ['impianti'],
-            ], ['foto' => [
-                $this->materiale->foto("punto-{$i}-a.jpg", $titolo, $variante),
-                $this->materiale->foto("punto-{$i}-b.jpg", $titolo.' (dettaglio)', $variante + 1),
-            ]]);
-
-            $this->retrodata('punto_foto', $punto['id'], $giorni);
-        }
-
-        // La cronologia delle foto del cantiere, distribuite nelle settimane.
-        $didascalie = [
-            [-44, 'Allestimento: recinzione e baracca'],
-            [-38, 'Demolizione tramezzi al piano terra'],
-            [-30, 'Sgombero macerie'],
-            [-21, 'Tracce per impianto elettrico'],
-            [-12, 'Posa tubazioni riscaldamento'],
-            [-3, 'Ponteggio sul fronte nord'],
-        ];
-        foreach ($didascalie as $i => [$giorni, $didascalia]) {
+            [-44, 'cantiere-materiali', 'allestimento'],
+            [-38, 'cantiere-demolizioni', 'demolizioni'],
+            [-31, 'cantiere-macerie', 'demolizioni'],
+            [-12, 'cantiere-ponteggi', 'ponteggi'],
+            [-9, 'cantiere-rotolo-tubi', 'riscaldamento'],
+            [-9, 'cantiere-posa-radiante', 'riscaldamento'],
+        ] as $i => [$giorni, $nome, $etichetta]) {
             $risposta = $this->api($this->editor, 'POST', "cantieri/{$c}/fotografie", [
-                'etichette' => [$i < 3 ? 'demolizioni' : 'impianti'],
-            ], ['foto' => [$this->materiale->foto("cantiere-{$i}.jpg", $didascalia, $i)]]);
+                'etichette' => [$etichetta],
+            ], ['foto' => [$this->materiale->foto($nome)]]);
 
             foreach ($risposta['foto'] ?? [] as $foto) {
                 Allegato::whereKey($foto['id'])->update([
-                    'scattata_il' => $this->oggi->addDays($giorni)->setTime(10 + $i % 6, 15),
+                    'scattata_il' => $this->oggi->addDays($giorni)->setTime(10 + $i, 15),
                     'created_at' => $this->oggi->addDays($giorni)->setTime(17, 40),
                 ]);
             }
@@ -377,8 +362,8 @@ class DemoSeeder extends Seeder
         $this->nota($this->admin, $c, $appunto, -40, 'Consegna lavori fatta con il committente. Chiavi del cancello consegnate a Galli (Edil Costruzioni).');
         $this->nota($this->editor, $c, $rilievo, -27, 'Rilevato un architrave lesionato sulla porta tra cucina e soggiorno: da verificare con lo strutturista prima di procedere.');
         $this->nota($this->admin, $c, $appunto, -9, 'Il committente chiede di spostare il punto luce del soggiorno di 50 cm verso la finestra. Concordato con Lumen, nessun costo aggiuntivo.');
-        $this->nota($this->editor, $c, $rilievo, -1, 'Prova di tenuta dell\'impianto idrico superata: 6 bar per 24 ore senza cali di pressione.', [
-            $this->materiale->foto('prova-tenuta.jpg', 'Manometro: prova di tenuta a 6 bar', 1),
+        $this->nota($this->editor, $c, $rilievo, -1, 'Prova di tenuta del riscaldamento a pavimento superata: 24 ore senza cali di pressione.', [
+            $this->materiale->foto('manometro'),
         ]);
 
         // Le cose da fare, fra studio e cantiere, alcune già chiuse.
@@ -688,6 +673,100 @@ class DemoSeeder extends Seeder
         ]);
     }
 
+    /**
+     * Le foto scattate girando per casa, ognuna al suo posto sulla pianta e
+     * quasi tutte con il cono ottico: dove stava chi scattava e dove guardava.
+     *
+     * Servono a far capire la **linea del tempo** sotto la tavola, quindi
+     * contano le date più del numero. Sono raggruppate in una decina di
+     * sopralluoghi, così ogni passo della linea accende più punti insieme, e
+     * seguono il Gantt: stato di fatto, demolizioni, elettrico, riscaldamento.
+     * Nessuna mostra lavori che il programma dà ancora da fare. Il bagno e il
+     * soggiorno si rivedono più volte dallo stesso punto.
+     *
+     * Ogni cono guarda dove guarda la foto: se nell'immagine c'è la finestra,
+     * davanti al cono c'è la finestra della pianta. Chi sposta un locale in
+     * `MaterialeDemo::pianta()` ricontrolla anche questi.
+     */
+    private function fotoSullaPianta(int $disegno): void
+    {
+        // x, y in metri; direzione in gradi antiorari da +X; apertura del cono;
+        // poi le foto: giorno, nome in Demo/foto, etichetta.
+        $punti = [
+            // Fuori.
+            [5.0, -3.6, 90, 70, 'Fronte su strada', [[-44, 'esterno-recinzione', 'allestimento']]],
+            [-1.9, 8.3, -12, 65, 'Fronte ovest: ponteggio', [[-41, 'esterno-ponteggio-ovest', 'ponteggi']]],
+            [16.6, 9.9, 205, 60, 'Angolo nord-est: ponteggio', [[-41, 'esterno-ponteggio-angolo', 'ponteggi']]],
+
+            // Soggiorno.
+            [1.3, 5.6, 78, 60, 'Soggiorno: verso la finestra', [
+                [-44, 'soggiorno-stato-di-fatto', 'stato di fatto'],
+                [-6, 'soggiorno-radiante', 'riscaldamento'],
+            ]],
+            [4.1, 6.9, 238, 45, 'Soggiorno: appoggio lesionato sopra la porta', [[-27, 'soggiorno-architrave', 'strutture']]],
+            [5.5, 9.2, 215, 60, 'Soggiorno: posa dei tubi radianti', [[-9, 'soggiorno-posa-tubi', 'riscaldamento']]],
+
+            // Cucina e ingresso.
+            [1.0, 4.4, -50, 70, 'Cucina: demolizioni', [[-38, 'cucina-demolizione', 'demolizioni']]],
+            [5.3, 3.9, 180, 55, 'Cucina: vecchi tubi del riscaldamento', [[-17, 'cucina-saldatura', 'riscaldamento']]],
+            [1.0, 1.7, 15, 60, 'Cucina: tubi sulla rete', [[-3, 'cucina-radiante', 'riscaldamento']]],
+            // Due punti senza cono, come li posa chi tocca la tavola dal
+            // computer: le foto sono primi piani, e non guardano un locale.
+            [5.2, 0.9, null, null, 'Ingresso: vecchia scatola di derivazione', [[-27, 'ingresso-scatola', 'elettrico']]],
+            [12.6, 5.6, null, null, 'Camera: solaio scoperto', [[-38, 'camera-solaio', 'strutture']]],
+
+            // Camera.
+            [9.7, 0.9, 82, 62, 'Camera: parete verso bagno e studio', [[-44, 'camera-stato-di-fatto', 'stato di fatto']]],
+            [10.4, 3.0, 92, 62, 'Camera: circuiti verso bagno e studio', [[-6, 'camera-radiante', 'riscaldamento']]],
+            [12.9, 3.4, 145, 50, 'Camera: collettore', [[-6, 'camera-collettore', 'riscaldamento']]],
+
+            // Bagno: lo stesso punto, dalla porta alla finestra, in ogni fase.
+            [8.9, 6.9, 92, 55, 'Bagno: dalla porta alla finestra', [
+                [-44, 'bagno-1-stato-di-fatto', 'stato di fatto'],
+                [-35, 'bagno-2-demolizione', 'demolizioni'],
+                [-31, 'bagno-3-mattoni', 'demolizioni'],
+                [-17, 'bagno-4-impianti', 'idrico'],
+            ]],
+            [7.7, 7.4, 190, 45, 'Bagno: angolo riportato al mattone', [[-31, 'bagno-angolo', 'demolizioni']]],
+            [8.3, 9.1, -4, 40, 'Bagno: scatole elettriche', [[-21, 'bagno-elettrico', 'elettrico']]],
+
+            // Studio.
+            [13.2, 9.3, 262, 62, 'Studio: pareti raschiate', [[-35, 'studio-pareti', 'demolizioni']]],
+            [11.7, 7.0, 80, 60, 'Studio: verso la finestra', [
+                [-21, 'studio-in-lavorazione', 'elettrico'],
+                [-6, 'studio-radiante', 'riscaldamento'],
+            ]],
+            [12.0, 9.3, 200, 45, 'Studio: scatole e corrugati', [[-17, 'studio-tracce', 'elettrico']]],
+        ];
+
+        foreach ($punti as $i => [$x, $y, $direzione, $apertura, $titolo, $foto]) {
+            $id = null;
+            $viste = [];
+
+            foreach ($foto as [$giorni, $nome, $etichetta]) {
+                // Il punto nasce con la prima foto; ai giri dopo ci si torna
+                // e se ne aggiunge una, come fa chi è in cantiere.
+                $punto = $id === null
+                    ? $this->api($this->editor, 'POST', "disegni/{$disegno}/punti-foto", array_filter([
+                        'x' => $x, 'y' => $y, 'titolo' => $titolo, 'etichette' => [$etichetta],
+                        'direzione' => $direzione, 'apertura' => $apertura,
+                    ], fn ($v) => $v !== null), ['foto' => [$this->materiale->foto($nome)]])
+                    : $this->api($this->editor, 'POST', "punti-foto/{$id}/foto", ['etichette' => [$etichetta]],
+                        ['foto' => [$this->materiale->foto($nome)]]);
+                $id = $punto['id'];
+
+                // Solo la foto appena arrivata: le altre hanno già il loro
+                // giorno. I minuti seguono il giro per la casa.
+                $nuove = array_diff(array_column($punto['foto'], 'id'), $viste);
+                Allegato::whereKey($nuove)->update([
+                    'scattata_il' => $this->oggi->addDays($giorni)->setTime(10, 5 + 2 * $i),
+                    'created_at' => $this->oggi->addDays($giorni)->setTime(17, 10),
+                ]);
+                $viste = [...$viste, ...$nuove];
+            }
+        }
+    }
+
     private function disegnoProprio(User $chi, int $cantiere, array $d, array &$problemi): void
     {
         $tavola = $this->api($chi, 'POST', "cantieri/{$cantiere}/disegni", array_filter([
@@ -900,7 +979,7 @@ class DemoSeeder extends Seeder
     }
 
     /**
-     * Le foto generate non hanno EXIF, e senza la data di scatto vale il
+     * Le foto della demo non hanno EXIF, e senza la data di scatto vale il
      * momento del caricamento: tutte «stanotte». Si riportano al giorno della
      * cosa a cui sono attaccate, così la cronologia racconta le settimane.
      */

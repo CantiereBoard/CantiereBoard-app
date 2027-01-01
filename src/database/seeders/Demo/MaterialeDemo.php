@@ -4,21 +4,20 @@ namespace Database\Seeders\Demo;
 
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\UploadedFile;
+use RuntimeException;
 
 /**
- * I file della demo, fatti al momento invece di stare nel repository.
+ * I file della demo: tavole e PDF fatti al momento, foto prese da `foto/`.
  *
- * Una pianta in DXF, qualche PDF e una manciata di foto: abbastanza perché chi
- * prova la demo apra una tavola, metta un punto, scorra la cronologia delle
- * foto e scarichi un DURC. Generarli costa un secondo, e così nel repository
- * non entrano file binari, che git non sa confrontare e che ogni clone si
- * porterebbe dietro.
+ * Una pianta in DXF e qualche PDF si generano in un secondo, e così nel
+ * repository non entrano file binari, che git non sa confrontare e che ogni
+ * clone si porterebbe dietro.
  *
- * Le foto sono disegni, non fotografie: un edificio stilizzato con ponteggio,
- * cielo e didascalia. Chi le vede capisce che sono di esempio, e non ci sono
- * diritti di nessuno da rispettare. Se un giorno si vorranno foto vere, basta
- * metterle in `database/seeders/Demo/foto/`: `foto()` usa quelle quando ci
- * sono.
+ * Le foto invece sono fotografie vere, con licenza Creative Commons: prima
+ * erano disegni stilizzati, e una linea del tempo di disegni tutti uguali non
+ * faceva capire a cosa serve. Stanno in `database/seeders/Demo/foto/`, piccole
+ * apposta, con il nome dell'autore scritto sopra; da dove vengono e con quale
+ * licenza lo dice il README.md della cartella, che va aggiornato con loro.
  *
  * Ogni metodo restituisce un UploadedFile pronto per le API, scritto in una
  * cartella temporanea che `pulisci()` toglie alla fine.
@@ -27,18 +26,10 @@ class MaterialeDemo
 {
     private string $cartella;
 
-    /** @var list<string> */
-    private array $fotoVere;
-
-    private int $prossimaFotoVera = 0;
-
     public function __construct()
     {
         $this->cartella = sys_get_temp_dir().'/cantiereboard-demo-'.bin2hex(random_bytes(4));
         mkdir($this->cartella, 0700, true);
-
-        $this->fotoVere = glob(__DIR__.'/foto/*.{jpg,jpeg,JPG,JPEG}', GLOB_BRACE) ?: [];
-        sort($this->fotoVere);
     }
 
     public function pulisci(): void
@@ -348,105 +339,20 @@ HTML;
     // --- Foto --------------------------------------------------------------
 
     /**
-     * Una foto di cantiere. Se in `foto/` ci sono foto vere le usa a giro,
-     * altrimenti ne disegna una: le varianti cambiano luce, avanzamento
-     * dell'edificio e presenza del ponteggio, così la cronologia non è una fila
-     * di immagini identiche.
+     * Una delle foto di `foto/`, per nome e senza estensione.
+     *
+     * Se manca ci si ferma: le foto stanno nel repository come il codice che
+     * le nomina, e un nome sbagliato è un errore da vedere al primo giro di
+     * prove, non un buco nella demo.
      */
-    public function foto(string $nomeFile, string $didascalia, int $variante): UploadedFile
+    public function foto(string $nome): UploadedFile
     {
-        if ($this->fotoVere !== []) {
-            $vera = $this->fotoVere[$this->prossimaFotoVera++ % count($this->fotoVere)];
-
-            return $this->file($nomeFile, (string) file_get_contents($vera), 'image/jpeg');
+        $originale = __DIR__."/foto/{$nome}.jpg";
+        if (! is_file($originale)) {
+            throw new RuntimeException("Manca la foto della demo {$nome}.jpg.");
         }
 
-        $l = 1600;
-        $h = 1200;
-        $img = imagecreatetruecolor($l, $h);
-
-        // Cielo: una sfumatura, più calda per le varianti «pomeriggio».
-        $caldo = $variante % 3 === 2;
-        for ($y = 0; $y < 760; $y++) {
-            $t = $y / 760;
-            $colore = imagecolorallocate(
-                $img,
-                (int) (($caldo ? 250 : 120) * (1 - $t) + 225 * $t),
-                (int) (($caldo ? 190 : 170) * (1 - $t) + 232 * $t),
-                (int) (($caldo ? 140 : 225) * (1 - $t) + 238 * $t),
-            );
-            imageline($img, 0, $y, $l, $y, $colore);
-        }
-
-        // Terreno di cantiere.
-        imagefilledrectangle($img, 0, 760, $l, $h, imagecolorallocate($img, 150, 128, 100));
-        for ($i = 0; $i < 400; $i++) {
-            $grigio = 110 + ($i * 37) % 60;
-            imagefilledellipse($img, ($i * 397) % $l, 780 + ($i * 131) % 420, 6 + $i % 9, 4 + $i % 5, imagecolorallocate($img, $grigio, $grigio - 15, $grigio - 30));
-        }
-
-        // L'edificio cresce con la variante: da uno a tre piani.
-        $piani = 1 + $variante % 3;
-        $base = 760;
-        $altezzaPiano = 170;
-        $muro = imagecolorallocate($img, 214, 206, 192);
-        $bordo = imagecolorallocate($img, 90, 84, 76);
-        $vetro = imagecolorallocate($img, 70, 96, 120);
-        $sinistra = 420;
-        $destra = 1180;
-        $cima = $base - $piani * $altezzaPiano;
-
-        imagefilledrectangle($img, $sinistra, $cima, $destra, $base, $muro);
-        imagesetthickness($img, 4);
-        imagerectangle($img, $sinistra, $cima, $destra, $base, $bordo);
-        for ($p = 0; $p < $piani; $p++) {
-            $y = $base - ($p + 1) * $altezzaPiano;
-            imageline($img, $sinistra, $y, $destra, $y, $bordo);
-            for ($f = 0; $f < 5; $f++) {
-                $x = $sinistra + 50 + $f * 145;
-                imagefilledrectangle($img, $x, $y + 45, $x + 80, $y + 125, $vetro);
-            }
-        }
-
-        // Il ponteggio, nelle varianti pari: montanti e correnti arancioni.
-        if ($variante % 2 === 0) {
-            $tubo = imagecolorallocate($img, 230, 120, 30);
-            imagesetthickness($img, 6);
-            for ($x = $sinistra - 40; $x <= $destra + 40; $x += 95) {
-                imageline($img, $x, $cima - 40, $x, $base, $tubo);
-            }
-            for ($y = $base; $y >= $cima - 40; $y -= 85) {
-                imageline($img, $sinistra - 40, $y, $destra + 40, $y, $tubo);
-            }
-        }
-
-        // Una gru, quando l'edificio è ancora basso.
-        if ($piani < 3) {
-            $gru = imagecolorallocate($img, 240, 190, 40);
-            imagesetthickness($img, 10);
-            imageline($img, 1350, $base, 1350, 180, $gru);
-            imageline($img, 1050, 190, 1560, 190, $gru);
-            imagesetthickness($img, 3);
-            imageline($img, 1150, 190, 1150, 420, imagecolorallocate($img, 60, 60, 60));
-        }
-
-        // La didascalia, su una fascia scura in basso.
-        imagefilledrectangle($img, 0, $h - 110, $l, $h, imagecolorallocatealpha($img, 15, 34, 49, 30));
-        $bianco = imagecolorallocate($img, 255, 255, 255);
-        $font = $this->font();
-        if ($font !== null) {
-            imagettftext($img, 34, 0, 40, $h - 60, $bianco, $font, $didascalia);
-            imagettftext($img, 20, 0, 40, $h - 22, imagecolorallocate($img, 200, 210, 220), $font, 'Foto di esempio - demo CantiereBoard');
-        } else {
-            imagestring($img, 5, 40, $h - 80, $didascalia, $bianco);
-        }
-
-        ob_start();
-        imagejpeg($img, null, 82);
-        $jpeg = (string) ob_get_clean();
-        imagedestroy($img);
-
-        return $this->file($nomeFile, $jpeg, 'image/jpeg');
+        return $this->file("{$nome}.jpg", (string) file_get_contents($originale), 'image/jpeg');
     }
 
     /** Il carattere che dompdf porta con sé: c'è dovunque ci sia il programma. */

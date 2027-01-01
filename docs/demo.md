@@ -22,9 +22,10 @@ scelta.
 - **quattro imprese, due artigiani, tre tecnici**, con DURC in tutti e tre gli
   stati: a posto, in scadenza, scaduto;
 - **Ristrutturazione Villa Aurora**, il cantiere a metà strada: un Gantt con
-  lavorazioni finite, in corso e future, una pianta DXF con tre punti
-  fotografati, la cronologia delle foto, note, cose da fare (una già chiusa),
-  un verbale di sicurezza e uno di cantiere, documenti;
+  lavorazioni finite, in corso e future, una pianta DXF con una
+  ventina di punti fotografati, quasi tutti con il cono ottico e distribuiti su
+  undici sopralluoghi per provare la linea del tempo, la cronologia delle foto,
+  note, cose da fare (una già chiusa), un verbale di sicurezza e uno di cantiere, documenti;
 - **Nuova palazzina Via Roma**, che deve ancora cominciare: una planimetria in
   PDF, il cronoprogramma, condiviso con Marco solo per la pianificazione;
 - **Manutenzione scuola primaria Collodi**, il cantiere di Marco: un lavoro
@@ -38,8 +39,12 @@ passato.
 **I dati si creano passando dalle API**, con il token vero dei due utenti. I
 file passano dalle stesse elaborazioni di un caricamento vero, e se un'API
 cambia in modo incompatibile il ripristino fallisce e lo dice: la demo fa anche
-da prova del rilascio. La pianta, i PDF e le foto si generano al momento
-([`Demo/MaterialeDemo.php`](../src/database/seeders/Demo/MaterialeDemo.php)). A
+da prova del rilascio. La pianta e i PDF si generano al momento
+([`Demo/MaterialeDemo.php`](../src/database/seeders/Demo/MaterialeDemo.php)). Le
+foto sono fotografie vere con licenza Creative Commons, piccole e con il nome
+dell'autore scritto sopra: stanno in `src/database/seeders/Demo/foto/`, e autori,
+licenze e collegamenti agli originali sono nel
+[README della cartella](../src/database/seeders/Demo/foto/README.md). A
 questi si aggiungono i disegni e le foto preparati da chi gestisce la demo: vedi
 [Il materiale della demo](#il-materiale-della-demo).
 
@@ -127,10 +132,8 @@ sta in `data/file`, quindi il ripristino non la svuota. Ci vanno i file e un
 ```
 
 - **I cantieri** sono i tre del seeder: `villa-aurora`, `palazzina`, `scuola`.
-  Il materiale si aggiunge a quello generato; li carica chi possiede il
-  cantiere (Giulia, Marco per la scuola). Per sostituire le foto disegnate
-  di esempio con foto vere c'è anche `src/database/seeders/Demo/foto/`: i JPEG
-  messi lì prendono il loro posto, a giro.
+  Il materiale si aggiunge a quello del seeder; lo carica chi possiede il
+  cantiere (Giulia, Marco per la scuola).
 - **`disegni`**: DWG, DXF o PDF, fino a 50 MB. `nome` e `descrizione` sono
   facoltativi (senza nome vale quello del file).
 - **`miniatura`**, facoltativa: un PNG di al massimo 1600 × 1600 pixel. In demo

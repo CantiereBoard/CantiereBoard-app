@@ -66,9 +66,9 @@ final class CantiereCondiviso
             ]);
 
             $tavola = AltriDati::api($olga, 'POST', "cantieri/{$c}/disegni", ['nome' => 'Pianta'], ['file' => $materiale->piantaDxf('pianta.dxf')]);
-            AltriDati::api($olga, 'POST', "disegni/{$tavola['id']}/punti-foto", ['x' => 1, 'y' => 1, 'titolo' => 'Ingresso'], ['foto' => [$materiale->foto('punto.jpg', 'Ingresso', 0)]]);
-            AltriDati::api($olga, 'POST', "cantieri/{$c}/fotografie", [], ['foto' => [$materiale->foto('cantiere.jpg', 'Recinzione', 1)]]);
-            AltriDati::api($olga, 'POST', "cantieri/{$c}/foto", [], ['foto' => $materiale->foto('copertina.jpg', 'Fronte', 2)]);
+            AltriDati::api($olga, 'POST', "disegni/{$tavola['id']}/punti-foto", ['x' => 1, 'y' => 1, 'titolo' => 'Ingresso'], ['foto' => [$materiale->foto('ingresso-scatola')]]);
+            AltriDati::api($olga, 'POST', "cantieri/{$c}/fotografie", [], ['foto' => [$materiale->foto('esterno-recinzione')]]);
+            AltriDati::api($olga, 'POST', "cantieri/{$c}/foto", [], ['foto' => $materiale->foto('copertina')]);
 
             // Una categoria nuova: quelle dello studio esistono già, e la
             // nota deve averne una.
