@@ -9,7 +9,8 @@ import api from '../lib/api';
  * stesso sull'altra: da lì in poi le foto messe su una si vedono anche
  * sull'altra. Sta sopra la tavola e non in una finestra, perché i punti si
  * toccano sul disegno: il pannello dice al visualizzatore cosa segnare
- * (`mostra`), e il tocco torna qui con `segna()`.
+ * (`mostra`), e il tocco torna qui con `segna()`, il rettangolo tirato attorno
+ * al piano con `riquadra()`.
  *
  * Ogni punto si salva appena segnato: non c'è un «salva» da dimenticare.
  */
@@ -31,8 +32,7 @@ const nome = ref('');
 const note = ref({});
 const punti = ref({});
 const riquadro = ref(null);
-const daSegnare = ref(null);       // 'A'…'F', 'riquadro-1', 'riquadro-2'
-const primoAngolo = ref(null);
+const daSegnare = ref(null);       // 'A'…'F' oppure 'riquadro'
 const errore = ref('');
 const salvando = ref(false);
 
@@ -101,26 +101,7 @@ function chiediPunto(cosa) {
 async function segna(posto) {
     const cosa = daSegnare.value;
 
-    if (!cosa || salvando.value) return;
-
-    if (cosa === 'riquadro-1') {
-        primoAngolo.value = posto;
-        daSegnare.value = 'riquadro-2';
-
-        return;
-    }
-
-    if (cosa === 'riquadro-2') {
-        const a = primoAngolo.value;
-        riquadro.value = {
-            min_x: Math.min(a.x, posto.x), min_y: Math.min(a.y, posto.y),
-            max_x: Math.max(a.x, posto.x), max_y: Math.max(a.y, posto.y),
-        };
-        daSegnare.value = null;
-        await salva();
-
-        return;
-    }
+    if (!cosa || cosa === 'riquadro' || salvando.value) return;
 
     const nuovo = !punti.value[cosa];
     punti.value = { ...punti.value, [cosa]: posto };
@@ -130,6 +111,15 @@ async function segna(posto) {
     const prossimo = nuovo ? ETICHETTE.slice(0, 3).find((e) => !punti.value[e]) ?? null : null;
 
     daSegnare.value = await salva() ? prossimo : cosa;
+}
+
+/** Il rettangolo tirato sulla tavola, in coordinate del file. */
+async function riquadra(zona) {
+    if (daSegnare.value !== 'riquadro' || salvando.value) return;
+
+    riquadro.value = zona;
+    daSegnare.value = null;
+    await salva();
 }
 
 function smetti() {
@@ -235,7 +225,7 @@ async function correggiVecchi() {
     }
 }
 
-defineExpose({ segna, smetti });
+defineExpose({ segna, riquadra, smetti });
 </script>
 
 <template>
@@ -273,9 +263,9 @@ defineExpose({ segna, smetti });
 
             <div v-if="quanti" class="riga">
                 <span class="muted">Più piani su questa tavola?</span>
-                <button type="button" class="btn btn-sm" :class="daSegnare?.startsWith('riquadro') ? 'btn-attivo' : 'btn-light'" :disabled="salvando"
-                        title="Due angoli opposti attorno a questo piano" @click="chiediPunto('riquadro-1')">
-                    {{ riquadro ? 'Rifai il riquadro' : 'Riquadra questo' }}
+                <button type="button" class="btn btn-sm" :class="daSegnare === 'riquadro' ? 'btn-attivo' : 'btn-light'" :disabled="salvando"
+                        title="Tira un rettangolo attorno a questo piano" @click="chiediPunto('riquadro')">
+                    {{ daSegnare === 'riquadro' ? 'Trascina sulla tavola…' : riquadro ? 'Rifai il riquadro' : 'Riquadra questo' }}
                 </button>
                 <button v-if="riquadro" type="button" class="btn btn-light btn-sm" :disabled="salvando" @click="togliRiquadro">Tutta la tavola</button>
             </div>

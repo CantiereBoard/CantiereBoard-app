@@ -1337,6 +1337,7 @@ async function scaricaOriginale(disegno) {
                 :punti-comuni="versioneVista ? null : puntiComuni"
                 @punti-comuni="commutaPuntiComuni"
                 @segna-comune="pannelloComuni?.segna($event)"
+                @riquadra-comune="pannelloComuni?.riquadra($event)"
                 @smetti-comune="pannelloComuni?.smetti()"
             />
 

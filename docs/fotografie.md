@@ -164,7 +164,9 @@ Scelte che contano:
   adatterebbe anche a un punto sbagliato, nascondendolo. Una scansione
   deformata quindi non torna del tutto, e lo scarto lo dice.
 - **Il riquadro** serve quando una tavola porta più piani: solo le foto lì
-  dentro passano alle altre tavole di quel piano.
+  dentro passano alle altre tavole di quel piano. Si tira tenendo premuto, come
+  la selezione di un CAD: a due tocchi bastava un clic un po' mosso e l'angolo si
+  perdeva.
 - **Una versione nuova della tavola** non toglie i punti, ma il pannello chiede di
   ricontrollarli: un PDF reimpaginato li sposta.
 - **L'app non le riceve.** Le foto di altre tavole arrivano solo con

@@ -39,7 +39,8 @@ const props = defineProps({
     puntoEvidenziato: { type: Number, default: null },
     // I punti comuni con le altre tavole, quando se ne ha il pannello aperto
     // (vedi PuntiComuni.vue): `{ punti, riquadro, daSegnare }`. Con
-    // `daSegnare` il prossimo tocco segna quello. Null quando è chiuso.
+    // `daSegnare` il prossimo tocco segna quello, e con 'riquadro' si tira un
+    // rettangolo. Null quando è chiuso.
     puntiComuni: { type: Object, default: null },
     // Aperto da un link in sola lettura (vedi PubDisegno): `{ stato,
     // interruttori }`, i livelli e l'inquadratura scelti da chi l'ha condiviso
@@ -70,7 +71,7 @@ const emit = defineEmits([
     'imposta-unita', 'imposta-calibrazione',
     'miniatura', 'sfondo',
     'posa-punto-foto', 'apri-punto-foto', 'punto-aggiornato',
-    'punti-comuni', 'segna-comune', 'smetti-comune',
+    'punti-comuni', 'segna-comune', 'riquadra-comune', 'smetti-comune',
 ]);
 
 const auth = useAuthStore();
@@ -1019,6 +1020,13 @@ let fotogrammaChiesto = 0;
  */
 const quotaTirata = ref(null);
 let gestoQuota = null;
+
+/**
+ * Il rettangolo che si sta tirando attorno a un piano (vedi `zonaGiu`): due
+ * angoli in coordinate della scena. Sta qui per la stessa ragione.
+ */
+const zonaTirata = ref(null);
+let gestoZona = null;
 /** La misura che si sta scrivendo: `{ foglio, originale, elemento, testo }`, o null. */
 const scritturaQuota = ref(null);
 const campoQuota = ref(null);
@@ -1111,6 +1119,12 @@ let promessoAlDisegno = null;
 const ultimoSalvataggio = ref(null);
 
 const conInchiostro = computed(() => ['penna', 'gomma', 'testo', 'quota'].includes(strumento.value));
+
+/** Si sta per tirare il rettangolo attorno a un piano, dal pannello dei punti comuni. */
+const riquadrando = computed(() => strumento.value === 'comune' && props.puntiComuni?.daSegnare === 'riquadro');
+
+/** Il trascinamento è dello strumento in mano, e non deve spostare la tavola. */
+const trascinaStrumento = computed(() => conInchiostro.value || riquadrando.value);
 
 /** Gli strumenti della barra degli appunti, nell'ordine in cui ci stanno. */
 const STRUMENTI_APPUNTI = [
@@ -1459,7 +1473,7 @@ function penGiu(e) {
     // arriva con la penna in mano è il palmo, e il modo non lo cambia.
     if (e.pointerType && !(e.pointerType === 'touch' && pennaInUso())) tipoPuntatore.value = e.pointerType;
 
-    if (!conInchiostro.value || !vista?.HasRenderer() || caricamento.value) return;
+    if (!trascinaStrumento.value || !vista?.HasRenderer() || caricamento.value) return;
 
     // Col tasto destro non scrive nessuno, e sul destro sta il menù del browser.
     if (e.button > 0) return;
@@ -1526,6 +1540,12 @@ function penGiu(e) {
     // mai. Gli eventi catturati passano comunque di qui, che è un antenato.
     e.target?.setPointerCapture?.(e.pointerId);
 
+    if (riquadrando.value) {
+        zonaGiu(e);
+
+        return;
+    }
+
     if (strumento.value === 'testo') {
         testoGiu(e);
 
@@ -1566,13 +1586,19 @@ function penMuovi(e) {
     // il mouse e la penna si fanno vedere anche sospesi, prima di toccare.
     if (e.pointerType === 'pen' || e.pointerType === 'mouse') tipoPuntatore.value = e.pointerType;
 
-    if (!conInchiostro.value || !premuto || !vista || !scriveQuesto(e)) return;
+    if (!trascinaStrumento.value || !premuto || !vista || !scriveQuesto(e)) return;
 
     e.stopPropagation();
 
     if (chiScrive?.pointerId === e.pointerId) {
         chiScrive.clientX = e.clientX;
         chiScrive.clientY = e.clientY;
+    }
+
+    if (gestoZona) {
+        zonaMuovi(e);
+
+        return;
     }
 
     if (strumento.value === 'gomma') {
@@ -1656,11 +1682,20 @@ function fermaTrattoVivo() {
     // un pizzico non la devono lasciare a metà sulla tavola.
     gestoQuota = null;
     quotaTirata.value = null;
+    gestoZona = null;
+    zonaTirata.value = null;
 }
 
 function penSu(e) {
     premuto = false;
     chiScrive = null;
+
+    if (gestoZona) {
+        e.stopPropagation();
+        zonaSu(e);
+
+        return;
+    }
 
     if (gestoTesto) {
         e.stopPropagation();
@@ -1701,6 +1736,9 @@ function penFuori(e) {
     inizioGesto.delete(e.pointerId);
     if (appoggiati.size === 0) gestoMultiplo = false;
 
+    // Un rettangolo interrotto a metà non è quello che si voleva: si ritira.
+    if (gestoZona) fermaTrattoVivo();
+
     if (premuto) penSu(e);
 }
 
@@ -1711,6 +1749,10 @@ function penFuori(e) {
  * scrive qualunque cosa, perché è l'unica che c'è.
  */
 function scriveQuesto(e) {
+    // Il rettangolo attorno a un piano non è scrittura: lo tira anche il mouse
+    // in modalità stilo. Solo il palmo di chi ha la penna in mano resta fuori.
+    if (riquadrando.value) return e.pointerType !== 'touch' || !pennaInUso();
+
     // `stiloVisto` è la rete: se su questo schermo uno stilo non si è mai visto,
     // la modalità stilo non può valere, o non scriverebbe più niente.
     return mano.value === 'stilo' && stiloVisto.value ? e.pointerType === 'pen' : true;
@@ -1767,7 +1809,7 @@ function comandiDelVisualizzatore() {
     //
     // Restano le due dita, che nessuno appoggia per sbaglio e che spostano e
     // ingrandiscono insieme: è il gesto giusto per riquadrare mentre si annota.
-    comandi.touches.ONE = conInchiostro.value ? null : three.TOUCH.PAN;
+    comandi.touches.ONE = trascinaStrumento.value ? null : three.TOUCH.PAN;
 }
 
 function puntoDaEvento(e) {
@@ -5060,7 +5102,7 @@ function prendi(quale) {
     if (strumento.value !== 'metro') azzeraMisura();
 
     // Un tratto lasciato a metà non sopravvive al cambio di strumento.
-    if (!conInchiostro.value) {
+    if (!trascinaStrumento.value) {
         fermaTrattoVivo();
         premuto = false;
     }
@@ -5248,10 +5290,10 @@ const segniPunti = computed(() => {
 
 /**
  * Vero mentre si segna un punto comune: si aggancia agli spigoli come il
- * metro, perché dallo stesso spigolo si passa sull'altra tavola. Gli angoli
- * del riquadro no: stanno nel bianco fra un piano e l'altro.
+ * metro, perché dallo stesso spigolo si passa sull'altra tavola. Il riquadro
+ * no: i suoi angoli stanno nel bianco fra un piano e l'altro.
  */
-const segnandoComune = computed(() => strumento.value === 'comune' && !props.puntiComuni?.daSegnare?.startsWith('riquadro'));
+const segnandoComune = computed(() => strumento.value === 'comune' && !riquadrando.value);
 
 /** Il pannello sceglie cosa segnare, e lo strumento lo segue. */
 watch(() => props.puntiComuni?.daSegnare ?? null, (cosa) => {
@@ -5263,6 +5305,55 @@ watch(() => props.puntiComuni?.daSegnare ?? null, (cosa) => {
 watch(strumento, (adesso, prima) => {
     if (prima === 'comune' && props.puntiComuni?.daSegnare) emit('smetti-comune');
 });
+
+// Dal punto C al riquadro lo strumento resta lo stesso, e `prendi` non passa:
+// il dito va tolto alla tavola, o restituito, da qui.
+watch(riquadrando, () => {
+    fermaTrattoVivo();
+    premuto = false;
+    aggancio.value = null;
+    comandiDelVisualizzatore();
+});
+
+/**
+ * La zona di un piano si tira come la selezione di un CAD: si preme su un
+ * angolo, si trascina, si lascia sull'altro.
+ *
+ * Prima erano due tocchi. Un clic in cui il mouse scivolava di qualche pixel
+ * passava per uno spostamento della tavola e l'angolo si perdeva; e del primo
+ * angolo, anche preso, a schermo non si vedeva niente.
+ */
+function zonaGiu(e) {
+    gestoZona = { schermo: schermoDaEvento(e), a: puntoDaEvento(e) };
+    zonaTirata.value = null;
+}
+
+function zonaMuovi(e) {
+    zonaTirata.value = { a: gestoZona.a, b: puntoDaEvento(e) };
+}
+
+function zonaSu(e) {
+    const { schermo, a } = gestoZona;
+    const qui = schermoDaEvento(e);
+    const b = puntoDaEvento(e);
+
+    gestoZona = null;
+    zonaTirata.value = null;
+
+    // Un tocco secco, o una riga: non è una zona, e si resta pronti a tirarla.
+    if (Math.min(Math.abs(qui.x - schermo.x), Math.abs(qui.y - schermo.y)) < 8) {
+        annuncia('Tieni premuto e trascina fino all\'angolo opposto.');
+
+        return;
+    }
+
+    const o = vista.GetOrigin() ?? { x: 0, y: 0 };
+
+    emit('riquadra-comune', {
+        min_x: Math.min(a.x, b.x) + o.x, min_y: Math.min(a.y, b.y) + o.y,
+        max_x: Math.max(a.x, b.x) + o.x, max_y: Math.max(a.y, b.y) + o.y,
+    });
+}
 
 /** Il pannello sta nella pagina, sopra la tavola: a schermo intero non si vedrebbe. */
 function apriPuntiComuni() {
@@ -5283,13 +5374,19 @@ const segniComuni = computed(() => {
 
     if (!props.puntiComuni || caricamento.value || !vista?.HasRenderer()) return null;
 
+    // Mentre se ne tira uno nuovo si vede quello, al posto del vecchio.
+    const z = zonaTirata.value;
     const r = props.puntiComuni.riquadro;
+    const angoli = z
+        ? [z.a, { x: z.b.x, y: z.a.y }, z.b, { x: z.a.x, y: z.b.y }]
+        : r && [[r.min_x, r.min_y], [r.max_x, r.min_y], [r.max_x, r.max_y], [r.min_x, r.max_y]]
+            .map(([x, y]) => puntoInScena({ x, y }));
 
     return {
         punti: Object.entries(props.puntiComuni.punti).map(([nome, p]) => ({ nome, ...versoSchermo(puntoInScena(p)) })),
         // Quattro angoli e non un rettangolo: la vista può essere girata.
-        riquadro: r && [[r.min_x, r.min_y], [r.max_x, r.min_y], [r.max_x, r.max_y], [r.min_x, r.max_y]]
-            .map(([x, y]) => versoSchermo(puntoInScena({ x, y })))
+        riquadro: angoli && angoli
+            .map(versoSchermo)
             .map((s) => `${s.x},${s.y}`)
             .join(' '),
     };
@@ -5679,6 +5776,9 @@ function chiudiGesto(e) {
     }
 
     if (strumento.value === 'comune') {
+        // Il riquadro si tira (vedi `zonaGiu`): qui arriva solo il tasto
+        // destro o il palmo, che non segnano niente.
+        if (riquadrando.value) return;
         if (dom.pointerType === 'touch' && pennaInUso()) return;
 
         segnaComune(e.detail.position, dom.pointerType);
@@ -6338,8 +6438,7 @@ function zoom(fattore) {
             </span>
 
             <span v-else-if="strumento === 'comune' && puntiComuni" class="muted separatore">
-                <template v-if="puntiComuni.daSegnare === 'riquadro-1'">Tocca un angolo della zona di questo piano.</template>
-                <template v-else-if="puntiComuni.daSegnare === 'riquadro-2'">Ora l'angolo opposto.</template>
+                <template v-if="puntiComuni.daSegnare === 'riquadro'">Tieni premuto e trascina un rettangolo attorno a questo piano. La rotella o due dita ingrandiscono.</template>
                 <template v-else>Tocca il punto <strong>{{ puntiComuni.daSegnare }}</strong><template v-if="puntiComuni.nota"> — {{ puntiComuni.nota }}</template>.</template>
             </span>
 
